@@ -26,7 +26,7 @@ const localServer = { host: "localhost", port: 5173, strictPort: true };
 const vendorChunks = [
   {
     name: "react",
-    test: /node_modules[\\/](react|react-dom|scheduler|use-sync-external-store)[\\/]/,
+    test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/,
   },
   { name: "zod", test: /node_modules[\\/]zod[\\/]/ },
   { name: "i18n", test: /node_modules[\\/](i18next|react-i18next)[\\/]/ },

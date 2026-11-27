@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import type WebSocket from "ws";
+import type { WebSocket } from "@fastify/websocket";
 
 export function watchRoomLiveness(
   socket: WebSocket,

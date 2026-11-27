@@ -85,7 +85,6 @@ it.each(["development", "test"])(
         "react",
         "react-dom",
         "scheduler",
-        "use-sync-external-store",
         "react-router",
         "i18next",
         "react-i18next",

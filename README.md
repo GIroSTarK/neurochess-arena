@@ -6,7 +6,7 @@ Implementation status and next milestones live in the [MVP roadmap](docs/roadmap
 
 ## Prerequisites
 
-- Node.js 24 (24.5 or newer)
+- Node.js 24 (24.15 or newer)
 - npm 11
 - Docker with Docker Compose
 - `tar` on PATH for source distribution archives (included with current Windows and the deployment image)

@@ -26,7 +26,7 @@ configuration and test fixtures are excluded. The full development repository,
 including tests and design references, is linked separately.
 
 To build from the downloaded archive, extract it into an empty directory and use
-Node.js 24.5 or newer within major 24, npm 11 and `tar` on PATH (provided by current
+Node.js 24.15 or newer within major 24, npm 11 and `tar` on PATH (provided by current
 Windows installations and the deployment build image):
 
 ```text

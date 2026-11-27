@@ -1,11 +1,11 @@
 import type { Duplex } from "node:stream";
 
+import type { WebSocket } from "@fastify/websocket";
 import {
   roomClientMessageSchema,
   type RoomServerMessage,
   roomServerMessageSchema,
 } from "@neurochess/contracts";
-import type WebSocket from "ws";
 
 import type { Principal } from "../identity/principal.js";
 import { observe, type Operations } from "../monitoring/operations.js";

@@ -58,7 +58,7 @@ describe("private history presentation", () => {
     await userEvent.click(within(list).getByText("Game reference", { exact: true }));
     expect(reference).toBeVisible();
     const remove = within(list).getByRole("button", { name: /Delete game/ });
-    expect(remove).toHaveAccessibleName(expect.stringContaining(GAME_ID));
+    expect(remove).toHaveAccessibleName(new RegExp(GAME_ID));
     await userEvent.click(remove);
     const dialog = screen.getByRole("dialog", { name: "Delete this game?" });
     expect(within(dialog).getByText(GAME_ID, { exact: false })).toBeVisible();
@@ -268,8 +268,8 @@ describe("private history presentation", () => {
     const buttons = await screen.findAllByRole("button", { name: /Delete game ·/ });
     expect(buttons).toHaveLength(2);
     expect(buttons[0]).not.toHaveAccessibleName(buttons[1]!.getAttribute("aria-label")!);
-    expect(buttons[0]).toHaveAccessibleName(expect.stringContaining(GAME_ID));
-    expect(buttons[1]).toHaveAccessibleName(expect.stringContaining(OTHER_GAME_ID));
+    expect(buttons[0]).toHaveAccessibleName(new RegExp(GAME_ID));
+    expect(buttons[1]).toHaveAccessibleName(new RegExp(OTHER_GAME_ID));
     await userEvent.click(buttons[1]!);
     const dialog = screen.getByRole("dialog", { name: "Delete this game?" });
     expect(within(dialog).getByText(OTHER_GAME_ID, { exact: false })).toBeVisible();
