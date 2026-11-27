@@ -59,6 +59,7 @@ for (const combination of ["raw/raw", "saved/saved", "mixed"] as const) {
     const operations: ProviderCredentialSource[] = [];
     const turns: ProviderCredentialSource[] = [];
     let exposed = false;
+    let inspectResponses = true;
     const responseChecks: Promise<void>[] = [];
     page.on("request", (request) => {
       if (/\/(models|ai-turn)$/.test(new URL(request.url()).pathname)) {
@@ -70,7 +71,9 @@ for (const combination of ["raw/raw", "saved/saved", "mixed"] as const) {
     // Navigation and app aborts can cancel or discard a response body before the
     // browser exposes it, so inspect each API body before the page receives it.
     await page.route(API_ORIGIN + "/**", (route) => {
-      if (route.request().url().includes("/api/auth/")) return route.fallback();
+      if (!inspectResponses || route.request().url().includes("/api/auth/")) {
+        return route.fallback();
+      }
       const check = route.fetch().then(async (response) => {
         const text = await response.text();
         if ([whiteKey, blackKey].some((key) => text.includes(key))) exposed = true;
@@ -148,9 +151,12 @@ for (const combination of ["raw/raw", "saved/saved", "mixed"] as const) {
       if (black) expect("apiKey" in body && body.apiKey === blackKey).toBe(false);
     }
     await privateValues();
+    // Removing interception can continue another request while its handler still awaits fulfillment.
+    inspectResponses = false;
+    const results = await Promise.allSettled(responseChecks);
     await page.unrouteAll({ behavior: "wait" });
-    await Promise.all(responseChecks);
-    expect(exposed).toBe(false);
+    const failedChecks = results.filter((result) => result.status === "rejected").length;
+    expect({ exposed, failedChecks }).toEqual({ exposed: false, failedChecks: 0 });
     await page.screenshot({
       path: testInfo.outputPath(`credentials-${combination.replace("/", "-")}.png`),
       fullPage: true,

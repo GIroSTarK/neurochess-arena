@@ -530,6 +530,26 @@ for (const enlarged of [false, true]) {
       expect(bounds.bottom).toBeLessThanOrEqual(bounds.visibleBottom + 1);
     }
 
+    const evaluation = page.getByTestId("evaluation-indicator");
+    await expect(evaluation.getByTestId("evaluation-score")).toBeVisible({ timeout: 25_000 });
+    // Include a pending frame even when Stockfish finishes before the keyboard checks return.
+    const readHeightLoss = await evaluation.evaluateHandle((element) => {
+      const height = () => element.getBoundingClientRect().height;
+      const scored = height();
+      let shortest = scored;
+      const observer = new MutationObserver(() => {
+        shortest = Math.min(shortest, height());
+      });
+      observer.observe(element, { childList: true, subtree: true });
+      return () => {
+        observer.disconnect();
+        return scored - Math.min(shortest, height());
+      };
+    });
+    await navigate("Previous", moves.length - 1);
+    const heightLoss = await readHeightLoss.evaluate((read) => read());
+    await readHeightLoss.dispose();
+    expect(heightLoss).toBe(0);
     await navigate("First", 0);
     await navigate("Next", 1);
     await navigate("Last", moves.length);

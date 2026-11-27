@@ -276,6 +276,8 @@ export function SandboxScreen({ apiBaseUrl }: { readonly apiBaseUrl: string }) {
       {view.board && state.snapshot ? (
         <div className="mx-auto mt-6 grid max-w-[1120px] min-w-0 gap-3">
           <EvaluationIndicator
+            key={state.snapshot.gameId}
+            reserveReplaySpace={view.terminal}
             state={evaluation.view.plies[evaluationPly]}
             onRetry={() => evaluation.onRetry(evaluationPly)}
             suspended={evaluation.view.suspended}

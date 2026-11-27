@@ -348,6 +348,10 @@ test("setup reflows at all reference widths with expanded text, long names and v
   await white.getByText("Advanced parameters", { exact: true }).click();
   await black.getByText("Advanced parameters", { exact: true }).click();
   await page.emulateMedia({ reducedMotion: "reduce" });
+  const lastParameter = page
+    .getByRole("group", { name: /^Black/ })
+    .getByRole("textbox", { name: /^Maximum output tokens/ });
+  const start = page.getByRole("button", { name: /^Start game/ });
   for (const width of [320, 390, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     for (const expanded of [false, true]) {
@@ -362,9 +366,12 @@ test("setup reflows at all reference widths with expanded text, long names and v
         await expectSelectArrowSpacing(select);
       }
       await expectUnbrokenWords(page.locator("button, summary, legend"));
-      const start = page.getByRole("button", { name: /^Start game/ });
-      await start.focus();
-      await start.press("Shift+Tab");
+      await lastParameter.evaluate((input) => {
+        input.scrollIntoView({ block: "end" });
+        input.focus({ preventScroll: true });
+      });
+      await expect(lastParameter).toBeInViewport();
+      await expect(start).not.toBeInViewport();
       await page.keyboard.press("Tab");
       await expect(start).toBeFocused();
       await expect(start).toBeInViewport();

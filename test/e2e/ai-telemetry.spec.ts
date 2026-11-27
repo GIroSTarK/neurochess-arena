@@ -72,26 +72,30 @@ test("responsive inspector retains one commentary dialog, separate selections an
   await expect(refresh).toHaveAttribute("aria-disabled", "false");
   let release: (() => void) | undefined;
   const updated = "New commentary received while the reader keeps the original move open.";
-  await page.route("**/invocations", async (route) => {
-    const response = await route.fetch();
-    const records = gameInvocationsSchema.parse(await response.json());
-    await new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    await route.fulfill({
-      response,
-      json: {
-        ...records,
-        turns: records.turns.map((turn) => ({
-          ...turn,
-          attempts: turn.attempts.map((attempt) => ({
-            ...attempt,
-            commentary: attempt.outcome === "accepted" ? updated : attempt.commentary,
+  await page.route(
+    "**/invocations",
+    async (route) => {
+      const response = await route.fetch();
+      const records = gameInvocationsSchema.parse(await response.json());
+      await new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      await route.fulfill({
+        response,
+        json: {
+          ...records,
+          turns: records.turns.map((turn) => ({
+            ...turn,
+            attempts: turn.attempts.map((attempt) => ({
+              ...attempt,
+              commentary: attempt.outcome === "accepted" ? updated : attempt.commentary,
+            })),
           })),
-        })),
-      },
-    });
-  });
+        },
+      });
+    },
+    { times: 1 },
+  );
   await refresh.click();
   await expect.poll(() => Boolean(release)).toBe(true);
   await read.click();
