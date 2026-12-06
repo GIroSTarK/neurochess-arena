@@ -431,6 +431,7 @@ describe("PostgreSQL Better Auth foundation", () => {
       value: "verification-token-canary",
       expiresAt: new Date(Date.now() + 60_000),
     });
+    if (!verification) throw new Error("Fixture verification record is missing");
     verificationIds.push(verification.id);
     expect(
       await database.db.$count(authVerifications, eq(authVerifications.id, verification.id)),

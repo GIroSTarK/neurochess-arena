@@ -800,4 +800,5 @@ test("live details stay within the primary controls across tabs and long comment
     await page.getByRole("button", { name: /^Refresh details/ }).scrollIntoViewIfNeeded();
     await expect(page.getByRole("button", { name: /^Refresh details/ })).toBeInViewport();
   }
+  await page.unrouteAll({ behavior: "wait" });
 });

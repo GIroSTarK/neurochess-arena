@@ -40,7 +40,7 @@ except React Router, whose `react-router@8.5.3` tag resolves to the listed commi
 | react@19.3.1, react-dom@19.3.1 | [React source](https://github.com/react/react/archive/61aa00df822d0eb76d0362eb8b6fdd3527693efe.tar.gz)                   |
 | scheduler@0.28.0               | [React source](https://github.com/react/react/archive/1d34f91dfde6bba84d08b683aaba164c7194dacb.tar.gz)                   |
 | react-router@8.5.3             | [React Router source](https://github.com/remix-run/react-router/archive/35cadd621e5ac2256953fc9c17e0812315dbf887.tar.gz) |
-| i18next@27.2.9                 | [i18next source](https://github.com/i18next/i18next/archive/add2f77109d1daa0a59a9b78133296ac5bb4e35c.tar.gz)             |
+| i18next@27.2.11                | [i18next source](https://github.com/i18next/i18next/archive/f85f75e5546f56adb572c1da7094ed23137e6c6e.tar.gz)             |
 | react-i18next@18.0.3           | [react-i18next source](https://github.com/i18next/react-i18next/archive/def28df2de356b218131e7618d7b30b0fbae389f.tar.gz) |
 | zod@4.6.7                      | [Zod source](https://github.com/colinhacks/zod/archive/b500a2ee95134f81d74da7911d7378dd2853d042.tar.gz)                  |
 | chess.js@1.4.0                 | [chess.js source](https://github.com/jhlywa/chess.js/archive/ce1ff9e9fc342984ff75ca475ab39f37888cb28a.tar.gz)            |
