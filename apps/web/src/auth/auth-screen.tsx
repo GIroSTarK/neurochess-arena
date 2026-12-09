@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { useFetcher } from "react-router";
 
 import { type AuthForm, authHref, withReturnTo } from "../routing/route-urls";
+import { AccountReturnLink } from "../shell/account-return-link";
 import { Button } from "../ui/button";
 import { TextLink } from "../ui/text-link";
 
@@ -208,7 +209,7 @@ export function AuthScreen({
         <TextLink to={authHref("forgot-password", entry.returnTo)}>
           {t("account.titles.forgot")}
         </TextLink>
-        <TextLink to={entry.returnTo}>{t("account.return")}</TextLink>
+        <AccountReturnLink to={entry.returnTo} />
       </div>
     </AccountFrame>
   );

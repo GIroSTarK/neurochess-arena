@@ -5,9 +5,9 @@ import { useFetcher, useLoaderData } from "react-router";
 
 import type { PublicIdentity } from "../api/identity";
 import { AccountFrame } from "../auth/account-frame";
+import { AccountReturnLink } from "../shell/account-return-link";
 import { Button } from "../ui/button";
 import { ConfirmDialog } from "../ui/confirm-dialog";
-import { TextLink } from "../ui/text-link";
 
 import type { CredentialActionData, CredentialRouteData } from "./route-data";
 import { SaveCredentialForm } from "./save-credential-form";
@@ -100,7 +100,7 @@ export function CredentialsScreen({
       title={t("credentials.title")}
       width="wide"
       description={t("credentials.description")}
-      actions={<TextLink to={returnTo}>{t("account.return")}</TextLink>}
+      actions={<AccountReturnLink to={returnTo} />}
     >
       <div className="grid min-w-0 items-start gap-8 @min-[56rem]/page:grid-cols-[minmax(0,1fr)_24rem]">
         <section className="grid min-w-0 gap-4" aria-label={t("credentials.list")}>

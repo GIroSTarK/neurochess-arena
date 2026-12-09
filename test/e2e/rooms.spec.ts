@@ -131,6 +131,18 @@ for (const ownerColor of ["White", "Black"] as const) {
         fen: "rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3",
       });
       await expectSharedResult([page, guest], final, "Black wins");
+      const nextRoom = guest.getByRole("link", {
+        name: kind === "guest" ? "Join another room" : "New private room",
+        exact: true,
+      });
+      await expect(nextRoom).toHaveAttribute("href", kind === "guest" ? "/rooms/join" : "/rooms");
+      if (kind === "guest") {
+        await nextRoom.click();
+        await expect(guest.getByRole("heading", { name: "Join a private room" })).toBeVisible();
+        await expect(guest.getByRole("textbox", { name: "Invitation link or code" })).toHaveValue(
+          "",
+        );
+      }
       if (ownerColor === "White" && kind === "account") {
         for (const width of [1440, 768, 390]) {
           await page.setViewportSize({ width, height: 1000 });

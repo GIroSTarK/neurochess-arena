@@ -82,6 +82,7 @@ export const en = {
     retryMove: "Retry same move",
     resign: "Resign",
     newRoom: "New private room",
+    joinAnother: "Join another room",
     boardHint:
       "Select your piece and destination. Use arrow keys to explore the board, then Enter or Space to select.",
     replayHint: "This game is finished. Explore its positions with the replay controls.",
@@ -348,7 +349,13 @@ export const en = {
     verified: "Email verified. Sign in to continue.",
     resetDone:
       "Password updated. Your previous sessions have ended. Sign in with your new password.",
-    return: "Return to Arena",
+    returnTo: {
+      arena: "Return to Arena",
+      history: "Return to History",
+      rooms: "Return to private rooms",
+      join: "Return to join a room",
+      game: "Return to game",
+    },
     working: "Please wait…",
     loading: "Checking your session",
     required: "Sign in to continue",

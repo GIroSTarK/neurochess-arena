@@ -74,6 +74,18 @@ test("saved-key corrections keep the provider and label through an unconfirmed s
   expect(expectedCredentialSaveFailures.has(page)).toBe(false);
 });
 
+test("profile and saved keys return to History when opened from History", async ({ page }) => {
+  const account = await createAccount(page.request);
+  await page.goto("/history");
+  for (const name of [account.username, "Provider keys"]) {
+    await page.getByRole("link", { name, exact: true }).click();
+    const back = page.getByRole("link", { name: "Return to History", exact: true });
+    await expect(back).toHaveAttribute("href", "/history");
+    await back.press("Enter");
+    await expect(page.getByRole("heading", { name: "Private game history" })).toBeVisible();
+  }
+});
+
 test("a same-page link reconciles a saved key after its acknowledgement is canceled", async ({
   page,
 }) => {
@@ -91,7 +103,7 @@ test("a same-page link reconciles a saved key after its acknowledgement is cance
   });
   await page.goto("/account/credentials?returnTo=%2Fhistory");
   await page.reload();
-  await expect(page.getByRole("link", { name: "Return to Arena" })).toHaveAttribute(
+  await expect(page.getByRole("link", { name: "Return to History" })).toHaveAttribute(
     "href",
     "/history",
   );

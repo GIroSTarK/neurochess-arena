@@ -312,10 +312,10 @@ export function RoomScreen({
               />
               {terminal ? (
                 <Link
-                  to="/rooms"
+                  to={identity.intent === "account" ? "/rooms" : "/rooms/join"}
                   className="inline-flex min-h-target items-center justify-center rounded-control border border-accent bg-accent px-4 py-2 text-center text-label font-semibold text-on-accent hover:shadow-[inset_0_0_0_2px_var(--color-on-accent)] focus-visible:outline-focus"
                 >
-                  {t("rooms.newRoom")}
+                  {t(identity.intent === "account" ? "rooms.newRoom" : "rooms.joinAnother")}
                 </Link>
               ) : null}
             </>

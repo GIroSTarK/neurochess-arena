@@ -77,7 +77,7 @@ describe("Data router integration", () => {
     const { router } = renderApp(options, {
       initialEntries: ["/auth/sign-in?returnTo=%2Fhistory"],
     });
-    expect(await screen.findByRole("link", { name: "Return to Arena" })).toHaveAttribute(
+    expect(await screen.findByRole("link", { name: "Return to History" })).toHaveAttribute(
       "href",
       "/history",
     );
@@ -87,8 +87,22 @@ describe("Data router integration", () => {
       router.navigate("/auth/forgot-password?returnTo=" + encodeURIComponent(gamePath)),
     );
     expect(await screen.findByRole("button", { name: "Request reset link" })).toBeVisible();
-    expect(screen.getByRole("link", { name: "Return to Arena" })).toHaveAttribute("href", gamePath);
+    expect(screen.getByRole("link", { name: "Return to game" })).toHaveAttribute("href", gamePath);
     expect(JSON.stringify(router.state.location.state)).not.toContain("returnTo");
+  });
+
+  it.each([
+    ["/", "Return to Arena", "/"],
+    ["/rooms", "Return to private rooms", "/rooms"],
+    ["/rooms/join", "Return to join a room", "/rooms/join"],
+    ["/rooms/join#invite=fixture", "Return to Arena", "/"],
+  ])("labels the validated auth return for %s", async (target, name, href) => {
+    http = createHttpMock({ "GET /api/auth/get-session": () => jsonResponse(null) });
+    vi.stubGlobal("fetch", http.fetch);
+    renderApp(options, {
+      initialEntries: ["/auth/sign-in?returnTo=" + encodeURIComponent(target)],
+    });
+    expect(await screen.findByRole("link", { name })).toHaveAttribute("href", href);
   });
 
   it.each(["arena", "sandbox"] as const)(
@@ -171,12 +185,12 @@ describe("Data router integration", () => {
     const { router } = renderApp(options, {
       initialEntries: ["/auth/sign-in?returnTo=" + encodeURIComponent(gamePath)],
     });
-    await screen.findByRole("link", { name: "Return to Arena" });
+    await screen.findByRole("link", { name: "Return to game" });
     await act(() => router.navigate("/auth/sign-in?returnTo=%2Fhistory"));
     await act(() => router.navigate("/sandbox"));
     await screen.findByRole("button", { name: "Start sandbox" });
     await act(() => router.navigate(-1));
-    expect(await screen.findByRole("link", { name: "Return to Arena" })).toHaveAttribute(
+    expect(await screen.findByRole("link", { name: "Return to History" })).toHaveAttribute(
       "href",
       "/history",
     );

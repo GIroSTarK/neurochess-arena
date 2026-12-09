@@ -8,8 +8,8 @@ import type { AccountActionData } from "../auth/action-data";
 import { Avatar } from "../auth/avatar";
 import { useRequiredAccount } from "../auth/context";
 import { withReturnTo } from "../routing/route-urls";
+import { AccountReturnLink } from "../shell/account-return-link";
 import { Button } from "../ui/button";
-import { TextLink } from "../ui/text-link";
 
 import { AccountDeletion } from "./account-deletion";
 
@@ -66,9 +66,7 @@ export function ProfileScreen({
       title={t(profile.completed ? "account.profile" : "account.onboarding")}
       description={t("account.profileHint")}
       width="content"
-      actions={
-        profile.completed ? <TextLink to={returnTo}>{t("account.return")}</TextLink> : undefined
-      }
+      actions={profile.completed ? <AccountReturnLink to={returnTo} /> : undefined}
     >
       <div className="flex max-w-xl flex-wrap items-center gap-4">
         <Avatar avatar={profile.avatar} />
