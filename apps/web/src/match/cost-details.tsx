@@ -4,40 +4,37 @@ import { useTranslation } from "react-i18next";
 import { formatUsd } from "./cost-format";
 import type { CostSummary } from "./telemetry";
 
-export function CostDetails({
+export function CostValue({
   cost,
   attempts,
-  label,
 }: {
   readonly cost: CostSummary;
   readonly attempts: number;
-  readonly label?: string;
 }) {
   const { t, i18n } = useTranslation();
   return (
-    <div className="col-span-full min-w-0">
-      <dt className="text-text-secondary">{label ?? t("telemetry.estimatedCost")}</dt>
-      <dd className="font-mono wrap-anywhere">
+    <>
+      <div className="font-mono wrap-anywhere">
         {cost.amount === null ? t("telemetry.unavailable") : formatUsd(cost.amount, i18n.language)}
-      </dd>
+      </div>
       {cost.reasons.map((reason) => (
-        <dd key={reason} className="text-text-secondary">
+        <div key={reason} className="text-text-secondary">
           {t(`telemetry.costReasons.${reason}`)}
-        </dd>
+        </div>
       ))}
       {cost.amount === null ? (
         <>
           {cost.knownAmount !== null ? (
-            <dd className="wrap-anywhere">
+            <div className="font-mono wrap-anywhere">
               {t("telemetry.knownCost", { value: formatUsd(cost.knownAmount, i18n.language) })}
-            </dd>
+            </div>
           ) : null}
-          <dd className="text-text-secondary">
+          <div className="text-text-secondary">
             {t("telemetry.costCoverage", { reported: cost.reported, count: attempts })}
-          </dd>
+          </div>
         </>
       ) : null}
-    </div>
+    </>
   );
 }
 

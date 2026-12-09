@@ -2,7 +2,7 @@ import { useTranslation } from "react-i18next";
 
 import { ArenaHeader } from "../../arena/arena-header";
 import { Button } from "../../ui/button";
-import { CostDetails } from "../cost-details";
+import { CostValue } from "../cost-details";
 import type { MatchPresentation } from "../presentation";
 import { TelemetryStatus } from "../telemetry-status";
 
@@ -27,18 +27,14 @@ export function MatchHeader({
                 <p>{t("telemetry.attemptCount", { count: loss.totals.attempts })}</p>
               ) : null}
               <dl className="min-w-0 text-text">
-                {loss.totals ? (
-                  <CostDetails
-                    label={t("match.gameEstimate")}
-                    cost={loss.totals.cost}
-                    attempts={loss.totals.attempts}
-                  />
-                ) : (
-                  <div>
-                    <dt className="text-text-secondary">{t("match.gameEstimate")}</dt>
-                    <dd>{t(loss.error ? "telemetry.unavailable" : "telemetry.pending")}</dd>
-                  </div>
-                )}
+                <dt className="text-text-secondary">{t("match.gameEstimate")}</dt>
+                <dd>
+                  {loss.totals ? (
+                    <CostValue cost={loss.totals.cost} attempts={loss.totals.attempts} />
+                  ) : (
+                    t(loss.error ? "telemetry.unavailable" : "telemetry.pending")
+                  )}
+                </dd>
               </dl>
               <Button variant="secondary" onClick={onViewAttempts}>
                 {t("match.viewAttempts")}

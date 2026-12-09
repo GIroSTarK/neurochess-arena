@@ -13,6 +13,12 @@ import { matchPresentation } from "./presentation";
 import { MatchStore } from "./store";
 import { TelemetryPanel } from "./telemetry-panel";
 
+function comparisonCells(metric: string) {
+  const table = within(screen.getByRole("table", { name: "Compare models" }));
+  const row = table.getByRole("rowheader", { name: metric }).closest("tr")!;
+  return within(row).getAllByRole("cell");
+}
+
 describe("estimated cost views", () => {
   it("shows the cause before terminal telemetry arrives, then distinguishes partial, unknown and zero game cost", () => {
     const details = {
@@ -156,17 +162,30 @@ describe("estimated cost views", () => {
     const game = within(screen.getByRole("region", { name: "Game totals" }));
     expect(game.getByText("$0.300000000007")).toBeVisible();
     expect(game.getByText("1,000 ms")).toBeVisible();
-    const white = within(screen.getByRole("region", { name: "White totals" }));
-    const blackSeat = within(screen.getByRole("region", { name: "Black totals" }));
-    expect(white.getByText("$0.300000000003")).toBeVisible();
-    expect(blackSeat.getByText("$0.000000000004")).toBeVisible();
-    expect(white.getByText("OpenAI · fixture-white")).toBeVisible();
-    expect(blackSeat.getByText("OpenAI · fixture-white")).toBeVisible();
+    const table = within(screen.getByRole("table", { name: "Compare models" }));
+    const headers = table.getAllByRole("columnheader");
+    expect(headers[0]).toHaveAccessibleName("Metric");
+    expect(headers[1]).toHaveAccessibleName("White OpenAI · fixture-white");
+    expect(headers[2]).toHaveAccessibleName("Black OpenAI · fixture-white");
+    for (const [metric, white, blackValue] of [
+      ["Recorded attempts", "3", "1"],
+      ["Measured duration", "600 ms", "400 ms"],
+      ["Input tokens", "Reported for 2 of 3 attempts", "10"],
+      ["Output tokens", "Reported for 2 of 3 attempts", "5"],
+      ["Total tokens", "Reported for 1 of 3 attempts", "20"],
+      ["Estimated cost (USD)", "$0.300000000003", "$0.000000000004"],
+    ] as const) {
+      const cells = comparisonCells(metric);
+      expect(cells[0]).toHaveTextContent(white);
+      expect(cells[1]).toHaveTextContent(blackValue);
+    }
   });
 
   it("explains incomplete cost while preserving known subtotals, independent metrics and attempt details", () => {
     const records = pricedInvocationRecords();
     records.turns[0]!.attempts[1]!.cost = { status: "unavailable", reason: "usage_missing" };
+    const black = records.turns[1]!.attempts[0]!;
+    black.cost = estimatedCost("0.000000000000", black);
     const view = renderLocalized(
       <TelemetryPanel
         details={telemetryDetails}
@@ -178,12 +197,19 @@ describe("estimated cost views", () => {
     );
     const game = within(screen.getByRole("region", { name: "Game totals" }));
     expect(game.getByText("Usage not reported")).toBeVisible();
-    expect(game.getByText("Known estimate subtotal: $0.100000000005")).toBeVisible();
+    expect(game.getByText("Known estimate subtotal: $0.100000000001")).toBeVisible();
     expect(game.getByText("Estimated for 3 of 4 attempts")).toBeVisible();
     expect(game.getByText("1,000 ms")).toBeVisible();
+    const cells = comparisonCells("Estimated cost (USD)");
+    const whiteCost = within(cells[0]!);
+    expect(whiteCost.getByText("Unavailable")).toBeVisible();
+    expect(whiteCost.getByText("Usage not reported")).toBeVisible();
+    expect(whiteCost.getByText("Known estimate subtotal: $0.100000000001")).toBeVisible();
+    expect(whiteCost.getByText("Estimated for 2 of 3 attempts")).toBeVisible();
+    expect(cells[1]).toHaveTextContent(/^\$0\.00$/);
     view.rerender(<InvocationEvents records={records} snapshot={telemetryDetails.snapshot} />);
     expect(screen.getByText("$0.100000000001")).toBeVisible();
-    expect(screen.getByText("$0.00")).toBeVisible();
+    expect(screen.getAllByText("$0.00")).toHaveLength(2);
     expect(screen.getByText("Usage not reported")).toBeVisible();
     expect(screen.getAllByText("Input tokens")).toHaveLength(4);
     expect(screen.getAllByText("Output tokens")).toHaveLength(4);
@@ -209,16 +235,12 @@ describe("estimated cost views", () => {
         onRefresh={vi.fn()}
       />,
     );
-    expect(
-      within(screen.getByRole("region", { name: "White totals" })).getByText(
-        "Human · no AI invocation cost.",
-      ),
-    ).toBeVisible();
-    expect(
-      within(screen.getByRole("region", { name: "Black totals" })).getByText(
-        "Historical attempts missing",
-      ),
-    ).toBeVisible();
+    expect(screen.getByRole("columnheader", { name: /White.*Human/ })).toHaveTextContent(
+      "Human · no AI invocation cost.",
+    );
+    const cells = comparisonCells("Estimated cost (USD)");
+    expect(cells[0]).toHaveTextContent("N/A");
+    expect(cells[1]).toHaveTextContent("Historical attempts missing");
     expect(screen.queryByText("$0.00")).not.toBeInTheDocument();
   });
 });

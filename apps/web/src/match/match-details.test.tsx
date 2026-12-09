@@ -92,7 +92,12 @@ describe("minimal Arena telemetry panels", () => {
         "Black delivered checkmate",
       );
       const totals = screen.getByRole("region", { name: "Game totals" }).textContent;
+      const comparison = screen.getByRole("table", { name: "Compare models" });
+      const seats = comparison.textContent;
       const graph = screen.getByRole("img", { name: /evaluation/i });
+      expect(
+        comparison.compareDocumentPosition(graph) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
       expect(graph.querySelectorAll("polyline")).toHaveLength(1);
       expect(graph.querySelectorAll("circle")).toHaveLength(3);
       expect(within(graph).getByText("Mate", { exact: true })).toBeVisible();
@@ -105,6 +110,7 @@ describe("minimal Arena telemetry panels", () => {
         );
         expect(screen.getByTestId("evaluation-marker")).toHaveAttribute("data-ply", String(ply));
         expect(screen.getByRole("region", { name: "Game totals" }).textContent).toBe(totals);
+        expect(screen.getByRole("table", { name: "Compare models" }).textContent).toBe(seats);
         const commentary = screen.getByRole("region", {
           name: "Commentary & move details",
           hidden: true,

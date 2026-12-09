@@ -169,6 +169,10 @@ test("stored estimates compare identical seats, include retries and follow live 
   page,
 }, testInfo) => {
   let release: (() => void) | undefined;
+  await page.setViewportSize({
+    width: page.viewportSize()!.width,
+    height: testInfo.project.use.isMobile ? 844 : 900,
+  });
   await page.route("**/ai-turn", async (route) => {
     await new Promise<void>((resolve) => {
       release = resolve;
@@ -189,25 +193,26 @@ test("stored estimates compare identical seats, include retries and follow live 
   await expect(page.getByRole("heading", { name: "Game paused", exact: true })).toBeVisible();
   await page.getByRole("tab", { name: "Analysis", exact: true }).click();
   const game = page.getByRole("region", { name: "Game totals", exact: true });
+  const comparison = page.getByRole("table", { name: "Compare models" });
+  const costRow = comparison.getByRole("row", { name: /^Estimated cost \(USD\)/ });
+  const costs = costRow.getByRole("cell");
   await expect(game.getByText("$0.0024", { exact: true })).toBeVisible();
-  await expect(
-    page
-      .getByRole("region", { name: "Black totals", exact: true })
-      .getByText("No attempts recorded", { exact: true }),
-  ).toBeVisible();
+  await expect(costs.nth(1).getByText("No attempts recorded", { exact: true })).toBeVisible();
   await page.unroute("**/ai-turn");
   await page.getByLabel("Delay between moves").selectOption("500");
   await page.getByRole("button", { name: "Resume", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Black wins by checkmate" })).toBeVisible();
   await expect(game.getByText("$0.006", { exact: true })).toBeVisible();
-  const white = page.getByRole("region", { name: "White totals", exact: true });
-  const black = page.getByRole("region", { name: "Black totals", exact: true });
-  await white.scrollIntoViewIfNeeded();
-  await expect(white.getByText("$0.0036", { exact: true })).toBeInViewport();
-  await black.scrollIntoViewIfNeeded();
-  await expect(black.getByText("$0.0024", { exact: true })).toBeInViewport();
-  for (const seat of [white, black]) {
-    await expect(seat.getByText("OpenAI · gpt-4.1-mini-2025-04-14", { exact: true })).toBeVisible();
+  await expect(costs).toHaveText(["$0.0036", "$0.0024"]);
+  await costRow.scrollIntoViewIfNeeded();
+  for (const cell of await costs.all()) await expect(cell).toBeInViewport({ ratio: 1 });
+  for (const color of ["White", "Black"]) {
+    await expect(
+      comparison.getByRole("columnheader", {
+        name: `${color} OpenAI · gpt-4.1-mini-2025-04-14`,
+        exact: true,
+      }),
+    ).toBeVisible();
   }
   const response = await page.request.get(`${API_ORIGIN}/games/${gameId}/invocations`);
   const records = gameInvocationsSchema.parse(await response.json());
@@ -221,6 +226,7 @@ test("stored estimates compare identical seats, include retries and follow live 
   await expect(commentary.getByText("Initial position · no move selected.")).toBeVisible();
   await page.getByRole("tab", { name: "Analysis", exact: true }).click();
   await expect(game.getByText("$0.006", { exact: true })).toBeVisible();
+  await expect(costs).toHaveText(["$0.0036", "$0.0024"]);
   await page.getByRole("button", { name: "Next", exact: true }).click();
   await showCommentary(page);
   await expect(commentary.getByText("$0.0024", { exact: true })).toBeVisible();
@@ -235,10 +241,17 @@ test("stored estimates compare identical seats, include retries and follow live 
   );
   await page.getByRole("tab", { name: "Analysis", exact: true }).click();
   await expect(game.getByText("$0.006", { exact: true })).toBeVisible();
-  await game.scrollIntoViewIfNeeded();
-  await expect(game.getByText("$0.006", { exact: true })).toBeInViewport();
+  await costRow.scrollIntoViewIfNeeded();
+  await expect(costs.nth(0)).toBeInViewport({ ratio: 1 });
+  await expect(costs.nth(1)).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: testInfo.outputPath("cost-comparison.png"), scale: "css" });
+  const analysis = page.getByRole("tabpanel", { name: "Analysis", exact: true });
+  const methodology = analysis.getByText("How totals are calculated", { exact: true });
+  const estimateBasis = analysis.getByText(/^USD estimates use stored standard list prices/);
+  await expect(estimateBasis).toBeHidden();
+  await methodology.press("Enter");
+  await expect(estimateBasis).toBeVisible();
   expect((await new AxeBuilder({ page }).include("#arena-match").analyze()).violations).toEqual([]);
-  await page.screenshot({ path: testInfo.outputPath("cost-comparison.png"), fullPage: true });
 });
 
 test("incomplete billing keeps known details while game and seat estimates are unavailable", async ({
@@ -255,7 +268,10 @@ test("incomplete billing keeps known details while game and seat estimates are u
   await expect(game.getByText("Service tier unknown", { exact: true })).toBeVisible();
   await expect(
     page
-      .getByRole("region", { name: "Black totals", exact: true })
+      .getByRole("table", { name: "Compare models" })
+      .getByRole("row", { name: /^Estimated cost \(USD\)/ })
+      .getByRole("cell")
+      .nth(1)
       .getByText("Estimated for 0 of 2 attempts", { exact: true }),
   ).toBeVisible();
   await page.getByRole("button", { name: "First", exact: true }).click();
@@ -493,7 +509,7 @@ for (const human of [undefined, "white", "black"] as const) {
     const analysis = page.getByRole("tab", { name: "Analysis", exact: true });
     await activate(analysis, touch);
     await expect(analysis).toHaveAttribute("aria-selected", "true");
-    const totals = page.getByRole("region", { name: "Operational totals" });
+    const totals = page.getByRole("region", { name: "Compare models" });
     const count = totals
       .getByRole("region", { name: "Game totals", exact: true })
       .getByText(/^Recorded attempts:/);
@@ -541,9 +557,9 @@ test("accepted-move commentary follows replay; Analysis shows totals and Events 
     "aria-selected",
     "true",
   );
-  await expect(page.getByRole("region", { name: "Operational totals" })).toBeHidden();
+  await expect(page.getByRole("region", { name: "Compare models" })).toBeHidden();
   await page.getByRole("tab", { name: "Analysis", exact: true }).click();
-  const totals = page.getByRole("region", { name: "Operational totals" });
+  const totals = page.getByRole("region", { name: "Compare models" });
   await expect(totals.getByText("Recorded attempts: 6", { exact: true })).toBeVisible();
   const gameTotals = totals.getByRole("region", { name: "Game totals", exact: true });
   await expect(gameTotals.getByText("Unavailable", { exact: true })).toHaveCount(4);
@@ -621,6 +637,10 @@ test("accepted-move commentary follows replay; Analysis shows totals and Events 
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
     );
+    const panel = page.getByRole("tabpanel", { name: /^Analysis/ });
+    expect(await panel.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
+      true,
+    );
     await page.getByRole("button", { name: /^Refresh details/ }).scrollIntoViewIfNeeded();
     await expect(page.getByRole("button", { name: /^Refresh details/ })).toBeVisible();
   }
@@ -662,7 +682,7 @@ test("provider pause keeps the invalid budget and attempt history through manual
   await page.goto(previousUrl);
   await expect(page.getByRole("heading", { name: "Game stopped", exact: true })).toBeVisible();
   await page.getByRole("tab", { name: "Analysis", exact: true }).click();
-  const totals = page.getByRole("region", { name: "Operational totals" });
+  const totals = page.getByRole("region", { name: "Compare models" });
   const gameTotals = totals.getByRole("region", { name: "Game totals", exact: true });
   await expect(gameTotals.getByText("Recorded attempts: 3", { exact: true })).toBeVisible();
   expect(await (await page.request.get(`${API_ORIGIN}/games/${gameId}/pgn`)).json()).toEqual(

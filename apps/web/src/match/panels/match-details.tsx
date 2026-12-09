@@ -49,15 +49,6 @@ export function MatchDetails({
       }
       analysis={
         <div className="grid gap-6">
-          {evaluation ? (
-            <EvaluationPanel
-              view={evaluation.view}
-              selectedPly={state.replay ? state.replayPly : snapshot.moves.length}
-              moves={snapshot.moves}
-              onSelect={state.replay ? (ply) => controller.selectPly(ply) : undefined}
-              onRetrySave={evaluation.onRetrySave}
-            />
-          ) : null}
           <TelemetryPanel
             details={details}
             records={state.invocations}
@@ -68,6 +59,15 @@ export function MatchDetails({
               void controller.loadInvocations();
             }}
           />
+          {evaluation ? (
+            <EvaluationPanel
+              view={evaluation.view}
+              selectedPly={state.replay ? state.replayPly : snapshot.moves.length}
+              moves={snapshot.moves}
+              onSelect={state.replay ? (ply) => controller.selectPly(ply) : undefined}
+              onRetrySave={evaluation.onRetrySave}
+            />
+          ) : null}
         </div>
       }
       events={
