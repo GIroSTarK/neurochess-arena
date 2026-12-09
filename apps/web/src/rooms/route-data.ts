@@ -134,13 +134,13 @@ export function roomRouteData(
   };
   const loader = (kind: "setup" | "join") =>
     protectedLoader(async ({ request }): Promise<RoomEntryData | null> => {
-      const lifetime = memory.signal;
       const resolved = await runtime.resolvePublicIdentity(request.signal, true);
       generation = resolved.generation;
       const { access, identity } = resolved;
+      // Resolving the session can clear room memory and replace its signal.
       const signal = AbortSignal.any([
         request.signal,
-        lifetime,
+        memory.signal,
         ...(identity ? [identity.signal] : []),
       ]);
       const cancelled = () => signal.aborted;

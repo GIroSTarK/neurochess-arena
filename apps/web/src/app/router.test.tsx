@@ -56,6 +56,26 @@ describe("Data router integration", () => {
     http.assertNoUnexpectedRequests();
   });
 
+  it("opens Private rooms from Sandbox on both the first visit and a return visit", async () => {
+    http = createHttpMock({
+      "GET /ready": () => jsonResponse({ status: "ready" }),
+      "GET /sandbox/games/unfinished": () => jsonResponse({ snapshot: null }),
+      "GET /api/auth/get-session": () => jsonResponse(roomSession),
+      "GET /profile": () => jsonResponse(roomProfile),
+      "GET /games/unfinished": () => jsonResponse({ game: null }),
+    });
+    vi.stubGlobal("fetch", http.fetch);
+    renderApp(options, { initialEntries: ["/sandbox"] });
+    await screen.findByRole("button", { name: "Start sandbox" });
+    await userEvent.click(screen.getByRole("link", { name: "Private rooms" }));
+    expect(await screen.findByRole("button", { name: "Create room" })).toBeVisible();
+
+    await userEvent.click(screen.getByRole("link", { name: "Sandbox" }));
+    await screen.findByRole("button", { name: "Start sandbox" });
+    await userEvent.click(screen.getByRole("link", { name: "Private rooms" }));
+    expect(await screen.findByRole("button", { name: "Create room" })).toBeVisible();
+  });
+
   it("offers sign-in when the account expires during unfinished-game discovery in Rooms", async () => {
     let signedIn = true;
     http = createHttpMock({
