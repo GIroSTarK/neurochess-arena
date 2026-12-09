@@ -82,7 +82,7 @@ export function parameterErrors(seat: SeatSetupState): (keyof AiParameters)[] {
   });
 }
 
-function configuredSeat(seat: SeatSetupState): AiSeat | null {
+export function configuredSeat(seat: SeatSetupState): AiSeat | null {
   const model = selectedModel(seat);
   if (
     !seat.keyReady ||

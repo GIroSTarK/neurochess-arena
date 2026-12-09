@@ -612,6 +612,8 @@ export const en = {
       unknown: "Move support is unknown. You can try this model; provider failures pause the game.",
     },
     advanced: "Advanced parameters",
+    finishSeat: "Done with {{color}}",
+    editSeat: "Edit {{color}}",
     noParameters: "Select a model with advertised parameters to adjust its settings.",
     parameterDefaults: "Optional. Leave blank to use the provider's defaults.",
     providerDefault: "Provider default",

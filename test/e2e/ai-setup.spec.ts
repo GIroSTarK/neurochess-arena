@@ -32,6 +32,106 @@ async function configure(page: Page, color: "White" | "Black", search = "model-a
 // Headless Chromium otherwise hides the native scrollbar used by the regression test.
 test.use({ launchOptions: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
 
+test("stacked AI seats keep independent mounted fields through Done, Edit and desktop resize", async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  const white = await configure(page, "White");
+  const black = await configure(page, "Black");
+  const whiteKey = white.getByLabel("API key", { exact: true });
+  const originalKey = await whiteKey.elementHandle();
+  const start = page.getByRole("button", { name: "Start game" });
+  const before = await start.evaluate((button) => button.getBoundingClientRect().top + scrollY);
+  const editWhite = white.getByRole("button", { name: "Edit White" });
+  const doneWhite = white.getByRole("button", { name: "Done with White" });
+  const advancedWhite = white.getByText("Advanced parameters", { exact: true });
+  await advancedWhite.press("Tab");
+  await expect(doneWhite).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(editWhite).toBeFocused();
+  await expect(whiteKey).toBeHidden();
+  await expect(
+    white.getByText("Model A (test fixture)", { exact: true }).filter({ visible: true }),
+  ).toBeVisible();
+  await black.getByText("Advanced parameters", { exact: true }).click();
+  const tokens = black.getByLabel("Maximum output tokens", { exact: true });
+  await tokens.fill("512");
+  await black.getByRole("button", { name: "Done with Black" }).press("Enter");
+  await expect(start).toBeEnabled();
+  expect(
+    await start.evaluate((button) => button.getBoundingClientRect().top + scrollY),
+  ).toBeLessThan(before);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({
+    path: testInfo.outputPath("setup-summaries-390.png"),
+    fullPage: true,
+    scale: "css",
+  });
+
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "200%";
+  });
+  await page.keyboard.press("Shift+Tab");
+  await expect(editWhite).toBeFocused();
+  await page.keyboard.press("Enter");
+  const provider = white.getByLabel("Provider", { exact: true });
+  await expect(provider).toBeFocused();
+  await expect(provider).toBeInViewport({ ratio: 1 });
+  await expect(whiteKey).toHaveAttribute("type", "password");
+  await expect(whiteKey).toHaveValue("White-fixture-sentinel");
+  await expect(white.getByRole("combobox", { name: "Model", exact: true })).toHaveValue(
+    "Model A (test fixture)",
+  );
+  await expect(tokens).toBeHidden();
+  await white.getByRole("button", { name: "Show key" }).click();
+  await expect(whiteKey).toHaveAttribute("type", "text");
+  await advancedWhite.press("Tab");
+  await expect(doneWhite).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(editWhite).toBeFocused();
+  await expect(editWhite).toBeInViewport({ ratio: 1 });
+  expect(await editWhite.evaluate((button) => getComputedStyle(button).outlineStyle)).not.toBe(
+    "none",
+  );
+  for (const width of [320, 768, 1024]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect(editWhite).toBeVisible();
+    await expect(whiteKey).toBeHidden();
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+    ).toBeLessThanOrEqual(1);
+  }
+
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "100%";
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(editWhite).toBeHidden();
+  await expect(provider).toBeFocused();
+  await expect(whiteKey).toBeVisible();
+  await expect(whiteKey).toHaveAttribute("type", "password");
+  expect(await whiteKey.evaluate((key, original) => key === original, originalKey)).toBe(true);
+  await expect(tokens).toBeVisible();
+  await expect(tokens).toHaveValue("512");
+  const whiteBox = (await white.boundingBox())!;
+  const blackBox = (await black.boundingBox())!;
+  expect(whiteBox.y).toBe(blackBox.y);
+  expect(whiteBox.width).toBeCloseTo(blackBox.width, 0);
+  await black.getByText("Advanced parameters", { exact: true }).click();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({
+    path: testInfo.outputPath("setup-columns-1440.png"),
+    fullPage: true,
+    scale: "css",
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByLabel("Game mode").selectOption("ai_vs_human");
+  await expect(black.getByRole("button", { name: /Done with|Edit Black/ })).toHaveCount(0);
+  await expect(black.getByLabel("API key", { exact: true })).toHaveValue("Black-fixture-sentinel");
+  await expect(start).toBeEnabled();
+});
+
 test("model discovery groups results by capability and keeps unavailable models inspectable", async ({
   page,
   isMobile,

@@ -1,5 +1,5 @@
 import type { ChessColor, GameDetails } from "@neurochess/contracts";
-import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 
 import { providerFailureMessage } from "../api/ai-messages";
@@ -19,7 +19,13 @@ import {
   type SetupCredentials,
   type SetupEntry,
 } from "./controller";
-import { parameterErrors, selectedModel, type SetupIssue, validateSetup } from "./state";
+import {
+  configuredSeat,
+  parameterErrors,
+  selectedModel,
+  type SetupIssue,
+  validateSetup,
+} from "./state";
 
 /** The page owner supplies the credential lifetime and takes responsibility for the created game. */
 export function ArenaSetupScreen({
@@ -43,6 +49,16 @@ export function ArenaSetupScreen({
   const [controller] = useState(() => new SetupController(api, credentials));
   const [initialEntry] = useState(entry);
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
+  const [stackedSeats, setStackedSeats] = useState(true);
+  const observeColumns = useCallback((grid: HTMLDivElement | null) => {
+    if (!grid || typeof ResizeObserver === "undefined") return;
+    const measure = () =>
+      setStackedSeats(getComputedStyle(grid).gridTemplateColumns.split(" ").length === 1);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(grid);
+    return () => observer.disconnect();
+  }, []);
   useLayoutEffect(() => controller.connect(initialEntry), [controller, initialEntry]);
   useEffect(() => {
     if (savedCredentials?.phase === "ready") {
@@ -213,6 +229,7 @@ export function ArenaSetupScreen({
             <p className="text-label text-text-secondary">{t("credentials.guestHint")}</p>
           ) : null}
           <div
+            ref={observeColumns}
             className={
               state.mode === "ai_vs_ai"
                 ? "grid min-w-0 gap-6 lg:grid-cols-2 lg:gap-8"
@@ -229,6 +246,9 @@ export function ArenaSetupScreen({
                   key={color}
                   color={color}
                   {...seat}
+                  canFinish={
+                    state.mode === "ai_vs_ai" && stackedSeats && configuredSeat(seat) !== null
+                  }
                   disabled={state.phase !== "editing"}
                   loading={seat.discovery === "loading"}
                   loaded={seat.discovery === "loaded"}

@@ -51,7 +51,7 @@ function fixture(models = setupModels, saved?: readonly CredentialMetadata[]) {
   });
   const onCreated = vi.fn();
   const onReturnToGame = vi.fn();
-  const view = renderRouteScreen(
+  const setupScreen = (choices = saved) => (
     <StrictMode>
       <ArenaSetupScreen
         api={createAiApi("https://api.example.test", { fetch })}
@@ -61,19 +61,27 @@ function fixture(models = setupModels, saved?: readonly CredentialMetadata[]) {
 
         onCreated={onCreated}
         onReturnToGame={onReturnToGame}
-        {...(saved
+        {...(choices
           ? {
               savedCredentials: {
-                credentials: saved,
+                credentials: choices,
                 phase: "ready" as const,
                 onRefresh: () => undefined,
               },
             }
           : {})}
       />
-    </StrictMode>,
+    </StrictMode>
   );
-  return { ...view, credentials, fetch, onCreated, onReturnToGame };
+  const view = renderRouteScreen(setupScreen());
+  return {
+    ...view,
+    credentials,
+    fetch,
+    onCreated,
+    onReturnToGame,
+    updateSaved: (choices: readonly CredentialMetadata[]) => view.rerender(setupScreen(choices)),
+  };
 }
 
 it("uses independently chosen saved and session credentials without returning saved plaintext", async () => {
@@ -148,6 +156,53 @@ async function selectModel(color: "White" | "Black", { keyboard = false } = {}) 
 }
 
 describe("Arena setup presentation and validated API handoff", () => {
+  it("masks a revealed key when finishing its seat and preserves the input through Edit", async () => {
+    fixture();
+    const { user, seat } = await selectModel("White");
+    const key = seat.getByLabelText("API key");
+    await user.click(seat.getByRole("button", { name: "Show key" }));
+    expect(key).toHaveAttribute("type", "text");
+    await user.click(seat.getByRole("button", { name: "Done with White" }));
+    expect(key).not.toBeVisible();
+    expect(key).toHaveAttribute("type", "password");
+    await user.click(seat.getByRole("button", { name: "Edit White" }));
+    expect(seat.getByLabelText("API key")).toBe(key);
+    expect(key).toHaveAttribute("type", "password");
+    expect(key).toHaveValue("White-key-sentinel");
+  });
+
+  it("reopens a finished seat when its saved key disappears, even while the other seat blocks Start", async () => {
+    const { updateSaved } = fixture(setupModels, [
+      {
+        credentialId: GAME_ID,
+        provider: "openai",
+        label: "Black saved",
+        maskedSuffix: "1234",
+        createdAt: "2026-10-01T00:00:00.000Z",
+      },
+    ]);
+    const user = userEvent.setup();
+    const black = within(screen.getByRole("group", { name: "Black" }));
+    await user.selectOptions(black.getByLabelText("Credential source"), GAME_ID);
+    await user.click(black.getByRole("button", { name: "Load models" }));
+    await user.click(black.getByRole("combobox", { name: "Model" }));
+    await user.click(black.getByRole("option", { name: /^Model A/ }));
+    await user.click(black.getByRole("button", { name: "Done with Black" }));
+    expect(black.getByLabelText("Credential source")).not.toBeVisible();
+    expect(black.getByRole("button", { name: "Edit Black" })).toHaveFocus();
+
+    updateSaved([]);
+    expect(black.getByLabelText("Credential source")).toBeVisible();
+    expect(black.getByLabelText("API key")).toHaveAttribute("aria-invalid", "true");
+    expect(black.queryByRole("button", { name: "Edit Black" })).not.toBeInTheDocument();
+    expect(black.getByLabelText("Provider")).toHaveFocus();
+    const { seat } = await selectModel("Black");
+    expect(seat.getByLabelText("API key")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Start game" })).toHaveAccessibleDescription(
+      /^White/,
+    );
+  });
+
   it("explains the AI match, guest history and each key’s lifetime before setup", () => {
     fixture();
     expect(

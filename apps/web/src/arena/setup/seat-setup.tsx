@@ -5,11 +5,12 @@ import {
   type ChessColor,
   type ModelDescriptor,
 } from "@neurochess/contracts";
-import { useId, useState } from "react";
+import { useCallback, useId, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { PieceIcon } from "../../board/piece-icon";
 import { Button } from "../../ui/button";
+import { cx } from "../../ui/cx";
 import { inputFieldClass } from "../../ui/input-styles";
 import { SecretInput } from "../../ui/secret-input";
 import { Select } from "../../ui/select";
@@ -24,6 +25,7 @@ export interface SeatSetupProps {
   readonly keyReady: boolean;
   readonly keyInvalid: boolean;
   readonly disabled: boolean;
+  readonly canFinish: boolean;
   readonly loading: boolean;
   readonly loaded: boolean;
   readonly models: readonly ModelDescriptor[];
@@ -47,86 +49,144 @@ export function SeatSetup(props: SeatSetupProps) {
   const { t } = useTranslation();
   const id = useId();
   const model = props.models.find((model) => model.id === props.modelId);
+  const color = t(`players.${props.color}`);
+  const [collapsed, setCollapsed] = useState(false);
+  const [maskEpoch, setMaskEpoch] = useState(0);
+  if (collapsed && !props.canFinish) setCollapsed(false);
+  const providerField = useRef<HTMLSelectElement>(null);
+  const pendingFocus = useRef<HTMLElement | null>(null);
+  const toggleRef = useCallback((button: HTMLButtonElement | null) => {
+    if (!button) return;
+    return () => {
+      // Resizing or invalidation can remove the focused Edit/Done button.
+      if (document.activeElement === button) pendingFocus.current = providerField.current;
+    };
+  }, []);
+  useLayoutEffect(() => {
+    const target = pendingFocus.current;
+    pendingFocus.current = null;
+    target?.focus();
+    target?.scrollIntoView({ block: "nearest" });
+  }, [collapsed, props.canFinish]);
   return (
-    <fieldset className="grid min-w-0 content-start gap-4">
-      <legend className="sr-only">{t(`players.${props.color}`)}</legend>
+    <fieldset
+      className={
+        collapsed
+          ? "flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-divider pb-3"
+          : "grid min-w-0 content-start gap-4"
+      }
+    >
+      <legend className="sr-only">{color}</legend>
       <div
         aria-hidden="true"
-        className="flex w-full items-center gap-3 border-b border-divider pb-3 text-section font-semibold"
+        className={cx(
+          "flex items-center gap-3 font-semibold",
+          collapsed ? "text-label" : "w-full border-b border-divider pb-3 text-section",
+        )}
       >
         <PieceIcon color={props.color} kind="k" className="size-6 shrink-0" />
-        {t(`players.${props.color}`)}
+        {color}
       </div>
-      <div className="grid min-w-0 gap-2 text-label">
-        <label htmlFor={`${id}-provider`}>{t("setup.provider")}</label>
-        <Select
-          id={`${id}-provider`}
-          value={props.provider}
+      {collapsed ? <p className="min-w-0 flex-[1_1_8rem] text-label">{model?.name}</p> : null}
+      <div id={`${id}-fields`} hidden={collapsed} className="grid min-w-0 gap-4">
+        <div className="grid min-w-0 gap-2 text-label">
+          <label htmlFor={`${id}-provider`}>{t("setup.provider")}</label>
+          <Select
+            ref={providerField}
+            id={`${id}-provider`}
+            value={props.provider}
+            aria-disabled={props.disabled}
+            onChange={(event) => {
+              const provider = aiProviderSchema.safeParse(event.target.value);
+              if (!props.disabled && provider.success) props.onProvider(provider.data);
+            }}
+          >
+            {aiProviderSchema.options.map((provider) => (
+              <option key={provider} value={provider}>
+                {t(`setup.providers.${provider}`)}
+              </option>
+            ))}
+          </Select>
+        </div>
+        {props.savedCredentials ? (
+          <CredentialSource
+            provider={props.provider}
+            value={props.credential ?? "session"}
+            saved={props.savedCredentials}
+            disabled={props.disabled}
+            errorId={
+              props.keyInvalid && props.credential !== "session" ? `${id}-status` : undefined
+            }
+            onChange={(value) => props.onCredential?.(value)}
+          />
+        ) : null}
+        {!props.credential || props.credential === "session" ? (
+          <SecretField
+            key={props.keyEpoch}
+            {...props}
+            maskEpoch={maskEpoch}
+            descriptionId={`${id}-status`}
+          />
+        ) : null}
+        <div className="grid gap-2">
+          <Button
+            variant="secondary"
+            aria-disabled={props.disabled || props.loading || !props.keyReady}
+            aria-describedby={`${id}-status`}
+            onClick={props.onDiscover}
+          >
+            {t(
+              props.loading
+                ? "setup.loading"
+                : props.loaded
+                  ? "setup.refreshModels"
+                  : "setup.loadModels",
+            )}
+          </Button>
+          <p
+            id={`${id}-status`}
+            className={props.error ? "text-body text-danger" : "text-body text-text-secondary"}
+          >
+            {props.message}
+          </p>
+        </div>
+        <ModelPicker
+          models={props.models}
+          modelId={props.modelId}
+          unavailable={props.disabled || !props.loaded || props.models.length === 0}
+          onSelect={props.onModel}
+        />
+        <details className="min-w-0 border-t border-divider pt-3">
+          <summary className="min-h-target cursor-pointer py-2 text-label">
+            {t("setup.advanced")}
+          </summary>
+          <Parameters key={`${props.provider}-${props.modelId}`} {...props} model={model} />
+        </details>
+      </div>
+      {props.canFinish ? (
+        <Button
+          ref={toggleRef}
+          variant="secondary"
+          className="justify-self-start"
+          aria-expanded={!collapsed}
+          aria-controls={`${id}-fields`}
           aria-disabled={props.disabled}
-          onChange={(event) => {
-            const provider = aiProviderSchema.safeParse(event.target.value);
-            if (!props.disabled && provider.success) props.onProvider(provider.data);
+          onClick={(event) => {
+            pendingFocus.current = collapsed ? providerField.current : event.currentTarget;
+            if (!collapsed) setMaskEpoch((epoch) => epoch + 1);
+            setCollapsed(!collapsed);
           }}
         >
-          {aiProviderSchema.options.map((provider) => (
-            <option key={provider} value={provider}>
-              {t(`setup.providers.${provider}`)}
-            </option>
-          ))}
-        </Select>
-      </div>
-      {props.savedCredentials ? (
-        <CredentialSource
-          provider={props.provider}
-          value={props.credential ?? "session"}
-          saved={props.savedCredentials}
-          disabled={props.disabled}
-          errorId={props.keyInvalid && props.credential !== "session" ? `${id}-status` : undefined}
-          onChange={(value) => props.onCredential?.(value)}
-        />
-      ) : null}
-      {!props.credential || props.credential === "session" ? (
-        <SecretField key={props.keyEpoch} {...props} descriptionId={`${id}-status`} />
-      ) : null}
-      <div className="grid gap-2">
-        <Button
-          variant="secondary"
-          aria-disabled={props.disabled || props.loading || !props.keyReady}
-          aria-describedby={`${id}-status`}
-          onClick={props.onDiscover}
-        >
-          {t(
-            props.loading
-              ? "setup.loading"
-              : props.loaded
-                ? "setup.refreshModels"
-                : "setup.loadModels",
-          )}
+          {t(collapsed ? "setup.editSeat" : "setup.finishSeat", { color })}
         </Button>
-        <p
-          id={`${id}-status`}
-          className={props.error ? "text-body text-danger" : "text-body text-text-secondary"}
-        >
-          {props.message}
-        </p>
-      </div>
-      <ModelPicker
-        models={props.models}
-        modelId={props.modelId}
-        unavailable={props.disabled || !props.loaded || props.models.length === 0}
-        onSelect={props.onModel}
-      />
-      <details className="min-w-0 border-t border-divider pt-3">
-        <summary className="min-h-target cursor-pointer py-2 text-label">
-          {t("setup.advanced")}
-        </summary>
-        <Parameters key={`${props.provider}-${props.modelId}`} {...props} model={model} />
-      </details>
+      ) : null}
     </fieldset>
   );
 }
 
-function SecretField(props: SeatSetupProps & { readonly descriptionId: string }) {
+function SecretField(
+  props: SeatSetupProps & { readonly descriptionId: string; readonly maskEpoch: number },
+) {
   const { t } = useTranslation();
   const id = useId();
   return (
@@ -136,6 +196,7 @@ function SecretField(props: SeatSetupProps & { readonly descriptionId: string })
       </label>
       <SecretInput
         id={id}
+        maskEpoch={props.maskEpoch}
         showLabel={t("setup.showKey")}
         hideLabel={t("setup.hideKey")}
         autoComplete="off"
