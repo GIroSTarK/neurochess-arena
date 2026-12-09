@@ -17,7 +17,7 @@ describe("saved credential label interpolation", () => {
           "--eval",
           `import { createWebI18n } from './apps/web/src/i18n/index.ts';
            process.stdout.write(JSON.stringify(createWebI18n().t('credentials.revokeLabel', {
-             label: ${JSON.stringify(label)}
+             provider: 'OpenAI', label: ${JSON.stringify(label)}, maskedDetail: 'Ends in 1234'
            })));`,
         ],
         {
@@ -27,7 +27,7 @@ describe("saved credential label interpolation", () => {
           maxBuffer: 16_384,
         },
       );
-      expect(JSON.parse(output)).toBe(`Revoke key: ${label}`);
+      expect(JSON.parse(output)).toBe(`Revoke OpenAI key ${label} · Ends in 1234`);
     },
     10_000,
   );

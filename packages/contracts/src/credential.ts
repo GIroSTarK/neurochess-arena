@@ -17,7 +17,7 @@ export const credentialSaveRequestSchema = z
     label: labelSchema,
     apiKey: sessionApiKeySchema,
   })
-  .refine((value) => !value.label.includes(value.apiKey));
+  .refine((value) => !value.apiKey || !value.label.includes(value.apiKey), { path: ["label"] });
 export const credentialMetadataSchema = z.strictObject({
   credentialId: z.uuid(),
   provider: aiProviderSchema,

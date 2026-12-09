@@ -16,6 +16,8 @@ export async function saveCredential(
   const optIn = page.getByRole("checkbox", { name: "Save this key to my account" });
   await expect(optIn).not.toBeChecked();
   await optIn.check();
+  const labels = page.getByText(label, { exact: true });
+  const previousCount = await labels.count();
   const saving = page.waitForResponse(
     (response) =>
       response.url() === API_ORIGIN + "/credentials" && response.request().method() === "POST",
@@ -24,7 +26,7 @@ export async function saveCredential(
   const response = await saving;
   expect(response.status()).toBe(201);
   const result = credentialMetadataSchema.parse(await response.json());
-  await expect(page.getByText(label, { exact: true })).toBeVisible();
+  await expect(labels).toHaveCount(previousCount + 1);
   await expect(page.getByLabel("API key", { exact: true })).toHaveValue("");
   await expect(optIn).not.toBeChecked();
   return result;

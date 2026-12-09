@@ -47,8 +47,8 @@ describe("credential settings", () => {
     refreshed = true;
     await userEvent.click(screen.getByRole("button", { name: "Refresh saved keys" }));
     await screen.findByText("Arena key");
-    expect(screen.getByText("Revoke key", { exact: true })).toHaveAccessibleName(
-      "Revoke key: Arena key",
+    expect(screen.getByText("Revoke", { exact: true })).toHaveAccessibleName(
+      "Revoke OpenAI key Arena key · Ends in 1234",
     );
     expect(screen.getByLabelText("API key", { exact: true })).toBe(input);
     expect(input).toHaveValue("draft-refresh-canary");
@@ -87,13 +87,13 @@ describe("credential settings", () => {
         { initialEntries: ["/account/credentials"] },
       );
       const fill = async () => {
-        await userEvent.type(await screen.findByLabelText("Label"), "Arena key");
         await userEvent.type(
           screen.getByLabelText("API key", { exact: true }),
           "save-fixture-1234",
         );
         await userEvent.click(screen.getByRole("checkbox"));
       };
+      await userEvent.type(await screen.findByLabelText("Label"), "Arena key");
       await fill();
       await userEvent.click(screen.getByRole("button", { name: "Save key" }));
       await waitFor(() => expect(ids).toHaveLength(1));
@@ -103,7 +103,7 @@ describe("credential settings", () => {
         await screen.findByText(/Key saved/);
         expect(ids).toHaveLength(1);
       } else {
-        await screen.findByText(/The operation could not be confirmed/);
+        await screen.findByText(/We couldn’t confirm the save/);
         await fill();
         await waitFor(() =>
           expect(screen.getByRole("button", { name: "Save key" })).toHaveAttribute(
@@ -138,7 +138,10 @@ describe("credential settings", () => {
     );
     await userEvent.click(screen.getByRole("checkbox"));
     await userEvent.click(screen.getByRole("button", { name: "Save key" }));
-    await screen.findByRole("alert");
+    const label = screen.getByLabelText("Label");
+    expect(label).toHaveFocus();
+    expect(label).toHaveAttribute("aria-invalid", "true");
+    expect(label).toHaveAccessibleDescription("Enter a label for this key.");
     expect(screen.getByLabelText("API key", { exact: true })).toHaveValue("save-fixture-1234");
     expect(screen.getByRole("checkbox")).toBeChecked();
     expect(http.fetch.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
@@ -147,6 +150,94 @@ describe("credential settings", () => {
     await screen.findByText(/Key saved/);
     expect(screen.getByLabelText("API key", { exact: true })).toHaveValue("");
     expect(screen.getByRole("checkbox")).not.toBeChecked();
+    http.assertNoUnexpectedRequests();
+  });
+
+  it("identifies both invalid fields and focuses the first remaining correction", async () => {
+    const http = createHttpMock({
+      "GET /api/auth/get-session": () => jsonResponse(session),
+      "GET /profile": () => jsonResponse(profile),
+      "GET /credentials": () => jsonResponse({ credentials: [] }),
+    });
+    vi.stubGlobal("fetch", http.fetch);
+    renderApp(
+      { apiBaseUrl: "http://localhost:3001", sandboxEnabled: false },
+      { initialEntries: ["/account/credentials"] },
+    );
+    const key = await screen.findByLabelText("API key", { exact: true });
+    const label = screen.getByLabelText("Label");
+    const submit = screen.getByRole("button", { name: "Save key" });
+    await userEvent.click(key);
+    await userEvent.tab();
+    expect(key).toHaveAttribute("aria-invalid", "false");
+    await userEvent.click(screen.getByRole("checkbox"));
+    await userEvent.click(submit);
+    expect(label).toHaveFocus();
+    expect(label).toHaveAccessibleDescription("Enter a label for this key.");
+    expect(key).toHaveAttribute("aria-invalid", "true");
+    expect(key).toHaveAccessibleDescription("Enter an API key without spaces or line breaks.");
+    await userEvent.type(label, "Comparison budget");
+    await userEvent.type(key, "invalid key");
+    await userEvent.click(submit);
+    expect(label).toHaveAttribute("aria-invalid", "false");
+    expect(key).toHaveFocus();
+    await userEvent.clear(key);
+    await userEvent.type(key, "budget");
+    await userEvent.click(submit);
+    expect(label).toHaveFocus();
+    expect(label).toHaveAccessibleDescription("Keep the API key out of the label.");
+    expect(key).toHaveAttribute("aria-invalid", "false");
+    http.assertNoUnexpectedRequests();
+  });
+
+  it("retains only provider and label across a 503 and requires fresh consent for the same save ID", async () => {
+    const pending = Promise.withResolvers<Response>();
+    const ids: string[] = [];
+    const http = createHttpMock({
+      "GET /api/auth/get-session": () => jsonResponse(session),
+      "GET /profile": () => jsonResponse(profile),
+      "GET /credentials": () => jsonResponse({ credentials: [] }),
+      "POST /credentials": (init) => {
+        const body = JSON.parse(requestBody(init)) as typeof saved;
+        ids.push(body.credentialId);
+        return ids.length === 1
+          ? pending.promise
+          : jsonResponse({ ...saved, credentialId: body.credentialId }, 201);
+      },
+    });
+    vi.stubGlobal("fetch", http.fetch);
+    renderApp(
+      { apiBaseUrl: "http://localhost:3001", sandboxEnabled: false },
+      { initialEntries: ["/account/credentials"] },
+    );
+    const provider = await screen.findByLabelText("Provider");
+    const label = screen.getByLabelText("Label");
+    const key = screen.getByLabelText("API key", { exact: true });
+    const consent = screen.getByRole("checkbox");
+    await userEvent.selectOptions(provider, "anthropic");
+    await userEvent.type(label, "Comparison budget");
+    await userEvent.type(key, "fixture-1234");
+    await userEvent.click(screen.getByRole("button", { name: "Show key" }));
+    await userEvent.click(consent);
+    await userEvent.click(screen.getByRole("button", { name: "Save key" }));
+    await waitFor(() => expect(ids).toHaveLength(1));
+    expect(key).toHaveValue("");
+    expect(key).toHaveAttribute("type", "password");
+    expect(consent).not.toBeChecked();
+    await act(async () => pending.resolve(errorResponse("CREDENTIAL_UNAVAILABLE", 503)));
+    await screen.findByText(/We couldn’t confirm the save/);
+    expect(provider).toHaveValue("anthropic");
+    expect(label).toHaveValue("Comparison budget");
+    await userEvent.type(key, "replacement-fixture");
+    const submit = screen.getByRole("button", { name: "Save key" });
+    await userEvent.click(submit);
+    expect(ids).toHaveLength(1);
+    await userEvent.click(consent);
+    await userEvent.click(submit);
+    await screen.findByText(/Key saved/);
+    expect(ids).toEqual([ids[0], ids[0]]);
+    expect(provider).toHaveValue("openai");
+    expect(label).toHaveValue("");
     http.assertNoUnexpectedRequests();
   });
 
@@ -172,7 +263,6 @@ describe("credential settings", () => {
       );
       await screen.findByText(/No saved keys yet/);
       const fill = async () => {
-        await userEvent.type(screen.getByLabelText("Label"), "Arena key");
         await userEvent.type(
           screen.getByLabelText("API key", { exact: true }),
           "save-fixture-1234",
@@ -189,13 +279,14 @@ describe("credential settings", () => {
         );
         await userEvent.click(screen.getByRole("button", { name: "Save key" }));
       };
+      await userEvent.type(screen.getByLabelText("Label"), "Arena key");
       await fill();
       await submit();
-      await screen.findByText(/The operation could not be confirmed/);
+      await screen.findByText(/We couldn’t confirm the save/);
       if (rejection === "forbidden") await fill();
       await submit();
       await waitFor(() => {
-        expect(screen.queryByText(/The operation could not be confirmed/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/We couldn’t confirm the save/)).not.toBeInTheDocument();
         expect(screen.getByRole("alert")).toBeVisible();
       });
       rejectRetry = false;
@@ -227,8 +318,8 @@ describe("credential settings", () => {
       { initialEntries: ["/account/credentials"] },
     );
     await screen.findByText(/No saved keys yet/);
+    await userEvent.type(screen.getByLabelText("Label"), "Arena key");
     for (let attempt = 0; attempt < 3; attempt++) {
-      await userEvent.type(screen.getByLabelText("Label"), "Arena key");
       await userEvent.type(screen.getByLabelText("API key", { exact: true }), "save-fixture-1234");
       await userEvent.click(screen.getByRole("checkbox"));
       await waitFor(() =>
@@ -239,7 +330,7 @@ describe("credential settings", () => {
       );
       await userEvent.click(screen.getByRole("button", { name: "Save key" }));
       await screen.findByText(
-        attempt === 0 ? /The operation could not be confirmed/ : /This save may already exist/,
+        attempt === 0 ? /We couldn’t confirm the save/ : /This save may already exist/,
       );
     }
     expect(ids).toHaveLength(3);
@@ -268,6 +359,7 @@ describe("credential settings", () => {
       { initialEntries: ["/account/credentials"] },
     );
     await screen.findByText(/No saved keys yet/);
+    await userEvent.selectOptions(screen.getByLabelText("Provider"), "anthropic");
     await userEvent.type(screen.getByLabelText("Label"), "Old account key");
     await userEvent.type(
       screen.getByLabelText("API key", { exact: true }),
@@ -289,6 +381,8 @@ describe("credential settings", () => {
     await act(async () => pending.resolve(jsonResponse(saved, 201)));
     await screen.findByText(/No saved keys yet/);
     expect(screen.queryByText(/Key saved/)).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Provider")).toHaveValue("openai");
+    expect(screen.getByLabelText("Label")).toHaveValue("");
     expect(screen.getByRole("checkbox")).not.toBeChecked();
     expect(
       JSON.stringify([
@@ -331,6 +425,7 @@ describe("credential settings", () => {
     await userEvent.click(screen.getByRole("checkbox"));
     await userEvent.click(screen.getByRole("button", { name: "Save key" }));
     await waitFor(() => expect(reads).toBe(2));
+    expect(screen.getByLabelText("API key", { exact: true })).toHaveValue("");
     await act(async () => {
       fireEvent(window, new Event("focus"));
     });
@@ -338,8 +433,11 @@ describe("credential settings", () => {
     await act(async () => {
       reconciliation.resolve(jsonResponse({ credentials: [] }));
     });
+    await userEvent.clear(screen.getByLabelText("Label"));
     await userEvent.type(screen.getByLabelText("Label"), "Duplicate attempt");
-    await userEvent.type(screen.getByLabelText("API key", { exact: true }), "save-fixture-1234");
+    fireEvent.change(screen.getByLabelText("API key", { exact: true }), {
+      target: { value: "next-draft-fixture" },
+    });
     await userEvent.click(screen.getByRole("checkbox"));
     expect(screen.getByRole("button", { name: "Save key" })).toHaveAttribute(
       "aria-disabled",
@@ -349,6 +447,9 @@ describe("credential settings", () => {
       replacement.resolve(jsonResponse({ credentials: [{ ...saved, credentialId: savedId }] }));
     });
     await screen.findByText("Key saved. Select it explicitly in game setup or paused recovery.");
+    expect(screen.getByLabelText("Label")).toHaveValue("Duplicate attempt");
+    expect(screen.getByLabelText("API key", { exact: true })).toHaveValue("next-draft-fixture");
+    expect(screen.getByRole("checkbox")).toBeChecked();
     expect(
       http.fetch.mock.calls.filter(
         ([url, init]) => requestPath(url) === "/credentials" && init?.method === "POST",
@@ -383,13 +484,14 @@ describe("credential settings", () => {
     await screen.findByText(/No saved keys yet/);
     async function submit(label: string) {
       const button = await screen.findByRole("button", { name: "Save key" });
+      await userEvent.clear(screen.getByLabelText("Label"));
       await userEvent.type(screen.getByLabelText("Label"), label);
       await userEvent.type(screen.getByLabelText("API key", { exact: true }), "save-fixture-1234");
       await userEvent.click(screen.getByRole("checkbox"));
       await userEvent.click(button);
     }
     await submit("Arena key");
-    await screen.findByText(/The operation could not be confirmed/);
+    await screen.findByText(/We couldn’t confirm the save/);
     await submit("Arena key");
     await screen.findByText(
       "This save may already exist. Refresh your saved keys before saving again.",
@@ -402,6 +504,47 @@ describe("credential settings", () => {
     expect(ids).toHaveLength(3);
     expect(ids[2]).not.toBe(ids[0]);
     expect(await screen.findByText("Second key")).toBeInTheDocument();
+    http.assertNoUnexpectedRequests();
+  });
+
+  it("keeps replacement field errors when a refresh confirms the earlier save", async () => {
+    let storedId = "";
+    let committed = false;
+    const http = createHttpMock({
+      "GET /api/auth/get-session": () => jsonResponse(session),
+      "GET /profile": () => jsonResponse(profile),
+      "GET /credentials": () =>
+        jsonResponse({
+          credentials: committed ? [{ ...saved, credentialId: storedId }] : [],
+        }),
+      "POST /credentials": (init) => {
+        storedId = (JSON.parse(requestBody(init)) as { credentialId: string }).credentialId;
+        return errorResponse("CREDENTIAL_UNAVAILABLE", 503);
+      },
+    });
+    vi.stubGlobal("fetch", http.fetch);
+    renderApp(
+      { apiBaseUrl: "http://localhost:3001", sandboxEnabled: false },
+      { initialEntries: ["/account/credentials"] },
+    );
+    await userEvent.type(await screen.findByLabelText("Label"), "Arena key");
+    const key = screen.getByLabelText("API key", { exact: true });
+    const save = screen.getByRole("button", { name: "Save key" });
+    const consent = screen.getByRole("checkbox");
+    await userEvent.type(key, "first-fixture-1234");
+    await userEvent.click(consent);
+    await userEvent.click(save);
+    await screen.findByText(/We couldn’t confirm the save/);
+    fireEvent.change(key, { target: { value: "invalid replacement" } });
+    await userEvent.click(consent);
+    await userEvent.click(save);
+    expect(key).toHaveFocus();
+    committed = true;
+    await userEvent.click(screen.getByRole("button", { name: "Refresh saved keys" }));
+    await screen.findByText("Arena key");
+    expect(key).toHaveValue("invalid replacement");
+    expect(key).toHaveAttribute("aria-invalid", "true");
+    expect(key).toHaveAccessibleDescription("Enter an API key without spaces or line breaks.");
     http.assertNoUnexpectedRequests();
   });
   it("reconciles a lost save response by its ID before offering another save", async () => {
@@ -479,7 +622,9 @@ describe("credential settings", () => {
       provider: "openai",
     });
     expect(new Headers(call?.[1]?.headers).get("x-neurochess-expected-account")).toBe(GAME_ID);
-    await userEvent.click(screen.getByRole("button", { name: "Revoke key: Arena key" }));
+    await userEvent.click(
+      screen.getByRole("button", { name: "Revoke OpenAI key Arena key · Ends in 1234" }),
+    );
     const dialog = screen.getByRole("dialog");
     expect(within(dialog).getByRole("button", { name: "Cancel" })).toHaveFocus();
     await userEvent.click(within(dialog).getByRole("button", { name: "Revoke key" }));
@@ -524,6 +669,28 @@ describe("credential settings", () => {
     });
     expect(screen.queryByText("Arena key")).not.toBeInTheDocument();
     expect(screen.getByLabelText("API key", { exact: true })).toHaveValue("");
+    http.assertNoUnexpectedRequests();
+  });
+
+  it("includes the saved date when a revoke target has no masked suffix", async () => {
+    const http = createHttpMock({
+      "GET /api/auth/get-session": () => jsonResponse(session),
+      "GET /profile": () => jsonResponse(profile),
+      "GET /credentials": () => jsonResponse({ credentials: [{ ...saved, maskedSuffix: null }] }),
+    });
+    vi.stubGlobal("fetch", http.fetch);
+    renderApp(
+      { apiBaseUrl: "http://localhost:3001", sandboxEnabled: false },
+      { initialEntries: ["/account/credentials"] },
+    );
+    const date = await screen.findByText(/^Saved .+2026$/);
+    const trigger = screen.getByRole("button", {
+      name: `Revoke OpenAI key Arena key · Key hidden · ${date.textContent}`,
+    });
+    await userEvent.click(trigger);
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveAccessibleDescription(/OpenAI.*Arena key.*Key hidden.*Saved .*2026/);
+    expect(within(dialog).getByRole("button", { name: "Cancel" })).toHaveFocus();
     http.assertNoUnexpectedRequests();
   });
 

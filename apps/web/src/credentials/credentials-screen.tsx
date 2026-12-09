@@ -54,6 +54,12 @@ export function CredentialsScreen({
       void refresh();
     }
   }, [acknowledged, refresh]);
+  function confirmRemoval(target: CredentialMetadata | "all", trigger: HTMLButtonElement) {
+    // WebKit can leave a pointer-activated button unfocused. The dialog restores the opener on Cancel.
+    trigger.focus({ preventScroll: true });
+    reset();
+    setConfirmation(target);
+  }
   function remove() {
     if (!confirmation || busy || pending.current || !identity.expectedAccount) return;
     pending.current = true;
@@ -72,6 +78,22 @@ export function CredentialsScreen({
       .finally(() => {
         pending.current = false;
       });
+  }
+  const dateFormat = new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium" });
+  function describeKey(item: CredentialMetadata) {
+    const created = t("credentials.created", { date: dateFormat.format(new Date(item.createdAt)) });
+    const masked = item.maskedSuffix
+      ? t("credentials.suffix", { suffix: item.maskedSuffix })
+      : t("credentials.masked");
+    return {
+      label: item.label,
+      provider: t(`setup.providers.${item.provider}`),
+      created,
+      masked,
+      maskedDetail: item.maskedSuffix
+        ? masked
+        : t("credentials.maskedWithDate", { masked, date: created }),
+    };
   }
   return (
     <AccountFrame
@@ -98,49 +120,37 @@ export function CredentialsScreen({
             </p>
           ) : null}
           <ul className="grid min-w-0 divide-y divide-divider">
-            {state.credentials.map((item) => (
-              <li
-                key={item.credentialId}
-                className="flex min-w-0 flex-wrap items-start justify-between gap-x-4 gap-y-2 py-4"
-              >
-                <div className="grid min-w-0 flex-[1_1_16rem] gap-2">
-                  <p className="font-semibold wrap-anywhere">{item.label}</p>
-                  <p className="text-label text-text-secondary">
-                    {t(`setup.providers.${item.provider}`)} ·{" "}
-                    {item.maskedSuffix
-                      ? t("credentials.suffix", { suffix: item.maskedSuffix })
-                      : t("credentials.masked")}
-                  </p>
-                  <p className="text-label text-text-secondary">
-                    {t("credentials.created", {
-                      date: new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium" }).format(
-                        new Date(item.createdAt),
-                      ),
-                    })}
-                  </p>
-                </div>
-                <Button
-                  variant="quiet-danger"
-                  aria-label={t("credentials.revokeLabel", { label: item.label })}
-                  aria-disabled={busy}
-                  onClick={() => {
-                    reset();
-                    setConfirmation(item);
-                  }}
+            {state.credentials.map((item) => {
+              const detail = describeKey(item);
+              return (
+                <li
+                  key={item.credentialId}
+                  className="flex min-w-0 flex-wrap items-start justify-between gap-x-4 gap-y-2 py-4"
                 >
-                  {t("credentials.revoke")}
-                </Button>
-              </li>
-            ))}
+                  <div className="grid min-w-0 flex-[1_1_16rem] gap-2">
+                    <p className="font-semibold wrap-anywhere">{item.label}</p>
+                    <p className="text-label text-text-secondary">
+                      {detail.provider} · {detail.masked}
+                    </p>
+                    <p className="text-label text-text-secondary">{detail.created}</p>
+                  </div>
+                  <Button
+                    variant="quiet-danger"
+                    aria-label={t("credentials.revokeLabel", detail)}
+                    aria-disabled={busy}
+                    onClick={(event) => confirmRemoval(item, event.currentTarget)}
+                  >
+                    {t("credentials.revokeAction")}
+                  </Button>
+                </li>
+              );
+            })}
           </ul>
           <div className="flex flex-wrap justify-end border-t border-divider pt-4">
             <Button
               variant="quiet-danger"
               aria-disabled={busy || state.credentials.length === 0}
-              onClick={() => {
-                reset();
-                setConfirmation("all");
-              }}
+              onClick={(event) => confirmRemoval("all", event.currentTarget)}
             >
               {t("credentials.clear")}
             </Button>
@@ -156,7 +166,16 @@ export function CredentialsScreen({
       {confirmation ? (
         <ConfirmDialog
           title={t(confirmation === "all" ? "credentials.clearTitle" : "credentials.revokeTitle")}
-          description={t("credentials.revokeHint")}
+          description={
+            <>
+              {confirmation !== "all" ? (
+                <span className="mb-3 block font-semibold wrap-anywhere text-text">
+                  {t("credentials.revokeTarget", describeKey(confirmation))}
+                </span>
+              ) : null}
+              {t("credentials.revokeHint")}
+            </>
+          }
           cancelLabel={t("actions.cancel")}
           confirmLabel={t(
             busy
@@ -172,7 +191,6 @@ export function CredentialsScreen({
             if (!pending.current) setConfirmation(null);
           }}
         >
-          {confirmation !== "all" ? <p className="mt-3 break-words">{confirmation.label}</p> : null}
           {error ? (
             <p role="alert" className="mt-3 text-danger">
               {t(`credentials.errors.${error}`)}

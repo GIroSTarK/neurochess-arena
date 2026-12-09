@@ -1,5 +1,5 @@
 import { aiProviderSchema, credentialSaveRequestSchema } from "@neurochess/contracts";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useFetcher } from "react-router";
 
@@ -15,6 +15,15 @@ import type { CredentialActionData, CredentialOutcome } from "./route-data";
 
 type SaveFeedback =
   { status: "none" | "saved" } | { status: "error"; code: CredentialFailure["code"] };
+interface FieldErrors {
+  id: string;
+  label:
+    | "credentials.labelRequired"
+    | "credentials.labelContainsKey"
+    | "credentials.labelInvalid"
+    | null;
+  apiKey: boolean;
+}
 interface UnresolvedSave {
   id: string;
   after: number;
@@ -24,7 +33,8 @@ type SaveAttempt =
   | { phase: "idle" | "settled"; feedback: SaveFeedback; unresolved: UnresolvedSave | null }
   | { phase: "submitting" | "settling"; id: string; unresolved: UnresolvedSave | null };
 type SaveAttemptEvent =
-  | { type: "invalid" | "submission-finished" | "clear" }
+  | { type: "submission-finished" | "clear" }
+  | { type: "invalid"; hasFieldError: boolean }
   | { type: "submit"; id: string }
   | { type: "acknowledge"; outcome: CredentialOutcome | null | undefined; version: number }
   | { type: "metadata"; catalog: CredentialCatalogState; version: number };
@@ -41,7 +51,12 @@ function reduceSaveAttempt(state: SaveAttempt, event: SaveAttemptEvent): SaveAtt
       return emptyAttempt;
     case "invalid":
       if (state.phase !== "idle" && state.phase !== "settled") return state;
-      return { ...state, feedback: { status: "error", code: "CREDENTIAL_INVALID_REQUEST" } };
+      return {
+        ...state,
+        feedback: event.hasFieldError
+          ? { status: "none" }
+          : { status: "error", code: "CREDENTIAL_INVALID_REQUEST" },
+      };
     case "submit":
       if (
         (state.phase !== "idle" && state.phase !== "settled") ||
@@ -99,6 +114,30 @@ function reduceSaveAttempt(state: SaveAttempt, event: SaveAttemptEvent): SaveAtt
   }
 }
 
+function validateSave(data: FormData, id: string): FieldErrors | null {
+  const input = credentialSaveRequestSchema.safeParse({
+    credentialId: id,
+    provider: data.get("provider"),
+    label: data.get("label"),
+    apiKey: data.get("apiKey"),
+    save: true,
+  });
+  if (input.success) return null;
+  const label = input.error.issues.find((issue) => issue.path[0] === "label");
+  const apiKey = input.error.issues.some((issue) => issue.path[0] === "apiKey");
+  return {
+    id,
+    label: !label
+      ? null
+      : label.code === "too_small"
+        ? "credentials.labelRequired"
+        : label.code === "custom"
+          ? "credentials.labelContainsKey"
+          : "credentials.labelInvalid",
+    apiKey,
+  };
+}
+
 export function SaveCredentialForm({
   identity,
   catalog,
@@ -113,11 +152,16 @@ export function SaveCredentialForm({
   const { t } = useTranslation();
   const providerId = useId();
   const form = useRef<HTMLFormElement>(null);
+  const providerInput = useRef<HTMLSelectElement>(null);
+  const labelInput = useRef<HTMLInputElement>(null);
+  const focusInvalid = useRef(false);
+  const editedSinceSubmit = useRef(false);
   const pending = useRef<symbol | null>(null);
   const mutation = useFetcher<CredentialActionData | null>();
   const reset = mutation.reset;
   const busy = mutation.state !== "idle";
   const [consent, setConsent] = useState(false);
+  const [invalid, setInvalid] = useState<FieldErrors | null>(null);
   const [attempt, setAttempt] = useState<SaveAttempt>(emptyAttempt);
   const reconciling = attempt.unresolved?.phase === "awaiting-metadata";
   const feedback =
@@ -138,6 +182,16 @@ export function SaveCredentialForm({
   useEffect(() => {
     if (settled) void refresh();
   }, [settled, refresh]);
+  useLayoutEffect(() => {
+    if (!invalid || !focusInvalid.current) return;
+    focusInvalid.current = false;
+    const field = form.current?.elements.namedItem(invalid.label ? "label" : "apiKey");
+    if (field instanceof HTMLInputElement) field.focus();
+  }, [invalid]);
+  useEffect(() => {
+    // A late metadata acknowledgement can arrive after the user has begun a new draft.
+    if (saved && !editedSinceSubmit.current) form.current?.reset();
+  }, [saved]);
   useEffect(() => {
     const element = form.current;
     const clear = () => {
@@ -145,6 +199,7 @@ export function SaveCredentialForm({
       reset();
       pending.current = null;
       setConsent(false);
+      setInvalid(null);
       setAttempt((state) => reduceSaveAttempt(state, { type: "clear" }));
     };
     window.addEventListener("pagehide", clear);
@@ -161,6 +216,8 @@ export function SaveCredentialForm({
   function save() {
     if (
       !form.current ||
+      !labelInput.current ||
+      !providerInput.current ||
       busy ||
       pending.current ||
       !consent ||
@@ -172,22 +229,24 @@ export function SaveCredentialForm({
     }
     const data = new FormData(form.current);
     const id = attempt.unresolved?.id ?? crypto.randomUUID();
-    const input = credentialSaveRequestSchema.safeParse({
-      credentialId: id,
-      provider: data.get("provider"),
-      label: data.get("label"),
-      apiKey: data.get("apiKey"),
-      save: true,
-    });
-    if (!input.success) {
-      setAttempt((state) => reduceSaveAttempt(state, { type: "invalid" }));
+    const validation = validateSave(data, id);
+    setInvalid(validation);
+    if (validation) {
+      const hasFieldError = validation.label !== null || validation.apiKey;
+      focusInvalid.current = hasFieldError;
+      setAttempt((state) => reduceSaveAttempt(state, { type: "invalid", hasFieldError }));
       return;
     }
     data.set("intent", "save");
     data.set("save", "true");
     data.set("credentialId", id);
     data.set("expectedAccount", identity.expectedAccount);
+    const provider = providerInput.current.value;
+    const label = labelInput.current.value;
     form.current.reset();
+    providerInput.current.value = provider;
+    labelInput.current.value = label;
+    editedSinceSubmit.current = false;
     setConsent(false);
     setAttempt((state) => reduceSaveAttempt(state, { type: "submit", id }));
     const submission = Symbol();
@@ -206,6 +265,10 @@ export function SaveCredentialForm({
       ref={form}
       className="grid w-full max-w-xl min-w-0 gap-4 rounded-panel border border-divider bg-surface p-4 @min-[32rem]/page:p-6"
       noValidate
+      onChange={(event) => {
+        editedSinceSubmit.current = true;
+        if (invalid) setInvalid(validateSave(new FormData(event.currentTarget), invalid.id));
+      }}
       onSubmit={(event) => {
         event.preventDefault();
         save();
@@ -214,7 +277,13 @@ export function SaveCredentialForm({
       <h2 className="text-section font-semibold">{t("credentials.add")}</h2>
       <div className="grid gap-2 text-label">
         <label htmlFor={providerId}>{t("setup.provider")}</label>
-        <Select id={providerId} name="provider" defaultValue="openai" disabled={busy}>
+        <Select
+          ref={providerInput}
+          id={providerId}
+          name="provider"
+          defaultValue="openai"
+          disabled={busy}
+        >
           {aiProviderSchema.options.map((provider) => (
             <option key={provider} value={provider}>
               {t(`setup.providers.${provider}`)}
@@ -223,12 +292,14 @@ export function SaveCredentialForm({
         </Select>
       </div>
       <AccountField
+        ref={labelInput}
         name="label"
         label={t("credentials.label")}
         maxLength={64}
         readOnly={busy}
         autoComplete="off"
         hint={t("credentials.labelHint")}
+        error={invalid?.label ? t(invalid.label) : null}
       />
       <PasswordField
         name="apiKey"
@@ -240,6 +311,7 @@ export function SaveCredentialForm({
         readOnly={busy}
         showLabel={t("setup.showKey")}
         hideLabel={t("setup.hideKey")}
+        error={invalid?.apiKey ? t("setup.keyInvalid") : null}
       />
       <p className="text-body text-text-secondary">{t("credentials.persistence")}</p>
       <label className="flex min-h-target items-center gap-3 text-label">
@@ -254,7 +326,11 @@ export function SaveCredentialForm({
       </label>
       {error ? (
         <p role="alert" className="text-danger">
-          {t(`credentials.errors.${error}`)}
+          {t(
+            error === "CREDENTIAL_UNAVAILABLE"
+              ? "credentials.saveUnconfirmed"
+              : `credentials.errors.${error}`,
+          )}
         </p>
       ) : null}
       {saved ? <p role="status">{t("credentials.saved")}</p> : null}

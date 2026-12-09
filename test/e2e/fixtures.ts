@@ -30,6 +30,7 @@ export { expect } from "@playwright/test";
 export const test = base.extend<{
   expectedGame404s: Map<Page, Set<string>>;
   expectedRateLimits: Map<Page, Set<string>>;
+  expectedCredentialSaveFailures: Set<Page>;
   allowedIdentity401s: Map<Page, Set<string>>;
   expectedModuleFailures: Map<Page, Set<string>>;
   expectedRouteErrors: Map<Page, Set<string>>;
@@ -44,6 +45,10 @@ export const test = base.extend<{
   // eslint-disable-next-line no-empty-pattern -- Playwright requires destructuring for fixture dependency discovery.
   expectedRateLimits: async ({}, use) => {
     await use(new Map<Page, Set<string>>());
+  },
+  // eslint-disable-next-line no-empty-pattern -- Playwright requires destructuring for fixture dependency discovery.
+  expectedCredentialSaveFailures: async ({}, use) => {
+    await use(new Set<Page>());
   },
   // eslint-disable-next-line no-empty-pattern -- Playwright requires destructuring for fixture dependency discovery.
   allowedIdentity401s: async ({}, use) => {
@@ -66,6 +71,7 @@ export const test = base.extend<{
     {
       expectedGame404s,
       expectedRateLimits,
+      expectedCredentialSaveFailures,
       allowedIdentity401s,
       expectedModuleFailures,
       expectedRouteErrors,
@@ -127,6 +133,11 @@ export const test = base.extend<{
         if (page) rememberNetworkError(page, url);
         const expected =
           status === 409 ||
+          (page !== null &&
+            status === 503 &&
+            url === API_ORIGIN + "/credentials" &&
+            response.request().method() === "POST" &&
+            expectedCredentialSaveFailures.delete(page)) ||
           (status === 401 &&
             ["/sandbox/games/unfinished", "/games/unfinished"].some(
               (path) => url === API_ORIGIN + path,

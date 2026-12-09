@@ -12,6 +12,68 @@ import { API_ORIGIN, WEB_ORIGIN } from "./environment";
 import { expect, readSnapshot, test } from "./fixtures";
 import { setPseudoLocalization } from "./text-layout";
 
+test("saved-key corrections keep the provider and label through an unconfirmed save", async ({
+  page,
+  expectedCredentialSaveFailures,
+}, testInfo) => {
+  await createAccount(page.request);
+  if (page.viewportSize()?.width === 1440) await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/account/credentials");
+  const label = page.getByLabel("Label", { exact: true });
+  const key = page.getByLabel("API key", { exact: true });
+  const consent = page.getByRole("checkbox");
+  const save = page.getByRole("button", { name: "Save key", exact: true });
+  const provider = page.getByLabel("Provider", { exact: true });
+  await provider.selectOption("anthropic");
+  await consent.check();
+  await save.click();
+  await expect(label).toBeFocused();
+  await expect(label).toHaveAccessibleDescription("Enter a label for this key.");
+  await expect(key).toHaveAccessibleDescription("Enter an API key without spaces or line breaks.");
+  await page.screenshot({
+    path: testInfo.outputPath("saved-key-validation.png"),
+    fullPage: true,
+    scale: "css",
+  });
+  await label.fill("Comparison budget");
+  await save.click();
+  await expect(key).toBeFocused();
+  await key.fill("first-fixture-1234");
+  expectedCredentialSaveFailures.add(page);
+  const ids: string[] = [];
+  await page.route(API_ORIGIN + "/credentials", async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    const { credentialId } = route.request().postDataJSON() as { credentialId: string };
+    ids.push(credentialId);
+    if (ids.length > 1) return route.continue();
+    await route.fulfill({
+      status: 503,
+      json: { code: "CREDENTIAL_UNAVAILABLE", message: "Unavailable", requestId: "fixture" },
+    });
+  });
+  await save.click();
+  await expect(page.getByRole("alert")).toContainText("We couldn’t confirm the save.");
+  await expect(provider).toHaveValue("anthropic");
+  await expect(label).toHaveValue("Comparison budget");
+  await expect(key).toHaveValue("");
+  await expect(consent).not.toBeChecked();
+  await page.screenshot({
+    path: testInfo.outputPath("saved-key-unconfirmed.png"),
+    fullPage: true,
+    scale: "css",
+  });
+  await key.fill("second-fixture-5678");
+  await expect(save).toBeDisabled();
+  await consent.check();
+  await save.click();
+  await expect(
+    page.getByRole("button", { name: "Revoke Anthropic key Comparison budget · Ends in 5678" }),
+  ).toBeVisible();
+  expect(ids).toHaveLength(2);
+  expect(ids[1]).toBe(ids[0]);
+  expect(expectedCredentialSaveFailures.has(page)).toBe(false);
+});
+
 test("a same-page link reconciles a saved key after its acknowledgement is canceled", async ({
   page,
 }) => {
@@ -202,21 +264,38 @@ test("settings confirms individual revoke and clear-all, and revocation removes 
 }, testInfo) => {
   await createAccount(page.request);
   await page.goto("/account/credentials");
-  const first = await saveCredential(page, "First saved", "first-fixture-1234");
-  await saveCredential(page, "Second saved", "second-fixture-5678");
+  const first = await saveCredential(page, "Match budget", "first-fixture-1234");
+  await saveCredential(page, "Match budget", "second-fixture-5678", "anthropic");
   const settings = await context.newPage();
   try {
+    if (settings.viewportSize()?.width === 1440) {
+      await settings.setViewportSize({ width: 1440, height: 900 });
+    }
     await settings.goto(WEB_ORIGIN + "/account/credentials");
     await page.goto("/");
     await configureCredential(page, "White", { credentialId: first.credentialId });
-    await settings.getByRole("button", { name: "Revoke key: First saved" }).click();
+    const firstTrigger = settings.getByRole("button", {
+      name: "Revoke OpenAI key Match budget · Ends in 1234",
+    });
+    const secondTrigger = settings.getByRole("button", {
+      name: "Revoke Anthropic key Match budget · Ends in 5678",
+    });
+    await secondTrigger.click();
     let dialog = settings.getByRole("dialog");
     await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
+    await expect(dialog).toHaveAccessibleDescription(/Anthropic.*Match budget.*Ends in 5678/);
+    await settings.screenshot({
+      path: testInfo.outputPath("duplicate-label-revoke.png"),
+      scale: "css",
+    });
     await dialog.getByRole("button", { name: "Cancel" }).click();
-    await expect(settings.getByText("First saved", { exact: true })).toBeVisible();
-    await settings.getByRole("button", { name: "Revoke key: First saved" }).click();
+    await expect(secondTrigger).toBeFocused();
+    await firstTrigger.click();
     dialog = settings.getByRole("dialog");
+    await expect(dialog).toHaveAccessibleDescription(/OpenAI.*Match budget.*Ends in 1234/);
     await dialog.getByRole("button", { name: "Revoke key", exact: true }).click();
+    await expect(firstTrigger).toHaveCount(0);
+    await expect(secondTrigger).toBeVisible();
     const seat = page.getByRole("group", { name: "White", exact: true });
     await expect(seat.getByLabel("Credential source")).toHaveValue("session");
     await expect(seat.getByLabel("API key", { exact: true })).toHaveValue("");
@@ -451,8 +530,8 @@ test("credential settings and selectors fit expanded text and remain keyboard ac
     if (request.url() === API_ORIGIN + "/credentials" && request.method() === "POST") saves++;
   });
   await setPseudoLocalization(page, true);
-  for (const width of [320, 390, 768, 1440]) {
-    await page.setViewportSize({ width, height: 900 });
+  for (const width of [320, 390, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
     await page.evaluate(() => {
       document.documentElement.style.fontSize = "200%";
     });
