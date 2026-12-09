@@ -108,21 +108,33 @@ function configuredSeat(seat: SeatSetupState): AiSeat | null {
   return { type: "ai", provider: seat.provider, modelId: model.id, parameters };
 }
 
-export function setupConfiguration(state: SetupState): AiGameConfiguration | null {
+export function validateSetup(
+  state: SetupState,
+):
+  | { configuration: AiGameConfiguration; blockingColor: null }
+  | { configuration: null; blockingColor: ChessColor } {
   if (state.mode === "ai_vs_human") {
     const aiColor = state.humanColor === "white" ? "black" : "white";
     const ai = configuredSeat(state.seats[aiColor]);
-    return ai
-      ? {
-          mode: "ai_vs_human",
-          seats:
-            state.humanColor === "white"
-              ? { white: { type: "human" }, black: ai }
-              : { white: ai, black: { type: "human" } },
-        }
-      : null;
+    if (!ai) return { configuration: null, blockingColor: aiColor };
+    return {
+      configuration: {
+        mode: "ai_vs_human",
+        seats:
+          state.humanColor === "white"
+            ? { white: { type: "human" }, black: ai }
+            : { white: ai, black: { type: "human" } },
+      },
+      blockingColor: null,
+    };
   }
   const white = configuredSeat(state.seats.white);
+  if (!white) return { configuration: null, blockingColor: "white" };
   const black = configuredSeat(state.seats.black);
-  return white && black ? { mode: "ai_vs_ai", seats: { white, black } } : null;
+  if (!black) return { configuration: null, blockingColor: "black" };
+  return { configuration: { mode: "ai_vs_ai", seats: { white, black } }, blockingColor: null };
+}
+
+export function setupConfiguration(state: SetupState): AiGameConfiguration | null {
+  return validateSetup(state).configuration;
 }

@@ -202,8 +202,14 @@ describe("Arena setup presentation and validated API handoff", () => {
       await user.selectOptions(screen.getByLabelText("Your color"), color);
       expect(screen.getAllByLabelText("API key")).toHaveLength(1);
       expect(screen.getByText("You · Human player")).toBeVisible();
-      await selectModel(color === "white" ? "Black" : "White");
-      await user.click(screen.getByRole("button", { name: "Start game" }));
+      const aiColor = color === "white" ? "Black" : "White";
+      const start = screen.getByRole("button", { name: "Start game" });
+      expect(start).toHaveAccessibleDescription(
+        `${aiColor}: Enter a key, then load the models available to that account.`,
+      );
+      await selectModel(aiColor);
+      expect(start).toHaveAccessibleDescription("Both seats are ready.");
+      await user.click(start);
       await waitFor(() => expect(onCreated).toHaveBeenCalledTimes(1));
       expect(onCreated.mock.calls[0]?.[0]).toMatchObject({
         configuration: {
@@ -228,6 +234,8 @@ describe("Arena setup presentation and validated API handoff", () => {
     await user.click(input);
     await user.tab();
     expect(show).toHaveFocus();
+    expect(input).toHaveAttribute("aria-invalid", "false");
+    expect(input).not.toHaveAccessibleDescription(/without spaces/);
     await user.keyboard("{Enter} ");
     expect(input).toHaveAttribute("type", "password");
     expect(show).toHaveAttribute("aria-pressed", "false");
@@ -243,6 +251,11 @@ describe("Arena setup presentation and validated API handoff", () => {
     );
     await user.click(show);
     expect(input).toHaveAttribute("type", "text");
+    expect(input).toHaveAttribute("aria-invalid", "true");
+    expect(input).toHaveAccessibleDescription(/Enter an API key without spaces or line breaks/);
+    expect(screen.getByRole("button", { name: "Start game" })).toHaveAccessibleDescription(
+      /White.*Enter an API key without spaces or line breaks/,
+    );
     await user.clear(input);
     expect(input).toHaveAttribute("type", "password");
     expect(white.getByRole("button", { name: "Show key" })).toHaveAttribute(
@@ -299,17 +312,25 @@ describe("Arena setup presentation and validated API handoff", () => {
 
   it("keeps parameter errors accessible, filters unsupported controls, and gates Start", async () => {
     fixture();
-    const { user, seat, model } = await selectModel("White");
-    await selectModel("Black");
+    await selectModel("White");
+    const { user, seat, model } = await selectModel("Black");
     await user.click(seat.getByText("Advanced parameters"));
     const tokens = seat.getByLabelText("Maximum output tokens");
     await user.type(tokens, "3");
     await user.tab();
     expect(tokens).toHaveAttribute("aria-invalid", "true");
-    expect(tokens).toHaveAccessibleDescription("Enter a valid value from 16 to 4096.");
+    expect(tokens).toHaveAccessibleDescription("Enter a whole number from 16 to 4096.");
+    expect(screen.getByRole("button", { name: "Start game" })).toHaveAccessibleDescription(
+      "Black needs 16–4096 output tokens.",
+    );
     expect(screen.getByRole("button", { name: "Start game" })).toHaveAttribute(
       "aria-disabled",
       "true",
+    );
+    await user.clear(tokens);
+    await user.type(tokens, "32.5");
+    expect(screen.getByRole("button", { name: "Start game" })).toHaveAccessibleDescription(
+      "For Black’s output limit, enter a whole number from 16 to 4096.",
     );
     await user.click(model);
     await user.type(model, "unknown");
@@ -419,5 +440,17 @@ describe("Arena setup presentation and validated API handoff", () => {
     expect(seat.getByText(untrusted)).toBeVisible();
     expect(model).toHaveValue(untrusted);
     expect(seat.queryByRole("img")).not.toBeInTheDocument();
+  });
+
+  it("explains how to continue when discovery returns only unsupported models", async () => {
+    fixture((provider) =>
+      setupModels(provider).filter((model) => model.capabilities.moveGeneration === "unsupported"),
+    );
+    const white = within(screen.getByRole("group", { name: "White" }));
+    await userEvent.type(white.getByLabelText("API key"), "catalog-fixture");
+    await userEvent.click(white.getByRole("button", { name: "Load models" }));
+    expect(screen.getByRole("button", { name: "Start game" })).toHaveAccessibleDescription(
+      "White: None of these models can play chess. Try another provider or key.",
+    );
   });
 });

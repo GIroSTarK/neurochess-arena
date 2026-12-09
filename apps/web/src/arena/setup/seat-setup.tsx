@@ -81,6 +81,7 @@ export function SeatSetup(props: SeatSetupProps) {
           value={props.credential ?? "session"}
           saved={props.savedCredentials}
           disabled={props.disabled}
+          errorId={props.keyInvalid && props.credential !== "session" ? `${id}-status` : undefined}
           onChange={(value) => props.onCredential?.(value)}
         />
       ) : null}
@@ -149,7 +150,9 @@ function SecretField(props: SeatSetupProps & { readonly descriptionId: string })
         onChange={(event) => {
           props.onKey(event.currentTarget.value);
         }}
-        onBlur={props.onKeyBlur}
+        onBlur={(event) => {
+          if (event.currentTarget.value) props.onKeyBlur();
+        }}
       />
       <div id={`${id}-hint`} className="text-label text-text-secondary">
         <p className="font-semibold">{t("setup.sessionOnly")}</p>
@@ -217,10 +220,17 @@ function Parameters(props: SeatSetupProps & { readonly model: ModelDescriptor | 
                   id={`${fieldId}-hint`}
                   className={invalid ? "text-label text-danger" : "text-label text-text-secondary"}
                 >
-                  {t(invalid ? "setup.parameterInvalid" : "setup.parameterRange", {
-                    min: capability.min,
-                    max: capability.max,
-                  })}
+                  {t(
+                    !invalid
+                      ? "setup.parameterRange"
+                      : name === "maxOutputTokens"
+                        ? "setup.outputTokensInvalid"
+                        : "setup.parameterInvalid",
+                    {
+                      min: capability.min,
+                      max: capability.max,
+                    },
+                  )}
                 </p>
               </>
             )}

@@ -50,6 +50,8 @@ export function PausedCredentials(props: PausedCredentialsProps) {
       missing: needed.some((color) => !props.keys[color]),
       dismissed: true,
     });
+  } else if (current && needed.some((color) => !current.colors.includes(color))) {
+    setRecovery({ ...current, colors: [...new Set([...current.colors, ...needed])] });
   } else if (!props.paused && recovery) {
     setRecovery(null);
   }
@@ -115,11 +117,36 @@ function RecoveryForm({
 }) {
   const { t } = useTranslation();
   const id = useId();
-  const [edited, setEdited] = useState({ white: false, black: false });
+  const [interaction, setInteraction] = useState<
+    Record<ChessColor, "pristine" | "editing" | "checked">
+  >({
+    white: "pristine",
+    black: "pristine",
+  });
   const [maskEpoch, setMaskEpoch] = useState(0);
-  const rejected = rejectedColor !== null && !edited[rejectedColor];
   const usesSessionKey = (color: ChessColor) =>
     !selections?.[color] || selections[color] === "session";
+  function fieldError(color: ChessColor) {
+    if (rejectedColor === color && interaction[color] === "pristine") {
+      return savedCredentials ? "credentials.unavailable" : "match.keyRejected";
+    }
+    if (usesSessionKey(color) && interaction[color] === "checked" && !keys[color]) {
+      return "setup.keyInvalid";
+    }
+    return null;
+  }
+  const blockingColor =
+    recovery.colors.find((color) => fieldError(color)) ??
+    recovery.colors.find((color) => !keys[color]);
+  const resumeHint =
+    blockingColor &&
+    t("setup.seatHint", {
+      color: t(`players.${blockingColor}`),
+      reason: t(
+        fieldError(blockingColor) ??
+          (savedCredentials ? "credentials.enterOrChooseKey" : "match.enterSeatKey"),
+      ),
+    });
   function dismiss() {
     setMaskEpoch((epoch) => epoch + 1);
     onDismiss();
@@ -145,7 +172,8 @@ function RecoveryForm({
         {recovery.colors.map((color) => {
           const seat = seats[color];
           if (seat.type !== "ai") return null;
-          const invalid = rejectedColor === color && !edited[color];
+          const error = fieldError(color);
+          const errorId = `${id}-${color}-error`;
           return (
             <div key={color} className="grid min-w-0 gap-2 text-label">
               {savedCredentials ? (
@@ -154,9 +182,10 @@ function RecoveryForm({
                   value={selections?.[color] ?? "session"}
                   saved={savedCredentials}
                   disabled={disabled}
+                  errorId={error && !usesSessionKey(color) ? errorId : undefined}
                   label={`${t(`players.${color}`)} · ${t(`setup.providers.${seat.provider}`)} · ${t("credentials.source")}`}
                   onChange={(value) => {
-                    setEdited((current) => ({ ...current, [color]: true }));
+                    setInteraction((current) => ({ ...current, [color]: "editing" }));
                     onCredentialChange?.(color, value);
                   }}
                 />
@@ -169,8 +198,8 @@ function RecoveryForm({
                   </label>
                   <SecretInput
                     id={`${id}-${color}-key`}
-                    aria-describedby={`${id}-session${invalid ? ` ${id}-${color}-error` : ""}`}
-                    aria-invalid={invalid}
+                    aria-describedby={error ? `${id}-session ${errorId}` : `${id}-session`}
+                    aria-invalid={Boolean(error)}
                     layout="icon"
                     maskEpoch={maskEpoch}
                     showLabel={t("match.showSeatKey", { color: t(`players.${color}`) })}
@@ -185,15 +214,22 @@ function RecoveryForm({
                     aria-disabled={disabled}
                     onChange={(event) => {
                       const value = event.currentTarget.value;
-                      setEdited((current) => ({ ...current, [color]: true }));
+                      if (!value || interaction[color] === "pristine") {
+                        setInteraction((current) => ({ ...current, [color]: "editing" }));
+                      }
                       onKeyChange(color, value);
+                    }}
+                    onBlur={(event) => {
+                      if (event.currentTarget.value) {
+                        setInteraction((current) => ({ ...current, [color]: "checked" }));
+                      }
                     }}
                   />
                 </>
               ) : null}
-              {invalid ? (
-                <p id={`${id}-${color}-error`} className="text-danger">
-                  {t(savedCredentials ? "credentials.unavailable" : "match.keyRejected")}
+              {error ? (
+                <p id={errorId} className="text-danger">
+                  {t(error)}
                 </p>
               ) : null}
             </div>
@@ -206,13 +242,17 @@ function RecoveryForm({
           </div>
         ) : null}
         <div className="grid gap-2">
+          {resumeHint ? (
+            <p id={`${id}-resume-hint`} className="text-label text-text-secondary">
+              {resumeHint}
+            </p>
+          ) : null}
           <Button
             variant="primary"
             className="flex-wrap"
             aria-label={t("match.resumeGame")}
-            aria-disabled={
-              disabled || !canContinue || rejected || recovery.colors.some((color) => !keys[color])
-            }
+            aria-disabled={disabled || !canContinue || Boolean(blockingColor)}
+            aria-describedby={resumeHint ? `${id}-resume-hint` : undefined}
             onClick={onResume}
           >
             <Icon path="m8 5 10 7-10 7z" />

@@ -193,8 +193,24 @@ for (const combination of ["raw/raw", "saved/saved", "mixed"] as const) {
       await expect(
         page.getByLabel(`${color} · ${provider} · API key`, { exact: true }),
       ).toHaveValue("");
-      if (saved) await source.selectOption(saved.credentialId);
-      else await page.getByLabel(`${color} · ${provider} · API key`, { exact: true }).fill(key);
+      if (saved) {
+        await source.selectOption(saved.credentialId);
+      } else {
+        const input = page.getByLabel(`${color} · ${provider} · API key`, { exact: true });
+        if (combination === "mixed") {
+          await input.fill("invalid fixture");
+          await input.press("Tab");
+          const resume = page.getByRole("button", { name: "Resume game", exact: true });
+          await expect(resume).toBeDisabled();
+          await expect(resume).toHaveAccessibleDescription(/Black.*without spaces or line breaks/);
+          await resume.focus();
+          await page.screenshot({
+            path: testInfo.outputPath("mixed-recovery-key-format.png"),
+            scale: "css",
+          });
+        }
+        await input.fill(key);
+      }
     }
     await page.getByRole("button", { name: "Keep paused", exact: true }).click();
     await page.getByRole("button", { name: "Restore keys", exact: true }).click();
@@ -257,9 +273,20 @@ for (const human of ["white", "black"] as const) {
     await expect(page.getByRole("heading", { name: "Game paused", exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Restore keys", exact: true }).click();
     await expect(page.getByLabel(/Credential source/)).toHaveCount(1);
+    const key = page.getByLabel(`${ai} · Google · API key`, { exact: true });
+    const resume = page.getByRole("button", { name: "Resume game", exact: true });
+    await key.fill("invalid fixture");
+    await key.press("Tab");
+    await expect(key).toHaveAttribute("aria-invalid", "true");
+    await expect(resume).toHaveAccessibleDescription(
+      `${ai}: Enter an API key without spaces or line breaks.`,
+    );
     await page.getByLabel(`${ai} · Google · Credential source`).selectOption(saved.credentialId);
+    await expect(key).toHaveCount(0);
+    await expect(resume).toBeEnabled();
+    await expect(resume).not.toHaveAccessibleDescription(/without spaces/);
     expect((await readSnapshot(page, game.snapshot.gameId)).state).toBe("paused");
-    await page.getByRole("button", { name: "Resume game", exact: true }).click();
+    await resume.click();
     await expect(page.getByRole("grid")).toHaveAttribute("aria-readonly", "false");
     const [from, to] = human === "white" ? ["f2", "f3"] : ["e7", "e5"];
     await page.locator(`[data-square="${from}"]`).click();

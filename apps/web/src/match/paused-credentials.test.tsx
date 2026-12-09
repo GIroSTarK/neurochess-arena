@@ -1,3 +1,4 @@
+import { sessionApiKeySchema } from "@neurochess/contracts";
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
@@ -52,6 +53,12 @@ describe("paused credential recovery", () => {
       />,
     );
     await openRecovery();
+    const source = screen.getByLabelText("White · OpenAI · Credential source");
+    expect(source).toHaveAttribute("aria-invalid", "true");
+    expect(source).toHaveAccessibleDescription(/This key is unavailable or was rejected/);
+    expect(screen.getByRole("button", { name: "Resume game" })).toHaveAccessibleDescription(
+      /White.*This key is unavailable or was rejected/,
+    );
     expect(
       screen.queryByText("Cleared when you refresh or close this tab."),
     ).not.toBeInTheDocument();
@@ -163,6 +170,25 @@ describe("paused credential recovery", () => {
     expect(onResume).toHaveBeenCalledTimes(1);
   });
 
+  it("explains a newly rejected seat on the same revision after restoring the other key", async () => {
+    const view = renderLocalized(
+      <PausedCredentials {...props} keys={{ ...ready, black: false }} />,
+    );
+    await openRecovery();
+    const black = screen.getByLabelText("Black · Anthropic · API key");
+    await userEvent.type(black, "replacement-fixture");
+    view.rerender(<PausedCredentials {...props} rejectedColor="white" />);
+    expect(black).toHaveValue("replacement-fixture");
+    expect(screen.getByLabelText("White · OpenAI · API key")).toHaveAttribute(
+      "aria-invalid",
+      "true",
+    );
+    expect(screen.getByRole("button", { name: "Resume game" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+  });
+
   it("does not remove a field when it becomes ready", async () => {
     const onResume = vi.fn();
     renderLocalized(<RecoveryHarness onResume={onResume} />);
@@ -181,6 +207,37 @@ describe("paused credential recovery", () => {
     expect(onResume).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "Resume game" }));
     expect(onResume).toHaveBeenCalledTimes(1);
+  });
+
+  it("explains a malformed replacement at its field and Resume until corrected", async () => {
+    const onResume = vi.fn();
+    renderLocalized(<RecoveryHarness onResume={onResume} />);
+    const user = userEvent.setup();
+    const dialog = await openRecovery();
+    const white = dialog.getByLabelText("White · OpenAI · API key");
+    const black = dialog.getByLabelText("Black · Anthropic · API key");
+    const resume = dialog.getByRole("button", { name: "Resume game" });
+    await user.click(black);
+    await user.tab();
+    expect(black).toHaveAttribute("aria-invalid", "false");
+    await user.type(white, "valid-fixture");
+    await user.type(black, "invalid fixture");
+    await user.tab();
+    expect(black).toHaveAttribute("aria-invalid", "true");
+    expect(black).toHaveAccessibleDescription(/Enter an API key without spaces or line breaks/);
+    expect(resume).toHaveAccessibleDescription(/Black.*without spaces or line breaks/);
+    expect(resume).toHaveAttribute("aria-disabled", "true");
+    await user.click(resume);
+    expect(onResume).not.toHaveBeenCalled();
+    await user.clear(black);
+    await user.type(black, "corrected-fixture");
+    expect(black).toHaveAttribute("aria-invalid", "false");
+    expect(black).not.toHaveAccessibleDescription(/without spaces/);
+    expect(resume).toHaveAttribute("aria-disabled", "false");
+    expect(resume).not.toHaveAccessibleDescription(/without spaces/);
+    expect(onResume).not.toHaveBeenCalled();
+    await user.click(resume);
+    expect(onResume).toHaveBeenCalledOnce();
   });
 
   it.each(["Keep paused", "Escape", "Close key recovery"])(
@@ -308,7 +365,10 @@ function RecoveryHarness({ onResume }: { readonly onResume: () => void }) {
       canContinue={keys.white && keys.black}
       onResume={onResume}
       onKeyChange={(color, value) =>
-        setKeys((current) => ({ ...current, [color]: value.length > 0 }))
+        setKeys((current) => ({
+          ...current,
+          [color]: sessionApiKeySchema.safeParse(value).success,
+        }))
       }
     />
   );

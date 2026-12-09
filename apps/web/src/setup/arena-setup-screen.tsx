@@ -1,4 +1,4 @@
-import type { GameDetails } from "@neurochess/contracts";
+import type { ChessColor, GameDetails } from "@neurochess/contracts";
 import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -19,7 +19,7 @@ import {
   type SetupCredentials,
   type SetupEntry,
 } from "./controller";
-import { parameterErrors, setupConfiguration, type SetupIssue } from "./state";
+import { parameterErrors, selectedModel, type SetupIssue, validateSetup } from "./state";
 
 /** The page owner supplies the credential lifetime and takes responsibility for the created game. */
 export function ArenaSetupScreen({
@@ -72,7 +72,8 @@ export function ArenaSetupScreen({
       </AppShell>
     );
   }
-  const ready = state.phase === "editing" && setupConfiguration(state) !== null;
+  const { configuration, blockingColor } = validateSetup(state);
+  const ready = state.phase === "editing" && configuration !== null;
 
   function issueMessage(issue: SetupIssue): string {
     switch (issue.code) {
@@ -90,7 +91,7 @@ export function ArenaSetupScreen({
         return providerFailureMessage(issue, t);
     }
   }
-  const seatMessage = (color: "white" | "black") => {
+  const seatMessage = (color: ChessColor) => {
     if (state.mode === "ai_vs_human" && state.humanColor === color) return t("setup.humanSeat");
     const seat = state.seats[color];
     if (savedCredentials && seat.issue?.code === "provider_auth") {
@@ -98,24 +99,54 @@ export function ArenaSetupScreen({
     }
     if (seat.issue) return issueMessage(seat.issue);
     if (seat.discovery === "loading") return t("setup.loading");
+    if (selectedModel(seat)?.capabilities.moveGeneration === "unsupported") {
+      return t("setup.capability.unsupported");
+    }
     if (seat.modelId) return t("setup.selected");
-    if (seat.discovery === "loaded") return t(seat.models.length ? "setup.loaded" : "setup.empty");
+    if (seat.discovery === "loaded") {
+      if (!seat.models.length) return t("setup.empty");
+      return t(
+        seat.models.every((model) => model.capabilities.moveGeneration === "unsupported")
+          ? "setup.noPlayableModels"
+          : "setup.loaded",
+      );
+    }
+    if (seat.keyReady) return t("setup.loadSeatModels");
+    if (savedCredentials) return t("credentials.enterOrChooseKey");
     return t("setup.discoveryHint");
   };
-  const status = state.issue
-    ? issueMessage(state.issue)
-    : t(
-        state.phase === "checking"
-          ? "setup.checking"
-          : state.phase === "creating"
-            ? "setup.creating"
-            : state.phase === "handed-off"
-              ? "setup.created"
-              : ready
-                ? "setup.ready"
-                : "setup.notReady",
-      );
-  const announcement = `${status} ${t("players.white")}: ${seatMessage("white")} ${t("players.black")}: ${seatMessage("black")}`;
+  function setupStatus() {
+    if (state.issue) return issueMessage(state.issue);
+    if (state.phase === "checking") return t("setup.checking");
+    if (state.phase === "creating") return t("setup.creating");
+    if (state.phase === "handed-off") return t("setup.created");
+    if (!blockingColor) return t("setup.ready");
+    const seat = state.seats[blockingColor];
+    const color = t(`players.${blockingColor}`);
+    const field = parameterErrors(seat)[0];
+    if (field) {
+      const capability = selectedModel(seat)?.capabilities.parameters[field];
+      if (capability && "min" in capability) {
+        const bounds = { color, min: capability.min, max: capability.max };
+        if (field === "temperature") return t("setup.fixTemperature", bounds);
+        return t(
+          Number.isInteger(Number(seat.parameters.maxOutputTokens))
+            ? "setup.fixOutputTokens"
+            : "setup.fixWholeOutputTokens",
+          bounds,
+        );
+      }
+      return t("setup.fixReasoningEffort", { color });
+    }
+    return t("setup.seatHint", { color, reason: seatMessage(blockingColor) });
+  }
+  const status = setupStatus();
+  const seatAnnouncements = (["white", "black"] as const).map((color) =>
+    t("setup.seatHint", { color: t(`players.${color}`), reason: seatMessage(color) }),
+  );
+  const announcement = [status, ...seatAnnouncements.filter((message) => message !== status)].join(
+    " ",
+  );
 
   return (
     <AppShell {...shell} footer={t("setup.footer")} announcement={announcement}>

@@ -15,6 +15,7 @@ export function CredentialSource({
   value,
   saved,
   disabled,
+  errorId,
   label,
   onChange,
 }: {
@@ -22,6 +23,7 @@ export function CredentialSource({
   readonly value: string;
   readonly saved: SavedCredentialChoices;
   readonly disabled: boolean;
+  readonly errorId?: string | undefined;
   readonly label?: string;
   readonly onChange: (value: string) => void;
 }) {
@@ -35,7 +37,8 @@ export function CredentialSource({
         id={id}
         value={value}
         aria-disabled={disabled}
-        aria-describedby={`${id}-hint`}
+        aria-invalid={Boolean(errorId)}
+        aria-describedby={errorId ? `${id}-hint ${errorId}` : `${id}-hint`}
         onChange={(event) => {
           if (!disabled) onChange(event.target.value);
         }}

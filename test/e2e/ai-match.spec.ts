@@ -317,7 +317,9 @@ test("ordinary Pause preserves keys and details without credential replacement c
 
 test("a provider-rejected key opens only its seat and replacement stays editable until explicit retry", async ({
   page,
-}) => {
+  isMobile,
+}, testInfo) => {
+  await page.setViewportSize(isMobile ? { width: 390, height: 844 } : { width: 1440, height: 900 });
   const game = await start(page, "expired-fixture");
   await expect(page.getByRole("heading", { name: "Game paused", exact: true })).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -332,7 +334,20 @@ test("a provider-rejected key opens only its seat and replacement stays editable
         exact: true,
       }),
   ).toBeVisible();
+  const resume = page.getByRole("button", { name: "Resume game", exact: true });
+  await whiteKey.fill("invalid fixture");
+  await whiteKey.press("Tab");
+  await expect(whiteKey).toHaveAttribute("aria-invalid", "true");
+  await expect(whiteKey).toHaveAccessibleDescription(
+    /Enter an API key without spaces or line breaks/,
+  );
+  await expect(resume).toBeDisabled();
+  await expect(resume).toHaveAccessibleDescription(/White.*without spaces or line breaks/);
+  await page.screenshot({ path: testInfo.outputPath("recovery-key-format.png"), scale: "css" });
+  await whiteKey.clear();
   await whiteKey.pressSequentially("match-fixture");
+  await expect(whiteKey).toHaveAttribute("aria-invalid", "false");
+  await expect(resume).toBeEnabled();
   await expect(whiteKey).toHaveValue("match-fixture");
   await expect(whiteKey).toBeFocused();
   expect((await read(page, game.gameId)).moves).toHaveLength(0);
@@ -354,6 +369,9 @@ test("recovery fields and match controls reflow with expanded text and keyboard 
   await page.reload();
   await page.getByRole("button", { name: "Restore keys", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Re-enter your API keys" })).toBeVisible();
+  const blackKey = page.getByLabel("Black · Anthropic · API key", { exact: true });
+  await blackKey.fill("invalid fixture");
+  await blackKey.press("Tab");
   await setPseudoLocalization(page, true);
   await page.evaluate(() => {
     document.documentElement.style.fontSize = "200%";

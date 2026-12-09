@@ -270,7 +270,9 @@ test("model results overlay the form without moving the selection, parameters or
 test("setup uses protected discovery and hands off an independently configured game", async ({
   page,
   context,
+  isMobile,
 }, testInfo) => {
+  await page.setViewportSize(isMobile ? { width: 390, height: 844 } : { width: 1440, height: 900 });
   const posts: { url: string; body: string | null }[] = [];
   const apiReads: string[] = [];
   const expectPrivate = observeCredentialPrivacy(page, [
@@ -315,8 +317,17 @@ test("setup uses protected discovery and hands off an independently configured g
   );
   await white.getByLabel("Temperature", { exact: true }).fill("0.4");
   await black.getByText("Advanced parameters", { exact: true }).click();
-  await black.getByLabel("Maximum output tokens", { exact: true }).fill("512");
-  await black.getByLabel("Maximum output tokens", { exact: true }).press("Tab");
+  const tokens = black.getByLabel("Maximum output tokens", { exact: true });
+  const start = page.getByRole("button", { name: "Start game" });
+  await tokens.fill("3");
+  await tokens.press("Tab");
+  await expect(tokens).toHaveAccessibleDescription("Enter a whole number from 16 to 4096.");
+  await expect(start).toBeDisabled();
+  await expect(start).toHaveAccessibleDescription("Black needs 16–4096 output tokens.");
+  await start.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath("setup-output-limit.png"), scale: "css" });
+  await tokens.fill("512");
+  await tokens.press("Tab");
   await expect(page.getByRole("button", { name: "Start game" })).toHaveAttribute(
     "aria-disabled",
     "false",
@@ -422,6 +433,8 @@ test("setup reflows at all reference widths with expanded text, long names and v
     .getByRole("group", { name: /^Black/ })
     .getByRole("textbox", { name: /^Maximum output tokens/ });
   const start = page.getByRole("button", { name: /^Start game/ });
+  await lastParameter.fill("3");
+  await lastParameter.press("Tab");
   for (const width of [320, 390, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     for (const expanded of [false, true]) {
