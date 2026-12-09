@@ -1,9 +1,47 @@
 import type { MoveRecord } from "@neurochess/contracts";
 import { useTranslation } from "react-i18next";
 
+import { CommentaryPreview } from "../arena/commentary-preview";
 import { plyColor } from "../gameplay/snapshot";
 
 import { referenceMoveData, type ReferenceScenario } from "./scenarios";
+
+export function ReferenceCommentaryPreview({
+  scenario,
+  move,
+  onOpen,
+}: {
+  readonly scenario: ReferenceScenario;
+  readonly move: MoveRecord | undefined;
+  readonly onOpen: () => void;
+}) {
+  const { t } = useTranslation();
+  const color = move ? plyColor(move.ply) : null;
+  const commentary = move ? referenceMoveData[move.ply - 1]?.commentary : null;
+  return (
+    <CommentaryPreview
+      moveLabel={
+        move && color
+          ? t("telemetry.move", {
+              color: t(`players.${color}`),
+              number: Math.ceil(move.ply / 2),
+              san: move.san,
+            })
+          : t("telemetry.initialTitle")
+      }
+      text={
+        !color
+          ? t("telemetry.initial")
+          : scenario.players[color].kind === "human"
+            ? t("telemetry.humanMove")
+            : commentary
+              ? t(`reference.${commentary}`)
+              : t("telemetry.missingCommentary")
+      }
+      onOpen={onOpen}
+    />
+  );
+}
 
 export function ReferencePanels({
   scenario,

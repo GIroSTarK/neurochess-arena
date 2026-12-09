@@ -150,7 +150,10 @@ test("responsive inspector retains one commentary dialog, separate selections an
     "aria-selected",
     "true",
   );
-  await showCommentary(page);
+  const more = page.getByRole("button", { name: "More commentary" });
+  await more.press("Enter");
+  await expect(page.getByRole("tab", { name: "Commentary", exact: true })).toBeFocused();
+  await expect(page.getByRole("tab", { name: "Commentary", exact: true })).toBeInViewport();
   await expect(commentary.getByText(updated, { exact: true })).toBeVisible();
   for (const width of [1440, 768, 390]) {
     await page.setViewportSize({ width, height: 900 });
@@ -445,9 +448,31 @@ for (const human of [undefined, "white", "black"] as const) {
       });
     });
     await start(page, "telemetry-fixture", human);
+    await page.setViewportSize(
+      testInfo.project.use.isMobile ? { width: 390, height: 844 } : { width: 1440, height: 900 },
+    );
     await page.getByLabel("Delay between moves").selectOption("5000");
     await page.evaluate(() => document.fonts.ready);
     const rail = page.getByRole("complementary", { name: "Game details" });
+    const preview = page.getByRole("region", { name: "Move commentary", exact: true });
+    const stacked = !(await isArenaWide(page));
+    await expect(page.getByRole("tab", { name: "Moves", exact: true })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    if (stacked) {
+      await expect(preview).toContainText("No accepted move yet.");
+      const controls = (await page.getByRole("region", { name: "Game controls" }).boundingBox())!;
+      const summary = (await preview.boundingBox())!;
+      const evaluation = (await page
+        .getByRole("region", { name: "Stockfish evaluation" })
+        .boundingBox())!;
+      expect(summary.y).toBeGreaterThanOrEqual(controls.y + controls.height);
+      expect(summary.y + summary.height).toBeLessThanOrEqual(evaluation.y);
+    } else {
+      await expect(preview).toHaveCount(0);
+    }
+    const previewHeight = stacked ? (await preview.boundingBox())!.height : null;
     const commentary = page.getByRole("region", {
       name: "Commentary & move details",
       includeHidden: true,
@@ -483,6 +508,10 @@ for (const human of [undefined, "white", "black"] as const) {
     hold = true;
     releaseTurn!();
     const move = human === "white" ? "Black · 1. e5" : "White · 1. f3";
+    if (stacked) {
+      await expect(preview).toContainText(move);
+      await expect(preview).toContainText("Loading move details…");
+    }
     await expect(commentary.getByRole("heading", { name: move, exact: true })).toBeVisible();
     await expect(commentary.getByText("Loading move details…", { exact: true })).toBeVisible();
     expect(await geometry()).toEqual(before);
@@ -496,6 +525,17 @@ for (const human of [undefined, "white", "black"] as const) {
       "false",
     );
     await expect(page.getByRole("heading", { name: "Game paused", exact: true })).toBeVisible();
+    if (stacked) await expect(preview).toContainText("Controls the center.");
+    if (!human) {
+      await page.getByRole("tab", { name: "Moves", exact: true }).click();
+      if (stacked) await preview.scrollIntoViewIfNeeded();
+      else await page.evaluate(() => window.scrollTo(0, 0));
+      await page.screenshot({
+        path: testInfo.outputPath("live-commentary-preview.png"),
+        scale: "css",
+      });
+      await showCommentary(page);
+    }
     await expect(rail.getByText("Game paused", { exact: true })).toHaveCount(0);
     await expect(
       rail.getByText(
@@ -530,6 +570,15 @@ for (const human of [undefined, "white", "black"] as const) {
     hold = false;
     releaseRecords!();
     await expect(commentary.getByText(longCommentary, { exact: true })).toHaveCount(1);
+    if (stacked) {
+      const lines = preview.getByText(longCommentary, { exact: true });
+      const height = await lines.evaluate(
+        (element) =>
+          element.getBoundingClientRect().height / parseFloat(getComputedStyle(element).lineHeight),
+      );
+      expect(height).toBeCloseTo(2);
+      expect((await preview.boundingBox())!.height).toBe(previewHeight);
+    }
     expect(await geometry()).toEqual(analysisGeometry);
     await expect(page.getByRole("tab", { name: "Analysis", exact: true })).toHaveAttribute(
       "aria-selected",

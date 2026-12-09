@@ -9,6 +9,43 @@ import { activate, expect, startSandbox, test } from "./fixtures";
 import { expectSelectArrowSpacing } from "./select-controls";
 import { setPseudoLocalization } from "./text-layout";
 
+test("stacked AI reference keeps commentary between the game controls and board tools", async ({
+  page,
+}) => {
+  await page.goto("/dev/arena");
+  await page.getByLabel("Test scenario").selectOption("humanAi");
+  const preview = page.getByRole("region", { name: "Move commentary", exact: true });
+  const controls = ["Pause", "Resign Black", "Abort game"];
+  for (const width of [390, 768, 1024, 1025, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect(preview).toContainText("Gains space on the kingside.");
+    const bounds = (await preview.boundingBox())!;
+    for (const name of controls) {
+      const control = (await page.getByRole("button", { name, exact: true }).boundingBox())!;
+      expect(control.y + control.height).toBeLessThanOrEqual(bounds.y);
+    }
+    for (const name of ["Flip board", "Keyboard controls"]) {
+      const tool = (await page.getByRole("button", { name, exact: true }).boundingBox())!;
+      expect(tool.y).toBeGreaterThanOrEqual(bounds.y + bounds.height);
+    }
+  }
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "200%";
+  });
+  const more = preview.getByRole("button", { name: "More commentary" });
+  await more.press("Enter");
+  const tab = page.getByRole("tab", { name: "Commentary", exact: true });
+  await expect(tab).toBeFocused();
+  await expect(tab).toBeInViewport();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "";
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(preview).toHaveCount(0);
+});
+
 test("resizing retains inspected moves, player dialogs and readable compact identities", async ({
   page,
 }, testInfo) => {
@@ -164,7 +201,9 @@ test("shared arena reference: mixed seats, live and replay", async ({ page }, te
     await page.getByRole("tab", { name: "Commentary", exact: true }).click();
   }
   await expect(
-    page.getByText("Initial position · no move selected.", { exact: true }),
+    page
+      .getByRole("region", { name: "Illustrative commentary" })
+      .getByText("Initial position · no move selected.", { exact: true }),
   ).toBeVisible();
   await expect(page.getByRole("group", { name: /^(White|Black) commentary$/ })).toHaveCount(0);
   await page.getByRole("tab", { name: "Moves", exact: true }).click();

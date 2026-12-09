@@ -1,6 +1,6 @@
 import type { ChessSnapshot, DomainResult } from "@neurochess/chess";
 import type { ChessColor } from "@neurochess/contracts";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { ArenaDetails } from "../arena/arena-details";
@@ -18,9 +18,10 @@ import { standardPositionPreview } from "../position/preview";
 import { replayView } from "../position/replay";
 import { AppNavigation } from "../shell/app-navigation";
 import { AppShell } from "../shell/app-shell";
+import type { DetailTabsHandle } from "../ui/detail-tabs";
 import { Select } from "../ui/select";
 
-import { ReferencePanels } from "./reference-panels";
+import { ReferenceCommentaryPreview, ReferencePanels } from "./reference-panels";
 import { createReferenceGame, type ReferenceScenario, referenceScenarios } from "./scenarios";
 
 export function ArenaReferenceScreen() {
@@ -93,6 +94,7 @@ function ReferenceMatch({
 }) {
   const { t } = useTranslation();
   const helpId = useId();
+  const detailsTabs = useRef<DetailTabsHandle>(null);
   const [game] = useState(() => createReferenceGame(replay));
   const [snapshot, setSnapshot] = useState(() => game.snapshot());
   const [ply, setPly] = useState(snapshot.moves.length);
@@ -104,6 +106,13 @@ function ReferenceMatch({
     ? replayView({ initialFen: standardPositionPreview.fen, snapshot }, ply)
     : { ...snapshot, lastMove: snapshot.moves.at(-1)?.uci };
   const hasModels = scenario.players.white.kind === "ai" || scenario.players.black.kind === "ai";
+  const preview = hasModels ? (
+    <ReferenceCommentaryPreview
+      scenario={scenario}
+      move={visibleMoves.at(-1)}
+      onOpen={() => detailsTabs.current?.openTab("commentary")}
+    />
+  ) : null;
 
   function apply(result: DomainResult<ChessSnapshot>) {
     if (!result.ok) return;
@@ -190,6 +199,7 @@ function ReferenceMatch({
                     }
                   }}
                 />
+                {preview}
                 <BoardTools
                   orientation={orientation}
                   onFlip={() => setOrientation((color) => (color === "white" ? "black" : "white"))}
@@ -198,6 +208,7 @@ function ReferenceMatch({
               </>
             ) : (
               <LifecycleControls
+                stackedPreview={preview}
                 paused={paused}
                 disabled={false}
                 epoch={snapshot.state}
@@ -229,6 +240,7 @@ function ReferenceMatch({
         }
         details={
           <ArenaDetails
+            ref={detailsTabs}
             commentary={
               hasModels ? (
                 <ReferencePanels

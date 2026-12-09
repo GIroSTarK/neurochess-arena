@@ -31,7 +31,20 @@ describe("shared arena reference scenarios", () => {
     const resignations = screen.queryAllByRole("button", { name: /^Resign / });
     expect(resignations).toHaveLength(scenario.human ? 1 : 0);
     if (scenario.human) expect(resignations[0]).toHaveTextContent("Resign " + scenario.human);
-    if (scenario.models > 0) await user.click(screen.getByRole("tab", { name: "Commentary" }));
+    const preview = screen.queryByRole("region", { name: "Move commentary" });
+    if (scenario.models > 0) {
+      expect(preview).toHaveTextContent("White · 2. g4");
+      expect(preview).toHaveTextContent(
+        scenario.human === "White"
+          ? "Human move · no model invocation."
+          : "Gains space on the kingside.",
+      );
+      expect(screen.getByRole("tab", { name: "Moves" })).toHaveAttribute("aria-selected", "true");
+      await user.click(within(preview!).getByRole("button", { name: "More commentary" }));
+      expect(screen.getByRole("tab", { name: "Commentary" })).toHaveFocus();
+    } else {
+      expect(preview).toBeNull();
+    }
     expect(screen.queryAllByRole("group", { name: /^(White|Black) commentary$/ })).toHaveLength(
       scenario.models,
     );
@@ -59,7 +72,9 @@ describe("shared arena reference scenarios", () => {
     expect(screen.getByRole("grid")).toHaveAttribute("data-fen", standardPositionPreview.fen);
     expect(screen.getByText("Ply 0 of 4")).toBeVisible();
     if (scenario.models > 0) {
-      expect(screen.getByText("Initial position · no move selected.")).toBeInTheDocument();
+      expect(screen.getByRole("region", { name: "Move commentary" })).toHaveTextContent(
+        "Initial position · no move selected.",
+      );
       expect(screen.queryByText("No commentary provided")).not.toBeInTheDocument();
       expect(
         screen.queryByRole("group", { name: /telemetry$/, hidden: true }),
@@ -67,6 +82,13 @@ describe("shared arena reference scenarios", () => {
     }
     await user.click(screen.getByRole("button", { name: "View ply 2: e5" }));
     expect(screen.getByText("Ply 2 of 4")).toBeVisible();
+    if (scenario.models > 0) {
+      const preview = screen.getByRole("region", { name: "Move commentary" });
+      expect(preview).toHaveTextContent("Black · 1. e5");
+      expect(preview).toHaveTextContent(
+        scenario.human === "Black" ? "Human move · no model invocation." : "No commentary provided",
+      );
+    }
     if (scenario.models > 0 && scenario.id !== "humanAi") {
       expect(screen.getAllByText("No commentary provided").length).toBeGreaterThan(0);
       expect(screen.getAllByText("Unavailable").length).toBeGreaterThan(0);
@@ -122,7 +144,11 @@ describe("shared arena reference scenarios", () => {
     expect(screen.getByRole("group", { name: "White commentary" })).toHaveTextContent("g4");
     expect(screen.queryByRole("group", { name: "Black commentary" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "First" }));
-    expect(screen.getByText("Initial position · no move selected.")).toBeVisible();
+    expect(
+      within(screen.getByRole("tabpanel", { name: "Commentary" })).getByText(
+        "Initial position · no move selected.",
+      ),
+    ).toBeVisible();
     expect(screen.queryByRole("group", { name: /commentary$/ })).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Black wins by checkmate" })).toBeVisible();
   });

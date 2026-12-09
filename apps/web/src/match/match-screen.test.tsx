@@ -91,13 +91,22 @@ describe("Arena route lifetime", () => {
       const play = screen.getByRole("region", { name: "Play area" });
       const status = within(play).getByRole("heading", { name: "Game paused" });
       const evaluation = within(play).getByRole("region", { name: "Stockfish evaluation" });
+      const preview = within(play).getByRole("region", { name: "Move commentary" });
+      expect(preview).toHaveTextContent(moves.length ? "White · 1. f3" : "No accepted move yet.");
+      expect(
+        controls.compareDocumentPosition(preview) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      expect(
+        preview.compareDocumentPosition(evaluation) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
       expect(status.compareDocumentPosition(board) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       expect(
         board.compareDocumentPosition(controls) & Node.DOCUMENT_POSITION_FOLLOWING,
       ).toBeTruthy();
-      expect(
-        controls.compareDocumentPosition(evaluation) & Node.DOCUMENT_POSITION_FOLLOWING,
-      ).toBeTruthy();
+      expect(screen.getByRole("tab", { name: "Moves" })).toHaveAttribute("aria-selected", "true");
+      await user.click(within(preview).getByRole("button", { name: "More commentary" }));
+      expect(screen.getByRole("tab", { name: "Commentary" })).toHaveFocus();
+      expect(screen.getByRole("tabpanel", { name: "Commentary" })).toBeVisible();
       expect(
         evaluation.compareDocumentPosition(pacing) & Node.DOCUMENT_POSITION_FOLLOWING,
       ).toBeTruthy();

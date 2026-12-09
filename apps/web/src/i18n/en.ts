@@ -398,6 +398,8 @@ export const en = {
   },
   telemetry: {
     commentary: "Commentary & move details",
+    moveCommentary: "Move commentary",
+    openCommentary: "More commentary",
     read: "Read",
     readCommentary: "Read full commentary: {{move}}",
     fullCommentary: "Commentary · {{move}}",

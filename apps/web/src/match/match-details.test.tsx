@@ -12,7 +12,7 @@ import { initialTarget } from "../test/analysis";
 import { FOOLS_MATE, snapshot } from "../test/fixtures";
 import { renderLocalized } from "../test/render";
 
-import { CommentaryPanel } from "./commentary-panel";
+import { CommentaryPanel, MatchCommentaryPreview } from "./commentary-panel";
 import type { MatchController } from "./controller";
 import { InvocationEvents } from "./invocation-events";
 import { MatchDetails } from "./panels/match-details";
@@ -225,6 +225,29 @@ describe("minimal Arena telemetry panels", () => {
     view.rerender(<CommentaryPanel details={next} records={records} selectedPly={1} loading />);
     expect(screen.getByText(viewerCommentary)).toBeVisible();
     expect(screen.getByText("300 ms")).toBeVisible();
+  });
+  it("keeps the board preview tied to the accepted ply through delayed details, failed refresh and replay", () => {
+    const props = {
+      details: { ...telemetryDetails, snapshot: snapshot(["e2e4", "e7e5", "g1f3"]) },
+      records: invocationRecords(),
+      onOpen: vi.fn(),
+    };
+    const view = renderLocalized(<MatchCommentaryPreview {...props} selectedPly={null} loading />);
+    const preview = screen.getByRole("region", { name: "Move commentary" });
+    expect(preview).toHaveTextContent("White · 2. Nf3");
+    expect(preview).toHaveTextContent("Loading move details…");
+    expect(preview).not.toHaveTextContent(viewerCommentary);
+    view.rerender(<MatchCommentaryPreview {...props} selectedPly={null} error />);
+    expect(preview).toHaveTextContent("Move details unavailable.");
+    view.rerender(<MatchCommentaryPreview {...props} selectedPly={1} error />);
+    expect(preview).toHaveTextContent(viewerCommentary);
+    expect(preview.querySelector("img")).toBeNull();
+    view.rerender(<MatchCommentaryPreview {...props} selectedPly={2} />);
+    expect(preview).toHaveTextContent("Black · 1. e5");
+    expect(preview).toHaveTextContent("No commentary provided");
+    expect(preview).not.toHaveTextContent(viewerCommentary);
+    view.rerender(<MatchCommentaryPreview {...props} selectedPly={0} />);
+    expect(preview).toHaveTextContent("Initial position · no move selected.");
   });
   it("opens literal commentary in a dialog, keeps that move during live updates, and restores focus", async () => {
     const user = userEvent.setup();

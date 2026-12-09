@@ -23,6 +23,7 @@ import { Button } from "../ui/button";
 import type { DetailTabsHandle } from "../ui/detail-tabs";
 import { TextLink } from "../ui/text-link";
 
+import { MatchCommentaryPreview } from "./commentary-panel";
 import type { MatchController } from "./controller";
 import { AiPacing } from "./panels/ai-pacing";
 import { MatchBoard } from "./panels/match-board";
@@ -228,7 +229,16 @@ export function MatchScreen({
               orientation={orientation}
               helpId={helpId}
               boardRef={board}
-            />
+            >
+              <MatchCommentaryPreview
+                details={state.details}
+                records={state.invocations}
+                selectedPly={view.terminal ? evaluationPly : null}
+                loading={state.invocationsLoading}
+                error={state.invocationsError}
+                onOpen={() => detailsTabs.current?.openTab("commentary")}
+              />
+            </MatchBoard>
           }
           details={
             <MatchDetails

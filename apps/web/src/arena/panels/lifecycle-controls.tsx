@@ -1,5 +1,5 @@
 import type { ChessColor } from "@neurochess/contracts";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "../../ui/button";
@@ -29,6 +29,7 @@ export interface LifecycleControlsProps {
     readonly onResign: () => void;
   }[];
   readonly boardTools: BoardInspectionProps;
+  readonly stackedPreview?: ReactNode;
 }
 
 export function LifecycleControls({
@@ -40,6 +41,7 @@ export function LifecycleControls({
   abortDescription,
   resignations,
   boardTools,
+  stackedPreview,
 }: LifecycleControlsProps) {
   const { t } = useTranslation();
   const threeColumns = Boolean(onTogglePause);
@@ -50,12 +52,12 @@ export function LifecycleControls({
   const { flipButton, helpButton, descriptions } = useBoardInspection(boardTools, {
     flipVariant: "secondary",
     flipClassName: cx(
-      "lg:@lg:row-start-1",
-      threeColumns ? "lg:@lg:col-start-2" : "lg:@lg:col-start-1",
+      "lg:@lg/controls:row-start-1",
+      threeColumns ? "lg:@lg/controls:col-start-2" : "lg:@lg/controls:col-start-1",
     ),
     helpClassName: cx(
-      "max-lg:border-control-border max-lg:bg-surface max-lg:text-text lg:@lg:row-start-3 lg:@lg:justify-self-start",
-      threeColumns ? "lg:@lg:col-start-3" : "lg:@lg:col-start-2",
+      "max-lg:border-control-border max-lg:bg-surface max-lg:text-text lg:@lg/controls:row-start-3 lg:@lg/controls:justify-self-start",
+      threeColumns ? "lg:@lg/controls:col-start-3" : "lg:@lg/controls:col-start-2",
     ),
   });
   const [pendingConfirmation, setConfirmation] = useState<PendingConfirmation | null>(null);
@@ -81,10 +83,13 @@ export function LifecycleControls({
       variant="quiet-danger"
       aria-disabled={disabled}
       className={cx(
-        "max-lg:border-control-border max-lg:bg-surface lg:@lg:row-start-1",
-        threeColumns ? "lg:@lg:col-start-3" : "lg:@lg:col-start-2",
+        "max-lg:border-control-border max-lg:bg-surface lg:@lg/controls:row-start-1",
+        threeColumns ? "lg:@lg/controls:col-start-3" : "lg:@lg/controls:col-start-2",
       )}
-      onClick={() => confirm({ action: "abort" })}
+      onClick={(event) => {
+        event.currentTarget.focus({ preventScroll: true });
+        confirm({ action: "abort" });
+      }}
     >
       <Icon path="M6 6h12v12H6z" />
       <span className="min-w-0">{t("lifecycle.abort")}</span>
@@ -92,11 +97,18 @@ export function LifecycleControls({
   ) : null;
 
   return (
-    <div className="@container mt-6" aria-label={t("lifecycle.controls")} role="group">
+    <div
+      className={cx(
+        "mt-6",
+        stackedPreview ? "@container @arena-wide/arena:@container/controls" : "@container/controls",
+      )}
+      aria-label={t("lifecycle.controls")}
+      role="group"
+    >
       <div
         className={cx(
-          "grid grid-cols-1 gap-2 @min-[18rem]:grid-cols-2 lg:@lg:gap-y-3",
-          threeColumns && "lg:@lg:grid-cols-3",
+          "grid grid-cols-1 gap-2 @min-[18rem]:grid-cols-2 lg:@lg/controls:gap-y-3",
+          threeColumns && "lg:@lg/controls:grid-cols-3",
         )}
       >
         {onTogglePause ? (
@@ -104,8 +116,9 @@ export function LifecycleControls({
             padding="compact"
             variant="primary"
             aria-disabled={disabled}
-            className="lg:@lg:col-start-1 lg:@lg:row-start-1"
-            onClick={() => {
+            className="lg:@lg/controls:col-start-1 lg:@lg/controls:row-start-1"
+            onClick={(event) => {
+              event.currentTarget.focus({ preventScroll: true });
               if (!disabled) onTogglePause();
             }}
           >
@@ -117,18 +130,21 @@ export function LifecycleControls({
             />
           </Button>
         ) : null}
-        {flipButton}
+        {stackedPreview ? null : flipButton}
         {resignations.map(({ color }, index) => (
           <Button
             key={color}
             padding="compact"
             variant="quiet"
             className={cx(
-              "max-lg:border-control-border max-lg:bg-surface max-lg:text-text lg:@lg:row-start-3 lg:@lg:justify-self-start",
-              index === 0 ? "lg:@lg:col-start-1" : "lg:@lg:col-start-2",
+              "max-lg:border-control-border max-lg:bg-surface max-lg:text-text lg:@lg/controls:row-start-3 lg:@lg/controls:justify-self-start",
+              index === 0 ? "lg:@lg/controls:col-start-1" : "lg:@lg/controls:col-start-2",
             )}
             aria-disabled={disabled}
-            onClick={() => confirm({ action: "resign", losingColor: color })}
+            onClick={(event) => {
+              event.currentTarget.focus({ preventScroll: true });
+              confirm({ action: "resign", losingColor: color });
+            }}
           >
             <Icon path="M5 21V4m0 1c5-4 9 4 14 0v10c-5 4-9-4-14 0" />
             <StableText
@@ -138,10 +154,17 @@ export function LifecycleControls({
             />
           </Button>
         ))}
-        {helpButton}
+        {stackedPreview ? null : helpButton}
         {abort}
+        {stackedPreview}
+        {stackedPreview ? (
+          <>
+            {flipButton}
+            {helpButton}
+          </>
+        ) : null}
         <span
-          className="col-span-full col-start-1 row-start-2 hidden h-px bg-divider lg:@lg:block"
+          className="col-span-full col-start-1 row-start-2 hidden h-px bg-divider lg:@lg/controls:block"
           aria-hidden="true"
         />
       </div>

@@ -1,5 +1,5 @@
 import type { ChessColor } from "@neurochess/contracts";
-import type { Ref } from "react";
+import type { ReactNode, Ref } from "react";
 import { useTranslation } from "react-i18next";
 
 import { PgnActions } from "../../arena/panels/pgn-actions";
@@ -19,6 +19,7 @@ export function MatchBoard({
   orientation,
   helpId,
   boardRef,
+  children,
 }: {
   readonly board: NonNullable<MatchPresentation["board"]>;
   readonly view: MatchPresentation;
@@ -27,6 +28,7 @@ export function MatchBoard({
   readonly orientation: ChessColor;
   readonly helpId: string;
   readonly boardRef: Ref<ChessboardHandle>;
+  readonly children: ReactNode;
 }) {
   const { t } = useTranslation();
   return (
@@ -41,36 +43,21 @@ export function MatchBoard({
         }}
       />
       {view.terminal ? (
-        <>
-          <ReplayControls
-            available={state.replay !== null}
-            loading={state.replayLoading}
-            count={board.snapshot.moves.length}
-            ply={state.replay ? state.replayPly : board.snapshot.moves.length}
-            notice={state.replayError ? t("match.replayError") : null}
-            onSelect={(ply) => controller.selectPly(ply)}
-            onRetry={
-              state.replayError
-                ? () => {
-                    void controller.loadReplay();
-                  }
-                : null
-            }
-          />
-          <PgnActions
-            busy={state.exportBusy}
-            text={state.exportText}
-            feedback={
-              state.exportResult && state.exportResult !== "error"
-                ? t(`export.${state.exportResult}`)
-                : null
-            }
-            error={state.exportResult === "error" ? t("match.exportError") : null}
-            onExport={(kind) => {
-              void controller.exportPgn(kind);
-            }}
-          />
-        </>
+        <ReplayControls
+          available={state.replay !== null}
+          loading={state.replayLoading}
+          count={board.snapshot.moves.length}
+          ply={state.replay ? state.replayPly : board.snapshot.moves.length}
+          notice={state.replayError ? t("match.replayError") : null}
+          onSelect={(ply) => controller.selectPly(ply)}
+          onRetry={
+            state.replayError
+              ? () => {
+                  void controller.loadReplay();
+                }
+              : null
+          }
+        />
       ) : (
         <AiControls
           {...view.controls}
@@ -98,6 +85,22 @@ export function MatchBoard({
           }
         />
       )}
+      {children}
+      {view.terminal ? (
+        <PgnActions
+          busy={state.exportBusy}
+          text={state.exportText}
+          feedback={
+            state.exportResult && state.exportResult !== "error"
+              ? t(`export.${state.exportResult}`)
+              : null
+          }
+          error={state.exportResult === "error" ? t("match.exportError") : null}
+          onExport={(kind) => {
+            void controller.exportPgn(kind);
+          }}
+        />
+      ) : null}
     </>
   );
 }
