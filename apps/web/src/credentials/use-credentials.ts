@@ -36,10 +36,15 @@ export function useCredentials(
   const reset = fetcher.reset;
   const signal = identity?.signal;
   const active = enabled && identity?.intent === "account";
-  const refresh = useCallback(() => {
-    if (active && !signal?.aborted) return load("/account/credentials");
-    return Promise.resolve();
-  }, [active, signal, load]);
+  const [refreshCause, setRefreshCause] = useState<"manual" | "background">("background");
+  const refresh = useCallback(
+    (cause: "manual" | "background" = "background") => {
+      if (!active || signal?.aborted) return Promise.resolve();
+      setRefreshCause(cause);
+      return load("/account/credentials");
+    },
+    [active, signal, load],
+  );
   const onChange = useEffectEvent(() => {
     void refresh();
   });
@@ -67,7 +72,10 @@ export function useCredentials(
         : view.initial;
   const current = active && !signal?.aborted ? (catalog ?? empty) : empty;
   return {
-    state: fetcher.state === "idle" ? current : { ...current, phase: "loading" as const },
+    state:
+      refreshCause === "manual" && fetcher.state !== "idle"
+        ? { ...current, phase: "loading" as const }
+        : current,
     version: view.version,
     refresh,
   };

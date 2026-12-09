@@ -108,7 +108,7 @@ export function CredentialsScreen({
             <h2 ref={listHeading} tabIndex={-1} className="text-section font-semibold">
               {t("credentials.list")}
             </h2>
-            <Button variant="quiet" onClick={() => void refresh()}>
+            <Button variant="quiet" onClick={() => void refresh("manual")}>
               {t("credentials.refresh")}
             </Button>
           </div>

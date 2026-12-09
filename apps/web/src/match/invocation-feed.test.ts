@@ -153,6 +153,35 @@ describe("InvocationFeed", () => {
     expect(h.api.turn).not.toHaveBeenCalled();
     expect(h.api.lifecycle).not.toHaveBeenCalled();
   });
+  it("keeps the last telemetry status throughout each same-revision poll", async () => {
+    const h = matchHarness(matchDetails("white"));
+    await h.enter();
+    await vi.advanceTimersByTimeAsync(0);
+    const records = h.store.get().invocations!;
+    const loadingStates: boolean[] = [];
+    const unsubscribe = h.store.subscribe(() => {
+      loadingStates.push(h.store.get().invocationsLoading);
+    });
+    try {
+      const first = Promise.withResolvers<GameInvocations>();
+      h.api.invocations.mockReturnValueOnce(first.promise);
+      await vi.advanceTimersByTimeAsync(3000);
+      first.reject(new ApiFailure("network"));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(h.store.get()).toMatchObject({ invocations: records, invocationsError: true });
+
+      const retry = Promise.withResolvers<GameInvocations>();
+      h.api.invocations.mockReturnValueOnce(retry.promise);
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(h.store.get().invocationsError).toBe(true);
+      retry.resolve(records);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(h.store.get().invocationsError).toBe(false);
+      expect(loadingStates).not.toContain(true);
+    } finally {
+      unsubscribe();
+    }
+  });
   it("refreshes a late discarded estimate at the same terminal revision without dispatching a turn", async () => {
     const details = {
       ...telemetryDetails,
@@ -243,6 +272,22 @@ describe("InvocationFeed", () => {
       invocationsError: true,
     });
     expect(h.api.turn).not.toHaveBeenCalled();
+  });
+
+  it("shows pending details for a new move after the preceding telemetry read failed", async () => {
+    const h = matchHarness(matchDetails("white"));
+    await h.enter();
+    await vi.advanceTimersByTimeAsync(0);
+    h.api.invocations.mockRejectedValueOnce(new ApiFailure("network"));
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(h.store.get().invocationsError).toBe(true);
+
+    const next = snapshot(["e2e4"], { version: h.store.snapshot().version + 1 });
+    h.seed(next);
+    h.session.adopt(next);
+    expect(h.store.get()).toMatchObject({ invocationsLoading: true, invocationsError: false });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.store.get().invocations?.version).toBe(next.version);
   });
 
   it("ignores a superseded read's access failure without clearing the current game", async () => {

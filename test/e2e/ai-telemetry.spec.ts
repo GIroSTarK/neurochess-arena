@@ -96,8 +96,12 @@ test("responsive inspector retains one commentary dialog, separate selections an
     },
     { times: 1 },
   );
-  await refresh.click();
   await expect.poll(() => Boolean(release)).toBe(true);
+  const comparison = page.getByRole("region", { name: "Compare models" });
+  await expect(comparison.getByText("Details are up to date.", { exact: true })).toBeVisible();
+  await expect(refresh).toBeEnabled();
+  await refresh.click();
+  await expect(refresh).toBeDisabled();
   await read.click();
   const dialog = page.getByRole("dialog", { name: "Commentary · White · 1. f3" });
   const dialogNode = await dialog.elementHandle();

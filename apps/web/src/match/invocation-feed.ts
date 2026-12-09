@@ -17,22 +17,27 @@ export class InvocationFeed {
     this.cancel();
     this.context.store.setInvocations(emptyInvocations);
   }
-  async load() {
+  async load(mode: "foreground" | "background" = "foreground") {
     const { api, store, live, adopt, accessLost } = this.context;
     const lifetime = this.context.signal();
     const details = store.get().details;
-    if (!lifetime || !details?.configuration || this.request) return;
-    const snapshot = details.snapshot;
-    clearTimeout(this.timer);
-    const request = new AbortController();
+    if (!lifetime || !details?.configuration) return;
+    const pending = this.request;
+    const request = pending ?? new AbortController();
     this.request = request;
+    const previous = store.getInvocations();
+    if (mode === "foreground" && previous.phase !== "loading") {
+      store.setInvocations({ ...previous, phase: "loading" });
+    }
+    if (pending) return;
+    clearTimeout(this.timer);
+    const snapshot = details.snapshot;
     const signal = AbortSignal.any([lifetime, request.signal]);
     const current = () =>
       live(signal) &&
       this.request === request &&
       store.get().details?.snapshot.gameId === snapshot.gameId &&
       store.get().details?.snapshot.version === snapshot.version;
-    store.setInvocations({ ...store.getInvocations(), phase: "loading" });
     let nextPollMs = 3000;
     try {
       const records = await api.invocations(snapshot.gameId, signal);
@@ -47,7 +52,7 @@ export class InvocationFeed {
         return;
       }
       // Totals describe the history at this read, even while the next revision is loading.
-      store.setInvocations({ phase: "loading", records, moveCount: snapshot.moves.length });
+      store.setInvocations({ phase: "idle", records, moveCount: snapshot.moves.length });
       const turn = records.turns.at(-1);
       const attempt = turn?.attempts.at(-1);
       const error = attempt?.error;
@@ -75,11 +80,11 @@ export class InvocationFeed {
       if (current()) {
         this.request = null;
         const state = store.getInvocations();
-        store.setInvocations({ ...state, phase: state.phase === "error" ? "error" : "idle" });
+        if (state.phase === "loading") store.setInvocations({ ...state, phase: "idle" });
         // Attempts can finish without a chess revision; reads never authorize another turn.
         if (!isTerminal(snapshot)) {
           this.timer = setTimeout(() => {
-            void this.load();
+            void this.load("background");
           }, nextPollMs);
         }
       }

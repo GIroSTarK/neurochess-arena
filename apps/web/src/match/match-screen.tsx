@@ -86,7 +86,7 @@ export function MatchScreen({
       ? {
           ...savedState,
           onRefresh: () => {
-            void refresh();
+            void refresh("manual");
           },
         }
       : undefined;

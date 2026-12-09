@@ -640,7 +640,7 @@ describe("page-owned Arena orchestration", () => {
       details: cached.details,
       invocations: cached.invocations,
       invocationsMoveCount: 0,
-      invocationsLoading: true,
+      invocationsLoading: false,
       invocationsError: false,
     });
     const signal = h.api.invocations.mock.calls.at(-1)![1];

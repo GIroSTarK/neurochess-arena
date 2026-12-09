@@ -38,7 +38,7 @@ export function createMatchComposition({
   };
   const lease = new ControllerLease(context);
   const invocations = new InvocationFeed(context);
-  const loadInvocations = () => invocations.load();
+  const loadInvocations = () => invocations.load("background");
   const runner: AiTurnRunner = new AiTurnRunner(context, {
     lease,
     seats,

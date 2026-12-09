@@ -28,6 +28,39 @@ afterEach(() => {
 });
 
 describe("credential settings", () => {
+  it.each([
+    ["/", "Choose a saved key explicitly. Only keys for this provider are listed."],
+    ["/account/credentials", "No saved keys yet. You can always use a session-only key."],
+  ])(
+    "keeps the current credential view on %s while a focus refresh is pending",
+    async (path, message) => {
+      const pending = Promise.withResolvers<Response>();
+      let reads = 0;
+      const http = createHttpMock({
+        "GET /api/auth/get-session": () => jsonResponse(session),
+        "GET /profile": () => jsonResponse(profile),
+        "GET /games/unfinished": () => jsonResponse({ game: null }),
+        "GET /credentials": () =>
+          ++reads === 1 ? jsonResponse({ credentials: [] }) : pending.promise,
+      });
+      vi.stubGlobal("fetch", http.fetch);
+      renderApp(
+        { apiBaseUrl: "http://localhost:3001", sandboxEnabled: false },
+        { initialEntries: [path] },
+      );
+      const messages = await screen.findAllByText(message);
+      await act(async () => {
+        fireEvent(window, new Event("focus"));
+      });
+      await waitFor(() => expect(reads).toBe(2));
+      expect(screen.queryAllByText(message)).toHaveLength(messages.length);
+      expect(screen.queryByText("Checking your session")).not.toBeInTheDocument();
+      await act(async () => pending.resolve(jsonResponse({ credentials: [saved] })));
+      expect((await screen.findAllByText(/Arena key/)).length).toBeGreaterThan(0);
+      http.assertNoUnexpectedRequests();
+    },
+  );
+
   it("retains the draft key and consent while saved metadata refreshes", async () => {
     let refreshed = false;
     const http = createHttpMock({
