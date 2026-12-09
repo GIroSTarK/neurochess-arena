@@ -18,7 +18,7 @@ export function setupModels(provider: AiProvider): ModelDescriptor[] {
     {
       provider,
       id: "fixture/unknown",
-      name: "Unknown model (test fixture)",
+      name: "fixture/unknown",
       capabilities: {
         moveGeneration: "unknown",
         parameters: { temperature: null, reasoningEffort: null, maxOutputTokens: null },

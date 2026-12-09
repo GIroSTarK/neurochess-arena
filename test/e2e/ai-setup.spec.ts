@@ -32,6 +32,68 @@ async function configure(page: Page, color: "White" | "Black", search = "model-a
 // Headless Chromium otherwise hides the native scrollbar used by the regression test.
 test.use({ launchOptions: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
 
+test("model discovery groups results by capability and keeps unavailable models inspectable", async ({
+  page,
+  isMobile,
+}, testInfo) => {
+  await page.setViewportSize(isMobile ? { width: 390, height: 844 } : { width: 1440, height: 900 });
+  await page.goto("/__test__/setup");
+  const white = await configure(page, "White");
+  const input = white.getByRole("combobox", { name: "Model", exact: true });
+  await input.evaluate((field) => field.scrollIntoView({ block: "center" }));
+  await input.click();
+  const list = white.getByRole("listbox", { name: "Model", exact: true });
+  const options = list.getByRole("option");
+  await page.screenshot({ path: testInfo.outputPath("model-catalog.png") });
+  await expect(options).toHaveText([
+    /^Model A /,
+    /^Long test model /,
+    /^fixture\/unknown/,
+    /^Unsupported model /,
+  ]);
+  await expect(list.getByRole("group", { name: "Can play chess" }).getByRole("option")).toHaveCount(
+    2,
+  );
+  const unknown = list.getByRole("group", { name: "Support unknown" }).getByRole("option");
+  const unsupported = list.getByRole("group", { name: "Cannot play chess" }).getByRole("option");
+  await expect(unknown.getByText("fixture/unknown", { exact: true })).toHaveCount(1);
+  for (const option of [options.nth(1), unknown, unsupported]) {
+    await input.press("ArrowDown");
+    await expect(input).toHaveAttribute(
+      "aria-activedescendant",
+      (await option.getAttribute("id"))!,
+    );
+    await expect(option).toBeInViewport();
+  }
+  await expect(unsupported).toBeDisabled();
+  await expect(unsupported).toContainText("This model does not support move generation.");
+  await input.press("ArrowUp");
+  await expect(input).toHaveAttribute("aria-activedescendant", (await unknown.getAttribute("id"))!);
+
+  await input.fill("fixture/model-a");
+  await expect(options).toHaveText([/^Model A /]);
+  await input.fill("EXPERIMENTAL REASONING");
+  await expect(options).toHaveText([/^Long test model /]);
+  await input.fill("fixture/unknown");
+  await input.press("Enter");
+  await expect(input).toHaveValue("fixture/unknown");
+  await expect(white.getByText("fixture/unknown", { exact: true })).toHaveCount(1);
+
+  await input.click();
+  await input.fill("fixture/unsupported");
+  await expect(options).toHaveCount(1);
+  await expect(unsupported).toBeVisible();
+  // Exercise a real pointer click even though Playwright respects aria-disabled.
+  await unsupported.click({ force: true });
+  await expect(list).toBeVisible();
+  await input.press("Enter");
+  await expect(list).toBeVisible();
+  await input.press("Escape");
+  await expect(list).toBeHidden();
+  await expect(input).toHaveValue("fixture/unknown");
+  await expect(input).toBeFocused();
+});
+
 test("key visibility is disabled for empty fields and resets after clearing", async ({ page }) => {
   await page.goto("/__test__/setup");
   const white = page.getByRole("group", { name: "White", exact: true });

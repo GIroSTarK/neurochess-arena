@@ -5,6 +5,8 @@ import { useTranslation } from "react-i18next";
 import { cx } from "../../ui/cx";
 import { inputFieldClass } from "../../ui/input-styles";
 
+const capabilityOrder = ["supported", "unknown", "unsupported"] as const;
+
 export function ModelPicker({
   models,
   modelId,
@@ -23,12 +25,17 @@ export function ModelPicker({
   const [active, setActive] = useState(0);
   const [popup, setPopup] = useState({ above: false, space: 256 });
   const input = useRef<HTMLInputElement>(null);
-  const list = useRef<HTMLUListElement>(null);
+  const list = useRef<HTMLDivElement>(null);
   const selected = models.find((model) => model.id === modelId);
-  const matches = models.filter((model) =>
-    `${model.name} ${model.id}`.toLowerCase().includes(query.toLowerCase()),
+  const search = query.toLowerCase();
+  const groups = Object.groupBy(
+    models.filter((model) => `${model.name} ${model.id}`.toLowerCase().includes(search)),
+    (model) => model.capabilities.moveGeneration,
   );
+  const matches = capabilityOrder.flatMap((capability) => groups[capability] ?? []);
   const expanded = open && !unavailable;
+  const activeModel = matches[active];
+  const activeOptionId = expanded && activeModel ? `${id}-option-${activeModel.id}` : undefined;
   useLayoutEffect(() => {
     const field = input.current;
     if (!expanded || !field) return;
@@ -68,8 +75,8 @@ export function ModelPicker({
 
   useLayoutEffect(() => {
     const menu = list.current;
-    const option = menu?.children[active];
-    if (!expanded || !menu || !option) return;
+    const option = activeOptionId && document.getElementById(activeOptionId);
+    if (!menu || !option) return;
     // scrollIntoView would also move the page when navigating an overlaid list.
     const menuRect = menu.getBoundingClientRect();
     const optionRect = option.getBoundingClientRect();
@@ -78,9 +85,10 @@ export function ModelPicker({
     } else if (optionRect.bottom > menuRect.bottom) {
       menu.scrollTop += optionRect.bottom - menuRect.bottom;
     }
-  }, [active, expanded, query, popup.space]);
+  }, [activeOptionId, query, popup.space]);
 
   function select(model: ModelDescriptor) {
+    if (model.capabilities.moveGeneration === "unsupported") return;
     onSelect(model.id);
     setOpen(false);
   }
@@ -100,7 +108,7 @@ export function ModelPicker({
           aria-autocomplete="list"
           aria-expanded={expanded}
           aria-controls={`${id}-options`}
-          aria-activedescendant={expanded && matches[active] ? `${id}-option-${active}` : undefined}
+          aria-activedescendant={activeOptionId}
           aria-describedby={`${id}-hint${selected ? ` ${id}-selection` : ""}`}
           aria-disabled={unavailable}
           readOnly={unavailable}
@@ -146,8 +154,7 @@ export function ModelPicker({
             }
             if (event.key === "Enter") {
               event.preventDefault();
-              const model = matches[active];
-              if (expanded && model) select(model);
+              if (expanded && activeModel) select(activeModel);
             }
           }}
         />
@@ -161,7 +168,7 @@ export function ModelPicker({
           // Preserve combobox focus for the native scrollbar as well as the options.
           onMouseDown={(event) => event.preventDefault()}
         >
-          <ul
+          <div
             id={`${id}-options`}
             ref={list}
             role="listbox"
@@ -169,29 +176,47 @@ export function ModelPicker({
             className="min-h-0 overflow-y-auto p-1"
           >
             {expanded
-              ? matches.map((model, index) => (
-                  <li
-                    id={`${id}-option-${index}`}
-                    key={model.id}
-                    role="option"
-                    aria-selected={model.id === modelId}
-                    className={cx(
-                      "min-h-target cursor-pointer rounded-control p-3 text-body [overflow-wrap:anywhere]",
-                      index === active && "bg-surface outline-2 -outline-offset-2 outline-focus",
-                    )}
-                    onClick={() => select(model)}
-                  >
-                    <span className="block">{model.name}</span>
-                    <span className="block font-mono text-label text-text-secondary">
-                      {model.id}
-                    </span>
-                    <span className="block text-label text-text-muted">
-                      {t(`setup.capability.${model.capabilities.moveGeneration}`)}
-                    </span>
-                  </li>
-                ))
+              ? capabilityOrder.map((capability) => {
+                  const group = groups[capability];
+                  if (!group) return null;
+                  const labelId = `${id}-group-${capability}`;
+                  const disabled = capability === "unsupported";
+                  return (
+                    <div key={capability} role="group" aria-labelledby={labelId}>
+                      <p id={labelId} className="px-3 py-1 text-label text-text-secondary">
+                        {t(`setup.modelGroup.${capability}`)}
+                      </p>
+                      {group.map((model) => (
+                        <div
+                          id={`${id}-option-${model.id}`}
+                          key={model.id}
+                          role="option"
+                          aria-selected={model.id === modelId}
+                          aria-disabled={disabled}
+                          className={cx(
+                            "min-h-target rounded-control p-3 text-body [overflow-wrap:anywhere]",
+                            disabled ? "cursor-not-allowed" : "cursor-pointer",
+                            model === activeModel &&
+                              "bg-surface outline-2 -outline-offset-2 outline-focus",
+                          )}
+                          onClick={() => select(model)}
+                        >
+                          <span className="block">{model.name}</span>
+                          {model.name !== model.id ? (
+                            <span className="block font-mono text-label text-text-secondary">
+                              {model.id}
+                            </span>
+                          ) : null}
+                          <span className="block text-label text-text-muted">
+                            {t(`setup.capability.${capability}`)}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  );
+                })
               : null}
-          </ul>
+          </div>
           {expanded && matches.length === 0 ? (
             <p className="overflow-y-auto p-3 text-label text-text-secondary">
               {t("setup.noMatches")}
@@ -205,7 +230,9 @@ export function ModelPicker({
       {selected ? (
         <div id={`${id}-selection`} className="text-label [overflow-wrap:anywhere]">
           <p>{selected.name}</p>
-          <p className="font-mono text-text-secondary">{selected.id}</p>
+          {selected.name !== selected.id ? (
+            <p className="font-mono text-text-secondary">{selected.id}</p>
+          ) : null}
           <p
             className={
               selected.capabilities.moveGeneration === "supported"

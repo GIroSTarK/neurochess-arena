@@ -569,6 +569,11 @@ export const en = {
     searchModels:
       "Search by name or identifier. Use arrow keys and Enter to choose; Escape closes the list.",
     noMatches: "No matching models. Try another search.",
+    modelGroup: {
+      supported: "Can play chess",
+      unknown: "Support unknown",
+      unsupported: "Cannot play chess",
+    },
     capability: {
       supported: "Supports move generation.",
       unsupported: "This model does not support move generation. Choose another model.",

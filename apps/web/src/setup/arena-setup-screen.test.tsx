@@ -323,14 +323,17 @@ describe("Arena setup presentation and validated API handoff", () => {
     await user.click(model);
     await user.type(model, "unsupported");
     await user.keyboard("{Escape}");
-    expect(model).toHaveValue("Unknown model (test fixture)");
+    expect(model).toHaveValue("fixture/unknown");
     expect(model).toHaveFocus();
     await user.keyboard("{ArrowDown}");
     await user.type(model, "unsupported");
     await user.keyboard("{Enter}");
+    expect(model).toHaveAttribute("aria-expanded", "true");
+    await user.keyboard("{Escape}");
+    expect(model).toHaveValue("fixture/unknown");
     expect(screen.getByRole("button", { name: "Start game" })).toHaveAttribute(
       "aria-disabled",
-      "true",
+      "false",
     );
   });
 
