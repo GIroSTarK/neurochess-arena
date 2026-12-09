@@ -6,7 +6,7 @@ import type { PublicAccess } from "../routing/route-runtime";
 import { authHref, gameHref, withReturnTo } from "../routing/route-urls";
 import { PageLayout } from "../shell/page-layout";
 import { Button } from "../ui/button";
-import { TextLink } from "../ui/text-link";
+import { PrimaryLink, TextLink } from "../ui/text-link";
 
 import type { RoomEntryMemory } from "./entry-memory";
 
@@ -31,6 +31,15 @@ export function RoomEntryScreen({
   const blocked = state.busy || state.pending !== null;
   const admittedIdentity = access === "guest" || access === "account";
   const returnTo = mode === "join" ? "/rooms/join" : "/rooms";
+  if (mode === "setup" && admittedIdentity && existingGameId) {
+    return (
+      <PageLayout title={t("setup.inProgressTitle")}>
+        <PrimaryLink to={gameHref("arena", existingGameId)} className="justify-self-start">
+          {t("setup.returnToGame")}
+        </PrimaryLink>
+      </PageLayout>
+    );
+  }
   return (
     <PageLayout
       title={t(mode === "join" ? "rooms.joinTitle" : "rooms.title")}
@@ -39,48 +48,41 @@ export function RoomEntryScreen({
       {mode === "setup" ? (
         <>
           {access === "account" ? (
-            existingGameId ? (
-              <div className="grid gap-3">
-                <p>{t("rooms.errors.occupied")}</p>
-                <TextLink to={gameHref("arena", existingGameId)}>{t("rooms.returnGame")}</TextLink>
-              </div>
-            ) : (
-              <form
-                className="grid gap-4"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  if (!blocked) onSubmit("create", { ownerColor: color });
-                }}
-              >
-                <fieldset className="grid gap-2">
-                  <legend className="mb-2 text-label font-semibold">{t("rooms.color")}</legend>
-                  <div className="flex flex-wrap gap-3">
-                    {(["white", "black"] as const).map((value) => (
-                      <label
-                        key={value}
-                        className="flex min-h-target cursor-pointer items-center gap-3 rounded-control border border-control-border px-4 py-2"
-                      >
-                        <input
-                          type="radio"
-                          name="color"
-                          value={value}
-                          checked={color === value}
-                          aria-disabled={blocked}
-                          onChange={() => {
-                            if (!blocked) setColor(value);
-                          }}
-                        />
-                        {t(`players.${value}`)}
-                      </label>
-                    ))}
-                  </div>
-                </fieldset>
-                <p className="text-label text-text-secondary">{t("rooms.slot")}</p>
-                <Button variant="primary" type="submit" aria-disabled={blocked}>
-                  {t("rooms.create")}
-                </Button>
-              </form>
-            )
+            <form
+              className="grid gap-4"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (!blocked) onSubmit("create", { ownerColor: color });
+              }}
+            >
+              <fieldset className="grid gap-2">
+                <legend className="mb-2 text-label font-semibold">{t("rooms.color")}</legend>
+                <div className="flex flex-wrap gap-3">
+                  {(["white", "black"] as const).map((value) => (
+                    <label
+                      key={value}
+                      className="flex min-h-target cursor-pointer items-center gap-3 rounded-control border border-control-border px-4 py-2"
+                    >
+                      <input
+                        type="radio"
+                        name="color"
+                        value={value}
+                        checked={color === value}
+                        aria-disabled={blocked}
+                        onChange={() => {
+                          if (!blocked) setColor(value);
+                        }}
+                      />
+                      {t(`players.${value}`)}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+              <p className="text-label text-text-secondary">{t("rooms.slot")}</p>
+              <Button variant="primary" type="submit" aria-disabled={blocked}>
+                {t("rooms.create")}
+              </Button>
+            </form>
           ) : (
             <p>{t("rooms.accountRequired")}</p>
           )}

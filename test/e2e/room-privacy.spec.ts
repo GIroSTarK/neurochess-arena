@@ -14,7 +14,10 @@ const headers = { origin: WEB_ORIGIN };
 test("both room participants retain their public slot across AI modes while Sandbox stays independent", async ({
   page,
   newContext,
+  browserName,
 }, testInfo) => {
+  // Each participant opens both games in fresh documents before the final room closure.
+  if (browserName === "firefox") test.setTimeout(90_000);
   const { invitation, gameId } = await createRoom(page, "White");
   const touch = Boolean(testInfo.project.use.hasTouch);
   const opponent = await (
@@ -40,7 +43,9 @@ test("both room participants retain their public slot across AI modes while Sand
       });
     }
     await player.goto("/");
-    await player.getByRole("button", { name: "Return to game", exact: true }).click();
+    const returnToGame = player.getByRole("button", { name: "Return to game", exact: true });
+    await expect(returnToGame).toBeInViewport({ ratio: 1 });
+    await returnToGame.click();
     await expect(player).toHaveURL(WEB_ORIGIN + `/games/${gameId}`);
     // The URL changes before the socket handshake; finish returning before navigating away.
     await expect(player.getByTestId("room-connection")).toHaveText("Room connected");

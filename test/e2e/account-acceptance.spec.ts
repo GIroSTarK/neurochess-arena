@@ -18,7 +18,7 @@ async function signIn(page: Page, account: { email: string; password: string }) 
   await page.getByLabel("Email", { exact: true }).fill(account.email);
   await page.getByLabel("Password", { exact: true }).fill(account.password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Set up a game" })).toBeVisible();
+  await expect(page).toHaveURL(WEB_ORIGIN + "/");
 }
 
 for (const mode of ["ai_vs_ai", "ai_vs_human"] as const) {
@@ -74,6 +74,9 @@ for (const mode of ["ai_vs_ai", "ai_vs_human"] as const) {
         if (request.postData()?.includes(blackKey)) savedKeySent = true;
       });
       await signIn(recovered, account);
+      await expect(
+        recovered.getByRole("heading", { name: "Your game is in progress" }),
+      ).toBeVisible();
       const secondSessions = await database.db
         .select({ id: authSessions.id })
         .from(authSessions)
@@ -170,6 +173,7 @@ for (const mode of ["ai_vs_ai", "ai_vs_human"] as const) {
       await recoveredPrivacy();
 
       await signIn(page, account);
+      await expect(page.getByRole("heading", { name: "Set up a game" })).toBeVisible();
       await page.getByRole("link", { name: "History", exact: true }).click();
       await expect(
         page.getByRole("list", { name: "Finished games" }).getByRole("listitem"),

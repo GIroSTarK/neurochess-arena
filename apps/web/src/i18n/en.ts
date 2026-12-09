@@ -116,7 +116,6 @@ export const en = {
     create: "Create room",
     slot: "A waiting room occupies your public game slot until the game finishes or you close the room.",
     joinLink: "Join with an invitation",
-    returnGame: "Return to your unfinished game",
     input: "Invitation link or code",
     authDeparture:
       "Leaving for sign-in or profile setup clears this invitation. Reopen the invitation or paste its code again when you return.",
@@ -615,7 +614,7 @@ export const en = {
     checking: "Checking for an existing game…",
     creating: "Starting game…",
     created: "Game created.",
-    conflict: "You already have a game in progress. Return to it before starting another.",
+    inProgressTitle: "Your game is in progress",
     returnToGame: "Return to game",
     checkAgain: "Check existing game",
     unavailable: "Setup could not be loaded. Check your connection and try again.",

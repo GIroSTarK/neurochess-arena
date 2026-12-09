@@ -395,10 +395,11 @@ describe("Arena setup presentation and validated API handoff", () => {
     await userEvent.click(screen.getByRole("button", { name: "Start game" }));
     const back = await screen.findByRole("button", { name: "Return to game" });
     expect(
-      screen.getByText(
-        "You already have a game in progress. Return to it before starting another.",
-      ),
+      screen.getByRole("heading", { level: 1, name: "Your game is in progress" }),
     ).toBeVisible();
+    expect(screen.queryByLabelText("Game mode")).not.toBeInTheDocument();
+    expect(screen.queryAllByLabelText("API key")).toHaveLength(0);
+    expect(screen.getByRole("status")).not.toHaveTextContent(/White:|Black:/);
     await userEvent.click(back);
     expect(onReturnToGame).toHaveBeenCalledWith(GAME_ID);
     expect(onCreated).not.toHaveBeenCalled();

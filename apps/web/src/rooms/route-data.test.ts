@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createAuthApi } from "../api/auth-client";
 import { RouteNavigation } from "../routing/route-navigation";
 import { RouteRuntime } from "../routing/route-runtime";
-import { GAME_ID, jsonResponse, requestBody, requestPath } from "../test/fixtures";
+import { errorResponse, GAME_ID, jsonResponse, requestBody, requestPath } from "../test/fixtures";
 import { createHttpMock, type HttpRoutes } from "../test/http";
 import { INVITATION, joinedRoom, roomProfile, roomSession, waitingRoom } from "../test/rooms";
 
@@ -31,7 +31,7 @@ function setup(path = "/rooms", routes: HttpRoutes = {}, account = true) {
   );
   const router = createMemoryRouter(
     [
-      { path: "/rooms", ...feature.setup },
+      { id: "rooms-setup", path: "/rooms", ...feature.setup },
       { path: "/rooms/join", ...feature.join },
       { path: "/games/:gameId" },
       { path: "*" },
@@ -74,6 +74,80 @@ const ready = async (router: ReturnType<typeof setup>["router"]) =>
   vi.waitFor(() => expect(router.state.initialized).toBe(true));
 
 describe("room entry route data", () => {
+  it.each(["guest", "account"])(
+    "discovers only the %s's authorized game ID on room setup",
+    async (access) => {
+      const { router, runtime, http } = setup(
+        "/rooms",
+        {
+          "GET /games/unfinished": () =>
+            jsonResponse({
+              game: {
+                snapshot: joinedRoom().snapshot,
+                configuration: {
+                  mode: "human_vs_human",
+                  seats: { white: { type: "human" }, black: { type: "human" } },
+                },
+              },
+            }),
+        },
+        access === "account",
+      );
+      await ready(router);
+      const expectedIdentity = access === "account" ? roomSession.user.id : "guest";
+      expect(router.state.loaderData["rooms-setup"]).toEqual({
+        generation: runtime.account.getSnapshot().revision,
+        data: {
+          access,
+          expectedIdentity,
+          existingGameId: GAME_ID,
+        },
+      });
+      const reads = http.fetch.mock.calls.filter(
+        ([url]) => requestPath(url) === "/games/unfinished",
+      );
+      expect(reads).toHaveLength(1);
+      expect(new Headers(reads[0]?.[1]?.headers).get("x-neurochess-expected-account")).toBe(
+        expectedIdentity,
+      );
+      expect(http.fetch.mock.calls.every(([, init]) => init?.method === "GET")).toBe(true);
+    },
+  );
+
+  it("treats an absent guest session as empty room setup without bootstrap", async () => {
+    const { router, feature, http } = setup(
+      "/rooms",
+      {
+        "GET /games/unfinished": () => errorResponse("UNAUTHORIZED", 401),
+      },
+      false,
+    );
+    await ready(router);
+    expect(router.state.loaderData["rooms-setup"]).toMatchObject({
+      data: {
+        access: "guest",
+        existingGameId: null,
+      },
+    });
+    expect(feature.memory.getSnapshot().issue).toBeNull();
+    expect(http.fetch.mock.calls.map(([url]) => requestPath(url))).toContain("/games/unfinished");
+  });
+
+  it("requires sign-in after account expiry without discovering a guest game", async () => {
+    sessionStorage.setItem("neurochess.account-intent", "account");
+    const { router, http } = setup("/rooms", {}, false);
+    await ready(router);
+    expect(router.state.loaderData["rooms-setup"]).toMatchObject({
+      data: {
+        access: "required",
+        existingGameId: null,
+      },
+    });
+    expect(http.fetch.mock.calls.map(([url]) => requestPath(url))).toEqual([
+      "/api/auth/get-session",
+    ]);
+  });
+
   it("keeps the creation operation and color through a lost reply, throttling and client recreation", async () => {
     let now = Date.now();
     vi.spyOn(Date, "now").mockImplementation(() => now);

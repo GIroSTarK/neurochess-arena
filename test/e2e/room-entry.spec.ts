@@ -6,11 +6,56 @@ import { expectArenaLayout, expectArenaTransition } from "./arena-layout";
 import { expectClipboardCopy } from "./clipboard";
 import { API_ORIGIN, WEB_ORIGIN } from "./environment";
 import { expect, test } from "./fixtures";
-import { confirm, createRoom, room } from "./room-helpers";
+import { confirm, createRoom, joinRoom, room } from "./room-helpers";
 import { setPseudoLocalization } from "./text-layout";
 
 const entryPath = "/rooms";
 const joinPath = entryPath + "/join";
+
+test("a returning guest can reopen the joined board from Arena and Rooms", async ({
+  page,
+  newContext,
+}, testInfo) => {
+  const { invitation, gameId } = await createRoom(page, "Black");
+  const guest = await (await newContext({ viewport: { width: 390, height: 844 } })).newPage();
+  await joinRoom(guest, invitation, gameId);
+  const { snapshot } = await room(guest, gameId);
+  await guest.emulateMedia({ reducedMotion: "reduce" });
+  for (const path of ["/", "/rooms"]) {
+    await guest.goto(path);
+    const action = guest.getByRole(path === "/" ? "button" : "link", {
+      name: "Return to game",
+      exact: true,
+    });
+    await expect(
+      guest.getByRole("heading", { level: 1, name: "Your game is in progress" }),
+    ).toBeInViewport();
+    for (const width of [320, 768, 1024, 1440, 390]) {
+      await guest.setViewportSize({ width, height: width < 768 ? 844 : 900 });
+      await expect(action).toBeInViewport({ ratio: 1 });
+      if (width === 390 || width === 1440) {
+        await guest.screenshot({
+          path: testInfo.outputPath(`return-${path === "/" ? "arena" : "rooms"}-${width}.png`),
+          scale: "css",
+        });
+      }
+    }
+    await guest.evaluate(() => {
+      document.documentElement.style.fontSize = "200%";
+    });
+    expect(await guest.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+    await action.focus();
+    await expect(action).toBeInViewport({ ratio: 1 });
+    await guest.keyboard.press("Enter");
+    await expect(guest).toHaveURL(WEB_ORIGIN + "/games/" + gameId);
+    await expect(guest.getByTestId("room-connection")).toHaveText("Room connected");
+    await expect(guest.getByRole("grid")).toHaveAttribute("data-fen", snapshot.fen);
+    await expect(guest.getByRole("grid")).toHaveAttribute("aria-readonly", "false");
+    await expect(guest.getByRole("button", { name: "Close room", exact: true })).toHaveCount(0);
+  }
+});
 
 test("waiting room keeps board-first invitation access across desktop tablet and phone layouts", async ({
   page,
@@ -387,7 +432,7 @@ test("occupied slots and invalid invitations show bounded feedback", async ({
 }) => {
   await createRoom(page, "White");
   await page.getByRole("link", { name: "Private rooms", exact: true }).click();
-  await expect(page.getByText(/You already have an unfinished public game/)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your game is in progress" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Create room", exact: true })).toHaveCount(0);
   const guest = await (await newContext()).newPage();
   await guest.goto(joinPath);

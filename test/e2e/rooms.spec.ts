@@ -276,7 +276,7 @@ test("offline opponent and refresh preserve active play, owner closure restores 
   await expect(page.getByTestId("room-connection")).toHaveText("Room connected");
   expect((await readSnapshot(page, gameId)).state).toBe("active");
   await page.getByRole("link", { name: "Private rooms", exact: true }).click();
-  await page.getByRole("link", { name: "Return to your unfinished game", exact: true }).click();
+  await page.getByRole("link", { name: "Return to game", exact: true }).click();
   await expect(page.getByTestId("room-connection")).toHaveText("Room connected");
   await confirm(page, "Close room", "Confirm close");
   await guest.goto(`/games/${gameId}`);

@@ -150,6 +150,21 @@ describe("public game entry loaders", () => {
     });
   });
 
+  it("returns the account's unfinished game without loading setup credentials", async () => {
+    const { read } = harness({
+      "GET /api/auth/get-session": () => jsonResponse(account),
+      "GET /profile": () => jsonResponse(profile),
+      "GET /games/unfinished": () => jsonResponse({ game: details }),
+    });
+    expect(await read("/")).toMatchObject({
+      data: {
+        access: "account",
+        entry: { kind: "setup", existingGameId: GAME_ID },
+        credentials: null,
+      },
+    });
+  });
+
   it.each(["/?game=", "/?game=" + GAME_ID, "/?game=a&game=b"])(
     "rejects obsolete entry %s before resolving identity",
     async (path) => {

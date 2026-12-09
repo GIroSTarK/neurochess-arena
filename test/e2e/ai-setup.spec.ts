@@ -2,7 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 
 import { observeCredentialPrivacy } from "./credential-privacy";
-import { API_ORIGIN, DISABLED_WEB_ORIGIN } from "./environment";
+import { API_ORIGIN, DISABLED_WEB_ORIGIN, WEB_ORIGIN } from "./environment";
 import { expect, startSandbox, submitGame, test } from "./fixtures";
 import { expectSelectArrowSpacing } from "./select-controls";
 import { expectUnbrokenWords, setPseudoLocalization } from "./text-layout";
@@ -339,12 +339,15 @@ test("setup uses protected discovery and hands off an independently configured g
   expect(posts.some((post) => post.url.endsWith("/ai-turn"))).toBe(false);
   await expectPrivate();
   await page.reload();
-  await expect(page.getByRole("button", { name: "Return to game" })).toBeVisible();
-  for (const color of ["White", "Black"]) {
-    await expect(
-      page.getByRole("group", { name: color, exact: true }).getByLabel("API key", { exact: true }),
-    ).toHaveValue("");
-  }
+  await expect(page.getByRole("button", { name: "Return to game" })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByLabel("API key", { exact: true })).toHaveCount(0);
+  await page.goto("/rooms");
+  const returnToGame = page.getByRole("link", { name: "Return to game", exact: true });
+  await expect(returnToGame).toBeInViewport({ ratio: 1 });
+  await returnToGame.press("Enter");
+  await expect(page).toHaveURL(WEB_ORIGIN + "/games/" + game.snapshot.gameId);
+  await expect(page.getByRole("heading", { name: "Game paused", exact: true })).toBeVisible();
+  expect(posts.some((post) => post.url.endsWith("/ai-turn"))).toBe(false);
   await expectPrivate();
 });
 
@@ -391,6 +394,11 @@ test("setup ignores an existing Sandbox and explicit game URLs preserve the retu
   await expect(page.getByRole("heading", { name: "Set up a game" })).toBeVisible();
   await expect(page.getByLabel("Game mode")).toHaveAttribute("aria-disabled", "false");
   await expect(page.getByRole("button", { name: "Return to game" })).toHaveCount(0);
+  await page.goto("/rooms");
+  await expect(
+    page.getByRole("heading", { name: "Private human game", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole("link", { name: "Return to game" })).toHaveCount(0);
   await page.goto("/games/" + game.gameId);
   await expect(page.getByRole("link", { name: "Return to Sandbox" })).toHaveAttribute(
     "href",

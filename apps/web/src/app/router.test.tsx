@@ -8,6 +8,7 @@ import { consumeAuthEntry } from "../auth/auth-entry";
 import { createWebI18n } from "../i18n";
 import { setupModels } from "../test/ai-setup";
 import {
+  errorResponse,
   FOOLS_MATE,
   GAME_ID,
   jsonResponse,
@@ -18,6 +19,7 @@ import {
 } from "../test/fixtures";
 import { createHttpMock } from "../test/http";
 import { renderApp } from "../test/render";
+import { roomProfile, roomSession } from "../test/rooms";
 
 const options = { apiBaseUrl: "http://localhost:3001", sandboxEnabled: true };
 const gamePath = "/games/" + GAME_ID;
@@ -52,6 +54,29 @@ describe("Data router integration", () => {
   });
   afterEach(() => {
     http.assertNoUnexpectedRequests();
+  });
+
+  it("offers sign-in when the account expires during unfinished-game discovery in Rooms", async () => {
+    let signedIn = true;
+    http = createHttpMock({
+      "GET /api/auth/get-session": () => jsonResponse(signedIn ? roomSession : null),
+      "GET /profile": () => jsonResponse(roomProfile),
+      "GET /games/unfinished": () => {
+        signedIn = false;
+        return errorResponse("UNAUTHORIZED", 401);
+      },
+    });
+    vi.stubGlobal("fetch", http.fetch);
+    renderApp(options, { initialEntries: ["/rooms"] });
+    await screen.findByRole("heading", { name: "Private human game" });
+    expect(within(screen.getByRole("main")).getByRole("link", { name: "Sign in" })).toHaveAttribute(
+      "href",
+      "/auth/sign-in?returnTo=%2Frooms",
+    );
+    expect(screen.queryByRole("link", { name: "Return to game" })).not.toBeInTheDocument();
+    const reads = http.fetch.mock.calls.filter(([url]) => requestPath(url) === "/games/unfinished");
+    expect(reads).toHaveLength(1);
+    expect(new Headers(reads[0]?.[1]?.headers).get("x-neurochess-identity")).toBe("account");
   });
 
   it.each([gamePath, gamePath.toUpperCase().replace("/GAMES/", "/games/"), gamePath + "/"])(

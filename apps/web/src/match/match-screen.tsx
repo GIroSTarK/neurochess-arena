@@ -74,7 +74,9 @@ export function MatchScreen({
   const boardView = view.board;
   const { refresh, state: savedState } = useCredentials(
     identity,
-    !stopped && view.needsCredentials,
+    !stopped &&
+      view.needsCredentials &&
+      !(entry?.entry?.kind === "setup" && entry.entry.existingGameId),
     entry?.credentials ?? undefined,
   );
   const savedCredentials =

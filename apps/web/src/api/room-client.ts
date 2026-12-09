@@ -11,7 +11,6 @@ import {
   roomResolutionSchema,
   type RoomView,
   roomViewSchema,
-  unfinishedGameDetailsSchema,
 } from "@neurochess/contracts";
 import type { z } from "zod";
 
@@ -120,11 +119,6 @@ export function createRoomApi(
           validated(roomJoinRequestSchema, input),
         ),
       );
-    },
-    async unfinished(signal: AbortSignal) {
-      requireIdentity();
-      const { game } = await request("/games/unfinished", unfinishedGameDetailsSchema, signal);
-      return game?.snapshot.gameId ?? null;
     },
   };
 }

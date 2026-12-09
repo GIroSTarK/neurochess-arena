@@ -1,5 +1,5 @@
 import type { GameDetails } from "@neurochess/contracts";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 
 import { providerFailureMessage } from "../api/ai-messages";
@@ -43,12 +43,35 @@ export function ArenaSetupScreen({
   const [controller] = useState(() => new SetupController(api, credentials));
   const [initialEntry] = useState(entry);
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
-  useEffect(() => controller.connect(initialEntry), [controller, initialEntry]);
+  useLayoutEffect(() => controller.connect(initialEntry), [controller, initialEntry]);
   useEffect(() => {
     if (savedCredentials?.phase === "ready") {
       controller.updateSavedCredentials(savedCredentials.credentials);
     }
   }, [controller, savedCredentials?.phase, savedCredentials?.credentials]);
+  const shell = {
+    mainId: "arena-setup",
+    skipLabel: t("app.skipLink"),
+    context: <AccountAccess />,
+    navigation: <AppNavigation page="arena" />,
+  };
+  const { existingGameId } = state;
+  if (state.phase === "conflict" && existingGameId) {
+    const title = t("setup.inProgressTitle");
+    return (
+      <AppShell {...shell} footer={t("match.private")} announcement={title}>
+        <PageLayout title={title}>
+          <Button
+            variant="primary"
+            className="justify-self-start"
+            onClick={() => onReturnToGame(existingGameId)}
+          >
+            {t("setup.returnToGame")}
+          </Button>
+        </PageLayout>
+      </AppShell>
+    );
+  }
   const ready = state.phase === "editing" && setupConfiguration(state) !== null;
 
   function issueMessage(issue: SetupIssue): string {
@@ -86,25 +109,16 @@ export function ArenaSetupScreen({
           ? "setup.checking"
           : state.phase === "creating"
             ? "setup.creating"
-            : state.phase === "conflict"
-              ? "setup.conflict"
-              : state.phase === "handed-off"
-                ? "setup.created"
-                : ready
-                  ? "setup.ready"
-                  : "setup.notReady",
+            : state.phase === "handed-off"
+              ? "setup.created"
+              : ready
+                ? "setup.ready"
+                : "setup.notReady",
       );
   const announcement = `${status} ${t("players.white")}: ${seatMessage("white")} ${t("players.black")}: ${seatMessage("black")}`;
 
   return (
-    <AppShell
-      mainId="arena-setup"
-      skipLabel={t("app.skipLink")}
-      context={<AccountAccess />}
-      navigation={<AppNavigation page="arena" />}
-      footer={t("setup.footer")}
-      announcement={announcement}
-    >
+    <AppShell {...shell} footer={t("setup.footer")} announcement={announcement}>
       <PageLayout
         title={t("setup.title")}
         description={t(state.mode === "ai_vs_ai" ? "setup.description" : "setup.humanDescription")}
@@ -214,16 +228,7 @@ export function ArenaSetupScreen({
                 {status}
               </p>
             </div>
-            {state.phase === "conflict" && state.existingGameId ? (
-              <Button
-                variant="primary"
-                onClick={() => {
-                  if (state.existingGameId) onReturnToGame(state.existingGameId);
-                }}
-              >
-                {t("setup.returnToGame")}
-              </Button>
-            ) : state.phase === "unavailable" ? (
+            {state.phase === "unavailable" ? (
               <Button
                 variant="primary"
                 onClick={() => {

@@ -2,8 +2,7 @@ import { isAiGameMode, type RoomView } from "@neurochess/contracts";
 import type { LoaderFunctionArgs, ShouldRevalidateFunctionArgs } from "react-router";
 
 import { createCredentialApi } from "../api/credential-client";
-import { ApiFailure } from "../api/failures";
-import { createPublicGameApi } from "../api/public-game-client";
+import { createPublicGameApi, discoverUnfinishedGameId } from "../api/public-game-client";
 import { createRoomGameApi } from "../api/room-game-client";
 import type { CredentialCatalogState } from "../credentials/catalog";
 import { isAccessFailure } from "../gameplay/failures";
@@ -52,14 +51,16 @@ function entryLoader(context: PublicGameContext, kind: "setup" | "game", rooms?:
       if (target.kind === "game" && navigation.hasHandoff(url)) {
         return result({ kind: "handoff", gameId: target.gameId });
       }
-      const api = createPublicGameApi(apiBaseUrl, { identity });
       let entry: PublicGameEntry;
       try {
         if (kind === "setup") {
-          const game = await api.unfinished(signal);
-          entry = { kind: "setup", existingGameId: game?.snapshot.gameId ?? null, issue: null };
+          const existingGameId = await discoverUnfinishedGameId(apiBaseUrl, identity, signal);
+          entry = { kind: "setup", existingGameId, issue: null };
         } else if (target.kind === "game") {
-          const details = await api.details(target.gameId, signal);
+          const details = await createPublicGameApi(apiBaseUrl, { identity }).details(
+            target.gameId,
+            signal,
+          );
           entry =
             details.configuration?.mode === "human_vs_human"
               ? {
@@ -75,18 +76,13 @@ function entryLoader(context: PublicGameContext, kind: "setup" | "game", rooms?:
             ? {
                 kind: "setup",
                 existingGameId: null,
-                issue:
-                  identity.intent === "guest" &&
-                  error instanceof ApiFailure &&
-                  error.code === "UNAUTHORIZED"
-                    ? null
-                    : { code: isAccessFailure(error) ? "access" : "unavailable" },
+                issue: { code: isAccessFailure(error) ? "access" : "unavailable" },
               }
             : { kind: "unavailable", code: isAccessFailure(error) ? "access" : "unavailable" };
       }
       if (cancelled()) return cancelledResult();
       const needsCredentials =
-        entry.kind === "setup" ||
+        (entry.kind === "setup" && !entry.existingGameId) ||
         (entry.kind === "game" &&
           isAiGameMode(entry.details.configuration?.mode) &&
           (entry.details.snapshot.state === "active" || entry.details.snapshot.state === "paused"));

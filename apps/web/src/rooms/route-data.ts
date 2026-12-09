@@ -2,7 +2,8 @@ import { chessColorSchema, type RoomView } from "@neurochess/contracts";
 import { replace } from "react-router";
 import { z } from "zod";
 
-import { RequestRateLimitFailure } from "../api/failures";
+import { ApiFailure, RequestRateLimitFailure } from "../api/failures";
+import { discoverUnfinishedGameId } from "../api/public-game-client";
 import { createRoomApi, RoomFailure } from "../api/room-client";
 import type { AppRouteContext } from "../routing/route-context";
 import {
@@ -40,7 +41,9 @@ type Pending =
 
 function issueFor(error: unknown): RoomIssue {
   if (error instanceof RequestRateLimitFailure) return "limited";
-  if (!(error instanceof RoomFailure) || error.kind !== "api") return "uncertain";
+  if (!(error instanceof RoomFailure || error instanceof ApiFailure) || error.kind !== "api") {
+    return "uncertain";
+  }
   switch (error.code) {
     case "GAME_CONFLICT":
       return "occupied";
@@ -143,7 +146,10 @@ export function roomRouteData(
           expectedIdentity: identity?.expectedAccount ?? "none",
           existingGameId,
         });
-      if (cancelled()) return null;
+      // A stale generation lets the router re-read this entry after an identity change.
+      const cancelledResult = () =>
+        !request.signal.aborted && identity?.signal.aborted ? result() : null;
+      if (cancelled()) return cancelledResult();
       try {
         if (kind === "join") {
           const input = memory.getSnapshot().input;
@@ -154,13 +160,13 @@ export function roomRouteData(
               memory.update({ resolution: response.status });
             }
           }
-        } else if (identity?.intent === "account") {
-          const existing = await createRoomApi(apiBaseUrl, { identity }).unfinished(signal);
-          return cancelled() ? null : result(existing);
+        } else if (identity) {
+          const existing = await discoverUnfinishedGameId(apiBaseUrl, identity, signal);
+          return cancelled() ? cancelledResult() : result(existing);
         }
-        return cancelled() ? null : result();
+        return cancelled() ? cancelledResult() : result();
       } catch (error) {
-        if (cancelled()) return null;
+        if (cancelled()) return cancelledResult();
         memory.update({ issue: issueFor(error), room: null });
         return result();
       }
