@@ -258,28 +258,86 @@ describe("room entry route data", () => {
     expect(http.fetch.mock.calls.filter(([url]) => requestPath(url) === "/rooms")).toHaveLength(1);
   });
 
-  it("does not display a stale resolution after the invitation input changes", async () => {
-    const response = Promise.withResolvers<Response>();
-    const { router, feature, http } = setup(
+  it.each(["success", "failure"])(
+    "ignores a late resolution %s after the invitation input changes",
+    async (outcome) => {
+      const response = Promise.withResolvers<Response>();
+      const { router, feature, http } = setup(
+        `/rooms/join#invite=${INVITATION}`,
+        {
+          "POST /rooms/invitations/resolve": () => response.promise,
+        },
+        false,
+      );
+      await vi.waitFor(() =>
+        expect(http.fetch.mock.calls.some(([url]) => requestPath(url).endsWith("/resolve"))).toBe(
+          true,
+        ),
+      );
+      feature.memory.setInput("invalid replacement");
+      if (outcome === "success") response.resolve(jsonResponse({ status: "unavailable" }));
+      else response.reject(new Error("offline"));
+      await ready(router);
+      expect(feature.memory.getSnapshot()).toMatchObject({ resolution: null, issue: null });
+    },
+  );
+
+  it.each(["check", "join"])(
+    "rejects a fresh join after %s reports the current invitation unavailable",
+    async (source) => {
+      const { router, feature, http, submit } = setup(
+        "/rooms/join",
+        {
+          "POST /rooms/invitations/resolve": () =>
+            jsonResponse({ status: source === "check" ? "unavailable" : "joinable" }),
+          "POST /guest-session": () => jsonResponse({ status: "ready" }),
+          "POST /rooms/join": () => errorResponse("ROOM_UNAVAILABLE", 409),
+        },
+        false,
+      );
+      await ready(router);
+      feature.memory.setInput(INVITATION);
+      await submit("resolve");
+      if (source === "join") await submit("join");
+      expect(feature.memory.getSnapshot()).toMatchObject({
+        resolution: "unavailable",
+        issue: null,
+        pending: null,
+      });
+      await submit("join");
+      const writes = http.fetch.mock.calls
+        .map(([url]) => requestPath(url))
+        .filter((path) => path === "/guest-session" || path === "/rooms/join");
+      expect(writes).toEqual(source === "check" ? [] : ["/guest-session", "/rooms/join"]);
+    },
+  );
+
+  it("reports a failed recheck without suggesting admission recovery", async () => {
+    let offline = false;
+    const { router, feature, submit } = setup(
       `/rooms/join#invite=${INVITATION}`,
       {
-        "POST /rooms/invitations/resolve": () => response.promise,
+        "POST /rooms/invitations/resolve": () => {
+          if (offline) throw new Error("offline");
+          return jsonResponse({ status: "unavailable" });
+        },
       },
       false,
     );
-    await vi.waitFor(() =>
-      expect(http.fetch.mock.calls.some(([url]) => requestPath(url).endsWith("/resolve"))).toBe(
-        true,
-      ),
-    );
-    feature.memory.setInput("invalid replacement");
-    response.resolve(jsonResponse({ status: "joinable" }));
     await ready(router);
-    expect(feature.memory.getSnapshot().resolution).toBeNull();
+    offline = true;
+    await submit("resolve");
+    expect(feature.memory.getSnapshot()).toMatchObject({
+      resolution: "unavailable",
+      issue: "checkFailed",
+      pending: null,
+    });
+    offline = false;
+    await router.revalidate();
+    expect(feature.memory.getSnapshot()).toMatchObject({ resolution: "unavailable", issue: null });
   });
 
   it.each([
-    ["ROOM_UNAVAILABLE", "unavailable"],
     ["ROOM_SELF_JOIN", "self"],
     ["ROOM_ACCOUNT_UNVERIFIED", "unverified"],
     ["RATE_LIMITED", "limited"],
@@ -389,6 +447,8 @@ describe("room entry route data", () => {
     const { router, feature, http, submit } = setup(
       `/rooms/join#invite=${INVITATION}`,
       {
+        "POST /rooms/invitations/resolve": () =>
+          jsonResponse({ status: joins ? "unavailable" : "joinable" }),
         "POST /guest-session": () => jsonResponse({ status: "ready" }),
         "POST /rooms/join": () => {
           if (++joins === 1) throw new Error("lost join acknowledgement");
@@ -400,6 +460,8 @@ describe("room entry route data", () => {
     await ready(router);
     await submit("join");
     expect(feature.memory.getSnapshot()).toMatchObject({ issue: "uncertain", pending: "join" });
+    await router.revalidate();
+    expect(feature.memory.getSnapshot().resolution).toBe("unavailable");
     await submit("retry-join");
     expect(router.state.location.pathname).toBe(`/games/${GAME_ID}`);
     expect(feature.memory.getSnapshot().input).toBe("");

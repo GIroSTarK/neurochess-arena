@@ -2,6 +2,7 @@ import type { RoomView } from "@neurochess/contracts";
 
 export type RoomIssue =
   | "invalid"
+  | "checkFailed"
   | "unavailable"
   | "occupied"
   | "access"

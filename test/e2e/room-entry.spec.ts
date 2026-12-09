@@ -429,19 +429,67 @@ test("identity changes and pagehide remove the issued invitation and open confir
 test("occupied slots and invalid invitations show bounded feedback", async ({
   page,
   newContext,
-}) => {
-  await createRoom(page, "White");
+}, testInfo) => {
+  const { invitation, gameId } = await createRoom(page, "White");
   await page.getByRole("link", { name: "Private rooms", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Your game is in progress" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Create room", exact: true })).toHaveCount(0);
   const guest = await (await newContext()).newPage();
+  const writes: string[] = [];
+  guest.on("request", (request) => {
+    const { origin, pathname } = new URL(request.url());
+    if (
+      request.method() === "POST" &&
+      origin === API_ORIGIN &&
+      ["/guest-session", "/rooms/join"].includes(pathname)
+    ) {
+      writes.push(pathname);
+    }
+  });
   await guest.goto(joinPath);
-  await guest.getByRole("textbox", { name: "Invitation link or code" }).fill("not an invitation");
-  await guest.getByRole("button", { name: "Check invitation", exact: true }).click();
+  const field = guest.getByRole("textbox", { name: "Invitation link or code" });
+  const check = guest.getByRole("button", { name: "Check invitation", exact: true });
+  const join = guest.getByRole("button", { name: "Join as guest", exact: true });
+  await field.fill("not an invitation");
+  await check.click();
   await expect(guest.getByRole("alert")).toContainText("Enter a valid invitation");
-  await guest.getByRole("textbox", { name: "Invitation link or code" }).fill("A".repeat(43));
-  await guest.getByRole("button", { name: "Check invitation", exact: true }).click();
+  await expect(field).toHaveAccessibleDescription(/Enter a valid invitation/);
+  await expect(field).toHaveAttribute("aria-invalid", "true");
+  await field.fill("A".repeat(43));
+  await expect(guest.getByRole("alert")).toHaveCount(0);
+  await check.click();
+  const unavailable = guest.getByText(
+    "This invitation is unavailable. Ask the owner for a new one.",
+  );
+  await expect(unavailable).toBeVisible();
+  await expect(join).toBeDisabled();
+  await join.focus();
+  await guest.keyboard.press("Enter");
+  await field.press("Enter");
+  await guest.emulateMedia({ reducedMotion: "reduce" });
+  for (const width of [320, 390, 768, 1024, 1440]) {
+    await guest.setViewportSize({ width, height: width < 768 ? 844 : 900 });
+    await expect(unavailable).toBeVisible();
+    if (width === 390 || width === 1440) {
+      await guest.screenshot({
+        path: testInfo.outputPath(`unavailable-${width}.png`),
+        scale: "css",
+      });
+    }
+  }
+  await guest.setViewportSize({ width: 320, height: 844 });
+  await guest.evaluate(() => {
+    document.documentElement.style.fontSize = "200%";
+  });
+  expect(await guest.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  expect(writes).toEqual([]);
+  await field.fill(invitation);
+  await expect(unavailable).toHaveCount(0);
+  await check.click();
   await expect(
-    guest.getByText("This invitation is unavailable. Ask the owner for a new one."),
+    guest.getByText("This invitation is available. Join when you are ready."),
   ).toBeVisible();
+  await join.click();
+  await expect(guest).toHaveURL(`${WEB_ORIGIN}/games/${gameId}`);
+  expect(writes).toEqual(["/guest-session", "/rooms/join"]);
 });

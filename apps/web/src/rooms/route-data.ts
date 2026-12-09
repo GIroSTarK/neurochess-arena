@@ -66,6 +66,10 @@ function issueFor(error: unknown): RoomIssue {
   }
 }
 
+function invitationCheckIssue(error: unknown): RoomIssue {
+  return issueFor(error) === "limited" ? "limited" : "checkFailed";
+}
+
 export function roomRouteData(
   {
     apiBaseUrl,
@@ -150,14 +154,18 @@ export function roomRouteData(
       const cancelledResult = () =>
         !request.signal.aborted && identity?.signal.aborted ? result() : null;
       if (cancelled()) return cancelledResult();
+      const input = memory.getSnapshot().input;
       try {
         if (kind === "join") {
-          const input = memory.getSnapshot().input;
           const invitation = parseInvitation(input, window.location.origin);
           if (invitation) {
             const response = await createRoomApi(apiBaseUrl).resolve(invitation, signal);
             if (!cancelled() && memory.getSnapshot().input === input) {
-              memory.update({ resolution: response.status });
+              const { issue } = memory.getSnapshot();
+              memory.update({
+                resolution: response.status,
+                issue: !pending && (issue === "checkFailed" || issue === "limited") ? null : issue,
+              });
             }
           }
         } else if (identity) {
@@ -167,7 +175,10 @@ export function roomRouteData(
         return cancelled() ? cancelledResult() : result();
       } catch (error) {
         if (cancelled()) return cancelledResult();
-        memory.update({ issue: issueFor(error), room: null });
+        if (kind === "setup") memory.update({ issue: issueFor(error), room: null });
+        else if (!pending && memory.getSnapshot().input === input) {
+          memory.update({ issue: invitationCheckIssue(error) });
+        }
         return result();
       }
     });
@@ -247,8 +258,9 @@ export function roomRouteData(
         return replace(gameHref("arena", handoff));
       }
       if (input.intent === "join") {
-        if (pending) return null;
-        const invitation = parseInvitation(memory.getSnapshot().input, window.location.origin);
+        const entry = memory.getSnapshot();
+        if (pending || entry.resolution === "unavailable") return null;
+        const invitation = parseInvitation(entry.input, window.location.origin);
         if (!invitation) {
           memory.update({ issue: "invalid" });
           return null;
@@ -281,7 +293,16 @@ export function roomRouteData(
       return replace(gameHref("arena", handoff));
     } catch (error) {
       if (scope.signal.aborted || lifetime.aborted) return null;
-      const issue = issueFor(error);
+      if (
+        pending?.kind === "join" &&
+        error instanceof RoomFailure &&
+        error.code === "ROOM_UNAVAILABLE"
+      ) {
+        pending = null;
+        memory.update({ pending: null, resolution: "unavailable", issue: null });
+        return null;
+      }
+      const issue = input.intent === "resolve" ? invitationCheckIssue(error) : issueFor(error);
       if (
         issue !== "uncertain" &&
         !((pending?.kind === "join" || pending?.kind === "create") && issue === "limited")

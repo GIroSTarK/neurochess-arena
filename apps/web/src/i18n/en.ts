@@ -160,6 +160,7 @@ export const en = {
     working: "Contacting the room service…",
     errors: {
       invalid: "Enter a valid invitation link or code and try again.",
+      checkFailed: "The invitation could not be checked. Try checking it again.",
       unavailable: "This room or invitation is unavailable. Ask the owner for a new invitation.",
       occupied:
         "You already have an unfinished public game. Finish or close it before creating or joining a room.",

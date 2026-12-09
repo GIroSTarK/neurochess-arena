@@ -30,6 +30,10 @@ export function RoomEntryScreen({
   const [color, setColor] = useState<"white" | "black">("white");
   const blocked = state.busy || state.pending !== null;
   const admittedIdentity = access === "guest" || access === "account";
+  const canCheck = !blocked && Boolean(state.input.trim());
+  const canJoin = admittedIdentity && canCheck && state.resolution !== "unavailable";
+  const invalidInvitation = mode === "join" && state.issue === "invalid";
+  const showResolution = !state.pending && (!state.issue || state.resolution === "unavailable");
   const returnTo = mode === "join" ? "/rooms/join" : "/rooms";
   if (mode === "setup" && admittedIdentity && existingGameId) {
     return (
@@ -93,11 +97,12 @@ export function RoomEntryScreen({
           className="grid min-w-0 gap-4"
           onSubmit={(event) => {
             event.preventDefault();
-            if (!blocked && admittedIdentity) onSubmit("join", {});
+            if (canJoin) onSubmit("join", {});
           }}
         >
           <AccountField
             label={t("rooms.input")}
+            error={invalidInvitation ? t("rooms.errors.invalid") : null}
             value={state.input}
             maxLength={1024}
             autoComplete="off"
@@ -109,7 +114,7 @@ export function RoomEntryScreen({
           <div className="flex flex-wrap gap-3">
             <Button
               variant="secondary"
-              aria-disabled={blocked || !state.input.trim()}
+              aria-disabled={!canCheck}
               onClick={() => onSubmit("resolve", {})}
             >
               {t("rooms.check")}
@@ -118,13 +123,22 @@ export function RoomEntryScreen({
               <Button
                 variant="primary"
                 type="submit"
-                aria-disabled={blocked || !state.input.trim()}
+                aria-disabled={!canJoin}
+                aria-describedby={
+                  showResolution && state.resolution === "unavailable"
+                    ? "room-invitation-status"
+                    : undefined
+                }
               >
                 {t(access === "guest" ? "rooms.joinGuest" : "rooms.join")}
               </Button>
             ) : null}
           </div>
-          {state.resolution ? <p role="status">{t(`rooms.${state.resolution}`)}</p> : null}
+          {showResolution && state.resolution ? (
+            <p id="room-invitation-status" role="status">
+              {t(`rooms.${state.resolution}`)}
+            </p>
+          ) : null}
         </form>
       )}
       {access === "onboarding" ? (
@@ -132,7 +146,7 @@ export function RoomEntryScreen({
       ) : access !== "account" ? (
         <TextLink to={authHref("sign-in", returnTo)}>{t("account.signIn")}</TextLink>
       ) : null}
-      {state.issue ? (
+      {state.issue && !invalidInvitation ? (
         <p role="alert" className="text-danger">
           {t(`rooms.errors.${state.issue}`)}
         </p>
