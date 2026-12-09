@@ -1,4 +1,13 @@
-import { Activity, type ReactNode, useId, useLayoutEffect, useRef, useState } from "react";
+import {
+  Activity,
+  type ReactNode,
+  type Ref,
+  useId,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 
 import { cx } from "./cx";
 
@@ -9,7 +18,12 @@ export interface DetailTab {
   readonly scroll?: "panel" | "content";
 }
 
+export interface DetailTabsHandle {
+  openTab(id: string): void;
+}
+
 export interface DetailTabsProps {
+  readonly ref?: Ref<DetailTabsHandle> | undefined;
   readonly label: string;
   readonly tabs: readonly [DetailTab, ...DetailTab[]];
   readonly initialTab?: string | undefined;
@@ -19,6 +33,7 @@ export interface DetailTabsProps {
 }
 
 export function DetailTabs({
+  ref,
   label,
   tabs,
   initialTab,
@@ -36,6 +51,20 @@ export function DetailTabs({
   const selection = selectedTab ?? selected;
   const selectedId = selectable.some((tab) => tab.id === selection) ? selection : selectable[0]?.id;
   const focusedId = selectable.some((tab) => tab.id === focused) ? focused : selectedId;
+
+  function selectTab(id: string) {
+    if (selectedTab === undefined) setSelected(id);
+    onSelectTab?.(id);
+  }
+
+  useImperativeHandle(ref, () => ({
+    openTab(id) {
+      const button = buttons.current.get(id);
+      if (!button) return;
+      selectTab(id);
+      button.focus();
+    },
+  }));
 
   // Ref cleanup sees focus before removal; after the commit it may already be on the body.
   function rememberFocus(element: HTMLElement): void {
@@ -91,10 +120,7 @@ export function DetailTabs({
             tabIndex={tab.id === focusedId ? 0 : -1}
             className="min-h-target min-w-0 flex-auto border-b-2 border-transparent px-3 py-2 text-label wrap-anywhere text-text-secondary hover:bg-surface-raised aria-selected:border-accent aria-selected:font-semibold aria-selected:text-text"
             onFocus={() => setFocused(tab.id)}
-            onClick={() => {
-              if (selectedTab === undefined) setSelected(tab.id);
-              onSelectTab?.(tab.id);
-            }}
+            onClick={() => selectTab(tab.id)}
             onKeyDown={(event) => {
               const nextIndex =
                 event.key === "ArrowRight"

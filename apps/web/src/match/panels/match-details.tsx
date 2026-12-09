@@ -1,3 +1,4 @@
+import type { Ref } from "react";
 import { useTranslation } from "react-i18next";
 
 import { ArenaDetails } from "../../arena/arena-details";
@@ -5,6 +6,7 @@ import { EvaluationPanel } from "../../arena/panels/evaluation-panel";
 import { MoveHistory } from "../../arena/panels/move-history";
 import type { EvaluationView } from "../../gameplay/analysis-controller";
 import { Button } from "../../ui/button";
+import type { DetailTabsHandle } from "../../ui/detail-tabs";
 import { StableText } from "../../ui/stable-text";
 import { CommentaryPanel } from "../commentary-panel";
 import type { MatchController } from "../controller";
@@ -14,11 +16,13 @@ import type { MatchState } from "../state";
 import { TelemetryPanel } from "../telemetry-panel";
 
 export function MatchDetails({
+  ref,
   state,
   view,
   controller,
   evaluation,
 }: {
+  readonly ref?: Ref<DetailTabsHandle>;
   readonly state: MatchState;
   readonly view: MatchPresentation;
   readonly controller: MatchController;
@@ -30,6 +34,7 @@ export function MatchDetails({
   const { snapshot } = details;
   return (
     <ArenaDetails
+      ref={ref}
       commentary={
         <CommentaryPanel
           key={snapshot.gameId}
@@ -76,6 +81,7 @@ export function MatchDetails({
       moves={
         <MoveHistory
           showHeading={false}
+          terminal={view.terminal}
           moves={snapshot.moves}
           selectedPly={state.replay ? state.replayPly : undefined}
           onSelect={state.replay ? (ply) => controller.selectPly(ply) : undefined}

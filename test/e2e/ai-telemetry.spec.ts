@@ -275,20 +275,53 @@ test("incomplete billing keeps known details while game and seat estimates are u
 
 test("technical loss retains estimated spend for attempts that never produced a move", async ({
   page,
-}) => {
+}, testInfo) => {
+  const mobile = testInfo.project.use.isMobile;
+  await page.setViewportSize(mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 });
   await start(page, "cost-invalid-fixture");
   await expect(
     page.getByRole("heading", { name: "Black wins · Technical loss", exact: true }),
   ).toBeVisible();
+  const result = page.getByRole("region", { name: "Technical loss details" });
+  await expect(result.getByText("White returned three invalid responses.")).toBeVisible();
+  await expect(result.getByText("Estimated game cost (USD)")).toBeVisible();
+  await expect(result.getByText("Recorded attempts: 3")).toBeVisible();
+  await expect(result.getByText("$0.0036", { exact: true })).toBeVisible();
+  const moves = page.getByRole("tabpanel", { name: "Moves", exact: true });
+  await expect(moves.getByText("No moves were accepted.")).toBeVisible();
+  await expect(moves.getByText("Confirmed moves will appear here.")).toHaveCount(0);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({
+    path: testInfo.outputPath("technical-loss-result.png"),
+    scale: "css",
+    fullPage: true,
+  });
   await page.getByRole("tab", { name: "Analysis", exact: true }).click();
   const game = page.getByRole("region", { name: "Game totals", exact: true });
   await expect(game.getByText("Recorded attempts: 3", { exact: true })).toBeVisible();
   await expect(game.getByText("$0.0036", { exact: true })).toBeVisible();
-  await page.getByRole("tab", { name: "Events", exact: true }).click();
+  await result.getByRole("button", { name: "View attempts" }).press("Enter");
+  const tab = page.getByRole("tab", { name: "Events", exact: true });
+  await expect(tab).toBeFocused();
+  await expect(tab).toHaveAttribute("aria-selected", "true");
+  await expect(tab).toBeInViewport();
   const events = page.getByRole("tabpanel", { name: "Events", exact: true });
   await expect(events.getByText("No accepted move for this turn.", { exact: true })).toBeVisible();
   await expect(events.getByText("Invalid responses: 3 of 3", { exact: true })).toBeVisible();
   await expect(events.getByText("$0.0012", { exact: true })).toHaveCount(3);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "200%";
+  });
+  for (const width of [320, 768, 1024]) {
+    await page.setViewportSize({ width, height: 844 });
+    await result.scrollIntoViewIfNeeded();
+    await expect(result.getByRole("button", { name: "View attempts" })).toBeInViewport();
+    expect(await result.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+  }
 });
 
 for (const human of [undefined, "white", "black"] as const) {

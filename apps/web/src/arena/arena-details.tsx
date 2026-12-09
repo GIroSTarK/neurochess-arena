@@ -1,11 +1,12 @@
-import { type ReactNode, useState } from "react";
+import { type ReactNode, type Ref, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { type DetailTab, DetailTabs } from "../ui/detail-tabs";
+import { type DetailTab, DetailTabs, type DetailTabsHandle } from "../ui/detail-tabs";
 
 import { useArenaLayoutMode } from "./layout-mode";
 
 export function ArenaDetails({
+  ref,
   moves,
   commentary,
   telemetry,
@@ -14,6 +15,7 @@ export function ArenaDetails({
   children,
   initialTab,
 }: {
+  readonly ref?: Ref<DetailTabsHandle> | undefined;
   readonly moves: ReactNode;
   readonly commentary?: ReactNode;
   readonly telemetry?: ReactNode;
@@ -51,6 +53,7 @@ export function ArenaDetails({
       {!commentary ? telemetry : null}
       {tabs.length > 1 ? (
         <DetailTabs
+          ref={ref}
           label={t("details.label")}
           tabs={tabs}
           selectedTab={selections[mode]}

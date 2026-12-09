@@ -8,6 +8,7 @@ import { isTerminal, plyColor } from "../gameplay/snapshot";
 import { replayView } from "../position/replay";
 
 import { humanColor, matchKeysReady, type MatchState } from "./state";
+import { operationalTotals } from "./telemetry";
 
 const activityKeys = ["inspecting", "paused", "thinking", "waiting", "toMove"] as const;
 
@@ -67,6 +68,23 @@ function archiveMessage(state: MatchState, t: TFunction) {
   }
 }
 
+function technicalLossSummary(state: MatchState, t: TFunction) {
+  const { details, invocations } = state;
+  if (details?.snapshot.terminationReason !== "model_technical_loss") return null;
+  const { snapshot } = details;
+  return {
+    cause: t("match.invalidResponses", {
+      loser: t(snapshot.result === "1-0" ? "players.black" : "players.white"),
+    }),
+    totals:
+      invocations?.gameId === snapshot.gameId && invocations.version === snapshot.version
+        ? operationalTotals(details, invocations)
+        : null,
+    loading: state.invocationsLoading,
+    error: state.invocationsError,
+  };
+}
+
 export function matchPresentation(state: MatchState, t: TFunction, username?: string | null) {
   const { details, issue } = state;
   const snapshot = details?.snapshot;
@@ -98,6 +116,7 @@ export function matchPresentation(state: MatchState, t: TFunction, username?: st
     ? t("match.playing", { color: t(`players.${human}`) })
     : t("match.observing");
   const resultTitle = snapshot?.terminationReason ? resultReason(snapshot, t) : null;
+  const technicalLoss = technicalLossSummary(state, t);
   const lastMove = snapshot?.moves.at(-1);
   const moveAnnouncement = lastMove
     ? t("announcements.move", {
@@ -124,6 +143,7 @@ export function matchPresentation(state: MatchState, t: TFunction, username?: st
     header: {
       title: resultTitle ?? t("match.title"),
       description: terminal ? t("match.replaying") : guidance,
+      technicalLoss,
       status:
         snapshot && !terminal
           ? {
@@ -151,7 +171,8 @@ export function matchPresentation(state: MatchState, t: TFunction, username?: st
         : null,
     },
     announcement: snapshot
-      ? (archiveMessage(state, t) ?? `${moveAnnouncement} ${issueText ?? ""}`)
+      ? (archiveMessage(state, t) ??
+        [moveAnnouncement, technicalLoss?.cause, issueText].filter(Boolean).join(" "))
       : (issueText ?? t("match.loading")),
     players: {
       white: player("white", state, terminal, t, username),

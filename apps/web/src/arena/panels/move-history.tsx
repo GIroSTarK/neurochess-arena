@@ -9,6 +9,7 @@ interface MoveHistoryProps {
   readonly selectedPly?: number | undefined;
   readonly onSelect?: ((ply: number) => void) | undefined;
   readonly showHeading?: boolean;
+  readonly terminal?: boolean;
 }
 
 const cellClassName = "border-b border-divider wrap-anywhere";
@@ -21,6 +22,7 @@ export function MoveHistory({
   selectedPly,
   onSelect,
   showHeading = true,
+  terminal = false,
 }: MoveHistoryProps) {
   const { t, i18n } = useTranslation();
   const headingId = useId();
@@ -180,8 +182,10 @@ export function MoveHistory({
             {rows.length === 0 ? (
               <tr>
                 <td colSpan={3} className={cx(cellClassName, "px-2 py-6 text-text-secondary")}>
-                  <p>{t("moves.empty")}</p>
-                  <p className="mt-2 text-label text-text-muted">{t("moves.emptyHint")}</p>
+                  <p>{t(terminal ? "moves.emptyTerminal" : "moves.empty")}</p>
+                  {terminal ? null : (
+                    <p className="mt-2 text-label text-text-muted">{t("moves.emptyHint")}</p>
+                  )}
                 </td>
               </tr>
             ) : (

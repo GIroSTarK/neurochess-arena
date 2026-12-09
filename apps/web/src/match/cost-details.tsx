@@ -7,14 +7,16 @@ import type { CostSummary } from "./telemetry";
 export function CostDetails({
   cost,
   attempts,
+  label,
 }: {
   readonly cost: CostSummary;
   readonly attempts: number;
+  readonly label?: string;
 }) {
   const { t, i18n } = useTranslation();
   return (
     <div className="col-span-full min-w-0">
-      <dt className="text-text-secondary">{t("telemetry.estimatedCost")}</dt>
+      <dt className="text-text-secondary">{label ?? t("telemetry.estimatedCost")}</dt>
       <dd className="font-mono wrap-anywhere">
         {cost.amount === null ? t("telemetry.unavailable") : formatUsd(cost.amount, i18n.language)}
       </dd>

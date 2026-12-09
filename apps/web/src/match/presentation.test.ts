@@ -220,6 +220,7 @@ describe("match presentation", () => {
       t,
     );
     expect(auth.credentials.rejectedColor).toBe("black");
+    expect(auth.header.technicalLoss).toBeNull();
     expect(auth.credentials.notice).toBeNull();
     expect(auth.issueText).toBe("Black · This key was rejected. Update it and retry.");
     const quota = matchPresentation(
@@ -230,6 +231,7 @@ describe("match presentation", () => {
       t,
     );
     expect(quota.credentials.rejectedColor).toBeNull();
+    expect(quota.header.technicalLoss).toBeNull();
     expect(quota.credentials.notice).toBe(
       "White · The provider reported a quota or rate limit. Check your provider account, then retry.",
     );

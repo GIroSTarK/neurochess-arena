@@ -20,6 +20,7 @@ import { AppNavigation } from "../shell/app-navigation";
 import { AppShell } from "../shell/app-shell";
 import { RouteNotice } from "../shell/route-notice";
 import { Button } from "../ui/button";
+import type { DetailTabsHandle } from "../ui/detail-tabs";
 import { TextLink } from "../ui/text-link";
 
 import type { MatchController } from "./controller";
@@ -100,6 +101,7 @@ export function MatchScreen({
   ]);
   const helpId = useId();
   const board = useRef<ChessboardHandle>(null);
+  const detailsTabs = useRef<DetailTabsHandle>(null);
   const [flipped, setFlipped] = useState<{ gameId: string; color: ChessColor } | null>(null);
   const orientation =
     flipped && flipped.gameId === state.details?.snapshot.gameId
@@ -147,7 +149,10 @@ export function MatchScreen({
       footer={t("match.private")}
       announcement={view.announcement}
     >
-      <MatchHeader view={view.header} />
+      <MatchHeader
+        view={view.header}
+        onViewAttempts={() => detailsTabs.current?.openTab("events")}
+      />
       {!boardView ? (
         <div className="mx-auto grid max-w-[1120px] gap-4">
           <p>{view.issueText ?? t("match.loading")}</p>
@@ -227,6 +232,7 @@ export function MatchScreen({
           }
           details={
             <MatchDetails
+              ref={detailsTabs}
               state={state}
               view={view}
               controller={controller}
