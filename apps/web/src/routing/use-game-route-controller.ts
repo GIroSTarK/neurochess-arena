@@ -29,6 +29,7 @@ export function useGameRouteController<T extends { endLifetime(): void }>(
           void navigate(href, { replace, flushSync: true });
         },
         context.navigation,
+        location,
       ),
   );
   const status = useSyncExternalStore(lifetime.subscribe, lifetime.getSnapshot);

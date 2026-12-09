@@ -726,7 +726,7 @@ test("provider pause keeps the invalid budget and attempt history through manual
   const previousUrl = page.url();
   const pgn = await page.request.get(`${API_ORIGIN}/games/${gameId}/pgn`);
   expect(pgn.status()).toBe(200);
-  await page.getByRole("button", { name: "New game", exact: true }).click();
+  await page.getByRole("button", { name: "Start with different settings", exact: true }).click();
   await start(page, "slow-fixture");
   await page.goto(previousUrl);
   await expect(page.getByRole("heading", { name: "Game stopped", exact: true })).toBeVisible();

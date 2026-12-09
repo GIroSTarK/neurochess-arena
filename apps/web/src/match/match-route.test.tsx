@@ -14,7 +14,7 @@ import {
   requestPath,
   snapshot,
 } from "../test/fixtures";
-import { createHttpMock } from "../test/http";
+import { createHttpMock, type HttpRoutes } from "../test/http";
 import { renderApp } from "../test/render";
 
 const options = { apiBaseUrl: "http://localhost:3001", sandboxEnabled: false };
@@ -41,6 +41,94 @@ describe("committed Arena route data", () => {
   afterEach(() => {
     http.assertNoUnexpectedRequests();
     sessionStorage.clear();
+  });
+
+  function openTerminalReplay(previousPath = "/history", overrides: HttpRoutes = {}) {
+    const terminal = snapshot(FOOLS_MATE);
+    http = createHttpMock({
+      "GET /api/auth/get-session": () => jsonResponse(null),
+      "GET /games/unfinished": () => jsonResponse({ game: null }),
+      [`GET ${gamePath}/details`]: () => jsonResponse({ snapshot: terminal, configuration }),
+      [`GET ${gamePath}/invocations`]: () =>
+        jsonResponse({ gameId: GAME_ID, version: terminal.version, turns: [] }),
+      [`GET ${gamePath}/replay`]: () =>
+        jsonResponse({ snapshot: terminal, initialFen: snapshot().fen }),
+      ...overrides,
+    });
+    vi.stubGlobal("fetch", http.fetch);
+    return renderApp(options, { initialEntries: [previousPath, gamePath], strict: true });
+  }
+
+  it.each(["/history", "/", "/#arena-setup"])(
+    "consumes a rematch once across Back to %s and Forward",
+    async (previousPath) => {
+      const { router } = openTerminalReplay(previousPath);
+      await userEvent.click(await screen.findByRole("button", { name: "Set up a rematch" }));
+      expect(await screen.findByLabelText("Game mode")).toHaveValue("ai_vs_human");
+      expect(screen.getByRole("heading", { name: "Set up a game" })).toHaveFocus();
+      const key = screen.getByLabelText("API key", { exact: true });
+      await userEvent.type(key, "visit-only-key");
+      await userEvent.click(screen.getByRole("link", { name: "Skip to main content" }));
+      expect(router.state.location.hash).toBe("#arena-setup");
+      expect(screen.getByRole("main")).toHaveFocus();
+      await act(() => router.navigate(-1));
+      expect(key).toHaveValue("visit-only-key");
+      expect(screen.getByLabelText("Game mode")).toHaveValue("ai_vs_human");
+      await act(() => router.navigate(-1));
+      expect(router.state.location.pathname + router.state.location.hash).toBe(previousPath);
+      if (previousPath !== "/history") {
+        expect(await screen.findByLabelText("Game mode")).toHaveValue("ai_vs_ai");
+        expect(screen.getAllByLabelText("API key", { exact: true })[0]).toHaveValue("");
+      }
+      await act(() => router.navigate(1));
+      expect(await screen.findByLabelText("Game mode")).toHaveValue("ai_vs_ai");
+    },
+  );
+
+  it("opens the default mode from Start with different settings", async () => {
+    openTerminalReplay();
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Start with different settings" }),
+    );
+    expect(await screen.findByLabelText("Game mode")).toHaveValue("ai_vs_ai");
+  });
+
+  it("returns the unfinished-game guard instead of the rematch form", async () => {
+    openTerminalReplay("/history", {
+      "GET /games/unfinished": () =>
+        jsonResponse({
+          game: { snapshot: snapshot([], { gameId: OTHER_GAME_ID }), configuration },
+        }),
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "Set up a rematch" }));
+    expect(await screen.findByRole("button", { name: "Return to game" })).toBeVisible();
+    expect(screen.queryByLabelText("Game mode")).toBeNull();
+  });
+
+  it("drops the draft when the identity changes during unfinished-game discovery", async () => {
+    const delayed = Promise.withResolvers<Response>();
+    let currentSession: typeof session | null = null;
+    openTerminalReplay("/history", {
+      "GET /api/auth/get-session": () => jsonResponse(currentSession),
+      "GET /profile": () => jsonResponse(profile),
+      "GET /credentials": () => jsonResponse({ credentials: [] }),
+      "GET /games/unfinished": () =>
+        currentSession ? jsonResponse({ game: null }) : delayed.promise,
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "Set up a rematch" }));
+    const requested = (path: string) =>
+      http.fetch.mock.calls.some(([url]) => requestPath(url) === path);
+    await waitFor(() => expect(requested("/games/unfinished")).toBe(true));
+    const channel = new BroadcastChannel("neurochess.identity");
+    try {
+      currentSession = session;
+      await act(async () => channel.postMessage("changed"));
+      await waitFor(() => expect(requested("/profile")).toBe(true));
+      await act(async () => delayed.resolve(jsonResponse({ game: null })));
+      expect(await screen.findByLabelText("Game mode")).toHaveValue("ai_vs_ai");
+    } finally {
+      channel.close();
+    }
   });
 
   it.each([

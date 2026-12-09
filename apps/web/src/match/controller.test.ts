@@ -516,8 +516,12 @@ describe("page-owned Arena orchestration", () => {
     h.api.invocations.mockReturnValue(pending.promise);
     await h.enter();
     const signal = h.api.invocations.mock.calls[0]![1];
-    h.controller.newGame();
-    expect(h.navigation.setup).toHaveBeenCalledOnce();
+    const credentials = h.controller.credentials!;
+    credentials.set("white", "openai", "page-memory-key");
+    credentials.setSaved("black", "openai", OTHER_GAME_ID);
+    h.controller.newGame("rematch");
+    expect(h.navigation.setup).toHaveBeenCalledExactlyOnceWith(game.configuration);
+    expect(credentials.signal.aborted).toBe(true);
     expect(signal.aborted).toBe(true);
     pending.resolve(invocationRecords());
     await vi.advanceTimersByTimeAsync(0);

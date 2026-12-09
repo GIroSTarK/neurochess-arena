@@ -1,3 +1,4 @@
+import type { Ref } from "react";
 import { useTranslation } from "react-i18next";
 
 import { ArenaHeader } from "../../arena/arena-header";
@@ -8,9 +9,13 @@ import { TelemetryStatus } from "../telemetry-status";
 
 export function MatchHeader({
   view,
+  headingRef,
+  onSetup,
   onViewAttempts,
 }: {
   readonly view: MatchPresentation["header"];
+  readonly headingRef?: Ref<HTMLHeadingElement>;
+  readonly onSetup?: ((settings: "rematch" | "fresh") => void) | undefined;
   readonly onViewAttempts: () => void;
 }) {
   const { t } = useTranslation();
@@ -18,6 +23,19 @@ export function MatchHeader({
   return (
     <ArenaHeader
       title={view.title}
+      headingRef={view.result ? headingRef : undefined}
+      trailing={
+        onSetup && (
+          <div className="flex flex-wrap gap-2">
+            <Button variant="primary" onClick={() => onSetup("rematch")}>
+              {t("match.setupRematch")}
+            </Button>
+            <Button variant="secondary" onClick={() => onSetup("fresh")}>
+              {t("match.freshSetup")}
+            </Button>
+          </div>
+        )
+      }
       description={
         loss ? (
           <section aria-label={t("match.technicalLossDetails")} className="grid gap-2">

@@ -54,7 +54,6 @@ describe("minimal Arena telemetry panels", () => {
       const controller = {
         selectPly: vi.fn(),
         loadInvocations: vi.fn(),
-        newGame: vi.fn(),
       } as unknown as MatchController;
       const renderDetails = (ply: number, loading = false) => {
         const state: MatchState = {
@@ -128,7 +127,6 @@ describe("minimal Arena telemetry panels", () => {
           expect(commentary).toHaveTextContent("Black · 1. e5");
           expect(screen.getByTestId("evaluation-selected")).toHaveTextContent("No evaluation yet");
         }
-        expect(screen.getByRole("button", { name: "New game" })).toBeVisible();
       }
     },
   );

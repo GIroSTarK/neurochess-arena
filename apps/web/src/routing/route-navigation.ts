@@ -1,4 +1,4 @@
-import { matchPath } from "react-router";
+import { matchPath, type NavigationType } from "react-router";
 
 import { type GameMode, parseGameId } from "./route-urls";
 
@@ -8,6 +8,8 @@ export type GameTarget =
   | { readonly kind: "game"; readonly gameId: string };
 
 export interface RouteAddress {
+  readonly key?: string;
+  readonly hash?: string;
   readonly pathname: string;
   readonly search: string;
 }
@@ -40,7 +42,7 @@ export interface RouteOwner {
   readonly accepts: (location: RouteAddress) => boolean;
   readonly depart: () => void;
   readonly hasHandoff?: (location: RouteAddress) => boolean;
-  readonly arrived?: (location: RouteAddress) => void;
+  readonly arrived?: (location: RouteAddress, action?: NavigationType) => void;
 }
 
 // Lives with the router, never in router results or browser history state.
@@ -70,8 +72,8 @@ export class RouteNavigation {
     return [...this.owners].some((owner) => owner.hasHandoff?.(location));
   }
 
-  arrived(location: RouteAddress) {
-    for (const owner of this.owners) owner.arrived?.(location);
+  arrived(location: RouteAddress, action?: NavigationType) {
+    for (const owner of this.owners) owner.arrived?.(location, action);
   }
 
   departing(location: RouteAddress) {

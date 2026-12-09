@@ -1,6 +1,14 @@
-import type { ChessColor, GameDetails } from "@neurochess/contracts";
-import { useCallback, useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
+import type { AiGameConfiguration, ChessColor, GameDetails } from "@neurochess/contracts";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { useTranslation } from "react-i18next";
+import { useLinkClickHandler, useLocation } from "react-router";
 
 import { providerFailureMessage } from "../api/ai-messages";
 import type { SavedCredentialChoices } from "../arena/setup/credential-source";
@@ -35,6 +43,7 @@ export function ArenaSetupScreen({
   onReturnToGame,
   savedCredentials,
   entry,
+  draft,
   onRetry,
 }: {
   readonly api: SetupApi;
@@ -43,11 +52,18 @@ export function ArenaSetupScreen({
   readonly onReturnToGame: (gameId: string) => void;
   readonly savedCredentials?: SavedCredentialChoices;
   readonly entry: SetupEntry;
+  readonly draft?: AiGameConfiguration | undefined;
   readonly onRetry: () => void;
 }) {
   const { t } = useTranslation();
+  const location = useLocation();
+  const skipToSetup = useLinkClickHandler(
+    { pathname: location.pathname, search: location.search, hash: "#arena-setup" },
+    { preventScrollReset: true },
+  );
   const [controller] = useState(() => new SetupController(api, credentials));
   const [initialEntry] = useState(entry);
+  const heading = useRef<HTMLHeadingElement>(null);
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
   const [stackedSeats, setStackedSeats] = useState(true);
   const observeColumns = useCallback((grid: HTMLDivElement | null) => {
@@ -59,7 +75,11 @@ export function ArenaSetupScreen({
     observer.observe(grid);
     return () => observer.disconnect();
   }, []);
-  useLayoutEffect(() => controller.connect(initialEntry), [controller, initialEntry]);
+  useLayoutEffect(() => {
+    const disconnect = controller.connect(initialEntry, draft);
+    if (draft && controller.getSnapshot().phase === "editing") heading.current?.focus();
+    return disconnect;
+  }, [controller, initialEntry, draft]);
   useEffect(() => {
     if (savedCredentials?.phase === "ready") {
       controller.updateSavedCredentials(savedCredentials.credentials);
@@ -68,6 +88,17 @@ export function ArenaSetupScreen({
   const shell = {
     mainId: "arena-setup",
     skipLabel: t("app.skipLink"),
+    onSkip(event: React.MouseEvent<HTMLAnchorElement>) {
+      // Keep an identifiable history entry for this form's skip link.
+      // Native fragment entries can all receive the router key "default".
+      if (location.hash === "#arena-setup") return;
+      skipToSetup(event);
+      if (event.defaultPrevented) {
+        const main = document.getElementById("arena-setup");
+        main?.focus({ preventScroll: true });
+        main?.scrollIntoView({ block: "start" });
+      }
+    },
     context: <AccountAccess />,
     navigation: <AppNavigation page="arena" />,
   };
@@ -121,6 +152,7 @@ export function ArenaSetupScreen({
     if (seat.modelId) return t("setup.selected");
     if (seat.discovery === "loaded") {
       if (!seat.models.length) return t("setup.empty");
+      if (seat.candidate) return t("setup.rematchChoose", { model: seat.candidate.modelId });
       return t(
         seat.models.every((model) => model.capabilities.moveGeneration === "unsupported")
           ? "setup.noPlayableModels"
@@ -168,6 +200,7 @@ export function ArenaSetupScreen({
     <AppShell {...shell} footer={t("setup.footer")} announcement={announcement}>
       <PageLayout
         title={t("setup.title")}
+        headingRef={heading}
         description={t(state.mode === "ai_vs_ai" ? "setup.description" : "setup.humanDescription")}
         width={state.mode === "ai_vs_ai" ? "wide" : "form"}
       >
@@ -246,6 +279,7 @@ export function ArenaSetupScreen({
                   key={color}
                   color={color}
                   {...seat}
+                  previousModel={seat.candidate?.modelId}
                   canFinish={
                     state.mode === "ai_vs_ai" && stackedSeats && configuredSeat(seat) !== null
                   }

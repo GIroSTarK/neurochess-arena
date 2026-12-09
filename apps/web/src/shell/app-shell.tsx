@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { MouseEventHandler, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { cx } from "../ui/cx";
@@ -6,6 +6,7 @@ import { cx } from "../ui/cx";
 interface AppShellProps {
   readonly mainId: string;
   readonly skipLabel: string;
+  readonly onSkip?: MouseEventHandler<HTMLAnchorElement>;
   readonly context: ReactNode;
   readonly footer: ReactNode;
   readonly announcement: string;
@@ -16,6 +17,7 @@ interface AppShellProps {
 export function AppShell({
   mainId,
   skipLabel,
+  onSkip,
   context,
   footer,
   announcement,
@@ -28,6 +30,7 @@ export function AppShell({
       <a
         className="fixed top-3 left-4 z-10 -translate-y-[200%] rounded-control bg-accent p-3 text-on-accent focus:translate-y-0"
         href={`#${mainId}`}
+        onClick={onSkip}
       >
         {skipLabel}
       </a>

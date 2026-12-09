@@ -1,4 +1,5 @@
 import {
+  type AiGameConfiguration,
   type AiParameters,
   type AiProvider,
   type ChessColor,
@@ -13,8 +14,10 @@ import type { createSessionCredentials } from "../api/session-credentials";
 import { isAccessFailure } from "../gameplay/failures";
 
 import {
+  candidateParameters,
   emptyParameters,
   emptySeat,
+  restoreCandidate,
   selectedModel,
   setupConfiguration,
   type SetupIssue,
@@ -74,7 +77,7 @@ export class SetupController {
     });
   }
 
-  connect(entry: SetupEntry = { existingGameId: null, issue: null }) {
+  connect(entry: SetupEntry = { existingGameId: null, issue: null }, draft?: AiGameConfiguration) {
     this.lifetime = new AbortController();
     window.addEventListener("pagehide", this.clearPage);
     const disconnect = () => {
@@ -91,6 +94,21 @@ export class SetupController {
     this.credentials.signal.addEventListener("abort", disconnect, { once: true });
     if (this.credentials.signal.aborted) disconnect();
     else {
+      if (draft && !entry.issue && !entry.existingGameId) {
+        const seats = { ...this.state.seats };
+        for (const color of colors) {
+          const candidate = draft.seats[color];
+          if (candidate.type === "ai") {
+            seats[color] = { ...emptySeat(candidate.provider, seats[color].keyEpoch), candidate };
+          }
+        }
+        this.state = {
+          ...this.state,
+          seats,
+          mode: draft.mode,
+          humanColor: draft.seats.black.type === "human" ? "black" : "white",
+        };
+      }
       this.publish({
         ...this.state,
         phase: entry.issue ? "unavailable" : entry.existingGameId ? "conflict" : "editing",
@@ -170,6 +188,7 @@ export class SetupController {
     if (parsed.success) this.credentials.set(color, seat.provider, parsed.data);
     this.seat(color, {
       ...emptySeat(seat.provider, seat.keyEpoch),
+      candidate: seat.candidate,
       keyReady: parsed.success,
     });
   }
@@ -211,6 +230,7 @@ export class SetupController {
     if (credential !== "session") this.credentials.setSaved(color, seat.provider, credential);
     this.seat(color, {
       ...emptySeat(seat.provider, seat.keyEpoch + 1),
+      candidate: seat.candidate,
       credential,
       keyReady: credential !== "session",
     });
@@ -225,8 +245,16 @@ export class SetupController {
     if (!this.canEdit(color)) return;
     const seat = this.state.seats[color];
     if (modelId === seat.modelId) return;
-    if (seat.discovery !== "loaded" || !seat.models.some((model) => model.id === modelId)) return;
-    this.seat(color, { modelId, parameters: emptyParameters() });
+    const model = seat.models.find((item) => item.id === modelId);
+    if (seat.discovery !== "loaded" || !model) return;
+    this.seat(color, {
+      modelId,
+      candidate: null,
+      parameters:
+        seat.candidate?.modelId === modelId
+          ? candidateParameters(seat.candidate, model)
+          : emptyParameters(),
+    });
   }
 
   setParameter(color: ChessColor, name: keyof AiParameters, value: string) {
@@ -283,7 +311,11 @@ export class SetupController {
       } else if (result.models.some((model) => model.provider !== seat.provider)) {
         this.seat(color, { discovery: "error", issue: { code: "unavailable" } });
       } else {
-        this.seat(color, { discovery: "loaded", models: result.models });
+        this.seat(color, {
+          discovery: "loaded",
+          models: result.models,
+          ...restoreCandidate(seat.candidate, result.models),
+        });
       }
     } catch (error: unknown) {
       if (isCancelled()) return;

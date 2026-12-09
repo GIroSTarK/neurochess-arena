@@ -530,7 +530,7 @@ describe("Data router integration", () => {
     expect(screen.getByRole("button", { name: "Try again" })).toBeVisible();
   });
 
-  it("shows navigation progress instead of stopped controls while New game opens setup", async () => {
+  it("checks for an unfinished game before focusing a rematch draft at the clean setup URL", async () => {
     const terminal = snapshot(FOOLS_MATE);
     const discovery = Promise.withResolvers<Response>();
     http = createHttpMock({
@@ -545,14 +545,16 @@ describe("Data router integration", () => {
     vi.stubGlobal("fetch", http.fetch);
     const { router } = renderApp(options, { initialEntries: [gamePath] });
     await screen.findByRole("heading", { name: "Black wins by checkmate" });
-    await userEvent.click(screen.getByRole("button", { name: "New game" }));
+    await userEvent.click(screen.getByRole("button", { name: "Set up a rematch" }));
     expect(router.state.navigation.state).toBe("loading");
     expect(screen.getByRole("heading", { name: "Loading page…" })).toBeVisible();
     expect(screen.queryByText(/Game controls stopped/)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
     await act(async () => discovery.resolve(jsonResponse({ game: null })));
-    expect(await screen.findByRole("heading", { name: "Set up a game" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Set up a game" })).toHaveFocus();
     expect(router.state.location.pathname).toBe("/");
+    expect(router.state.location).toMatchObject({ search: "", hash: "", state: null });
+    expect(screen.getByLabelText("Game mode")).toHaveValue(configuration.mode);
     expect(router.state.historyAction).toBe("REPLACE");
   });
 

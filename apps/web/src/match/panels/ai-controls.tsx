@@ -41,6 +41,11 @@ export function AiControls({
     !busy &&
     (!resigning || (resignation && !resignation.disabled));
   if (confirmation !== null && !confirming) setConfirmation(null);
+  function confirm(trigger: HTMLButtonElement, action: "stop" | "resign") {
+    // WebKit can leave pointer focus on main. Give the dialog its actual return target.
+    trigger.focus({ preventScroll: true });
+    setConfirmation({ epoch, action });
+  }
   return (
     <section aria-label={t("lifecycle.controls")} className="mt-4 grid gap-3">
       <div className="grid grid-cols-[repeat(auto-fit,minmax(8rem,1fr))] gap-2">
@@ -62,7 +67,7 @@ export function AiControls({
           <Button
             variant="quiet"
             aria-disabled={busy || resignation.disabled}
-            onClick={() => setConfirmation({ epoch, action: "resign" })}
+            onClick={(event) => confirm(event.currentTarget, "resign")}
           >
             {t(resignation.color === "white" ? "lifecycle.resignWhite" : "lifecycle.resignBlack")}
           </Button>
@@ -70,7 +75,7 @@ export function AiControls({
         <Button
           variant="quiet-danger"
           aria-disabled={busy}
-          onClick={() => setConfirmation({ epoch, action: "stop" })}
+          onClick={(event) => confirm(event.currentTarget, "stop")}
         >
           {t("match.stop")}
         </Button>

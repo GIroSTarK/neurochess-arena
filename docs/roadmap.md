@@ -215,6 +215,11 @@ Exit condition: every MVP acceptance criterion in `docs/product.md` is verified 
 - [x] Saved-key management with the existing-key list first, responsive form composition, retained drafts/consent, and accessible revocation labels.
 - [x] Responsive, enlarged-text, keyboard, accessibility, privacy, and lifecycle regression checks across the affected configured browser journeys and the full contribution baseline.
 
+## Arena UX audit follow-up
+
+- [x] Bring AI commentary closer to the board and let players collapse completed seats in [stacked layouts](design-system.md#layout-and-hierarchy).
+- [x] Open a private rematch draft from the AI result and revalidate each model before starting. See the [replay and focus contract](design-system.md#keyboard-and-chess-interaction).
+
 ## Post-MVP candidates
 
 - chess clocks and provider-response time limits;

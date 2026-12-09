@@ -25,6 +25,7 @@ export interface SeatSetupState {
   readonly keyReady: boolean;
   readonly keyEpoch: number;
   readonly credential: string;
+  readonly candidate: AiSeat | null;
   readonly discovery: "idle" | "loading" | "loaded" | "error";
   readonly models: readonly ModelDescriptor[];
   readonly modelId: string;
@@ -47,12 +48,40 @@ export function emptySeat(provider: AiProvider, keyEpoch = 0): SeatSetupState {
     keyReady: false,
     keyEpoch,
     credential: "session",
+    candidate: null,
     discovery: "idle",
     models: [],
     modelId: "",
     parameters: emptyParameters(),
     issue: null,
   };
+}
+
+export function candidateParameters(candidate: AiSeat, model: ModelDescriptor): ParameterDraft {
+  const supported = model.capabilities.parameters;
+  const { temperature, reasoningEffort, maxOutputTokens } = candidate.parameters;
+  return {
+    temperature: supported.temperature ? (temperature?.toString() ?? "") : "",
+    maxOutputTokens: supported.maxOutputTokens ? (maxOutputTokens?.toString() ?? "") : "",
+    reasoningEffort:
+      reasoningEffort && supported.reasoningEffort?.values.includes(reasoningEffort)
+        ? reasoningEffort
+        : "",
+  };
+}
+
+export function restoreCandidate(candidate: AiSeat | null, models: readonly ModelDescriptor[]) {
+  if (!candidate) return {};
+  const model = models.find((item) => item.id === candidate.modelId);
+  if (!model || model.capabilities.moveGeneration === "unsupported") return {};
+  const parameters = candidateParameters(candidate, model);
+  // Dropping a previously configured value requires an explicit model choice.
+  if (
+    Object.keys(candidate.parameters).some((name) => parameters[name as keyof AiParameters] === "")
+  ) {
+    return {};
+  }
+  return { candidate: null, modelId: model.id, parameters };
 }
 
 export function selectedModel(seat: SeatSetupState): ModelDescriptor | undefined {

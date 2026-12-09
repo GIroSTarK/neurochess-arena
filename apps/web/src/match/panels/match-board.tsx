@@ -19,6 +19,7 @@ export function MatchBoard({
   orientation,
   helpId,
   boardRef,
+  onEnd,
   children,
 }: {
   readonly board: NonNullable<MatchPresentation["board"]>;
@@ -28,6 +29,7 @@ export function MatchBoard({
   readonly orientation: ChessColor;
   readonly helpId: string;
   readonly boardRef: Ref<ChessboardHandle>;
+  readonly onEnd: (action: "abort" | "resign") => void;
   readonly children: ReactNode;
 }) {
   const { t } = useTranslation();
@@ -70,16 +72,12 @@ export function MatchBoard({
           onStep={() => {
             void controller.step();
           }}
-          onStop={() => {
-            void controller.lifecycle("abort");
-          }}
+          onStop={() => onEnd("abort")}
           resignation={
             view.controls.resignation
               ? {
                   ...view.controls.resignation,
-                  onResign: () => {
-                    void controller.lifecycle("resign");
-                  },
+                  onResign: () => onEnd("resign"),
                 }
               : undefined
           }

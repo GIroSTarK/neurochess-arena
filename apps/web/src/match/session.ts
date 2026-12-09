@@ -1,4 +1,9 @@
-import type { GameDetails, GameSnapshot } from "@neurochess/contracts";
+import {
+  type AiGameConfiguration,
+  aiGameConfigurationSchema,
+  type GameDetails,
+  type GameSnapshot,
+} from "@neurochess/contracts";
 
 import { AiRequestFailure } from "../api/ai-client";
 import { ApiFailure, RequestRateLimitFailure } from "../api/failures";
@@ -23,7 +28,7 @@ export type MatchEntry =
 
 export interface MatchNavigation {
   game(gameId: string, reason: "created" | "recovered"): void;
-  setup(): void;
+  setup(draft?: AiGameConfiguration): void;
 }
 
 interface SessionServices {
@@ -38,6 +43,7 @@ interface SessionServices {
 
 export class MatchSession {
   private lifetime: AbortController | null = null;
+  setupDraft: AiGameConfiguration | undefined;
   constructor(
     private readonly store: MatchStore,
     private readonly services: SessionServices,
@@ -50,6 +56,7 @@ export class MatchSession {
     return !signal.aborted && this.lifetime !== null;
   }
   endLifetime() {
+    this.setupDraft = undefined;
     if (!this.lifetime) return;
     this.lifetime.abort();
     this.lifetime = null;
@@ -62,7 +69,7 @@ export class MatchSession {
     invocations.cancel();
     archive.cancel();
   }
-  async enter(entry: MatchEntry): Promise<void> {
+  async enter(entry: MatchEntry, draft?: AiGameConfiguration): Promise<void> {
     this.endLifetime();
     this.lifetime = new AbortController();
     const signal = this.lifetime.signal;
@@ -77,6 +84,7 @@ export class MatchSession {
       startedGameId: null,
     } as const;
     if (entry.kind === "setup") {
+      this.setupDraft = draft;
       this.store.setFlow({ ...empty, phase: "setup" });
       return;
     }
@@ -113,6 +121,7 @@ export class MatchSession {
       return;
     }
     this.services.invocations.clear();
+    this.setupDraft = undefined;
     this.store.setFlow({
       ...flow,
       details,
@@ -212,10 +221,13 @@ export class MatchSession {
   async loadReplay() {
     if (!this.store.get().replay) await this.services.archive.loadReplay();
   }
-  newGame() {
+  newGame(settings: "fresh" | "rematch") {
     const details = this.store.get().details;
-    if (details && !isTerminal(details.snapshot)) return;
+    if (!details || !isTerminal(details.snapshot)) return;
+    // The strict configuration schema copies only mode, seat types, providers, IDs and parameters.
+    const config = aiGameConfigurationSchema.safeParse(details.configuration);
+    if (!config.success) return;
     this.endLifetime();
-    this.navigation?.setup();
+    this.navigation?.setup(settings === "rematch" ? config.data : undefined);
   }
 }

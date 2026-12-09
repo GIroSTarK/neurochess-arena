@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 
 import { cx } from "../ui/cx";
 
@@ -7,11 +7,13 @@ export function ArenaHeader({
   description,
   trailing,
   score,
+  headingRef,
 }: {
   readonly title: string;
   readonly description: ReactNode;
   readonly trailing?: ReactNode;
   readonly score?: ReactNode;
+  readonly headingRef?: Ref<HTMLHeadingElement> | undefined;
 }) {
   return (
     <div className="@container/arena mx-auto max-w-[1120px] min-w-0">
@@ -29,6 +31,8 @@ export function ArenaHeader({
           }
         >
           <h1
+            ref={headingRef}
+            tabIndex={headingRef ? -1 : undefined}
             className={cx(
               "font-display text-title font-medium @max-arena-wide/arena:min-w-0",
               score

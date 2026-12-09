@@ -555,7 +555,8 @@ export const en = {
     sandbox: "This game belongs to the development Sandbox.",
     openSandbox: "Return to Sandbox",
     retry: "Retry loading",
-    newGame: "New game",
+    setupRematch: "Set up a rematch",
+    freshSetup: "Start with different settings",
     private: "Private game",
     replayError: "Replay could not be loaded. Try again.",
     exportError: "PGN could not be loaded. Try again.",
@@ -597,6 +598,9 @@ export const en = {
     noPlayableModels: "None of these models can play chess. Try another provider or key.",
     discoveryHint: "Enter a key, then load the models available to that account.",
     loadSeatModels: "Load models for this key.",
+    rematchModel: "Previous model: {{model}}. Load models to check its current settings.",
+    rematchChoose:
+      "The previous model ({{model}}) or its settings are unavailable. Choose a model to continue.",
     loadBeforeModel: "Load models before choosing one.",
     searchModels:
       "Search by name or identifier. Use arrow keys and Enter to choose; Escape closes the list.",

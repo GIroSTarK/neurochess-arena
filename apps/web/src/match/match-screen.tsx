@@ -102,6 +102,31 @@ export function MatchScreen({
   ]);
   const helpId = useId();
   const board = useRef<ChessboardHandle>(null);
+  const resultHeading = useRef<HTMLHeadingElement>(null);
+  const requestedEnding = useRef<{
+    gameId: string;
+    reason: "aborted" | "human_resignation";
+  } | null>(null);
+  const snapshot = state.details?.snapshot;
+  useLayoutEffect(() => {
+    const ending = requestedEnding.current;
+    if (!ending) return;
+    if (
+      snapshot?.gameId === ending.gameId &&
+      snapshot.terminationReason === ending.reason &&
+      document.activeElement === document.body
+    ) {
+      resultHeading.current?.focus();
+      resultHeading.current?.scrollIntoView({ block: "nearest" });
+    }
+    if (
+      !state.pendingControl ||
+      snapshot?.terminationReason ||
+      snapshot?.gameId !== ending.gameId
+    ) {
+      requestedEnding.current = null;
+    }
+  }, [snapshot, state.pendingControl]);
   const detailsTabs = useRef<DetailTabsHandle>(null);
   const [flipped, setFlipped] = useState<{ gameId: string; color: ChessColor } | null>(null);
   const orientation =
@@ -129,6 +154,7 @@ export function MatchScreen({
         api={controller.api}
         credentials={controller.credentials}
         entry={entry.entry}
+        draft={controller.setupDraft}
         onRetry={onRetry}
         {...(savedCredentials ? { savedCredentials } : {})}
         onCreated={(game) => {
@@ -152,6 +178,14 @@ export function MatchScreen({
     >
       <MatchHeader
         view={view.header}
+        headingRef={resultHeading}
+        onSetup={
+          view.terminal &&
+          state.details?.configuration &&
+          state.details.configuration.mode !== "human_vs_human"
+            ? (settings) => controller.newGame(settings)
+            : undefined
+        }
         onViewAttempts={() => detailsTabs.current?.openTab("events")}
       />
       {!boardView ? (
@@ -229,6 +263,13 @@ export function MatchScreen({
               orientation={orientation}
               helpId={helpId}
               boardRef={board}
+              onEnd={(action) => {
+                requestedEnding.current = {
+                  gameId: boardView.snapshot.gameId,
+                  reason: action === "abort" ? "aborted" : "human_resignation",
+                };
+                void controller.lifecycle(action);
+              }}
             >
               <MatchCommentaryPreview
                 details={state.details}

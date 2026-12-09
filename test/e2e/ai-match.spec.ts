@@ -116,7 +116,10 @@ test("public Arena completes a match, exposes private replay and PGN, and keeps 
   const game = await start(page);
   const url = page.url();
   await page.getByLabel("Delay between moves").selectOption("500");
+  const flip = page.getByRole("button", { name: "Flip board", exact: true });
+  await flip.focus();
   await expect(page.getByRole("heading", { name: "Black wins by checkmate" })).toBeVisible();
+  await expect(flip).toBeFocused();
   const final = await read(page, game.gameId);
   expect(final.moves.map(({ uci }) => uci)).toEqual(["f2f3", "e7e5", "g2g4", "d8h4"]);
   expect((await new AxeBuilder({ page }).include("#arena-match").analyze()).violations).toEqual([]);
@@ -186,7 +189,7 @@ test("public Arena completes a match, exposes private replay and PGN, and keeps 
     "background-color",
     "rgb(11, 22, 38)",
   );
-  await expect(page.getByRole("button", { name: "New game", exact: true })).toHaveCSS(
+  await expect(page.getByRole("button", { name: "Set up a rematch", exact: true })).toHaveCSS(
     "background-color",
     "rgb(61, 231, 239)",
   );
@@ -220,8 +223,39 @@ test("public Arena completes a match, exposes private replay and PGN, and keeps 
   expect(
     await page.evaluate(() => JSON.stringify({ localStorage, sessionStorage, name: window.name })),
   ).not.toContain("match-fixture");
-  await page.getByRole("button", { name: "New game", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Set up a game" })).toBeVisible();
+  await page.getByRole("button", { name: "Set up a rematch", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Set up a game" })).toBeFocused();
+  const startRematch = page.getByRole("button", { name: "Start game", exact: true });
+  for (const color of ["White", "Black"]) {
+    const seat = page.getByRole("group", { name: color, exact: true });
+    await expect(startRematch).toBeDisabled();
+    await expect(seat.getByLabel("Provider", { exact: true })).toHaveValue(
+      color === "White" ? "openai" : "anthropic",
+    );
+    await expect(seat.getByRole("combobox", { name: "Model", exact: true })).toHaveValue("");
+    const key = seat.getByLabel("API key", { exact: true });
+    await expect(key).toHaveValue("");
+    await key.fill("match-fixture");
+    await seat.getByRole("button", { name: "Load models", exact: true }).click();
+    await expect(seat.getByRole("combobox", { name: "Model", exact: true })).not.toHaveValue("");
+  }
+  await expect(startRematch).toBeEnabled();
+  const skip = page.getByRole("link", { name: "Skip to main content" });
+  await skip.press("Enter");
+  await expect(page.getByRole("main")).toBeFocused();
+  await expect(startRematch).toBeEnabled();
+  await page.goBack();
+  await expect(startRematch).toBeEnabled();
+  const persisted = await page.evaluate(() =>
+    JSON.stringify([location.href, history.state, sessionStorage, localStorage]),
+  );
+  for (const privateValue of ["match-fixture", "model-a", game.gameId, "Qh4#"]) {
+    expect(persisted.includes(privateValue)).toBe(false);
+  }
+  await page.reload();
+  await expect(
+    page.getByRole("group", { name: "Black", exact: true }).getByLabel("Provider", { exact: true }),
+  ).toHaveValue("openai");
   await page.goto(url);
   await expect(page.getByRole("heading", { name: "Black wins by checkmate" })).toBeVisible();
   await expect(page.getByRole("tab", { name: "Moves", exact: true })).toHaveAttribute(
@@ -548,7 +582,7 @@ test("invalid outputs cause a technical loss while provider failures pause for k
   await expect(events.getByText("Invalid responses: 3 of 3", { exact: true })).toBeVisible();
   await expect(events.getByText("Attempt 3 · Invalid response", { exact: true })).toBeVisible();
   await expect(events.getByText(/Attempt 4/)).toHaveCount(0);
-  await page.getByRole("button", { name: "New game", exact: true }).click();
+  await page.getByRole("button", { name: "Start with different settings", exact: true }).click();
   await configure(page, "White", "quota-fixture");
   await configure(page, "Black", "match-fixture");
   await page.getByRole("button", { name: "Start game", exact: true }).click();
@@ -773,8 +807,8 @@ test("Stop remains usable during inference and late acknowledgements cannot revi
 
     // Let response handling and a full playback delay elapse before checking the client.
     await page.clock.runFor(1_000);
-    await expect(page.getByRole("heading", { name: "Game stopped", exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: "New game", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Game stopped", exact: true })).toBeFocused();
+    await expect(page.getByRole("button", { name: "Set up a rematch", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Download PGN", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: /^(Pause|Resume|Next move|Stop)$/ })).toHaveCount(
       0,

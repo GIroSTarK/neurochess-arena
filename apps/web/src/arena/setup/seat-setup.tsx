@@ -30,6 +30,7 @@ export interface SeatSetupProps {
   readonly loaded: boolean;
   readonly models: readonly ModelDescriptor[];
   readonly modelId: string;
+  readonly previousModel?: string | undefined;
   readonly parameters: Readonly<Record<keyof AiParameters, string>>;
   readonly invalidParameters: readonly (keyof AiParameters)[];
   readonly message: string;
@@ -150,6 +151,11 @@ export function SeatSetup(props: SeatSetupProps) {
             {props.message}
           </p>
         </div>
+        {props.previousModel && !props.loaded ? (
+          <p className="text-label wrap-anywhere text-text-secondary">
+            {t("setup.rematchModel", { model: props.previousModel })}
+          </p>
+        ) : null}
         <ModelPicker
           models={props.models}
           modelId={props.modelId}

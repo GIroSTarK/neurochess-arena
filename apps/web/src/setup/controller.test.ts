@@ -1,4 +1,4 @@
-import type { GameDetails, ModelDiscoveryResult } from "@neurochess/contracts";
+import type { AiGameConfiguration, GameDetails, ModelDiscoveryResult } from "@neurochess/contracts";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { RequestRateLimitFailure } from "../api/failures";
@@ -23,7 +23,7 @@ const saved = {
   createdAt: "2026-10-01T00:00:00.000Z",
 };
 
-async function fixture() {
+async function fixture(draft?: AiGameConfiguration) {
   const lifetime = new AbortController();
   const credentials = createSessionCredentials(lifetime.signal);
   const api = {
@@ -37,7 +37,7 @@ async function fixture() {
       .mockImplementation(async (configuration) => ({ snapshot: snapshot(), configuration })),
   };
   const controller = new SetupController(api, credentials);
-  const disconnect = controller.connect();
+  const disconnect = controller.connect(undefined, draft);
   cleanup.push(() => {
     disconnect();
     lifetime.abort();
@@ -54,6 +54,94 @@ async function fixture() {
 }
 
 describe("independent AI setup", () => {
+  const previous = {
+    type: "ai",
+    provider: "anthropic",
+    modelId: "fixture/model-a",
+    parameters: { temperature: 0, maxOutputTokens: 8192, reasoningEffort: "low" },
+  } as const;
+
+  it.each(["white", "black"] as const)(
+    "restores a %s AI seat only after its own discovery and validates the current range",
+    async (color) => {
+      const seats =
+        color === "white"
+          ? { white: previous, black: { type: "human" as const } }
+          : { white: { type: "human" as const }, black: previous };
+      const { controller, api } = await fixture({ mode: "ai_vs_human", seats });
+      expect(controller.getSnapshot()).toMatchObject({
+        mode: "ai_vs_human",
+        humanColor: color === "white" ? "black" : "white",
+        seats: {
+          [color]: {
+            provider: "anthropic",
+            modelId: "",
+            models: [],
+            credential: "session",
+            keyReady: false,
+          },
+        },
+      });
+      expect(await controller.start()).toBeNull();
+      controller.setKey(color, "fresh-key");
+      expect(api.discover).not.toHaveBeenCalled();
+      await controller.discover(color);
+      const seat = controller.getSnapshot().seats[color];
+      expect(seat.modelId).toBe(previous.modelId);
+      expect(parameterErrors(seat)).toEqual(["maxOutputTokens"]);
+      expect(await controller.start()).toBeNull();
+      controller.setParameter(color, "maxOutputTokens", "2048");
+      expect(api.create).not.toHaveBeenCalled();
+      expect((await controller.start())?.configuration?.seats[color]).toEqual({
+        ...previous,
+        parameters: { ...previous.parameters, maxOutputTokens: 2048 },
+      });
+    },
+  );
+
+  it.each(["retired", "unsupported", "removed parameter", "removed effort"])(
+    "requires a model choice after discovering a %s rematch setting",
+    async (change) => {
+      const { controller, api } = await fixture({
+        mode: "ai_vs_ai",
+        seats: { white: previous, black: previous },
+      });
+      const models = setupModels("anthropic");
+      if (change === "retired") models.shift();
+      if (change === "unsupported") models[0]!.capabilities.moveGeneration = "unsupported";
+      if (change === "removed parameter") models[0]!.capabilities.parameters.temperature = null;
+      if (change === "removed effort") {
+        models[0]!.capabilities.parameters.reasoningEffort = { values: ["high"] };
+      }
+      api.discover.mockResolvedValueOnce({ ok: true, models });
+      controller.setKey("white", "fresh-key");
+      await controller.discover("white");
+      expect(controller.getSnapshot().seats.white).toMatchObject({
+        provider: "anthropic",
+        modelId: "",
+        models,
+      });
+      expect(controller.getSnapshot().seats.black).toMatchObject({
+        discovery: "idle",
+        keyReady: false,
+      });
+      if (change === "removed parameter" || change === "removed effort") {
+        controller.setModel("white", previous.modelId);
+        expect(controller.getSnapshot().seats.white.parameters).toEqual({
+          temperature: change === "removed parameter" ? "" : "0",
+          reasoningEffort: change === "removed effort" ? "" : "low",
+          maxOutputTokens: "8192",
+        });
+        expect(parameterErrors(controller.getSnapshot().seats.white)).toEqual(["maxOutputTokens"]);
+      }
+      controller.setModel("white", "fixture/unknown");
+      expect(controller.getSnapshot().seats.white).toMatchObject({
+        modelId: "fixture/unknown",
+        candidate: null,
+      });
+      expect(await controller.start()).toBeNull();
+    },
+  );
   it("keeps application throttling distinct from provider quota during discovery", async () => {
     const { api, controller } = await fixture();
     controller.setKey("white", "white-sentinel-key");

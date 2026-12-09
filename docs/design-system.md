@@ -198,7 +198,11 @@ AI game screens use a compact indicator below the primary controls, separated by
 
 Replay navigation keeps the selected SAN visible below the move list's sticky header without moving page scroll or keyboard focus. Returning to the initial position scrolls the list to the beginning.
 
-Replay opens at the final ply. Board position, last-move markers, selected SAN, commentary and current evaluation follow the same cursor; the initial position has no previous-move commentary. Terminal reason/result and whole-game totals stay unchanged. If replay loading fails, retain the accepted final board and matching ply count with explicit Retry. Copy PGN and Download PGN are secondary actions; New game or New private room is the primary next-game action, including in Sandbox. Export failure remains retryable, and denied clipboard access exposes selectable canonical PGN text. Replay never requires provider credentials.
+Replay opens at the final ply. Board position, last-move markers, selected SAN, commentary and current evaluation follow the same cursor; the initial position has no previous-move commentary. Terminal reason/result and whole-game totals stay unchanged. If replay loading fails, retain the accepted final board and matching ply count with explicit Retry. Copy PGN and Download PGN are secondary actions. Sandbox offers New game. Rooms offer New private room to an eligible account or Join another room to a guest. Export failure remains retryable, and denied clipboard access exposes selectable canonical PGN text. Replay never requires provider credentials.
+
+In private AI replay, place the primary **Set up a rematch** and secondary **Start with different settings** beside the result. After a confirmed Stop or resignation removes the focused control, reveal and focus the result heading if focus fell to the document body. Passive completion preserves the viewer’s focus.
+
+Set up a rematch focuses the setup heading and carries the previous mode, colors, providers, model IDs and advanced settings in a one-use draft scoped to the current identity and navigation. Each AI seat needs a fresh credential choice and catalog discovery. If a model has retired or a previous setting is no longer valid, the player must choose a model or correct the setting before Start. The usual unfinished-game check applies to both setup actions.
 
 Use an accessible [grid interaction pattern](https://www.w3.org/WAI/ARIA/apg/patterns/grid/) with one square in the page tab order. Arrows move by the board's visible orientation; square labels always announce the actual algebraic coordinate, piece/color, and applicable selection/check state. Enter or Space selects a movable piece and confirms a legal destination; Escape cancels the selection. Home/End move within a row; Ctrl+Home/End move to the first/last visual square. Keyboard navigation scrolls its destination into view; restoring focus after the promotion dialog closes preserves the scroll position. Tab leaves the board.
 
@@ -208,7 +212,7 @@ Announce accepted moves, turn changes, check, and results through a concise poli
 
 Routine move/lifecycle feedback preserves the status summary and feedback geometry and the positions of controls and move history. Reserve localized variants, including state markers, without fixed heights or duplicated interactive controls. Error details may expand for readability; the terminal result/replay view is a separate layout transition.
 
-Pause and Resume preserve focus on the same control during pending and accepted commands. Unavailable actions, including lifecycle, replay navigation, PGN export, Start, and New game, remain focusable and visibly disabled through `aria-disabled`, but reject activation and a held activation key. Returning responses must not steal focus if the user has moved elsewhere. When an accepted Start or New game removes the activated control, focus lands on the board's current square; recovery on page load never moves focus. Updated game state invalidates destructive confirmations independently of control focus.
+Pause and Resume preserve focus on the same control during pending and accepted commands. Unavailable actions, including lifecycle, replay navigation, PGN export, Start, and New game, remain focusable and visibly disabled through `aria-disabled`, but reject activation and a held activation key. Returning responses must not steal focus if the user has moved elsewhere. When an accepted Start or Sandbox New game removes the activated control, focus lands on the board's current square; recovery on page load never moves focus. Updated game state invalidates destructive confirmations independently of control focus.
 
 ## Game state and recovery
 
@@ -324,12 +328,12 @@ Copy should identify the condition and the useful next action. Avoid technical e
 
 ## Core screen patterns
 
-| Screen   | Default composition                                                                                                      | Mobile adaptation                                                                                                      |
-| -------- | ------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
-| Setup    | Title, mode choice, equal AI seat sections or one AI form with compact human summary, collapsed parameters, Start game   | Stacked AI-AI seats offer Done and Edit independently. Expanded fields remain labeled and full width.                  |
-| Live     | Board and player summaries, evaluation and toolbar; both latest commentary entries, compact metrics; Moves selected      | AI controls, latest move preview and More commentary precede evaluation and tools. Human rooms use Moves / Analysis.   |
-| Recovery | Same accepted position and inspector; near-board cause and Restore keys open an explicit dialog, with gated Resume       | Scrollable dialog over the retained board and details; Keep paused/Escape preserve masked page-memory keys             |
-| Replay   | Result and reason, board/navigation, Moves initially selected; synchronized commentary/evaluation, secondary PGN actions | The AI preview follows the replay controls and cursor. Details and the primary next-game action remain in normal flow. |
+| Screen   | Default composition                                                                                                                         | Mobile adaptation                                                                                                                 |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| Setup    | Title, mode choice, equal AI seat sections or one AI form with compact human summary, collapsed parameters, Start game                      | Stacked AI-AI seats offer Done and Edit independently. Expanded fields remain labeled and full width.                             |
+| Live     | Board and player summaries, evaluation and toolbar; both latest commentary entries, compact metrics; Moves selected                         | AI controls, latest move preview and More commentary precede evaluation and tools. Human rooms use Moves / Analysis.              |
+| Recovery | Same accepted position and inspector; near-board cause and Restore keys open an explicit dialog, with gated Resume                          | Scrollable dialog over the retained board and details; Keep paused/Escape preserve masked page-memory keys                        |
+| Replay   | Result and reason with AI rematch and fresh setup actions, board/navigation, Moves selected, synchronized details and secondary PGN actions | Keep both AI setup actions near the result and allow them to wrap. The commentary preview follows the replay controls and cursor. |
 
 ## Accessibility and acceptance
 

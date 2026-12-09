@@ -1,3 +1,5 @@
+import { NavigationType } from "react-router";
+
 import type { GameTarget } from "./route-navigation";
 import { gameRouteKey, type RouteAddress, type RouteNavigation } from "./route-navigation";
 import { gameHref, type GameMode } from "./route-urls";
@@ -11,6 +13,7 @@ export class GameRouteLifetime<T extends { endLifetime(): void }> {
   readonly controller: T;
   private key: string | null = null;
   private committedKey: string | null = null;
+  private readonly setupEntries = new Set<string>();
   private routeRevision = 0;
   private connectedRevision = 0;
   private handoff: string | null = null;
@@ -29,7 +32,11 @@ export class GameRouteLifetime<T extends { endLifetime(): void }> {
     private enter: (controller: T, target: GameTarget) => void,
     private readonly navigate: (href: string, replace: boolean) => void,
     private readonly navigation: RouteNavigation,
+    initial?: RouteAddress,
   ) {
+    if (mode === "arena" && initial?.key && gameRouteKey(mode, initial) === "setup") {
+      this.setupEntries.add(initial.key);
+    }
     this.controller = create({
       game: (gameId, reason) => {
         if (this.key === gameId && !this.stopped) return;
@@ -80,10 +87,22 @@ export class GameRouteLifetime<T extends { endLifetime(): void }> {
     !this.stopped &&
     this.accepts(destination);
 
-  readonly arrived = (destination: RouteAddress) => {
+  readonly arrived = (destination: RouteAddress, action?: NavigationType) => {
     if (this.status === "departing" && this.accepts(destination)) this.publish("stopped");
     const key = gameRouteKey(this.mode, destination);
-    if (key === this.committedKey) return;
+    const setup = this.mode === "arena" && key === "setup";
+    // The setup skip link gets its own history key. It and its Back/Forward
+    // entries share this form; an older visit to the same URL starts fresh.
+    const newVisit =
+      setup &&
+      destination.key !== undefined &&
+      !this.stopped &&
+      this.setupEntries.size > 0 &&
+      !this.setupEntries.has(destination.key) &&
+      !(action === NavigationType.Push && destination.hash === "#arena-setup");
+    if (newVisit || !setup) this.setupEntries.clear();
+    if (setup && destination.key) this.setupEntries.add(destination.key);
+    if (key === this.committedKey && !newVisit) return;
     this.committedKey = key;
     this.routeRevision++;
   };

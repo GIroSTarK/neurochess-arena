@@ -128,15 +128,20 @@ describe("Arena route lifetime", () => {
       });
     await screen.findByRole("heading", { name: "Set up a game" });
     await waitFor(() => expect(key()).not.toHaveAttribute("readonly"));
+    await userEvent.type(key(), "current-visit-key");
+    await userEvent.click(screen.getByRole("link", { name: "Skip to main content" }));
+    expect(router.state.location.hash).toBe("#arena-setup");
+    await act(() => router.navigate(-1));
+    expect(key()).toHaveValue("current-visit-key");
+    const unfinishedReads = () =>
+      http.fetch.mock.calls.filter(([url]) => requestPath(url) === "/games/unfinished").length;
+    const beforeLeaving = unfinishedReads();
     await act(() => router.navigate("/history"));
     await act(() => router.navigate(-1));
     await screen.findByRole("heading", { name: "Set up a game" });
-    await waitFor(() =>
-      expect(
-        http.fetch.mock.calls.filter(([url]) => requestPath(url) === "/games/unfinished"),
-      ).toHaveLength(2),
-    );
+    await waitFor(() => expect(unfinishedReads()).toBe(beforeLeaving + 1));
     expect(key()).not.toHaveAttribute("readonly");
+    expect(key()).toHaveValue("");
   });
 
   it("recovers once under StrictMode and recovers again without keys after bfcache restoration", async () => {

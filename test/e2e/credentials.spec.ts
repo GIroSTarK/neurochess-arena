@@ -295,6 +295,23 @@ for (const human of ["white", "black"] as const) {
     await expect
       .poll(async () => (await readSnapshot(page, game.snapshot.gameId)).moves.length)
       .toBe(human === "white" ? 2 : 3);
+    await page.getByRole("button", { name: "Stop", exact: true }).click();
+    await page.getByRole("button", { name: "Stop game", exact: true }).click();
+    await page.getByRole("button", { name: "Set up a rematch", exact: true }).click();
+    const seat = page.getByRole("group", { name: ai, exact: true });
+    await expect(seat.getByLabel("Credential source")).toHaveValue("session");
+    await expect(seat.getByLabel("API key", { exact: true })).toHaveValue("");
+    const persisted = await page.evaluate(() =>
+      JSON.stringify([location.href, history.state, localStorage, sessionStorage]),
+    );
+    expect(persisted.includes(saved.credentialId)).toBe(false);
+    await seat.getByLabel("Credential source").selectOption(saved.credentialId);
+    await expect(page.getByRole("button", { name: "Start game", exact: true })).toBeDisabled();
+    await seat.getByRole("button", { name: "Load models", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Start game", exact: true })).toBeEnabled();
+    const rematch = await startCredentialGame(page);
+    expect(rematch.configuration).toEqual(game.configuration);
+    expect(rematch.snapshot.gameId).not.toBe(game.snapshot.gameId);
   });
 }
 

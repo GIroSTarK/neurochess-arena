@@ -79,7 +79,11 @@ async function inspectLayouts(
       }
     }
   }
-  await page.screenshot({ path: info.outputPath(`${flow}-expanded.png`), fullPage: true });
+  await page.screenshot({
+    path: info.outputPath(`${flow}-expanded.png`),
+    fullPage: true,
+    scale: "css",
+  });
   await setPseudoLocalization(page, false);
   await page.evaluate(() => (document.documentElement.style.fontSize = "100%"));
 }
@@ -140,7 +144,7 @@ test("entry, live analysis, recovery and replay keep expanded telemetry and acti
     page,
     info,
     "replay-events",
-    page.getByRole("button", { name: /^New game/ }),
+    page.getByRole("button", { name: /^Set up a rematch/ }),
     "Events",
   );
   await page.goto("/history");

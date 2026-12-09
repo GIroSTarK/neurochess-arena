@@ -163,7 +163,12 @@ for (const human of ["white", "black"] as const) {
       path: testInfo.outputPath(`human-${human}-replay.png`),
       fullPage: true,
     });
-    await page.getByRole("button", { name: "New game", exact: true }).click();
+    await page.getByRole("button", { name: "Set up a rematch", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Set up a game" })).toBeFocused();
+    await expect(page.getByLabel("Game mode")).toHaveValue("ai_vs_human");
+    await expect(page.getByLabel("Your color")).toHaveValue(human);
+    await expect(page.getByLabel("API key", { exact: true })).toHaveValue("");
+    await expect(page.getByRole("button", { name: "Start game", exact: true })).toBeDisabled();
     await page.goto(url);
     await expect(
       page.getByRole("heading", { name: "Black wins by checkmate", exact: true }),
@@ -207,6 +212,12 @@ for (const human of ["white", "black"] as const) {
     await page.getByRole("button", { name: "Pause", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Game paused", exact: true })).toBeVisible();
     await resign(page, human);
+    const result = page.getByRole("heading", {
+      name: human === "white" ? "Black wins by resignation" : "White wins by resignation",
+      exact: true,
+    });
+    await expect(result).toBeFocused();
+    await expect(result).toBeInViewport();
     expect((await readSnapshot(page, game.gameId)).terminationReason).toBe("human_resignation");
   });
 

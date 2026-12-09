@@ -1,11 +1,9 @@
 import type { Ref } from "react";
-import { useTranslation } from "react-i18next";
 
 import { ArenaDetails } from "../../arena/arena-details";
 import { EvaluationPanel } from "../../arena/panels/evaluation-panel";
 import { MoveHistory } from "../../arena/panels/move-history";
 import type { EvaluationView } from "../../gameplay/analysis-controller";
-import { Button } from "../../ui/button";
 import type { DetailTabsHandle } from "../../ui/detail-tabs";
 import { StableText } from "../../ui/stable-text";
 import { CommentaryPanel } from "../commentary-panel";
@@ -28,7 +26,6 @@ export function MatchDetails({
   readonly controller: MatchController;
   readonly evaluation?: { readonly view: EvaluationView; readonly onRetrySave: () => void };
 }) {
-  const { t } = useTranslation();
   const { details } = state;
   if (!details?.configuration || details.configuration.mode === "human_vs_human") return null;
   const { snapshot } = details;
@@ -88,19 +85,12 @@ export function MatchDetails({
         />
       }
     >
-      <div className="grid shrink-0 gap-4 border-t border-divider pt-4 text-body">
-        {view.details.message !== null &&
-        (!state.issue || (state.issue.kind === "notice" && state.issue.code === "recovered")) ? (
-          <p className="text-text-secondary">
-            <StableText value={view.details.message} variants={view.details.variants} />
-          </p>
-        ) : null}
-        {view.terminal ? (
-          <Button variant="primary" onClick={() => controller.newGame()}>
-            {t("match.newGame")}
-          </Button>
-        ) : null}
-      </div>
+      {view.details.message !== null &&
+      (!state.issue || (state.issue.kind === "notice" && state.issue.code === "recovered")) ? (
+        <p className="shrink-0 border-t border-divider pt-4 text-body text-text-secondary">
+          <StableText value={view.details.message} variants={view.details.variants} />
+        </p>
+      ) : null}
     </ArenaDetails>
   );
 }

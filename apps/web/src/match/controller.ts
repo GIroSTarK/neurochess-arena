@@ -1,4 +1,5 @@
 import type {
+  AiGameConfiguration,
   ChessColor,
   CredentialMetadata,
   GameDetails,
@@ -64,8 +65,11 @@ export class MatchController {
     return this.seats.current;
   }
 
-  enter(entry: MatchEntry) {
-    return this.session.enter(entry);
+  get setupDraft() {
+    return this.session.setupDraft;
+  }
+  enter(entry: MatchEntry, draft?: AiGameConfiguration) {
+    return this.session.enter(entry, draft);
   }
   created(details: GameDetails) {
     return this.session.created(details);
@@ -73,8 +77,8 @@ export class MatchController {
   endLifetime() {
     this.session.endLifetime();
   }
-  newGame() {
-    this.session.newGame();
+  newGame(settings: "fresh" | "rematch") {
+    this.session.newGame(settings);
   }
 
   setKey(color: ChessColor, value: string) {

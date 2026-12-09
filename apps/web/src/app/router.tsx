@@ -69,7 +69,7 @@ export function createAppRouter(
     const destination = state.navigation.location ?? state.location;
     runtime.navigating(destination);
     navigation.departing(destination);
-    if (state.navigation.state === "idle") navigation.arrived(state.location);
+    if (state.navigation.state === "idle") navigation.arrived(state.location, state.historyAction);
     const samePage =
       destination.pathname === visited.pathname && destination.search === visited.search;
     if (destination.key !== visited.key || !samePage) {
