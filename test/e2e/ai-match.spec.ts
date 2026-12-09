@@ -255,6 +255,18 @@ test("Pause, speed, duplicate Next move and Resume use complete server snapshots
   await fillRecovery(page);
   const before = await read(page, game.gameId);
   const step = page.getByRole("button", { name: "Next move", exact: true });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const travel = await page.getByRole("grid").evaluateHandle((grid) => {
+    const moves: string[] = [];
+    grid.addEventListener("transitionrun", (event) => {
+      const piece = event.target;
+      if (piece instanceof HTMLElement && piece.dataset.travelFrom) {
+        const destination = piece.closest<HTMLElement>("[data-square]")?.dataset.square;
+        if (destination) moves.push(piece.dataset.travelFrom + destination);
+      }
+    });
+    return moves;
+  });
   await step.dblclick();
   await expect
     .poll(async () => (await read(page, game.gameId)).moves.length)
@@ -263,6 +275,8 @@ test("Pause, speed, duplicate Next move and Resume use complete server snapshots
   expect(after.state).toBe("paused");
   expect(after.legalMoves).toEqual([]);
   expect(after.version).toBe(before.version + 1);
+  await expect.poll(() => travel.jsonValue()).toEqual([after.moves.at(-1)!.uci]);
+  await travel.dispose();
   expect((await new AxeBuilder({ page }).include("#arena-match").analyze()).violations).toEqual([]);
   await page.screenshot({ path: testInfo.outputPath("ai-paused.png"), fullPage: true });
   await page.getByRole("button", { name: "Resume", exact: true }).click();

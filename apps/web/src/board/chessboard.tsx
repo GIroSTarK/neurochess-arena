@@ -11,6 +11,7 @@ import { BoardSquare } from "./board-square";
 import { squareLabel } from "./labels";
 import { PromotionDialog } from "./promotion-dialog";
 import { useBoardSelection } from "./use-board-selection";
+import { usePieceTravel } from "./use-piece-travel";
 
 type ChessboardProps = {
   readonly orientation: ChessColor;
@@ -60,6 +61,7 @@ export function Chessboard({
   const { t } = useTranslation();
   const fen = view?.fen ?? snapshot?.fen ?? "";
   const position = useMemo(() => parsePosition(fen), [fen]);
+  const origins = usePieceTravel(snapshot?.fen === fen ? snapshot : undefined, orientation);
   const rows = useMemo(() => visualRows(orientation), [orientation]);
   const [buttons] = useState(() => new Map<Square, HTMLButtonElement>());
   const [focusedSquare, setFocusedSquare] = useState<Square>("e2");
@@ -157,6 +159,8 @@ export function Chessboard({
                   <BoardSquare
                     key={square}
                     state={state}
+                    travelFrom={origins[square]}
+                    orientation={orientation}
                     label={squareLabel(state, t)}
                     column={columnIndex + 1}
                     focusable={focusedSquare === square}

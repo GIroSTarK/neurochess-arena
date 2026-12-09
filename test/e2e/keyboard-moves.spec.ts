@@ -9,6 +9,82 @@ import {
 } from "./fixtures";
 import { expectRenderedContrast } from "./rendered-contrast";
 
+for (const reducedMotion of ["no-preference", "reduce"] as const) {
+  test(`accepted piece travel respects ${reducedMotion} motion and keeps square focus`, async ({
+    page,
+  }, info) => {
+    const touch = Boolean(info.project.use.hasTouch);
+    await page.setViewportSize(touch ? { width: 390, height: 844 } : { width: 1440, height: 900 });
+    await page.emulateMedia({ reducedMotion });
+    const initial = await startSandbox(page, touch);
+    if (touch) await page.getByRole("button", { name: "Flip board" }).click();
+    const board = page.getByRole("grid", { name: "Chessboard" });
+    const from = square(page, "g1");
+    const to = square(page, "f3");
+    const animation = await board.evaluateHandle((grid) => {
+      const observed = { travel: null as Animation | null };
+      // Freeze the real transition at the accepted DOM update, independent of test-runner speed.
+      const observer = new MutationObserver(() => {
+        observer.disconnect();
+        const [travel] = grid.getAnimations({ subtree: true });
+        if (travel) {
+          observed.travel = travel;
+          travel.pause();
+          travel.currentTime = 0;
+        }
+      });
+      observer.observe(grid, { attributes: true, attributeFilter: ["data-fen"] });
+      return observed;
+    });
+    await from.press("Enter");
+    await to.focus();
+    if (reducedMotion === "no-preference") {
+      await page.screenshot({ path: info.outputPath("before-knight-travel.png") });
+    }
+    const response = page.waitForResponse((res) =>
+      res.url().endsWith(`/games/${initial.gameId}/moves`),
+    );
+    await page.keyboard.press("Enter");
+    await acceptedMove(await response, initial, "g1f3", page);
+    await expect(to).toBeFocused();
+    await expect(from).toHaveAttribute("data-last-move", "true");
+    await expect(to).toHaveAttribute("data-last-move", "true");
+    const piece = to.locator("[data-piece=white-n]");
+    const center = (element: Element) => {
+      const box = element.getBoundingClientRect();
+      return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    };
+    const source = await from.evaluate(center);
+    const destination = await to.evaluate(center);
+    const duration = await animation.evaluate(
+      ({ travel }) => travel?.effect?.getTiming().duration ?? 0,
+    );
+    if (reducedMotion === "no-preference") {
+      expect(duration).toBe(180);
+      const start = await piece.evaluate(center);
+      expect(start.x).toBeCloseTo(source.x, 0);
+      expect(start.y).toBeCloseTo(source.y, 0);
+      await animation.evaluate(({ travel }) => {
+        travel!.currentTime = 45;
+      });
+      const moving = await piece.evaluate(center);
+      for (const axis of ["x", "y"] as const) {
+        expect(moving[axis]).toBeGreaterThan(Math.min(source[axis], destination[axis]));
+        expect(moving[axis]).toBeLessThan(Math.max(source[axis], destination[axis]));
+      }
+      await page.screenshot({ path: info.outputPath("accepted-knight-travel.png") });
+      await animation.evaluate(({ travel }) => travel!.play());
+      await animation.evaluate(({ travel }) => travel!.finished.then(() => undefined));
+    } else {
+      expect(duration).toBe(0);
+    }
+    const settled = await piece.evaluate(center);
+    expect(settled.x).toBeCloseTo(destination.x, 0);
+    expect(settled.y).toBeCloseTo(destination.y, 0);
+    await expect(to).toBeFocused();
+  });
+}
+
 for (const scenario of [
   {
     name: "castling",

@@ -3,10 +3,13 @@ import { act, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
+import { standardPositionPreview } from "../position/preview";
+import { replayView } from "../position/replay";
 import {
   CASTLING_APPROACH,
   EN_PASSANT_APPROACH,
   FOOLS_MATE,
+  OTHER_GAME_ID,
   PROMOTION_APPROACH,
   snapshot,
 } from "../test/fixtures";
@@ -204,6 +207,7 @@ describe("accessible chessboard", () => {
     rerender(<Chessboard {...initial} canMove={false} />);
     expect(square("e2")).toHaveAccessibleName(/White pawn/);
     expect(square("e4")).toHaveAccessibleName(/empty/);
+    expect(document.querySelector("[data-travel-from]")).toBeNull();
     expect(square("e4")).toHaveFocus();
     await user.keyboard("{ArrowLeft}");
     expect(square("d4")).toHaveFocus();
@@ -213,6 +217,7 @@ describe("accessible chessboard", () => {
     rerender(<Chessboard {...initial} snapshot={snapshot(["e2e4"])} interactionEpoch="1" />);
     expect(square("d4")).toHaveFocus();
     expect(square("e4")).toHaveAccessibleName(/White pawn.*Last move/);
+    expect(square("e4").querySelector("[data-travel-from=e2]")).toBeInTheDocument();
     expect(square("e2")).not.toHaveAttribute("data-selected");
   });
 
@@ -224,6 +229,82 @@ describe("accessible chessboard", () => {
     rerender(<Chessboard {...initial} interactionEpoch="1" />);
     expect(square("e2")).not.toHaveAttribute("data-selected");
     expect(square("e2")).toHaveFocus();
+    expect(document.querySelector("[data-travel-from]")).toBeNull();
+  });
+
+  it("keeps a rejected move at its source", async () => {
+    const initial = props();
+    const { rerender } = renderLocalized(<Chessboard {...initial} />);
+    const square = squaresOnBoard();
+    await userEvent.click(square("e2"));
+    await userEvent.click(square("e4"));
+    expect(initial.onMove).toHaveBeenCalledExactlyOnceWith("e2e4");
+    rerender(<Chessboard {...initial} canMove={false} />);
+    rerender(<Chessboard {...initial} snapshot={snapshot()} interactionEpoch="rejected" />);
+    expect(document.querySelector("[data-travel-from]")).toBeNull();
+    expect(square("e2")).toHaveAccessibleName(/White pawn/);
+    expect(square("e4")).toHaveAccessibleName(/empty/);
+    expect(square("e4")).toHaveFocus();
+  });
+
+  it("replaces in-flight travel on fast accepted turns, including a capture on the same destination", () => {
+    const initial = props(snapshot(["e2e4", "d7d5"]), "black");
+    const { rerender } = renderLocalized(<Chessboard {...initial} canMove={false} />);
+    const square = squaresOnBoard();
+    act(() => square("h6").focus());
+    expect(document.querySelector("[data-travel-from]")).toBeNull();
+    const capture = snapshot(["e2e4", "d7d5", "e4d5"]);
+    rerender(<Chessboard {...initial} snapshot={capture} canMove={false} />);
+    const pawn = square("d5").querySelector("[data-travel-from=e4]");
+    expect(pawn?.querySelector("[data-piece=white-p]")).toBeInTheDocument();
+    rerender(<Chessboard {...initial} snapshot={{ ...capture }} canMove={false} />);
+    expect(square("d5").querySelector("[data-travel-from=e4]")).toBe(pawn);
+    const recapture = snapshot(["e2e4", "d7d5", "e4d5", "d8d5"]);
+    rerender(<Chessboard {...initial} snapshot={recapture} canMove={false} />);
+    expect(pawn).not.toBeInTheDocument();
+    expect(
+      square("d5").querySelector("[data-travel-from=d8] [data-piece=black-q]"),
+    ).toBeInTheDocument();
+    expect(square("h6")).toHaveFocus();
+    rerender(<Chessboard {...initial} snapshot={recapture} orientation="white" canMove={false} />);
+    expect(document.querySelector("[data-travel-from]")).toBeNull();
+  });
+
+  it("discards travel for a replay seek, a new game, and a skipped position", () => {
+    const initial = props();
+    const { rerender } = renderLocalized(<Chessboard {...initial} />);
+    const first = snapshot(["e2e4"]);
+    rerender(<Chessboard {...initial} snapshot={first} />);
+    expect(square("e4").querySelector("[data-travel-from=e2]")).toBeInTheDocument();
+    rerender(<Chessboard {...initial} snapshot={first} view={standardPositionPreview} />);
+    expect(document.querySelector("[data-travel-from]")).toBeNull();
+    rerender(<Chessboard {...initial} snapshot={first} />);
+    expect(document.querySelector("[data-travel-from]")).toBeNull();
+    rerender(<Chessboard {...initial} snapshot={snapshot(["e2e4", "e7e5", "g1f3"])} />);
+    expect(document.querySelector("[data-travel-from]")).toBeNull();
+    rerender(
+      <Chessboard
+        {...initial}
+        snapshot={snapshot(["e2e4", "e7e5", "g1f3", "b8c6"], { gameId: OTHER_GAME_ID })}
+      />,
+    );
+    expect(document.querySelector("[data-travel-from]")).toBeNull();
+  });
+
+  it("finishes the mating move when replay opens on that position and cancels it on a seek", () => {
+    const initial = props(snapshot(FOOLS_MATE.slice(0, -1)));
+    const { rerender } = renderLocalized(<Chessboard {...initial} />);
+    const mate = snapshot(FOOLS_MATE);
+    const replay = { initialFen: standardPositionPreview.fen, snapshot: mate };
+    rerender(<Chessboard {...initial} snapshot={mate} />);
+    const queen = square("h4").querySelector("[data-travel-from=d8]");
+    expect(queen).toBeInTheDocument();
+    rerender(<Chessboard {...initial} snapshot={mate} view={replayView(replay, 4)} />);
+    expect(square("h4").querySelector("[data-travel-from=d8]")).toBe(queen);
+    rerender(<Chessboard {...initial} snapshot={mate} view={replayView(replay, 3)} />);
+    expect(document.querySelector("[data-travel-from]")).toBeNull();
+    rerender(<Chessboard {...initial} snapshot={mate} view={replayView(replay, 4)} />);
+    expect(document.querySelector("[data-travel-from]")).toBeNull();
   });
 
   it("submits castling as the supplied king move and renders both accepted piece changes", async () => {
@@ -237,6 +318,8 @@ describe("accessible chessboard", () => {
     rerender(<Chessboard {...initial} snapshot={snapshot([...CASTLING_APPROACH, "e1g1"])} />);
     expect(square("g1")).toHaveAccessibleName(/White king/);
     expect(square("f1")).toHaveAccessibleName(/White rook/);
+    expect(square("g1").querySelector("[data-travel-from=e1]")).toBeInTheDocument();
+    expect(square("f1").querySelector("[data-travel-from=h1]")).toBeInTheDocument();
     expect(square("h1")).toHaveAccessibleName(/empty/);
   });
 
@@ -252,6 +335,7 @@ describe("accessible chessboard", () => {
     rerender(<Chessboard {...initial} snapshot={snapshot([...EN_PASSANT_APPROACH, "e5d6"])} />);
     expect(square("d5")).toHaveAccessibleName(/empty/);
     expect(square("d6")).toHaveAccessibleName(/White pawn/);
+    expect(square("d6").querySelector("[data-travel-from=e5]")).toBeInTheDocument();
   });
 
   it.each([
@@ -270,7 +354,7 @@ describe("accessible chessboard", () => {
       const source = color === "white" ? "b7" : "g2";
       const target = color === "white" ? "a8" : "h1";
       const initial = props(snapshot(moves));
-      renderLocalized(<Chessboard {...initial} />);
+      const { rerender } = renderLocalized(<Chessboard {...initial} />);
       const square = squaresOnBoard();
       await userEvent.click(square(source));
       await userEvent.click(square(target));
@@ -282,6 +366,16 @@ describe("accessible chessboard", () => {
       await userEvent.click(within(dialog).getByRole("button", { name: "Promote to " + label }));
       expect(initial.onMove).toHaveBeenCalledExactlyOnceWith(source + target + suffix);
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(square(target)).toHaveFocus();
+      expect(document.querySelector("[data-travel-from]")).toBeNull();
+      rerender(
+        <Chessboard {...initial} snapshot={snapshot([...moves, source + target + suffix])} />,
+      );
+      expect(
+        square(target).querySelector(
+          `[data-travel-from=${source}] [data-piece="${color}-${suffix}"]`,
+        ),
+      ).toBeInTheDocument();
       expect(square(target)).toHaveFocus();
     },
   );

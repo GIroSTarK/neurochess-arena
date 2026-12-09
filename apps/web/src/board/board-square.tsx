@@ -1,5 +1,7 @@
-import type { KeyboardEvent, Ref } from "react";
+import type { ChessColor } from "@neurochess/contracts";
+import { type CSSProperties, type KeyboardEvent, type Ref, useState } from "react";
 
+import type { Piece, Square } from "../position/position";
 import type { SquareState } from "../position/squares";
 import { cx } from "../ui/cx";
 
@@ -7,6 +9,8 @@ import { PieceIcon } from "./piece-icon";
 
 interface BoardSquareProps {
   readonly state: SquareState;
+  readonly travelFrom: string | undefined;
+  readonly orientation: ChessColor;
   readonly label: string;
   /** One-based column within the visible row. */
   readonly column: number;
@@ -41,8 +45,41 @@ const targetClassName = {
     "pointer-events-none absolute inset-[9%] rounded-full border-[3px] border-board-ink-dark shadow-[0_0_0_2px_var(--color-board-ink-light)]",
 } as const;
 
+function TravelingPiece({
+  piece,
+  from,
+  to,
+  orientation,
+}: {
+  readonly piece: Piece;
+  readonly from: string;
+  readonly to: Square;
+  readonly orientation: ChessColor;
+}) {
+  const [settled, setSettled] = useState(false);
+  const icon = <PieceIcon {...piece} />;
+  if (settled) return icon;
+  const direction = orientation === "white" ? 100 : -100;
+  const x = (from.charCodeAt(0) - to.charCodeAt(0)) * direction;
+  const y = (Number(to[1]) - Number(from[1])) * direction;
+  return (
+    <span
+      aria-hidden="true"
+      data-travel-from={from}
+      className="pointer-events-none absolute inset-0 grid place-items-center motion-safe:z-3 motion-safe:transition-transform motion-safe:duration-180 motion-safe:ease-arena motion-safe:starting:[translate:var(--piece-origin)]"
+      style={{ "--piece-origin": `${x}% ${y}%` } as CSSProperties}
+      onTransitionEnd={() => setSettled(true)}
+      onTransitionCancel={() => setSettled(true)}
+    >
+      {icon}
+    </span>
+  );
+}
+
 export function BoardSquare({
   state,
+  travelFrom,
+  orientation,
   label,
   column,
   focusable,
@@ -81,7 +118,18 @@ export function BoardSquare({
             aria-hidden="true"
           />
         ) : null}
-        {piece ? <PieceIcon {...piece} /> : null}
+        {piece &&
+          (travelFrom ? (
+            <TravelingPiece
+              key={travelFrom}
+              piece={piece}
+              from={travelFrom}
+              to={square}
+              orientation={orientation}
+            />
+          ) : (
+            <PieceIcon {...piece} />
+          ))}
         {target ? (
           <span
             className={target === "move" ? targetClassName.move : targetClassName.capture}
