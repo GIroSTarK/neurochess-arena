@@ -8,6 +8,7 @@ import { integrationDatabase } from "../database";
 import { createAccount } from "./account-helpers";
 import { configureCredential, saveCredential, startCredentialGame } from "./credential-helpers";
 import { observeCredentialPrivacy } from "./credential-privacy";
+import { expectDialogPlacement } from "./dialog-layout";
 import { API_ORIGIN, WEB_ORIGIN } from "./environment";
 import { expect, readSnapshot, test } from "./fixtures";
 import { setPseudoLocalization } from "./text-layout";
@@ -322,6 +323,7 @@ test("settings confirms individual revoke and clear-all, and revocation removes 
     await secondTrigger.click();
     let dialog = settings.getByRole("dialog");
     await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
+    await expectDialogPlacement(dialog);
     await expect(dialog).toHaveAccessibleDescription(/Anthropic.*Match budget.*Ends in 5678/);
     await settings.screenshot({
       path: testInfo.outputPath("duplicate-label-revoke.png"),

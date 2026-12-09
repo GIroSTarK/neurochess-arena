@@ -5,6 +5,7 @@ import { type GameSnapshot, gameSnapshotSchema } from "@neurochess/contracts";
 import type { Page, Request } from "@playwright/test";
 
 import { observeCredentialPrivacy } from "./credential-privacy";
+import { expectDialogPlacement } from "./dialog-layout";
 import { API_ORIGIN } from "./environment";
 import { expect, submitGame, test } from "./fixtures";
 import { expectSelectArrowSpacing } from "./select-controls";
@@ -433,9 +434,17 @@ test("credential dialog retains the board and inspector through dismissal and re
   await expect(white).toHaveValue("match-fixture");
   await expect(white).toHaveAttribute("type", "password");
   await dialog.getByLabel("Black · Anthropic · API key", { exact: true }).fill("match-fixture");
-  for (const width of [1440, 768, 390, 320]) {
-    await page.setViewportSize({ width, height: width === 1440 ? 600 : 900 });
+  for (const [width, height] of [
+    [1440, 600],
+    [1440, 900],
+    [1024, 900],
+    [768, 900],
+    [390, 844],
+    [320, 844],
+  ] as const) {
+    await page.setViewportSize({ width, height });
     await expect(dialog).toBeVisible();
+    await expectDialogPlacement(dialog);
     await expect(white).toHaveValue("match-fixture");
     expect(await board.evaluate((node) => node.isConnected)).toBe(true);
     expect(await inspector.evaluate((node) => node.isConnected)).toBe(true);
@@ -446,11 +455,39 @@ test("credential dialog retains the board and inspector through dismissal and re
       true,
     );
     await page.screenshot({
-      path: info.outputPath(`recovery-dialog-${width}.png`),
-      fullPage: true,
+      path: info.outputPath(`recovery-dialog-${width}x${height}.png`),
+      scale: "css",
     });
   }
   expect((await new AxeBuilder({ page }).include("dialog").analyze()).violations).toEqual([]);
+  // A software keyboard can shrink and pan the visual viewport while layout stays the same size.
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "200%";
+  });
+  await white.focus();
+  await page.evaluate(() => {
+    const viewport = window.visualViewport!;
+    Object.defineProperty(viewport, "height", { configurable: true, value: 360 });
+    Object.defineProperty(viewport, "offsetTop", { configurable: true, value: 60 });
+    viewport.dispatchEvent(new Event("resize"));
+  });
+  await expectDialogPlacement(dialog);
+  expect((await dialog.boundingBox())!.y).toBeGreaterThanOrEqual(60);
+  const field = await white.boundingBox();
+  expect(field!.y).toBeGreaterThanOrEqual(60);
+  expect(field!.y + field!.height).toBeLessThanOrEqual(420);
+  const resume = dialog.getByRole("button", { name: "Resume game" });
+  await resume.focus();
+  const action = await resume.boundingBox();
+  expect(action!.y).toBeGreaterThanOrEqual(60);
+  expect(action!.y + action!.height).toBeLessThanOrEqual(420);
+  await page.evaluate(() => {
+    const viewport = window.visualViewport!;
+    Reflect.deleteProperty(viewport, "height");
+    Reflect.deleteProperty(viewport, "offsetTop");
+    document.documentElement.style.fontSize = "";
+    viewport.dispatchEvent(new Event("resize"));
+  });
   await dialog.getByRole("button", { name: "Keep paused", exact: true }).click();
   expect(writes).toBe(0);
   expect(await read(page, game.gameId)).toEqual(paused);

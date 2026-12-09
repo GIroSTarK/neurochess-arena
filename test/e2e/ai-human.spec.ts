@@ -3,6 +3,7 @@ import type { MoveCommand } from "@neurochess/contracts";
 import type { Page } from "@playwright/test";
 
 import { createAccount } from "./account-helpers";
+import { expectDialogPlacement } from "./dialog-layout";
 import { API_ORIGIN, WEB_ORIGIN } from "./environment";
 import {
   acceptedMove,
@@ -250,6 +251,9 @@ for (const human of ["white", "black"] as const) {
   test(`${human} human promotes through legal play with cancellation and underpromotion`, async ({
     page,
   }, testInfo) => {
+    if (page.viewportSize()?.width === 1440) {
+      await page.setViewportSize({ width: 1440, height: 900 });
+    }
     const game = await start(page, human, "promotion-fixture");
     const touch = Boolean(testInfo.project.use.hasTouch);
     await page.getByLabel("Delay between moves").selectOption("500");
@@ -267,14 +271,28 @@ for (const human of ["white", "black"] as const) {
     const move = human === "white" ? "b7a8n" : "g2h1r";
     await activate(square(page, move.slice(0, 2)), touch);
     await activate(square(page, move.slice(2, 4)), touch);
-    await expect(page.getByRole("dialog", { name: /Choose a piece/ })).toBeVisible();
+    const dialog = page.getByRole("dialog", { name: /Choose a piece/ });
+    await expectDialogPlacement(dialog);
+    for (const piece of ["Queen", "Rook", "Bishop", "Knight"]) {
+      await expect(dialog.getByRole("button", { name: `Promote to ${piece}` })).toBeInViewport({
+        ratio: 1,
+      });
+    }
+    if (human === "black" && page.viewportSize()?.width === 390) {
+      const h1 = square(page, "h1");
+      await expect(h1).toBeInViewport({ ratio: 1 });
+      const destination = await h1.boundingBox();
+      expect(destination!.y + destination!.height).toBeLessThanOrEqual(
+        (await dialog.boundingBox())!.y,
+      );
+    }
     expect(await readSnapshot(page, game.gameId)).toEqual(before);
-    await page.getByRole("dialog").getByRole("button", { name: "Cancel", exact: true }).click();
+    await page.keyboard.press("Escape");
     await expect(square(page, move.slice(2, 4))).toBeFocused();
     await activate(square(page, move.slice(2, 4)), touch);
     await page.screenshot({
       path: testInfo.outputPath(`human-${human}-promotion.png`),
-      fullPage: true,
+      scale: "css",
     });
     const response = page.waitForResponse((response) =>
       response.url().endsWith(`/games/${game.gameId}/moves`),
