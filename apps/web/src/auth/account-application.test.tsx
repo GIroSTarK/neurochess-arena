@@ -372,7 +372,9 @@ describe("account presentation", () => {
     vi.stubGlobal("fetch", http.fetch);
     renderApp({ apiBaseUrl: "http://localhost:3001", sandboxEnabled: false });
     await screen.findByRole("heading", { name: "Create an account" });
-    expect(screen.getByText(/Guest games stay separate/)).toBeInTheDocument();
+    expect(screen.getByText(/Guest games stay with this guest session/)).toHaveTextContent(
+      "Signing in stops AI play in this tab and clears its keys. If you return to an unfinished AI game, it opens paused. Resume when you’re ready.",
+    );
     const user = userEvent.setup();
     await user.type(screen.getByLabelText("Email"), "player@example.com");
     await user.click(screen.getByLabelText("Password", { exact: true }));

@@ -259,7 +259,8 @@ export const en = {
     recoveryTitle: "Choose credentials to continue",
     savedOption: "{{label}} · {{suffix}}",
     selectHint: "Choose a saved key explicitly. Only keys for this provider are listed.",
-    guestHint: "Sign in to save keys to an account. Guest keys are only available in this tab.",
+    guestHint:
+      "Play as a guest with a key for this tab. Sign in before starting to save keys or keep this game in your private history.",
     recovery:
       "Session-only keys and saved selections were cleared. Enter a key or choose a saved key for each AI seat, then Resume or Next move.",
     unavailable:
@@ -315,7 +316,7 @@ export const en = {
     passwordHint: "Use 12–128 characters. Spaces, Unicode and pasted passwords are welcome.",
     passwordInvalid: "Enter a password. New passwords must contain 12–128 characters.",
     separation:
-      "Guest games stay separate from your account. Signing in clears this page’s provider keys and stops its controller. Account games return paused and need your explicit continuation.",
+      "Guest games stay with this guest session. Signing in stops AI play in this tab and clears its keys. If you return to an unfinished AI game, it opens paused. Resume when you’re ready.",
     google: "Continue with Google",
     github: "Continue with GitHub",
     resend: "Resend verification link",
@@ -490,7 +491,7 @@ export const en = {
     restoreKeys: "Restore keys",
     keepPaused: "Keep paused",
     closeRecovery: "Close key recovery",
-    retryProvider: "Retry provider",
+    retryProvider: "Retry and resume game",
     recoveryDescription: "Your game was restored after a refresh. Session-only keys were cleared.",
     rejectedKeyDescription: "The provider rejected an API key. Replace it before continuing.",
     resumeGame: "Resume game",
@@ -532,7 +533,8 @@ export const en = {
   },
   setup: {
     title: "Set up a game",
-    description: "Configure White and Black independently.",
+    description:
+      "Watch two AI models play chess and compare their moves and commentary. Bring your own provider API key.",
     mode: "AI vs AI",
     gameMode: "Game mode",
     humanMode: "AI vs human",

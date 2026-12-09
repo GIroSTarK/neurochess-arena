@@ -148,6 +148,22 @@ async function selectModel(color: "White" | "Black", { keyboard = false } = {}) 
 }
 
 describe("Arena setup presentation and validated API handoff", () => {
+  it("explains the AI match, guest history and each key’s lifetime before setup", () => {
+    fixture();
+    expect(
+      screen.getByText(/Watch two AI models play chess and compare their moves and commentary/),
+    ).toHaveTextContent("Bring your own provider API key.");
+    expect(screen.getByText(/Play as a guest with a key for this tab/)).toHaveTextContent(
+      "Sign in before starting to save keys or keep this game in your private history.",
+    );
+    for (const color of ["White", "Black"]) {
+      const seat = within(screen.getByRole("group", { name: color }));
+      expect(seat.getByLabelText("API key")).toHaveAccessibleDescription(
+        /Cleared when you refresh or close this tab\./,
+      );
+    }
+  });
+
   it("retains the opposing AI form and clears only the seat changed to human", async () => {
     const { credentials } = fixture();
     const { user, seat: black } = await selectModel("Black");

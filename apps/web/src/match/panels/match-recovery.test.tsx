@@ -1,4 +1,4 @@
-import { act, screen } from "@testing-library/react";
+import { act, fireEvent, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
@@ -70,12 +70,14 @@ describe("near-board match recovery", () => {
     expect(JSON.stringify(controller.getSnapshot())).not.toContain("white-fixture");
   });
 
-  it("routes provider quota to explicit provider continuation without credential replacement", async () => {
-    const { controller } = await harness();
+  it("resumes continuous play after an explicit quota retry with the existing keys", async () => {
+    const { api, controller } = await harness();
     controller.setKey("white", "white-fixture");
     controller.setKey("black", "black-fixture");
-    const resume = vi.spyOn(controller, "resume").mockResolvedValue();
-    const recover = vi.spyOn(controller, "recover").mockResolvedValue();
+    controller.setSpeed(500);
+    api.turn
+      .mockResolvedValueOnce(snapshot(["e2e4"], { version: 3 }))
+      .mockResolvedValueOnce(snapshot(["e2e4", "e7e5"], { version: 4 }));
     renderLocalized(
       <Host
         controller={controller}
@@ -90,10 +92,19 @@ describe("near-board match recovery", () => {
     );
     expect(screen.getByText(/White · The provider reported a quota/)).toBeVisible();
     expect(screen.queryByRole("button", { name: "Restore keys" })).not.toBeInTheDocument();
-    expect(resume).not.toHaveBeenCalled();
-    await userEvent.click(screen.getByRole("button", { name: "Retry provider" }));
-    expect(resume).toHaveBeenCalledTimes(1);
-    expect(recover).not.toHaveBeenCalled();
+    expect(api.turn).not.toHaveBeenCalled();
+    vi.useFakeTimers();
+    try {
+      fireEvent.click(screen.getByRole("button", { name: "Retry and resume game" }));
+      await act(() => vi.advanceTimersByTimeAsync(500));
+      expect(api.lifecycle.mock.calls.map(([command]) => command.action)).toEqual([
+        "pause",
+        "resume",
+      ]);
+      expect(api.turn.mock.calls.map(([command]) => command.step)).toEqual([false, false]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it.each(["control", "move"] as const)(
@@ -125,7 +136,9 @@ describe("near-board match recovery", () => {
       expect(kind === "control" ? retryControl : retryMove).toHaveBeenCalledTimes(1);
       expect(kind === "control" ? retryMove : retryControl).not.toHaveBeenCalled();
       expect(resume).not.toHaveBeenCalled();
-      expect(screen.queryByRole("button", { name: "Retry provider" })).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: "Retry and resume game" }),
+      ).not.toBeInTheDocument();
     },
   );
 
