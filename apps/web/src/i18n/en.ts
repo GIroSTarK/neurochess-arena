@@ -23,7 +23,8 @@ export const en = {
     title: "Stockfish evaluation",
     graph: "Evaluation graph",
     graphDescription:
-      "White-relative evaluation by ply. Unknown positions are gaps; M marks mate separately from the pawn scale. The values table gives every position.",
+      "White-relative evaluation by ply. Gaps indicate unknown positions. Ticks in the mate row mark forced mates and checkmates. The values table gives every position.",
+    mateAxis: "Mate",
     clientComputed:
       "Client-computed Stockfish analysis. Each participant retains their own evaluations.",
     scale:

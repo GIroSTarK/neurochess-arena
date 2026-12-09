@@ -25,13 +25,17 @@ export function EvaluationGraph({
       extent = Math.max(extent, Math.abs(ply.sample.score.value));
     }
   }
-  const x = (ply: number) => 40 + (ply / Math.max(1, plies.length - 1)) * 440;
-  const y = (score: number) => 105 - (score / extent) * 65;
+  const lastPly = plies.length - 1;
+  const x = (ply: number) => (ply / Math.max(1, lastPly)) * 100;
+  // The three score labels sit at the centers of equal-height grid rows.
+  const y = (score: number) => 50 - (score / extent) * (100 / 3);
   const segments: string[][] = [];
+  const matePlies: number[] = [];
   let segment: string[] = [];
   plies.forEach((ply, index) => {
     if (ply.sample?.score.kind === "cp") segment.push(`${x(index)},${y(ply.sample.score.value)}`);
     else {
+      if (ply.sample?.score.kind === "mate") matePlies.push(index);
       if (segment.length > 1) segments.push(segment);
       segment = [];
     }
@@ -50,71 +54,75 @@ export function EvaluationGraph({
     <section className="grid min-w-0 gap-3" aria-label={t("analysis.graph")}>
       <h2 className="font-display text-section">{t("analysis.graph")}</h2>
       <p className="text-caption text-text-secondary">{t("analysis.scale")}</p>
-      <svg
-        viewBox="0 0 500 200"
+      <div
         role="img"
         aria-label={t("analysis.graphDescription")}
-        className="w-full overflow-visible text-accent"
+        className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-2 pr-1 text-caption text-text-secondary"
       >
-        <line x1="40" x2="480" y1="105" y2="105" className="stroke-control-border" />
-        <text x="2" y="44" className="fill-text-secondary text-[12px]">
-          +{extent / 100}
-        </text>
-        <text x="12" y="109" className="fill-text-secondary text-[12px]">
-          0
-        </text>
-        <text x="2" y="174" className="fill-text-secondary text-[12px]">
-          −{extent / 100}
-        </text>
-        {segments.map((points, index) => (
-          <polyline
-            key={index}
-            points={points.join(" ")}
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-          />
-        ))}
-        {plies.map((ply, index) =>
-          ply.sample ? (
-            ply.sample.score.kind === "cp" ? (
+        {matePlies.length > 0 ? (
+          <>
+            <span className="text-right">{t("analysis.mateAxis")}</span>
+            <svg className="h-[1lh] w-full overflow-visible stroke-warning">
+              {matePlies.map((ply) => (
+                <line
+                  key={ply}
+                  x1={`${x(ply)}%`}
+                  x2={`${x(ply)}%`}
+                  y1="15%"
+                  y2="85%"
+                  strokeWidth="2"
+                  data-testid="evaluation-mate"
+                />
+              ))}
+            </svg>
+          </>
+        ) : null}
+        <div className="grid grid-rows-3 items-center text-right">
+          <span>+{extent / 100}</span>
+          <span>0</span>
+          <span>−{extent / 100}</span>
+        </div>
+        <svg className="aspect-[3/1] min-h-24 w-full overflow-visible text-accent">
+          <line x1="0" x2="100%" y1="50%" y2="50%" className="stroke-control-border" />
+          <svg viewBox="0 0 100 100" preserveAspectRatio="none">
+            {segments.map((points, index) => (
+              <polyline
+                key={index}
+                points={points.join(" ")}
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                vectorEffect="non-scaling-stroke"
+              />
+            ))}
+          </svg>
+          {plies.map((ply, index) =>
+            ply.sample?.score.kind === "cp" ? (
               <circle
                 key={index}
-                cx={x(index)}
-                cy={y(ply.sample.score.value)}
+                cx={`${x(index)}%`}
+                cy={`${y(ply.sample.score.value)}%`}
                 r="3"
                 fill="currentColor"
               />
-            ) : (
-              <text
-                key={index}
-                x={x(index)}
-                y="20"
-                textAnchor="middle"
-                className="fill-warning text-[12px]"
-              >
-                M
-              </text>
-            )
-          ) : null,
-        )}
-        <line
-          x1={x(selectedPly)}
-          x2={x(selectedPly)}
-          y1="28"
-          y2="178"
-          className="stroke-text"
-          strokeDasharray="4 4"
-          data-testid="evaluation-marker"
-          data-ply={selectedPly}
-        />
-        <text x="40" y="197" className="fill-text-secondary text-[12px]">
-          0
-        </text>
-        <text x="480" y="197" textAnchor="end" className="fill-text-secondary text-[12px]">
-          {plies.length - 1}
-        </text>
-      </svg>
+            ) : null,
+          )}
+          <line
+            x1={`${x(selectedPly)}%`}
+            x2={`${x(selectedPly)}%`}
+            y1="0"
+            y2="95%"
+            className="stroke-text"
+            strokeDasharray="4 4"
+            data-testid="evaluation-marker"
+            data-ply={selectedPly}
+          />
+        </svg>
+        <div className="col-start-2 flex justify-between">
+          <span>0</span>
+          {lastPly > 0 ? <span>{lastPly}</span> : null}
+        </div>
+      </div>
       {onSelect && plies.length > 1 ? (
         <label className="grid gap-2 text-label">
           {t("analysis.position")}

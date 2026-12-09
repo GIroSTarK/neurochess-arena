@@ -95,7 +95,8 @@ describe("minimal Arena telemetry panels", () => {
       const graph = screen.getByRole("img", { name: /evaluation/i });
       expect(graph.querySelectorAll("polyline")).toHaveLength(1);
       expect(graph.querySelectorAll("circle")).toHaveLength(3);
-      expect(within(graph).getByText("M")).toBeInTheDocument();
+      expect(within(graph).getByText("Mate", { exact: true })).toBeVisible();
+      expect(within(graph).getByTestId("evaluation-mate")).toHaveAttribute("x1", "100%");
       for (const ply of [1, 2, 0, 4]) {
         rerender(renderDetails(ply, true));
         expect(screen.getByRole("tab", { name: "Analysis" })).toHaveAttribute(

@@ -194,6 +194,23 @@ describe("evaluation presentation", () => {
     expect(within(table).getByText(/Older profile/)).toBeVisible();
   });
 
+  it("shares one mate label across adjacent marks in a long game", () => {
+    const plies: EvaluationPly[] = Array.from({ length: 26 }, (_, ply) => ({
+      ...ready,
+      sample: {
+        ...ready.sample!,
+        ply,
+        score: ply < 24 ? { kind: "cp", value: 20 } : { kind: "mate", winner: "white", moves: 1 },
+      },
+    }));
+    render(<EvaluationGraph plies={plies} selectedPly={24} moves={[]} />);
+    const chart = within(screen.getByRole("img"));
+    expect(chart.getByText("Mate", { exact: true })).toBeVisible();
+    const ticks = chart.getAllByTestId("evaluation-mate");
+    expect(ticks.map((tick) => tick.getAttribute("x1"))).toEqual(["96%", "100%"]);
+    expect(chart.getByTestId("evaluation-marker")).toHaveAttribute("x1", "96%");
+  });
+
   it("keeps analysis failure recovery separate and shows exact mate-zero as checkmate", async () => {
     const retry = vi.fn();
     const { rerender } = render(

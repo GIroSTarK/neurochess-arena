@@ -103,16 +103,17 @@ export async function expectRenderedContrast(page: Page) {
       }
     }
     for (const graphic of document.querySelectorAll(
-      'svg[role="img"] :is(line, polyline, circle, text)',
+      '[role="img"] svg :is(line, polyline, circle)',
     )) {
       const style = getComputedStyle(graphic);
-      const text = graphic.tagName === "text";
       check(
         `chart ${graphic.tagName}`,
-        text || graphic.tagName === "circle" ? style.fill : style.stroke,
+        graphic.tagName === "circle" ? style.fill : style.stroke,
         background(graphic),
-        text ? 4.5 : 3,
       );
+    }
+    for (const label of document.querySelectorAll('[role="img"] span')) {
+      check("chart label", getComputedStyle(label).color, background(label), 4.5);
     }
     for (const control of document.querySelectorAll<HTMLElement>(
       "button:not([data-square]), input, select, summary",

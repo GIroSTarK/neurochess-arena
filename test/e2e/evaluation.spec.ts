@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { analysisReadResponseSchema } from "@neurochess/contracts";
-import type { Page } from "@playwright/test";
+import type { Locator, Page, TestInfo } from "@playwright/test";
 
 import { createAccount } from "./account-helpers";
 import { API_ORIGIN, WEB_ORIGIN } from "./environment";
@@ -32,6 +32,52 @@ async function samples(page: Page, gameId: string) {
 async function graph(page: Page) {
   await page.getByRole("tab", { name: "Analysis", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Evaluation graph", exact: true })).toBeVisible();
+}
+
+async function plottedX(locator: Locator) {
+  return locator.evaluate(
+    (line: SVGLineElement) =>
+      new DOMPoint(line.x1.baseVal.value, line.y1.baseVal.value).matrixTransform(
+        line.getScreenCTM()!,
+      ).x,
+  );
+}
+
+async function checkGraphLayout(page: Page, testInfo: TestInfo) {
+  const chart = page.getByRole("img", { name: /^White-relative evaluation by ply/ });
+  for (const width of testInfo.project.use.isMobile ? [390, 320] : [1440, 1024, 768]) {
+    await page.setViewportSize({ width, height: width <= 390 ? 844 : 900 });
+    let normalHeight = 0;
+    for (const scale of [1, 2]) {
+      await page.evaluate((scale) => {
+        document.documentElement.style.fontSize = `${scale * 100}%`;
+      }, scale);
+      await graph(page);
+      await chart.screenshot({ path: testInfo.outputPath(`graph-${width}-${scale}x.png`) });
+      const labels = chart.getByText(/^(?:[+−]?\d+(?:\.\d+)?|Mate)$/);
+      const heights = await labels.evaluateAll((labels) =>
+        labels.map((label) => {
+          const range = document.createRange();
+          range.selectNodeContents(label);
+          return range.getBoundingClientRect().height;
+        }),
+      );
+      // SVG text can report a 12px font while painting much smaller.
+      expect(heights.length).toBeGreaterThanOrEqual(6);
+      const smallest = Math.min(...heights);
+      expect(smallest, `chart labels at ${width}px, ${scale}x`).toBeGreaterThanOrEqual(12 * scale);
+      if (scale === 1) normalHeight = smallest;
+      else expect(smallest).toBeGreaterThanOrEqual(normalHeight * 2 - 1);
+      const mateX = await plottedX(chart.getByTestId("evaluation-mate").last());
+      const markerX = await plottedX(chart.getByTestId("evaluation-marker"));
+      expect(Math.abs(mateX - markerX)).toBeLessThan(1);
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+        ),
+      ).toBe(true);
+    }
+  }
 }
 
 test("account AI observation persists every prefix and replays saved analysis without credentials", async ({
@@ -99,6 +145,8 @@ test("account AI observation persists every prefix and replays saved analysis wi
     .getByRole("heading", { name: "Evaluation graph", exact: true })
     .scrollIntoViewIfNeeded();
   await page.screenshot({ path: testInfo.outputPath("evaluation-graph.png"), fullPage: true });
+
+  await checkGraphLayout(page, testInfo);
 });
 
 for (const human of ["white", "black"] as const) {
