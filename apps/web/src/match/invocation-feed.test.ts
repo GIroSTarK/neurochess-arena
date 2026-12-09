@@ -1,4 +1,4 @@
-import type { GameInvocations } from "@neurochess/contracts";
+import type { AiControlledTurnCommand, GameInvocations, GameSnapshot } from "@neurochess/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiFailure, RequestRateLimitFailure } from "../api/failures";
@@ -8,7 +8,7 @@ import {
   pricedInvocationRecords,
   telemetryDetails,
 } from "../test/ai-invocations";
-import { snapshot } from "../test/fixtures";
+import { OTHER_GAME_ID, snapshot } from "../test/fixtures";
 import { cleanupMatches, matchDetails, matchHarness } from "../test/match-session";
 
 beforeEach(() => vi.useFakeTimers());
@@ -18,6 +18,127 @@ afterEach(() => {
 });
 
 describe("InvocationFeed", () => {
+  async function pendingTurn() {
+    const details = { ...matchDetails(), snapshot: snapshot([], { version: 2 }) };
+    const h = matchHarness(details);
+    h.keys();
+    const response = Promise.withResolvers<GameSnapshot>();
+    h.api.turn.mockReturnValueOnce(response.promise);
+    const started = h.session.created(details);
+    await vi.advanceTimersByTimeAsync(0);
+    return { h, response, started, command: h.api.turn.mock.calls[0]![0] };
+  }
+
+  function retryRecords({ gameId, expectedVersion, commandId }: AiControlledTurnCommand) {
+    const turn = invocationRecords().turns[0]!;
+    const invalid = { ...turn.attempts[0]!, commandId, expectedVersion, attemptNumber: 2 };
+    const priorFailure = { ...turn.attempts[1]!, attemptNumber: 1 };
+    const pending = {
+      ...invalid,
+      id: crypto.randomUUID(),
+      attemptNumber: 3,
+      outcome: "in_flight" as const,
+      durationMs: null,
+      error: null,
+      usage: null,
+    };
+    return {
+      gameId,
+      version: expectedVersion,
+      turns: [{ ...turn, acceptedMovePly: null, attempts: [priorFailure, invalid, pending] }],
+    } satisfies GameInvocations;
+  }
+
+  it("observes the durable first and second retries of one pending command until its move arrives", async () => {
+    const { h, response, started, command } = await pendingTurn();
+    const records = retryRecords(command);
+    h.api.invocations.mockResolvedValueOnce(records);
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(h.store.get().retry).toBe(1);
+
+    const second = structuredClone(records);
+    const turn = second.turns[0]!;
+    turn.invalidOutputCount = 2;
+    turn.attempts[2] = { ...turn.attempts[1]!, attemptNumber: 3, id: turn.attempts[2]!.id };
+    // A read can land between committing the invalid output and starting the next invocation.
+    h.api.invocations.mockResolvedValueOnce(second);
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(h.store.get().retry).toBe(2);
+    expect(h.api.turn).toHaveBeenCalledOnce();
+
+    const accepted = snapshot(["e2e4"], { version: command.expectedVersion + 1 });
+    h.seed(accepted);
+    h.session.adopt(accepted);
+    expect(h.store.get()).toMatchObject({ retry: null, thinking: true, invocations: second });
+    response.resolve(accepted);
+    await started;
+    expect(h.store.get().retry).toBeNull();
+  });
+
+  it("ignores a different turn, command or revision and completed provider failures", async () => {
+    const { h, command } = await pendingTurn();
+    const records = retryRecords(command);
+    const turn = records.turns[0]!;
+    const priorFailure = turn.attempts[0]!;
+    const invalid = turn.attempts[1]!;
+    const pending = turn.attempts[2]!;
+    const providerError = {
+      ...pending,
+      outcome: priorFailure.outcome,
+      error: priorFailure.error,
+      durationMs: priorFailure.durationMs,
+    };
+    const previousCommand = [
+      { ...invalid, commandId: priorFailure.commandId, expectedVersion: 0, attemptNumber: 1 },
+      { ...priorFailure, attemptNumber: 2 },
+    ];
+    for (const unrelated of [
+      { ...turn, ply: 3 },
+      { ...turn, color: "black" as const },
+      { ...turn, attempts: [priorFailure, { ...invalid, expectedVersion: 1 }] },
+      { ...turn, attempts: [priorFailure, { ...invalid, commandId: crypto.randomUUID() }] },
+      {
+        ...turn,
+        attempts: [priorFailure, invalid, { ...pending, commandId: crypto.randomUUID() }],
+      },
+      { ...turn, attempts: [priorFailure, invalid, providerError] },
+      { ...turn, attempts: [...previousCommand, pending] },
+    ]) {
+      h.api.invocations.mockResolvedValueOnce({ ...records, turns: [unrelated] });
+      await h.invocations.load();
+      expect(h.store.get().retry).toBeNull();
+    }
+
+    for (const stale of [
+      { ...records, gameId: OTHER_GAME_ID },
+      { ...records, version: 1 },
+    ]) {
+      h.api.invocations.mockResolvedValueOnce(stale);
+      await h.invocations.load();
+      expect(h.store.get().retry).toBeNull();
+    }
+
+    h.api.invocations.mockResolvedValueOnce({
+      ...records,
+      turns: [
+        {
+          ...turn,
+          invalidOutputCount: 2,
+          attempts: [...previousCommand, { ...invalid, id: pending.id, attemptNumber: 3 }],
+        },
+      ],
+    });
+    await h.invocations.load();
+    expect(h.store.get().retry).toBe(2);
+    const late = Promise.withResolvers<GameInvocations>();
+    h.api.invocations.mockReturnValueOnce(late.promise);
+    const reading = h.invocations.load();
+    await h.session.enter({ kind: "setup" });
+    late.resolve(records);
+    await reading;
+    expect(h.store.get()).toMatchObject({ retry: null, details: null, invocations: null });
+  });
+
   it("defers polling for Retry-After without pausing play or dispatching another turn", async () => {
     const h = matchHarness(matchDetails("white"));
     await h.enter();

@@ -668,6 +668,7 @@ export const en = {
   arena: {
     playArea: "Play area",
     gameDetails: "Game details",
+    retry: { invalidResponse: "Invalid response. Retrying ({{retry}} of 2)…" },
   },
   details: {
     label: "Game detail tabs",

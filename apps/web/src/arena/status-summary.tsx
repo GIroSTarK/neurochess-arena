@@ -1,3 +1,4 @@
+import { cx } from "../ui/cx";
 import { Icon } from "../ui/icon";
 
 import type { StatusPresentation } from "./status";
@@ -6,11 +7,18 @@ export function StatusSummary({
   title,
   titleVariants,
   pausedLabels,
+  warning = false,
 }: Pick<StatusPresentation, "title" | "titleVariants"> & {
   readonly pausedLabels: readonly string[];
+  readonly warning?: boolean;
 }) {
   return (
-    <h2 className="grid min-w-0 grid-cols-[minmax(0,1fr)] text-label font-normal text-text-secondary">
+    <h2
+      className={cx(
+        "grid min-w-0 grid-cols-[minmax(0,1fr)] text-label font-normal",
+        warning ? "text-warning" : "text-text-secondary",
+      )}
+    >
       {/* Measure the pause marker with its own label so a state change cannot reflow the header. */}
       {[...new Set([...titleVariants, title])].map((label) => (
         <span

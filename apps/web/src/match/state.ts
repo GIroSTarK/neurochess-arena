@@ -82,6 +82,7 @@ export interface MatchState {
   readonly phase: MatchFlow["phase"];
   readonly details: GameDetails | null;
   readonly thinking: boolean;
+  readonly retry: 1 | 2 | null;
   readonly busy: boolean;
   readonly canMove: boolean;
   readonly pendingMove: boolean;

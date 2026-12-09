@@ -273,6 +273,67 @@ test("incomplete billing keeps known details while game and seat estimates are u
   await expect(events.getByText("Service tier unknown", { exact: true })).toHaveCount(2);
 });
 
+for (const step of [false, true]) {
+  test(`shows observed retries during ${step ? "paused Next move" : "automatic play"}`, async ({
+    page,
+  }, testInfo) => {
+    const mobile = testInfo.project.use.isMobile;
+    await page.setViewportSize(mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 });
+    const commands: boolean[] = [];
+    let responses = 0;
+    page.on("request", (request) => {
+      if (request.url().endsWith("/ai-turn")) {
+        commands.push((request.postDataJSON() as { step: boolean }).step);
+      }
+    });
+    page.on("response", (response) => {
+      if (response.url().endsWith("/ai-turn")) responses++;
+    });
+    await start(page, step ? "expired-fixture" : "slow-invalid-fixture");
+    if (step) {
+      await page.getByRole("button", { name: "Restore keys" }).click();
+      await page
+        .getByLabel("White · OpenAI · API key", { exact: true })
+        .fill("slow-invalid-fixture");
+      await page.getByRole("button", { name: "Keep paused" }).click();
+      await page.getByRole("button", { name: "Next move", exact: true }).press("Enter");
+    }
+    for (const retry of [1, 2]) {
+      const name = `Invalid response. Retrying (${retry} of 2)…`;
+      const heading = page.getByRole("heading", { name, exact: true });
+      await expect(heading).toBeVisible();
+      await expect(heading).toHaveClass(/\btext-warning\b/);
+      await expect(page.getByRole("status").filter({ hasText: name })).toHaveCount(1);
+      expect(commands).toEqual(step ? [false, true] : [false]);
+      expect(responses).toBe(step ? 1 : 0);
+      if (retry === 1 && !step) {
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await expect(heading).toBeInViewport();
+        await page.screenshot({ path: testInfo.outputPath("observed-retry.png"), scale: "css" });
+      }
+      if (retry === 1 && step) {
+        await page.emulateMedia({ reducedMotion: "reduce" });
+        await page.evaluate(() => {
+          document.documentElement.style.fontSize = "200%";
+        });
+        for (const width of [320, 768, 1024]) {
+          await page.setViewportSize({ width, height: 844 });
+          expect(await heading.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+          expect(
+            await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+          ).toBe(true);
+        }
+      }
+    }
+    await expect(page.getByRole("heading", { name: "Black wins · Technical loss" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Technical loss details" })).toContainText(
+      "White returned three invalid responses.",
+    );
+    await expect(page.getByRole("heading", { name: /Retrying/ })).toHaveCount(0);
+    expect(commands).toEqual(step ? [false, true] : [false]);
+  });
+}
+
 test("technical loss retains estimated spend for attempts that never produced a move", async ({
   page,
 }, testInfo) => {

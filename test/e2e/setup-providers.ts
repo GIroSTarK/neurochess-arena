@@ -1,3 +1,5 @@
+import { setTimeout as delay } from "node:timers/promises";
+
 import { aiProviderSchema } from "@neurochess/contracts";
 
 import type { AiAdapters } from "../../apps/api/src/games/ai-turn";
@@ -63,6 +65,10 @@ export function setupProviders(): AiAdapters {
             (input.context.turn === "black" ? 1 : 0);
           const attempt = (attempts.get(input.signal) ?? 0) + 1;
           attempts.set(input.signal, attempt);
+          if (input.apiKey === "slow-invalid-fixture" && attempt > 1) {
+            // Keep each automatic retry visible across the normal three-second telemetry poll.
+            await delay(5500, undefined, { signal: input.signal });
+          }
           if (input.apiKey.startsWith("cost-")) {
             const zero =
               moveIndex === 0 && attempt === 3 && input.apiKey !== "cost-invalid-fixture";
@@ -141,7 +147,7 @@ export function setupProviders(): AiAdapters {
                   }
                 : {}),
               move:
-                input.apiKey === "invalid-fixture"
+                input.apiKey === "invalid-fixture" || input.apiKey === "slow-invalid-fixture"
                   ? "a1a8"
                   : (line[moveIndex] ?? input.context.legalMoves[0] ?? "a1a8"),
             },

@@ -1,3 +1,5 @@
+import type { GameInvocations } from "@neurochess/contracts";
+
 import { ApiFailure } from "../api/failures";
 import {
   type ArchiveFeedback,
@@ -20,6 +22,40 @@ import {
   type MatchState,
   type SeatKeysState,
 } from "./state";
+
+function observedRetry(flow: MatchFlow, records: GameInvocations | null): MatchState["retry"] {
+  const { turn, lease, busy } = flow.activity;
+  if (flow.phase !== "ready" || !lease || busy || turn.phase !== "thinking" || !records) {
+    return null;
+  }
+  const { snapshot } = flow.details;
+  const { command } = turn;
+  const record = records.turns.at(-1);
+  if (
+    command.gameId !== snapshot.gameId ||
+    command.expectedVersion !== snapshot.version ||
+    records.gameId !== snapshot.gameId ||
+    records.version !== snapshot.version ||
+    record?.ply !== snapshot.moves.length + 1 ||
+    record.color !== snapshot.turn ||
+    record.acceptedMovePly !== null ||
+    (record.invalidOutputCount !== 1 && record.invalidOutputCount !== 2)
+  ) {
+    return null;
+  }
+
+  const latest = record.attempts.at(-1);
+  if (latest?.commandId !== command.commandId || latest.expectedVersion !== snapshot.version) {
+    return null;
+  }
+  // A manual continuation at the same ply can inherit invalid outputs from an older command.
+  const invalid = latest.outcome === "in_flight" ? record.attempts.at(-2) : latest;
+  return invalid?.outcome === "model_invalid" &&
+    invalid.commandId === command.commandId &&
+    invalid.expectedVersion === snapshot.version
+    ? record.invalidOutputCount
+    : null;
+}
 
 export class MatchStore {
   private flow: MatchFlow = {
@@ -167,6 +203,7 @@ export class MatchStore {
       issue,
       startedGameId,
       thinking: turn.phase === "thinking",
+      retry: observedRetry(this.flow, this.invocations.records),
       canMove:
         phase === "ready" &&
         lease &&

@@ -100,13 +100,15 @@ export function matchPresentation(state: MatchState, t: TFunction, username?: st
             message: providerFailureMessage(issue.error, t),
           })
         : t(`match.${issue.code}`);
+  const retryTitle =
+    state.retry === null ? null : t("arena.retry.invalidResponse", { retry: state.retry });
   const status =
     state.phase === "recovering"
       ? t("match.recovering")
       : state.busy
         ? t(state.pendingMove ? "match.moving" : "match.applying")
         : state.thinking && snapshot
-          ? t("match.thinking", { color: t(`players.${snapshot.turn}`) })
+          ? (retryTitle ?? t("match.thinking", { color: t(`players.${snapshot.turn}`) }))
           : snapshot?.state === "paused"
             ? t("match.paused")
             : snapshot?.state === "active" && snapshot.turn === human
@@ -148,7 +150,9 @@ export function matchPresentation(state: MatchState, t: TFunction, username?: st
         snapshot && !terminal
           ? {
               title: status,
+              warning: retryTitle !== null,
               titleVariants: [
+                ...[1, 2].map((retry) => t("arena.retry.invalidResponse", { retry })),
                 ...(["white", "black"] as const).map((color) =>
                   t("match.thinking", { color: t(`players.${color}`) }),
                 ),
