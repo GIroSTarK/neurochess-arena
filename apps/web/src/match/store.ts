@@ -1,5 +1,6 @@
 import { ApiFailure } from "../api/failures";
 import {
+  type ArchiveFeedback,
   type ArchiveState,
   emptyExport,
   emptyReplay,
@@ -31,6 +32,7 @@ export class MatchStore {
   };
   private seats = emptySeatKeys;
   private archive: ArchiveState = { ...emptyReplay, ...emptyExport };
+  private archiveAnnouncement: MatchState["archiveAnnouncement"] = null;
   private invocations = emptyInvocations;
   private state = this.project();
   private readonly listeners = new Set<() => void>();
@@ -72,6 +74,7 @@ export class MatchStore {
       snapshot.version !== previous.version
     ) {
       this.archive = { ...emptyReplay, ...emptyExport };
+      this.archiveAnnouncement = null;
     }
     if (!snapshot || snapshot.gameId !== previous?.gameId) this.invocations = emptyInvocations;
     // Copy only this slice: a structurally wider caller must not replace another lane's state.
@@ -110,9 +113,13 @@ export class MatchStore {
       : { phase, records: null, moveCount: 0 };
     this.publish();
   }
-  setReplay(replay: ReplayState) {
+  setReplay(replay: ReplayState, feedback?: ArchiveFeedback) {
     if (!this.flow.details || !isTerminal(this.flow.details.snapshot)) return;
     const { replay: position, replayPly, replayPhase, replayNotice } = replay;
+    if (feedback?.announcement) {
+      this.archiveAnnouncement =
+        feedback.announcement.kind === "replay" ? "position" : "replayError";
+    }
     this.archive = {
       ...this.archive,
       ...(position ? { replay: position, replayPly } : { replay: null, replayPly: 0 as const }),
@@ -122,8 +129,9 @@ export class MatchStore {
     };
     this.publish();
   }
-  setExport(state: ExportState) {
+  setExport(state: ExportState, feedback?: ArchiveFeedback) {
     if (!this.flow.details || !isTerminal(this.flow.details.snapshot)) return;
+    if (feedback?.announcement) this.archiveAnnouncement = "export";
     this.archive = {
       ...this.archive,
       ...(state.exportPhase === "manual"
@@ -184,6 +192,7 @@ export class MatchStore {
       replayPly: archive.replayPly,
       replayLoading: archive.replayPhase === "loading",
       replayError: archive.replayPhase === "error",
+      archiveAnnouncement: this.archiveAnnouncement,
       exportBusy: archive.exportPhase === "loading",
       exportResult:
         archive.exportPhase === "idle" || archive.exportPhase === "loading"

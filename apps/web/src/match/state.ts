@@ -96,6 +96,7 @@ export interface MatchState {
   readonly replayPly: number;
   readonly replayLoading: boolean;
   readonly replayError: boolean;
+  readonly archiveAnnouncement: "position" | "replayError" | "export" | null;
   readonly exportBusy: boolean;
   readonly exportResult: "copied" | "downloaded" | "manual" | "error" | null;
   readonly exportText: string | null;

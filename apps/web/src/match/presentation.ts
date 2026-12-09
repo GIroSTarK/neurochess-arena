@@ -42,6 +42,31 @@ function player(
   };
 }
 
+function archiveMessage(state: MatchState, t: TFunction) {
+  switch (state.archiveAnnouncement) {
+    case "position": {
+      const moves = state.replay?.snapshot.moves;
+      if (!moves) return null;
+      const move = moves[state.replayPly - 1];
+      return move
+        ? t("match.replaySelected", {
+            color: t(`players.${plyColor(move.ply)}`),
+            move: move.san,
+            ply: move.ply,
+            count: moves.length,
+          })
+        : t("replay.initial");
+    }
+    case "export":
+      if (state.exportResult === "error") return t("match.exportError");
+      return state.exportResult ? t(`export.${state.exportResult}`) : "";
+    case "replayError":
+      return state.replayError ? t("match.replayError") : state.replayLoading ? "" : null;
+    case null:
+      return null;
+  }
+}
+
 export function matchPresentation(state: MatchState, t: TFunction, username?: string | null) {
   const { details, issue } = state;
   const snapshot = details?.snapshot;
@@ -126,7 +151,7 @@ export function matchPresentation(state: MatchState, t: TFunction, username?: st
         : null,
     },
     announcement: snapshot
-      ? `${moveAnnouncement} ${issueText ?? ""}`
+      ? (archiveMessage(state, t) ?? `${moveAnnouncement} ${issueText ?? ""}`)
       : (issueText ?? t("match.loading")),
     players: {
       white: player("white", state, terminal, t, username),

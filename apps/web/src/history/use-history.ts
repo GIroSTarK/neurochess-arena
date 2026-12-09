@@ -12,12 +12,13 @@ interface Pagination {
   readonly visible: HistoryRouteData | null;
   readonly cursors: (string | undefined)[];
   readonly page: number;
+  readonly paged: boolean;
   readonly target: number;
   readonly error: boolean;
   readonly epoch: number;
 }
 
-export function useHistory() {
+export function useHistory(onPageRequest: () => void) {
   const loader = useLoaderData<HistoryRouteData | null>();
   const { state: account } = useRequiredAccount();
   const id = useId();
@@ -27,6 +28,7 @@ export function useHistory() {
     visible: loader,
     cursors: [undefined],
     page: 0,
+    paged: false,
     target: 0,
     error: Boolean(loader?.data?.error),
     epoch: 0,
@@ -54,6 +56,7 @@ export function useHistory() {
       epoch: pagination.epoch + 1,
       visible: accepted ? loader : pagination.visible,
       page: accepted ? 0 : pagination.page,
+      paged: false,
       target: 0,
       cursors: accepted ? [undefined] : pagination.cursors,
       error: Boolean(loader?.data?.error),
@@ -65,6 +68,7 @@ export function useHistory() {
       fetched: pages.data,
       visible: accepted ? pages.data : pagination.visible,
       page: accepted ? pagination.target : pagination.page,
+      paged: accepted && pagination.target !== pagination.page,
       cursors: accepted ? pagination.cursors.slice(0, pagination.target + 1) : pagination.cursors,
       error: Boolean(pages.data.data?.error),
     });
@@ -78,6 +82,7 @@ export function useHistory() {
       visible: null,
       cursors: [undefined],
       page: 0,
+      paged: false,
       target: 0,
       error: false,
       epoch: pagination.epoch + 1,
@@ -107,6 +112,7 @@ export function useHistory() {
 
   function load(page: number, cursor = pagination.cursors[page]) {
     if (busy || pending.current) return;
+    if (page !== pagination.page) onPageRequest();
     resetMutation();
     setAttempted(false);
     const cursors = [...pagination.cursors];
@@ -114,6 +120,7 @@ export function useHistory() {
     setPagination({
       ...pagination,
       target: page,
+      paged: false,
       cursors,
       error: false,
     });
@@ -154,6 +161,7 @@ export function useHistory() {
     Form: mutation.Form,
     result,
     page: pagination.page,
+    paged: pagination.paged && result !== null,
     phase: loading ? "loading" : pagination.error ? "error" : "ready",
     confirmation,
     deleting: busy,

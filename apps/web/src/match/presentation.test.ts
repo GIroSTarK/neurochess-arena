@@ -140,21 +140,26 @@ describe("match presentation", () => {
     expect(view.credentials.paused).toBe(true);
   });
 
-  it("announces the accepted last move while inspecting a separate replay position", () => {
+  it("announces the selected replay position and keeps the accepted result in the header", () => {
     const terminal = snapshot(FOOLS_MATE);
     const replay = gameReplayResponseSchema.parse({
       snapshot: terminal,
       initialFen: snapshot().fen,
     });
     const view = matchPresentation(
-      state({ details: { ...matchDetails(), snapshot: terminal }, replay, replayPly: 0 }),
+      state({
+        details: { ...matchDetails(), snapshot: terminal },
+        replay,
+        replayPly: 0,
+        archiveAnnouncement: "position",
+      }),
       t,
     );
     expect(view.board?.snapshot).toBe(terminal);
     expect(view.board?.view?.fen).toBe(replay.initialFen);
     expect(view.board?.interactionEpoch).toBe(`${terminal.gameId}:4:0`);
     expect(view.board?.canMove).toBe(false);
-    expect(view.announcement).toBe("Black played Qh4#. Black wins by checkmate ");
+    expect(view.announcement).toBe("Replay: starting position.");
     expect(view.header.title).toBe("Black wins by checkmate");
     expect(view.header.status).toBeNull();
     expect(view.header.description).toBe("Review the game with replay and PGN export.");

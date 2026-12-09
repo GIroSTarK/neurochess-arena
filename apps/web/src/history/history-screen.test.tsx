@@ -110,7 +110,7 @@ describe("private history presentation", () => {
     });
     vi.stubGlobal("fetch", http.fetch);
     const { router } = visit();
-    await screen.findByText("Page 1");
+    await screen.findByText("Page 1, 1 game");
     await userEvent.click(screen.getByRole("button", { name: "Older games" }));
     await vi.waitFor(() =>
       expect(
@@ -124,7 +124,7 @@ describe("private history presentation", () => {
         jsonResponse({ games: [{ ...entry, gameId: OTHER_GAME_ID }], nextCursor: null }),
       );
     });
-    expect(screen.getByText("Page 1")).toBeVisible();
+    expect(screen.getByText("Page 1, 1 game")).toBeVisible();
     expect(screen.getByRole("link", { name: /Open replay/ })).toHaveAttribute(
       "href",
       "/games/" + GAME_ID,
@@ -137,12 +137,12 @@ describe("private history presentation", () => {
   });
 
   it("uses one initial route read, keeps pagination out of the address, and re-enters on the newest page", async () => {
+    const pending = Promise.withResolvers<Response>();
     const http = createHttpMock({
       "GET /api/auth/get-session": () => jsonResponse(session),
       "GET /profile": () => jsonResponse(profile),
       "GET /games/history?limit=20": () => jsonResponse({ games: [entry], nextCursor: cursor }),
-      [`GET ${nextPath}`]: () =>
-        jsonResponse({ games: [{ ...entry, gameId: OTHER_GAME_ID }], nextCursor: null }),
+      [`GET ${nextPath}`]: () => pending.promise,
     });
     vi.stubGlobal("fetch", http.fetch);
     const { router } = visit();
@@ -152,7 +152,15 @@ describe("private history presentation", () => {
     ).toHaveLength(1);
     expect(router.state.loaderData.history).toMatchObject({ data: { page: { games: [entry] } } });
     await userEvent.click(screen.getByRole("button", { name: "Older games" }));
-    await screen.findByText("Page 2");
+    const refresh = screen.getByRole("button", { name: "Refresh history" });
+    refresh.focus();
+    await act(async () => {
+      pending.resolve(
+        jsonResponse({ games: [{ ...entry, gameId: OTHER_GAME_ID }], nextCursor: null }),
+      );
+    });
+    await screen.findByText("Page 2, 1 game");
+    expect(refresh).toHaveFocus();
     expect(router.state.location.pathname + router.state.location.search).toBe("/history");
     await act(async () => {
       await router.navigate("/not-found");
@@ -160,7 +168,7 @@ describe("private history presentation", () => {
     await act(async () => {
       await router.navigate(-1);
     });
-    await screen.findByText("Page 1");
+    await screen.findByText("Page 1, 1 game");
     expect(screen.getByRole("link", { name: /Open replay/ })).toHaveAttribute(
       "href",
       "/games/" + GAME_ID,
@@ -351,7 +359,7 @@ describe("private history presentation", () => {
     visit();
     await screen.findByRole("link", { name: /Open replay/ });
     await userEvent.click(screen.getByRole("button", { name: "Older games" }));
-    await screen.findByText("Page 2");
+    await screen.findByText("Page 2, 1 game");
     await userEvent.click(screen.getByRole("button", { name: "Clear history" }));
     const dialog = screen.getByRole("dialog", { name: "Clear all finished games?" });
     expect(within(dialog).getByRole("button", { name: "Cancel" })).toHaveFocus();
@@ -366,7 +374,7 @@ describe("private history presentation", () => {
     ).toHaveLength(3);
     await userEvent.click(screen.getByRole("button", { name: "Retry history" }));
     await screen.findByText(/No completed or aborted games yet/);
-    expect(screen.getByText("Page 1")).toBeVisible();
+    expect(screen.getByText("Page 1, 0 games")).toBeVisible();
     http.assertNoUnexpectedRequests();
   });
 
@@ -388,17 +396,17 @@ describe("private history presentation", () => {
     });
     vi.stubGlobal("fetch", http.fetch);
     visit();
-    await screen.findByText("Page 1");
+    await screen.findByText("Page 1, 1 game");
     await userEvent.click(screen.getByRole("button", { name: "Older games" }));
-    await screen.findByText("Page 2");
+    await screen.findByText("Page 2, 1 game");
     fail = true;
     await userEvent.click(screen.getByRole("button", { name: "Refresh history" }));
     await screen.findByRole("alert");
-    expect(screen.getByText("Page 2")).toBeVisible();
+    expect(screen.getByText("Page 2, 1 game")).toBeVisible();
     await userEvent.click(screen.getByRole("button", { name: "Older games" }));
-    await screen.findByText("Page 3");
+    await screen.findByText("Page 3, 0 games");
     await userEvent.click(screen.getByRole("button", { name: "Newer games" }));
-    await screen.findByText("Page 2");
+    await screen.findByText("Page 2, 1 game");
     expect(screen.getByRole("link", { name: /Open replay/ })).toHaveAttribute(
       "href",
       "/games/" + OTHER_GAME_ID,
@@ -431,9 +439,9 @@ describe("private history presentation", () => {
         for (const result of Object.values(state.loaderData)) issued.push(result);
         for (const fetcher of state.fetchers.values()) if (fetcher.data) issued.push(fetcher.data);
       });
-      await screen.findByText("Page 1");
+      await screen.findByText("Page 1, 1 game");
       await userEvent.click(screen.getByRole("button", { name: "Older games" }));
-      await screen.findByText("Page 2");
+      await screen.findByText("Page 2, 1 game");
       expect(JSON.stringify(issued)).toContain(OTHER_GAME_ID);
       await userEvent.click(screen.getByRole("button", { name: "Newer games" }));
       await vi.waitFor(() => expect(reads).toBe(2));
@@ -500,11 +508,18 @@ describe("private history presentation", () => {
     expect(screen.getByText("Aborted", { exact: true })).toBeVisible();
     expect(screen.getByText("Player", { selector: "dd" })).toBeVisible();
     expect(screen.getByText(/model-a/)).toBeVisible();
-    await userEvent.click(screen.getByRole("button", { name: "Older games" }));
+    const older = screen.getByRole("button", { name: "Older games" });
+    const heading = screen.getByRole("heading", { name: "Finished games" });
+    expect(heading).not.toHaveFocus();
+    await userEvent.click(older);
     await screen.findByRole("alert");
+    expect(older).toHaveFocus();
+    expect(screen.queryByText("Page 2, 1 game")).not.toBeInTheDocument();
     expect(replay).toBeVisible();
     await userEvent.click(screen.getByRole("button", { name: "Retry history" }));
     await screen.findByText("Completed", { exact: true });
+    expect(heading).toHaveFocus();
+    expect(screen.getByText("Page 2, 1 game")).toHaveAttribute("role", "status");
     expect(screen.getByRole("link", { name: /Open replay/ })).toHaveAttribute(
       "href",
       "/games/" + OTHER_GAME_ID,

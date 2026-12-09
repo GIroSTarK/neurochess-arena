@@ -109,6 +109,9 @@ test("public Arena completes a match, exposes private replay and PGN, and keeps 
   page,
   newContext,
 }, testInfo) => {
+  await page.setViewportSize(
+    testInfo.project.use.isMobile ? { width: 390, height: 844 } : { width: 1440, height: 900 },
+  );
   const game = await start(page);
   const url = page.url();
   await page.getByLabel("Delay between moves").selectOption("500");
@@ -116,14 +119,58 @@ test("public Arena completes a match, exposes private replay and PGN, and keeps 
   const final = await read(page, game.gameId);
   expect(final.moves.map(({ uci }) => uci)).toEqual(["f2f3", "e7e5", "g2g4", "d8h4"]);
   expect((await new AxeBuilder({ page }).include("#arena-match").analyze()).violations).toEqual([]);
-  await page.getByRole("button", { name: "First", exact: true }).click();
+  const status = page.getByRole("status").and(page.locator('[aria-live="polite"]'));
+  const announcements = await status.evaluateHandle((region) => {
+    const messages: string[] = [];
+    new MutationObserver(() => {
+      if (region.textContent) messages.push(region.textContent);
+    }).observe(region, { childList: true, subtree: true, characterData: true });
+    return messages;
+  });
+  const first = page.getByRole("button", { name: "First", exact: true });
+  await first.press("Enter");
+  await expect(first).toBeFocused();
   await expect(page.getByRole("grid")).toHaveAttribute("data-fen", game.fen);
+  await expect(status).toHaveText("Replay: starting position.");
+  const next = page.getByRole("button", { name: "Next", exact: true });
+  for (const message of [
+    "White played f3. Position 1 of 4.",
+    "Black played e5. Position 2 of 4.",
+  ]) {
+    await next.press("Enter");
+    await expect(status).toHaveText(message);
+    await expect(next).toBeFocused();
+  }
+  await expect(page.getByRole("heading", { name: "Black wins by checkmate" })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("replay-keyboard.png") });
   await page.getByRole("button", { name: "Last", exact: true }).click();
   await expect(page.getByRole("grid")).toHaveAttribute("data-fen", final.fen);
   const download = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Download PGN" }).click();
+  const downloadPgn = page.getByRole("button", { name: "Download PGN" });
+  await downloadPgn.press("Enter");
   const stream = await (await download).createReadStream();
   expect(await streamText(stream)).toBe(final.pgn);
+  await expect(status).toHaveText("PGN download started.");
+  await expect(downloadPgn).toBeFocused();
+  await page.evaluate(() => {
+    Object.defineProperty(navigator.clipboard, "writeText", {
+      configurable: true,
+      value: () => Promise.resolve(),
+    });
+  });
+  const copy = page.getByRole("button", { name: "Copy PGN", exact: true });
+  await copy.press("Enter");
+  await expect(status).toHaveText("PGN copied.");
+  await expect(copy).toBeFocused();
+  expect(await announcements.jsonValue()).toEqual([
+    "Replay: starting position.",
+    "White played f3. Position 1 of 4.",
+    "Black played e5. Position 2 of 4.",
+    "Black played Qh4#. Position 4 of 4.",
+    "PGN download started.",
+    "PGN copied.",
+  ]);
+  await announcements.dispose();
   for (const width of [1440, 768, 390]) {
     await page.setViewportSize({ width, height: 1000 });
     await page.evaluate(() => window.scrollTo(0, 0));
@@ -146,8 +193,11 @@ test("public Arena completes a match, exposes private replay and PGN, and keeps 
   await page.route("**/pgn", (route) => route.fulfill({ status: 200, json: {} }));
   await page.getByRole("button", { name: "Copy PGN", exact: true }).click();
   await expect(
-    page.getByText("PGN could not be loaded. Try again.", { exact: true }),
+    page
+      .getByRole("region", { name: "Private PGN" })
+      .getByText("PGN could not be loaded. Try again."),
   ).toBeVisible();
+  await expect(status).toHaveText("PGN could not be loaded. Try again.");
   await page.unroute("**/pgn");
   await page.evaluate(() => {
     Object.defineProperty(navigator.clipboard, "writeText", {
@@ -158,6 +208,9 @@ test("public Arena completes a match, exposes private replay and PGN, and keeps 
   await page.getByRole("button", { name: "Copy PGN", exact: true }).click();
   const pgnText = page.getByRole("textbox", { name: "PGN text", exact: true });
   await expect(pgnText).toHaveValue(final.pgn);
+  await expect(status).toHaveText(
+    "Clipboard access is unavailable. Select the PGN text and copy it manually.",
+  );
   await pgnText.focus();
   expect(
     await pgnText.evaluate((node: HTMLTextAreaElement) => [node.selectionStart, node.selectionEnd]),

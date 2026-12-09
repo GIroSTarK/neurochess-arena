@@ -51,8 +51,8 @@ export function createMatchComposition({
     delivery,
     store: {
       get: () => store.getArchive(),
-      setReplay: (state) => store.setReplay(state),
-      setExport: (state) => store.setExport(state),
+      setReplay: (state, feedback) => store.setReplay(state, feedback),
+      setExport: (state, feedback) => store.setExport(state, feedback),
     },
     isConnected: () => session.signal() !== null,
     loseAccess: context.accessLost,

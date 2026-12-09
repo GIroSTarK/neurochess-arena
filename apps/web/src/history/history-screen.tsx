@@ -1,5 +1,5 @@
 import type { GameHistoryEntry } from "@neurochess/contracts";
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useLayoutEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
 import { resultTitle } from "../arena/result";
@@ -55,13 +55,27 @@ export function GuestHistory() {
 
 export function HistoryScreen() {
   const { t, i18n } = useTranslation();
-  const state = useHistory();
   const listHeading = useRef<HTMLHeadingElement>(null);
+  const pagingOrigin = useRef<Element | null>(null);
+  const state = useHistory(() => {
+    pagingOrigin.current = document.activeElement;
+  });
   const successId = useId();
   const confirmationFormId = useId();
   useEffect(() => {
     if (state.success) listHeading.current?.focus();
   }, [state.success]);
+  useLayoutEffect(() => {
+    if (!state.paged) return;
+    const origin = pagingOrigin.current;
+    pagingOrigin.current = null;
+    if (!origin) return;
+    // Retry can unmount its own button. Preserve focus if the reader has moved elsewhere.
+    const lostFocusOnRemoval = !origin.isConnected && document.activeElement === document.body;
+    if (document.activeElement !== origin && !lostFocusOnRemoval) return;
+    listHeading.current?.focus({ preventScroll: true });
+    listHeading.current?.scrollIntoView({ block: "start" });
+  }, [state.paged, state.page]);
   const dateFormat = new Intl.DateTimeFormat(i18n.resolvedLanguage, {
     dateStyle: "medium",
     timeStyle: "short",
@@ -79,7 +93,7 @@ export function HistoryScreen() {
           ref={listHeading}
           tabIndex={-1}
           aria-describedby={successId}
-          className="text-section font-semibold"
+          className="scroll-mt-2 text-section font-semibold"
         >
           {t("history.list")}
         </h2>
@@ -179,7 +193,9 @@ export function HistoryScreen() {
       </ul>
       {state.result ? (
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <p role="status">{t("history.page", { number: state.page + 1 })}</p>
+          <p role="status">
+            {t("history.pageCount", { number: state.page + 1, count: state.result.games.length })}
+          </p>
           <div className="flex flex-wrap gap-3">
             <Button
               variant="secondary"

@@ -1,6 +1,6 @@
 import { createGame } from "@neurochess/chess";
 import { gameSnapshotSchema } from "@neurochess/contracts";
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -128,6 +128,7 @@ describe("committed Arena route data", () => {
     vi.stubGlobal("fetch", http.fetch);
     const { router } = renderApp(options, { initialEntries: [gamePath] });
     await screen.findByRole("button", { name: "Retry replay" });
+    expect(screen.getByRole("status")).toHaveTextContent("Replay could not be loaded. Try again.");
     expect(screen.getByRole("tab", { name: "Moves" })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByRole("grid")).toHaveAttribute("data-fen", stored.fen);
     expect(screen.getByText("Ply 4 of 4")).toBeVisible();
@@ -152,7 +153,8 @@ describe("committed Arena route data", () => {
     expect(board).toHaveAttribute("data-fen", stored.moves[1]!.fen);
     expect(screen.getByRole("heading", { name: "Black wins by checkmate" })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Copy PGN" }));
-    expect(await screen.findByText("PGN could not be loaded. Try again.")).toBeVisible();
+    const pgn = within(screen.getByRole("region", { name: "Private PGN" }));
+    expect(await pgn.findByText("PGN could not be loaded. Try again.")).toBeVisible();
     exportFailed = false;
     await user.click(screen.getByRole("button", { name: "Copy PGN" }));
     const text = await screen.findByRole("textbox", { name: "PGN text" });

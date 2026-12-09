@@ -58,7 +58,11 @@ describe("MatchStore", () => {
       }),
       replayPly: 4,
     });
-    store.setExport({ exportPhase: "manual", exportText: "private PGN", exportNotice: null });
+    store.setExport(
+      { exportPhase: "manual", exportText: "private PGN", exportNotice: null },
+      { announcement: { kind: "notice", notice: "pgn-manual" } },
+    );
+    expect(store.get().archiveAnnouncement).toBe("export");
     const records = invocationRecords();
     store.setInvocations({ phase: "idle", records, moveCount: 2 });
     const observed = vi.fn(() => store.get());
@@ -71,6 +75,7 @@ describe("MatchStore", () => {
     expect(observed).toHaveBeenCalledTimes(1);
     expect(observed.mock.results[0]?.value).toMatchObject({
       details: { snapshot: { version: 5 } },
+      archiveAnnouncement: null,
       replay: null,
       exportText: null,
       exportResult: null,

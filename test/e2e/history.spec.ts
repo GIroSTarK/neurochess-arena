@@ -119,7 +119,7 @@ const configuration = {
     white: { type: "ai", provider: "openai", modelId: "fixture/model-a", parameters: {} },
     black: { type: "ai", provider: "anthropic", modelId: "fixture/model-a", parameters: {} },
   },
-};
+} as const;
 async function create(page: Page) {
   const response = await page.request.post(API_ORIGIN + "/games", { headers, data: configuration });
   expect(response.status()).toBe(201);
@@ -138,6 +138,50 @@ async function stop(page: Page) {
   });
   expect(response.ok()).toBe(true);
   return gameSnapshotSchema.parse(await response.json());
+}
+
+async function seedHistory(page: Page, count: number) {
+  const session = await page.request.get(API_ORIGIN + "/api/auth/get-session");
+  const { user } = (await session.json()) as { user: { id: string } };
+  const domain = createGame();
+  domain.start();
+  domain.abort();
+  const { state, result, terminationReason, fen, pgn } = domain.snapshot();
+  const ids = Array.from({ length: count }, () => randomUUID());
+  const database = integrationDatabase();
+  try {
+    const start = Date.now() - count * 1000;
+    await createGameRepository(database).write(async (tx) => {
+      for (const [index, id] of ids.entries()) {
+        const date = new Date(start + index * 1000);
+        await tx.insertGame(
+          {
+            id,
+            ownerUserId: user.id,
+            mode: configuration.mode,
+            state,
+            result,
+            terminationReason,
+            fen,
+            pgn,
+            createdAt: date,
+            updatedAt: date,
+          },
+          (["white", "black"] as const).map((color) => ({
+            gameId: id,
+            color,
+            seatType: "ai",
+            provider: configuration.seats[color].provider,
+            modelId: configuration.seats[color].modelId,
+            parameters: {},
+          })),
+        );
+      }
+    });
+    return ids;
+  } finally {
+    await database.close();
+  }
 }
 
 test("history reopens canonical results on another session without controllers, keys or provider work", async ({
@@ -282,11 +326,13 @@ test("history reopens canonical results on another session without controllers, 
 test("history pages remain bounded, recover from load errors, and fit mobile and expanded text", async ({
   page,
 }, testInfo) => {
+  await page.setViewportSize(
+    testInfo.project.use.isMobile ? { width: 390, height: 844 } : { width: 1440, height: 900 },
+  );
   const account = await createAccount(page.request);
   let documentLoads = 0;
   page.on("load", () => documentLoads++);
-  const ids: string[] = [];
-  for (let index = 0; index < 21; index++) ids.push((await stop(page)).gameId);
+  const ids = await seedHistory(page, 41);
   let fail = true;
   await page.route("**/games/history?*", async (route) => {
     if (fail) {
@@ -301,11 +347,24 @@ test("history pages remain bounded, recover from load errors, and fit mobile and
   await expect(rows).toHaveCount(20);
   const newer = page.getByRole("button", { name: "Newer games" });
   const older = page.getByRole("button", { name: "Older games" });
+  const heading = page.getByRole("heading", { name: "Finished games" });
+  const pageStatus = page.getByRole("status").filter({ hasText: /Page \d+,/ });
+  fail = true;
   await older.focus();
+  await older.press("Enter");
+  await expect(page.getByRole("alert")).toContainText("Game history could not be loaded");
+  await expect(older).toBeFocused();
+  await expect(rows.first().getByRole("link")).toHaveAttribute("href", "/games/" + ids[40]!);
+  await page.getByRole("button", { name: "Retry history" }).press("Enter");
+  await expect(heading).toBeFocused();
+  await expect(pageStatus).toHaveText("Page 2, 20 games");
+  await expect(rows.first()).toBeInViewport();
+  await expect(rows.first().getByRole("link")).toHaveAttribute("href", "/games/" + ids[20]!);
   await older.press("Enter");
   await expect(rows).toHaveCount(1);
   await expect(page).toHaveURL(WEB_ORIGIN + "/history");
-  await expect(older).toBeFocused();
+  await expect(heading).toBeFocused();
+  await expect(pageStatus).toHaveText("Page 3, 1 game");
   await expect(rows.getByRole("link", { name: /Open replay/ })).toHaveAttribute(
     "href",
     "/games/" + ids[0]!,
@@ -313,11 +372,17 @@ test("history pages remain bounded, recover from load errors, and fit mobile and
   await page.getByRole("link", { name: account.username, exact: true }).click();
   await expect(page.getByRole("textbox", { name: "Username", exact: true })).toBeVisible();
   await page.goBack();
-  await expect(page.getByText("Page 1", { exact: true })).toBeVisible();
+  await expect(page.getByText("Page 1, 20 games", { exact: true })).toBeVisible();
   await expect(rows).toHaveCount(20);
-  await older.click();
-  await expect(rows).toHaveCount(1);
+  await older.press("Enter");
+  await expect(pageStatus).toHaveText("Page 2, 20 games");
+  await expect(heading).toBeFocused();
+  await expect(heading).toBeInViewport();
+  await expect(rows.first()).toBeInViewport();
+  await page.screenshot({ path: testInfo.outputPath("history-older.png") });
   await newer.click();
+  await expect(pageStatus).toHaveText("Page 1, 20 games");
+  await expect(heading).toBeFocused();
   await expect(rows).toHaveCount(20);
   expect(documentLoads).toBe(1);
   for (const width of !testInfo.project.use.isMobile ? [1024, 1440] : [320, 390, 768]) {
@@ -339,7 +404,7 @@ test("history pages remain bounded, recover from load errors, and fit mobile and
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   const clearing = page.getByRole("button", { name: "Clear history", exact: true });
   await older.click();
-  await expect(page.getByText("Page 2", { exact: true })).toBeVisible();
+  await expect(page.getByText("Page 2, 20 games", { exact: true })).toBeVisible();
   await clearing.click();
   const confirmation = page.getByRole("dialog", { name: "Clear all finished games?" });
   await expect(confirmation.getByRole("button", { name: "Cancel" })).toBeFocused();
@@ -391,7 +456,7 @@ test("history pages remain bounded, recover from load errors, and fit mobile and
   await page.getByRole("button", { name: "Retry history" }).click();
   await expect(page.getByText(/No completed or aborted games yet/)).toBeVisible();
   await expect(page.getByText("Finished game history cleared.")).toHaveCount(0);
-  await expect(page.getByText("Page 1", { exact: true })).toBeVisible();
+  await expect(page.getByText("Page 1, 0 games", { exact: true })).toBeVisible();
   for (const id of ids) {
     expect((await page.request.get(`${API_ORIGIN}/games/${id}/pgn`)).status()).toBe(404);
   }
