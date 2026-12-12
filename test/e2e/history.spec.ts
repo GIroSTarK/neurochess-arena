@@ -291,12 +291,17 @@ test("history reopens canonical results on another session without controllers, 
     await expect(review.getByRole("grid")).toHaveAttribute("data-fen", completed.fen);
     await review.getByRole("button", { name: "First", exact: true }).click();
     await review.getByRole("button", { name: "Next", exact: true }).click();
+    const note = '<img src=x onerror="alert(1)"> **Viewer note**';
     if (!(await isArenaWide(review))) {
+      const preview = review.getByRole("region", { name: "Move commentary", exact: true });
+      await expect(preview.getByText(note, { exact: true })).toBeVisible();
       await review.getByRole("tab", { name: "Commentary", exact: true }).click();
     }
-    await expect(
-      review.getByText('<img src=x onerror="alert(1)"> **Viewer note**', { exact: true }),
-    ).toBeVisible();
+    const commentary = review.getByRole("region", {
+      name: "Commentary & move details",
+      exact: true,
+    });
+    await expect(commentary.getByText(note, { exact: true })).toBeVisible();
     await expect(review.locator('img[src="x"]')).toHaveCount(0);
     await expect(review.getByRole("grid")).toHaveAttribute("data-fen", completed.moves[0]!.fen);
     const canonical = gamePgnResponseSchema.parse(

@@ -60,7 +60,10 @@ async function inspectLayouts(
         ),
       );
       await expect(action).toBeVisible();
-      await action.scrollIntoViewIfNeeded();
+      // Center in both the page and the scrollable inspector after each viewport change.
+      await action.evaluate((element) =>
+        element.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" }),
+      );
       await action.focus();
       await expect(action).toBeFocused();
       await expect(action).toBeInViewport();

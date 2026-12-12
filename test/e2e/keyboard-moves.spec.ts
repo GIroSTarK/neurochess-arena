@@ -75,6 +75,8 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
       await page.screenshot({ path: info.outputPath("accepted-knight-travel.png") });
       await animation.evaluate(({ travel }) => travel!.play());
       await animation.evaluate(({ travel }) => travel!.finished.then(() => undefined));
+      // The transition can finish before React replaces the traveling SVG with the settled piece.
+      await expect(to.locator("[data-travel-from]")).toHaveCount(0);
     } else {
       expect(duration).toBe(0);
     }

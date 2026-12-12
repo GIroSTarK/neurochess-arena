@@ -1,3 +1,4 @@
+import { isArenaWide } from "./arena-layout";
 import { activate, expect, startSandbox, test } from "./fixtures";
 
 for (const adapter of ["sandbox", "reference"] as const) {
@@ -27,10 +28,14 @@ for (const adapter of ["sandbox", "reference"] as const) {
     );
     await expect(board).toHaveAccessibleDescription(/^Use arrow keys to inspect squares\./);
 
+    const previewActions =
+      adapter === "reference" && !(await isArenaWide(page)) ? ["More commentary"] : [];
+    const liveOrder =
+      adapter === "sandbox"
+        ? ["Flip board", "Resign White", "Resign Black", "Keyboard controls", "Abort game"]
+        : ["Resign White", "Abort game", ...previewActions, "Flip board", "Keyboard controls"];
     await page.getByRole("button", { name: "Pause", exact: true }).focus();
-    const resignations =
-      adapter === "sandbox" ? ["Resign White", "Resign Black"] : ["Resign White"];
-    for (const name of ["Flip board", ...resignations, "Keyboard controls", "Abort game"]) {
+    for (const name of liveOrder) {
       await page.keyboard.press("Tab");
       await expect(page.getByRole("button", { name, exact: true })).toBeFocused();
     }
@@ -63,8 +68,8 @@ for (const adapter of ["sandbox", "reference"] as const) {
     );
     await expect(board).toHaveAccessibleDescription(/^Use arrow keys to inspect squares\./);
     await page.getByRole("button", { name: "Last", exact: true }).focus();
-    const exportActions = adapter === "sandbox" ? ["Copy PGN", "Download PGN"] : [];
-    for (const name of [...exportActions, "Flip board", "Keyboard controls"]) {
+    const replayActions = adapter === "sandbox" ? ["Copy PGN", "Download PGN"] : previewActions;
+    for (const name of [...replayActions, "Flip board", "Keyboard controls"]) {
       await page.keyboard.press("Tab");
       await expect(page.getByRole("button", { name, exact: true })).toBeFocused();
     }
