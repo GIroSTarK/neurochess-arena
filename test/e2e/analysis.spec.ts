@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -9,21 +9,27 @@ import { build, preview, type PreviewServer } from "vite";
 import type * as Probe from "./analysis-entry";
 
 let server: PreviewServer | undefined;
-let directory: string;
 let origin: string;
 const base = "/analysis-smoke/";
 const probePath = `${base}analysis-probe.js`;
 const enginePath = `${base}engines/sf19-lite-single-v2/`;
 
 test.beforeAll(async () => {
-  directory = await mkdtemp(join(tmpdir(), "neurochess-analysis-build-"));
+  const directory = process.env.E2E_ANALYSIS_DIRECTORY;
+  if (
+    !directory ||
+    dirname(directory) !== tmpdir() ||
+    !basename(directory).startsWith("neurochess-analysis-build-")
+  ) {
+    throw new Error("Missing shared analysis build directory");
+  }
   const config = {
     root: fileURLToPath(new URL("../../apps/web", import.meta.url)),
     configFile: fileURLToPath(new URL("../../apps/web/vite.config.ts", import.meta.url)),
     base,
     logLevel: "silent" as const,
     build: {
-      outDir: directory,
+      outDir: join(directory, "site"),
       rolldownOptions: {
         preserveEntrySignatures: "strict" as const,
         input: {
@@ -34,7 +40,28 @@ test.beforeAll(async () => {
       },
     },
   };
-  await build(config);
+  // Only the first analysis worker builds. Other workers serve the same immutable files
+  // on independent preview servers, and focused runs without this spec never build.
+  if (await mkdir(join(directory, "owner"), { recursive: true })) {
+    try {
+      await build(config);
+      await mkdir(join(directory, "ready"));
+    } catch (error) {
+      await mkdir(join(directory, "failed"));
+      throw error;
+    }
+  } else {
+    await expect
+      .poll(
+        async () => {
+          const files = await readdir(directory);
+          if (files.includes("failed")) throw new Error("Shared analysis build failed");
+          return files.includes("ready");
+        },
+        { timeout: 30_000 },
+      )
+      .toBe(true);
+  }
   server = await preview({ ...config, preview: { host: "localhost", port: 0, strictPort: false } });
   origin = server.resolvedUrls!.local[0]!.replace(/\/analysis-smoke\/$/, "");
 });
@@ -45,13 +72,6 @@ test.afterAll(async () => {
     await new Promise<void>((resolve, reject) =>
       active.httpServer.close((error) => (error ? reject(error) : resolve())),
     );
-  }
-  if (
-    directory &&
-    dirname(directory) === tmpdir() &&
-    basename(directory).startsWith("neurochess-analysis-build-")
-  ) {
-    await rm(directory, { recursive: true, force: true });
   }
 });
 

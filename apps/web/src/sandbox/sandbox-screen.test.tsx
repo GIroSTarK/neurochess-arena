@@ -11,7 +11,7 @@ import {
   sandboxState,
   snapshot,
 } from "../test/fixtures";
-import { renderRouteScreen } from "../test/render";
+import { renderRouteScreen } from "../test/render-route-screen";
 
 import { SandboxScreen } from "./sandbox-screen";
 import type { SandboxState } from "./state";

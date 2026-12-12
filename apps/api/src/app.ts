@@ -6,7 +6,11 @@ import {
   type SafeErrorResponse,
   safeErrorResponseSchema,
 } from "@neurochess/contracts";
-import Fastify, { type FastifyServerOptions, LogController } from "fastify";
+import Fastify, {
+  type FastifyServerOptions,
+  LogController,
+  type onRequestAsyncHookHandler,
+} from "fastify";
 import {
   serializerCompiler,
   validatorCompiler,
@@ -44,6 +48,7 @@ export interface BuildAppOptions {
   readonly operations?: Operations;
   readonly logger?: FastifyServerOptions["logger"];
   readonly serverFactory?: FastifyServerOptions["serverFactory"];
+  readonly beforeRequestLimits?: onRequestAsyncHookHandler;
   readonly readiness: ReadinessProbe;
   readonly webOrigin: string;
   readonly trustedProxyIp?: string;
@@ -91,6 +96,7 @@ export async function buildApp(options: BuildAppOptions) {
     },
   });
 
+  if (options.beforeRequestLimits) app.addHook("onRequest", options.beforeRequestLimits);
   registerRequestLimits(app, options.requestLimits);
 
   if (options.rooms && options.gameApi && options.roomEvents) {

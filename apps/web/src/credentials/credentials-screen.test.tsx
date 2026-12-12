@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { errorResponse, GAME_ID, jsonResponse, requestBody, requestPath } from "../test/fixtures";
 import { createHttpMock } from "../test/http";
-import { renderApp } from "../test/render";
+import { renderApp } from "../test/render-app";
 
 const saved = {
   credentialId: GAME_ID,
@@ -26,6 +26,11 @@ afterEach(() => {
   sessionStorage.clear();
   vi.unstubAllGlobals();
 });
+
+async function pasteFixtureKey() {
+  await userEvent.click(screen.getByLabelText("API key", { exact: true }));
+  await userEvent.paste("save-fixture-1234");
+}
 
 describe("credential settings", () => {
   it.each([
@@ -120,10 +125,7 @@ describe("credential settings", () => {
         { initialEntries: ["/account/credentials"] },
       );
       const fill = async () => {
-        await userEvent.type(
-          screen.getByLabelText("API key", { exact: true }),
-          "save-fixture-1234",
-        );
+        await pasteFixtureKey();
         await userEvent.click(screen.getByRole("checkbox"));
       };
       await userEvent.type(await screen.findByLabelText("Label"), "Arena key");
@@ -295,12 +297,6 @@ describe("credential settings", () => {
         { initialEntries: ["/account/credentials"] },
       );
       await screen.findByText(/No saved keys yet/);
-      const fill = async () => {
-        await userEvent.type(
-          screen.getByLabelText("API key", { exact: true }),
-          "save-fixture-1234",
-        );
-      };
       const submit = async () => {
         const consent = screen.getByRole("checkbox");
         if (!(consent as HTMLInputElement).checked) await userEvent.click(consent);
@@ -313,17 +309,17 @@ describe("credential settings", () => {
         await userEvent.click(screen.getByRole("button", { name: "Save key" }));
       };
       await userEvent.type(screen.getByLabelText("Label"), "Arena key");
-      await fill();
+      await pasteFixtureKey();
       await submit();
       await screen.findByText(/We couldn’t confirm the save/);
-      if (rejection === "forbidden") await fill();
+      if (rejection === "forbidden") await pasteFixtureKey();
       await submit();
       await waitFor(() => {
         expect(screen.queryByText(/We couldn’t confirm the save/)).not.toBeInTheDocument();
         expect(screen.getByRole("alert")).toBeVisible();
       });
       rejectRetry = false;
-      await fill();
+      await pasteFixtureKey();
       await submit();
       await screen.findByText(/This save may already exist/);
       expect(ids).toHaveLength(rejection === "invalid" ? 2 : 3);
@@ -353,7 +349,7 @@ describe("credential settings", () => {
     await screen.findByText(/No saved keys yet/);
     await userEvent.type(screen.getByLabelText("Label"), "Arena key");
     for (let attempt = 0; attempt < 3; attempt++) {
-      await userEvent.type(screen.getByLabelText("API key", { exact: true }), "save-fixture-1234");
+      await pasteFixtureKey();
       await userEvent.click(screen.getByRole("checkbox"));
       await waitFor(() =>
         expect(screen.getByRole("button", { name: "Save key" })).toHaveAttribute(
@@ -454,7 +450,7 @@ describe("credential settings", () => {
     renderApp({ apiBaseUrl: "http://localhost:3001", sandboxEnabled: false });
     await screen.findByText(/No saved keys yet/);
     await userEvent.type(screen.getByLabelText("Label"), "Arena key");
-    await userEvent.type(screen.getByLabelText("API key", { exact: true }), "save-fixture-1234");
+    await pasteFixtureKey();
     await userEvent.click(screen.getByRole("checkbox"));
     await userEvent.click(screen.getByRole("button", { name: "Save key" }));
     await waitFor(() => expect(reads).toBe(2));
@@ -519,7 +515,7 @@ describe("credential settings", () => {
       const button = await screen.findByRole("button", { name: "Save key" });
       await userEvent.clear(screen.getByLabelText("Label"));
       await userEvent.type(screen.getByLabelText("Label"), label);
-      await userEvent.type(screen.getByLabelText("API key", { exact: true }), "save-fixture-1234");
+      await pasteFixtureKey();
       await userEvent.click(screen.getByRole("checkbox"));
       await userEvent.click(button);
     }
@@ -597,7 +593,7 @@ describe("credential settings", () => {
     renderApp({ apiBaseUrl: "http://localhost:3001", sandboxEnabled: false });
     await screen.findByRole("heading", { name: "Saved provider keys" });
     await userEvent.type(screen.getByLabelText("Label"), "Arena key");
-    await userEvent.type(screen.getByLabelText("API key", { exact: true }), "save-fixture-1234");
+    await pasteFixtureKey();
     await userEvent.click(screen.getByRole("checkbox"));
     await userEvent.click(screen.getByRole("button", { name: "Save key" }));
     await screen.findByText("Key saved. Select it explicitly in game setup or paused recovery.");

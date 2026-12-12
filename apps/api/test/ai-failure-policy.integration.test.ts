@@ -484,7 +484,6 @@ describe("durable AI failure policy and private invocation records", () => {
   );
 
   it.each([
-    { name: "null usage", usage: null },
     {
       name: "all token counts null",
       usage: { inputTokens: null, outputTokens: null, totalTokens: null },
@@ -759,6 +758,8 @@ describe("durable AI failure policy and private invocation records", () => {
       controllerId,
     } = await createControlledAiGame(gamesService, principal, aiMatch, randomUUID());
     await gamesService.aiTurn(principal, turnCommand(snapshot, controllerId), access());
+    const [turn] = (await gamesService.invocations(principal, snapshot.gameId)).turns;
+    expect(turn?.attempts[0]?.usage).toBeNull();
     await api.database.db
       .update(aiTurns)
       .set({ invalidOutputCount: 1 })
@@ -770,6 +771,8 @@ describe("durable AI failure policy and private invocation records", () => {
       (await api.repository.read((reader) => reader.getAiTurns(snapshot.gameId)))[0]
         ?.invalidOutputCount,
     ).toBe(1);
-    expect(await api.database.db.$count(modelInvocations)).toBeGreaterThan(0);
+    expect(
+      await api.database.db.$count(modelInvocations, eq(modelInvocations.turnId, turn!.id)),
+    ).toBe(1);
   });
 });

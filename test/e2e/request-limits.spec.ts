@@ -9,6 +9,7 @@ test("a throttled room move waits for explicit retry with the same command", asy
   newContext,
   expectedRateLimits,
 }) => {
+  await page.clock.install();
   const { gameId, invitation } = await createRoom(page, "White");
   const opponent = await (await newContext()).newPage();
   await joinRoom(opponent, invitation, gameId);
@@ -16,12 +17,10 @@ test("a throttled room move waits for explicit retry with the same command", asy
   const before = await readSnapshot(page, gameId);
   const url = `${API_ORIGIN}/games/${gameId}/moves`;
   const commands: MoveCommand[] = [];
-  let retryAt = 0;
   expectedRateLimits.set(page, new Set([url]));
   await page.route(url, async (route) => {
     commands.push(moveCommandSchema.parse(route.request().postDataJSON()));
     if (commands.length !== 1) return route.continue();
-    retryAt = Date.now() + 2100;
     await route.fulfill({
       status: 429,
       contentType: "application/json",
@@ -38,21 +37,31 @@ test("a throttled room move waits for explicit retry with the same command", asy
       }),
     });
   });
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1_000));
   await square(page, "e2").focus();
   await page.keyboard.press("Enter");
   await page.keyboard.press("ArrowUp");
   await page.keyboard.press("ArrowUp");
   await page.keyboard.press("Enter");
-  await expect(
-    page.getByText("Too many requests. Wait before retrying this action."),
-  ).toBeVisible();
+  const limited = page.getByText("Too many requests. Wait before retrying this action.");
+  const retry = page.getByRole("button", { name: "Retry same move", exact: true });
+  await expect(limited).toBeVisible();
   await expect(page.getByRole("grid")).toHaveAttribute("aria-readonly", "true");
   await expect(page.getByText("private-response-canary")).toHaveCount(0);
   expect(await readSnapshot(page, gameId)).toEqual(before);
-  await expect.poll(() => Date.now()).toBeGreaterThan(retryAt);
+  await page.clock.runFor(1_999);
   expect(commands).toHaveLength(1);
-  await page.getByRole("button", { name: "Retry same move", exact: true }).click();
+  await retry.click();
+  await expect(limited).toBeVisible();
+  await expect(retry).toHaveAttribute("aria-disabled", "false");
+  await page.clock.runFor(1);
+  await expect(limited).toBeVisible();
+  await expect(retry).toHaveAttribute("aria-disabled", "false");
+  await page.clock.runFor(100);
+  expect(commands).toHaveLength(1);
+  await retry.click();
   await expect.poll(() => commands.length).toBe(2);
+  await page.clock.resume();
   expect(commands[1]).toEqual(commands[0]);
   await expect(opponent.getByRole("status")).toContainText("e4");
   expect((await readSnapshot(page, gameId)).moves.map((move) => move.uci)).toEqual(["e2e4"]);

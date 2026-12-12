@@ -4,12 +4,28 @@ Use the [development guide](../development.md#verification) for the required con
 
 | Task                                         | Start here                                                                                                                                       |
 | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Run focused logic or component checks        | [Unit test environments](#unit-test-environments)                                                                                                |
+| Run focused logic or component checks        | [Local iteration](#local-iteration), [unit test environments](#unit-test-environments)                                                           |
 | Provision disposable data or verify upgrades | [PostgreSQL integration tests](#postgresql-integration-tests), [fresh-install and migration acceptance](#fresh-install-and-migration-acceptance) |
 | Select a browser or prepare a release matrix | [Supported versions](#supported-browsers-and-version-policy), [physical browser checks](#physical-browser-release-matrix)                        |
 | Run gameplay acceptance                      | [Focused suites](#running-acceptance), [browser installation](#browser-installation), [Windows browser server](#windows-browser-server)          |
 | Inspect test failures or workflow results    | [Test server and artifacts](#test-server-and-artifacts), [CI workflows and evidence](#ci-workflows-and-evidence)                                 |
 | Check account lifecycle coverage             | [Account acceptance](#account-lifecycle-acceptance)                                                                                              |
+
+## Local iteration
+
+Start with a single test, file or directory. For example:
+
+```text
+npm run test:unit -- apps/web/src/rooms/controller.test.ts -t "bounded backoff"
+npm run test:watch -- apps/web/src/rooms
+npm run test:changed
+npm run test:changed -- origin/master
+npm exec -- vitest related --run apps/web/src/rooms/controller.ts
+```
+
+Changed and related runs use Vitest's dependency graph. Select the affected suites explicitly for SQL, dynamic imports, build settings or browser-only behavior. For a room change, run `npm run test:integration -- apps/api/test/room-realtime.integration.test.ts` and then `npm run test:e2e -- test/e2e/room-recovery.spec.ts --project=chromium-desktop --workers=1`. Follow the [Windows server instructions](#windows-browser-server) for the complete browser matrix.
+
+Finish with the [full verification baseline](../development.md#verification). Use `npm run verify` to include formatting and documentation checks. Run the applicable browser, performance and recovery suites separately.
 
 ## Unit test environments
 
@@ -26,19 +42,26 @@ and exercised browser APIs before adding its exact path; unlisted frontend tests
 stay in jsdom regardless of `.ts` or `.tsx` extension. Both unit projects exclude
 `*.integration.test.ts`, which belongs only to the PostgreSQL configuration.
 
+Import `renderLocalized` from `test/render`, `renderRouteScreen` from `test/render-route-screen` or `renderApp` from `test/render-app` under `apps/web/src`. Only the last helper loads the complete application router.
+
 ## PostgreSQL integration tests
 
 Add `TEST_DATABASE_URL` from `.env.example` if updating an existing `.env`, then run:
 
 ```text
 npm run infra:test:up
-npm run test:integration
 npm run verify
 ```
 
-The test service binds loopback port 5433 and uses tmpfs instead of the development volume. Its data is disposable when the container stops. Tests require an explicit PostgreSQL URL whose database name ends in `_test` and reject connection-level `options`; they never fall back to `DATABASE_URL`. Global setup applies reviewed migrations twice. Fixtures use unique guest IDs and cleanup deletes only those guests' games and sessions, not whole tables. Concurrent scenarios use independent pools/API instances, and rollback tests fail after an actual SQL insert. Tests never silently skip when PostgreSQL is unavailable.
+Tests require an explicit PostgreSQL URL whose database name ends in `_test` and reject connection-level `options`. They never fall back to `DATABASE_URL` or silently skip unavailable databases. Keep `TEST_DATABASE_URL` pointed only at a dedicated disposable database. Global setup applies reviewed migrations twice per instance. Fixtures clean up only their own records. Concurrent scenarios use independent pools/API instances and rollback tests fail after an actual SQL insert.
 
-CI uses its own ephemeral `neurochess_test` database and runs integration tests through `npm test`. Unit tests and architecture checks remain runnable without PostgreSQL. Keep `TEST_DATABASE_URL` pointed only at a dedicated disposable database, never shared or production data.
+The test Compose profile starts `postgres-test` on loopback port 5433 by default and two `postgres-test-shard` instances on dynamically assigned loopback ports. All three use tmpfs. Stop them with `npm run infra:test:down` to discard their data.
+
+- `npm test` invokes `npm run test:integration:all`. With the local Compose URL from `.env.example` (including a matching custom port), it discovers three distinct local bindings and runs three Vitest processes. A single configured database, custom connection details or unavailable local Docker discovery select one full serial run. A failed group fails the command.
+- `npm run test:integration` always targets the configured database directly. Use this command for focused file and name filters, a serial comparison, or a single CI group such as `npm run test:integration -- --shard=1/3`. Unit tests and architecture checks run without PostgreSQL.
+- Keep files serial inside each group. Some cases check database-wide state, other sessions or server-wide lock counts. Different schemas on one server cannot isolate those checks. Each CI group has its own PostgreSQL service. Run integration and browser suites sequentially on the same host because their lifecycle checks share ports.
+
+Vitest assigns every discovered file once. [Integration shard weights](../../test/integration-shards.ts) estimate the most expensive files from serial timings. New files receive a default weight. If groups become uneven, compare the individual CI job durations and refresh the estimates from serial runs, keeping the same ordering inputs on every runner.
 
 Historical migrations have focused suites under `packages/database/test`: `legacy-game-migration`, `account-migration`, `credential-migration`, and `room-foundation-migration`. Run a file independently, or select a migration by its numbered test name, for example `npm run test:integration -- packages/database/test/credential-migration.integration.test.ts -t 0013`. The `historical-upgrade.integration.test.ts` suite retains the populated `0001`–`0018` path; `persistence.integration.test.ts` and integration setup still verify repeated migration application. The shared schema fixture rolls back on failures and drops its schema on success.
 
@@ -196,13 +219,13 @@ fixture tests. Browser console payloads are never forwarded into server logs.
 
 Each browser context has an isolated guest. Per-test cleanup deletes guests/games associated with captured game creations across all instrumented contexts and pages. The server tracks every guest it creates, including guests without games and additional browser contexts. Global teardown sends an IPC shutdown command and requires both cleanup acknowledgement and a zero process exit, including after failed tests. Cleanup attempts every server, scoped database deletion, and pool closure even if an earlier step fails. A shutdown timeout forces termination and fails the run; successful cleanup never depends on Windows signal support. Manual server runs retain `SIGINT`/`SIGTERM` shutdown handlers. `npm test` also checks this lifecycle against real child processes and the disposable database, so ports 3101, 5174, and 5175 must be free for integration tests too.
 
-Screenshots and failure context default to `neurochess-playwright-results` in the OS temporary directory, outside the repository. For task-specific runs, pass `--output=<absolute temporary directory>/playwright` after `npm run test:e2e --` and redirect logs there. Retain evidence externally only when needed to continue across sessions; remove temporary output when finished. Traces, HARs, and videos are disabled so authentication and guest cookie headers are not recorded.
+Failure screenshots and failure context default to `neurochess-playwright-results` in the OS temporary directory, outside the repository. Set `E2E_SCREENSHOTS=1` for a run that also needs illustrative screenshots of successful states. Layout, accessibility and interaction assertions run in both modes. For task-specific runs, pass `--output=<absolute temporary directory>/playwright` after `npm run test:e2e --` and redirect logs there. Retain evidence externally only when needed to continue across sessions and remove temporary output when finished. Traces, HARs, and videos are disabled so authentication and guest cookie headers are not recorded.
 
 The duration reporter writes `durations.json` in the same output directory. It records the run status/start/duration and each attempt's project, source location, static test title, repeat/retry index, status and duration in milliseconds. Its field allowlist excludes errors, console output, steps, attachments and configuration metadata. Keep credentials and runtime values out of test titles. Collection-only runs do not replace duration evidence.
 
 ### CI workflows and evidence
 
-CI runs on pull requests and pushes to `master`. The `checks` job runs Compose and migration checks, `npm run verify`, and the built-service startup check `npm run smoke`. In parallel, the `e2e` matrix splits `chromium-desktop` and `chromium-mobile` into two shards each, while the independent `performance` matrix runs each project once without sharding. The `deployment` matrix builds and rehearses production containers on AMD64 and ARM64, including Chromium/Firefox/WebKit checks through Caddy. The final `verify` check runs even when a dependency fails, is cancelled, or is skipped, and passes only when `checks`, the entire E2E matrix, the entire performance matrix and both deployment jobs succeed.
+CI runs on pull requests and pushes to `master`. The `checks` job runs Compose and migration checks, `npm run verify:static`, unit and architecture tests, the build and `npm run smoke`. The `integration` matrix runs three independent PostgreSQL shards. The `e2e` matrix splits `chromium-desktop` and `chromium-mobile` into two shards each, while the independent `performance` matrix runs each project once without sharding. The `deployment` matrix builds and rehearses production containers on AMD64 and ARM64, including Chromium/Firefox/WebKit checks through Caddy. The final `verify` check runs even when a dependency fails, is cancelled, or is skipped, and passes only when `checks` and every job in all four matrices succeed.
 
 The separate Cross-browser E2E workflow runs `firefox-desktop` in three shards and both WebKit projects in four. To keep their runner minutes off ordinary changes, it runs weekly, on manual dispatch, and on pull requests that change `package-lock.json`, `playwright.config.ts` or either browser workflow, so dependency and Playwright updates exercise every engine on the pull request. Other Firefox/WebKit regressions can surface up to a week later; dispatch it for changes to focus, scrolling, clipboard, cookies, sockets or workers, and before a release. The run is advisory: it reports separately from `verify` and does not block merging, so check its result before merging a dependency or Playwright update.
 

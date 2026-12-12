@@ -5,6 +5,7 @@ import type { Page } from "@playwright/test";
 import { expectArenaTransition, isArenaWide } from "./arena-layout";
 import { API_ORIGIN } from "./environment";
 import { activate, expect, square, test } from "./fixtures";
+import { captureIllustration } from "./screenshots";
 import { expectUnbrokenWords, setPseudoLocalization } from "./text-layout";
 
 async function showCommentary(page: Page) {
@@ -165,8 +166,7 @@ test("responsive inspector retains one commentary dialog, separate selections an
       page.getByRole("tab", { name: width === 1440 ? "Analysis" : "Commentary", exact: true }),
     ).toHaveAttribute("aria-selected", "true");
     await page.evaluate(() => window.scrollTo(0, 0));
-    await page.screenshot({
-      path: testInfo.outputPath(`responsive-inspector-${width}.png`),
+    await captureIllustration(page, testInfo, `responsive-inspector-${width}.png`, {
       fullPage: true,
     });
   }
@@ -251,7 +251,7 @@ test("stored estimates compare identical seats, include retries and follow live 
   await costRow.scrollIntoViewIfNeeded();
   await expect(costs.nth(0)).toBeInViewport({ ratio: 1 });
   await expect(costs.nth(1)).toBeInViewport({ ratio: 1 });
-  await page.screenshot({ path: testInfo.outputPath("cost-comparison.png"), scale: "css" });
+  await captureIllustration(page, testInfo, "cost-comparison.png", { scale: "css" });
   const analysis = page.getByRole("tabpanel", { name: "Analysis", exact: true });
   const methodology = analysis.getByText("How totals are calculated", { exact: true });
   const estimateBasis = analysis.getByText(/^USD estimates use stored standard list prices/);
@@ -333,7 +333,7 @@ for (const step of [false, true]) {
     page.on("response", (response) => {
       if (response.url().endsWith("/ai-turn")) responses++;
     });
-    await start(page, step ? "expired-fixture" : "slow-invalid-fixture");
+    const gameId = await start(page, step ? "expired-fixture" : "slow-invalid-fixture");
     if (step) {
       await page.getByRole("button", { name: "Restore keys" }).click();
       await page
@@ -353,7 +353,7 @@ for (const step of [false, true]) {
       if (retry === 1 && !step) {
         await page.evaluate(() => window.scrollTo(0, 0));
         await expect(heading).toBeInViewport();
-        await page.screenshot({ path: testInfo.outputPath("observed-retry.png"), scale: "css" });
+        await captureIllustration(page, testInfo, "observed-retry.png", { scale: "css" });
       }
       if (retry === 1 && step) {
         await page.emulateMedia({ reducedMotion: "reduce" });
@@ -368,6 +368,15 @@ for (const step of [false, true]) {
           ).toBe(true);
         }
       }
+      // The real poll may observe an invalid result just before the next dispatch starts.
+      await expect
+        .poll(async () => {
+          const released = await page.request.post(API_ORIGIN + "/__test__/release-retry", {
+            data: { gameId, retry },
+          });
+          return released.status();
+        })
+        .toBe(204);
     }
     await expect(page.getByRole("heading", { name: "Black wins · Technical loss" })).toBeVisible();
     await expect(page.getByRole("region", { name: "Technical loss details" })).toContainText(
@@ -396,8 +405,7 @@ test("technical loss retains estimated spend for attempts that never produced a 
   await expect(moves.getByText("No moves were accepted.")).toBeVisible();
   await expect(moves.getByText("Confirmed moves will appear here.")).toHaveCount(0);
   await page.evaluate(() => window.scrollTo(0, 0));
-  await page.screenshot({
-    path: testInfo.outputPath("technical-loss-result.png"),
+  await captureIllustration(page, testInfo, "technical-loss-result.png", {
     scale: "css",
     fullPage: true,
   });
@@ -555,8 +563,7 @@ for (const human of [undefined, "white", "black"] as const) {
       await page.getByRole("tab", { name: "Moves", exact: true }).click();
       if (stacked) await preview.scrollIntoViewIfNeeded();
       else await page.evaluate(() => window.scrollTo(0, 0));
-      await page.screenshot({
-        path: testInfo.outputPath("live-commentary-preview.png"),
+      await captureIllustration(page, testInfo, "live-commentary-preview.png", {
         scale: "css",
       });
       await showCommentary(page);
@@ -699,7 +706,7 @@ test("accepted-move commentary follows replay; Analysis shows totals and Events 
   await expect(events.getByText("Invalid responses: 2 of 3", { exact: true })).toBeVisible();
   await expect(events.getByText("Attempt 3 · Move accepted", { exact: true })).toBeVisible();
   expect((await new AxeBuilder({ page }).include("#arena-match").analyze()).violations).toEqual([]);
-  await page.screenshot({ path: testInfo.outputPath("telemetry-replay.png"), fullPage: true });
+  await captureIllustration(page, testInfo, "telemetry-replay.png", { fullPage: true });
   await page.getByRole("tab", { name: "Analysis", exact: true }).click();
   await setPseudoLocalization(page, true);
   await page.evaluate(() => {
@@ -718,7 +725,7 @@ test("accepted-move commentary follows replay; Analysis shows totals and Events 
     await page.getByRole("button", { name: /^Refresh details/ }).scrollIntoViewIfNeeded();
     await expect(page.getByRole("button", { name: /^Refresh details/ })).toBeVisible();
   }
-  await page.screenshot({ path: testInfo.outputPath("telemetry-expanded.png"), fullPage: true });
+  await captureIllustration(page, testInfo, "telemetry-expanded.png", { fullPage: true });
 });
 
 test("provider pause keeps the invalid budget and attempt history through manual retry and stopped replay", async ({
@@ -736,7 +743,19 @@ test("provider pause keeps the invalid budget and attempt history through manual
   await page.getByLabel("White · OpenAI · API key", { exact: true }).fill("match-fixture");
   await page.getByLabel("Black · Anthropic · API key", { exact: true }).fill("match-fixture");
   await page.getByRole("button", { name: "Keep paused", exact: true }).click();
-  await page.getByRole("button", { name: "Next move", exact: true }).click();
+  const step = page.getByRole("button", { name: "Next move", exact: true });
+  await expect(step).toHaveAttribute("aria-disabled", "false");
+  const turn = page.waitForResponse(
+    (response) =>
+      response.request().method() === "POST" &&
+      response.url() === `${API_ORIGIN}/games/${gameId}/ai-turn`,
+  );
+  await step.click();
+  const response = await turn;
+  expect(response.status()).toBe(200);
+  const accepted = gameSnapshotSchema.parse(await response.json());
+  expect(accepted).toMatchObject({ gameId, state: "paused", moves: [{ uci: "f2f3" }] });
+  await expect(page.getByRole("grid")).toHaveAttribute("data-fen", accepted.fen);
   await page.getByRole("tab", { name: "Events", exact: true }).click();
   await expect(events.getByText("Attempt 3 · Move accepted", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Stop", exact: true }).click();
@@ -771,7 +790,7 @@ test("provider pause keeps the invalid budget and attempt history through manual
   await page.unroute("**/invocations");
   await page.getByRole("button", { name: "Refresh details", exact: true }).click();
   await expect(gameTotals.getByText("Recorded attempts: 3", { exact: true })).toBeVisible();
-  await page.screenshot({ path: testInfo.outputPath("telemetry-aborted.png"), fullPage: true });
+  await captureIllustration(page, testInfo, "telemetry-aborted.png", { fullPage: true });
 });
 
 test("live details stay within the primary controls across tabs and long commentary", async ({
@@ -861,10 +880,9 @@ test("live details stay within the primary controls across tabs and long comment
   }
   await page.setViewportSize(desktop ? { width: 1440, height: 900 } : { width: 390, height: 844 });
   await page.getByRole("tab", { name: "Moves", exact: true }).click();
-  await page.screenshot({ path: testInfo.outputPath("telemetry-live-moves.png"), fullPage: true });
+  await captureIllustration(page, testInfo, "telemetry-live-moves.png", { fullPage: true });
   await page.getByRole("tab", { name: "Analysis", exact: true }).click();
-  await page.screenshot({
-    path: testInfo.outputPath("telemetry-live-analysis.png"),
+  await captureIllustration(page, testInfo, "telemetry-live-analysis.png", {
     fullPage: true,
   });
 
@@ -936,8 +954,7 @@ test("live details stay within the primary controls across tabs and long comment
     await close.hover();
     await expect(close).not.toHaveCSS("background-color", restBackground);
     await expect(close).not.toHaveCSS("background-color", dialogBackground);
-    await dialog.screenshot({
-      path: testInfo.outputPath("commentary-dialog-hover.png"),
+    await captureIllustration(dialog, testInfo, "commentary-dialog-hover.png", {
       animations: "disabled",
     });
     await dialog.getByRole("heading").hover();
@@ -950,7 +967,7 @@ test("live details stay within the primary controls across tabs and long comment
   expect(closeBounds.y).toBeLessThan(titleBounds.y + titleBounds.height);
   expect(closeBounds.width).toBeGreaterThanOrEqual(44);
   expect(closeBounds.height).toBeGreaterThanOrEqual(44);
-  await dialog.screenshot({ path: testInfo.outputPath("commentary-dialog.png") });
+  await captureIllustration(dialog, testInfo, "commentary-dialog.png");
   expect((await new AxeBuilder({ page }).include("dialog").analyze()).violations).toEqual([]);
   await dialog.evaluate((element) => {
     element.scrollTop = element.scrollHeight;

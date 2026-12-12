@@ -6,7 +6,7 @@ import {
   gameSnapshotSchema,
   moveCommandSchema,
 } from "@neurochess/contracts";
-import { gameParticipants, games, guestSessions } from "@neurochess/database";
+import { games } from "@neurochess/database";
 import {
   type BrowserContext,
   type BrowserContextOptions,
@@ -19,11 +19,12 @@ import {
   test as base,
   type Worker,
 } from "@playwright/test";
-import { inArray, or } from "drizzle-orm";
+import { inArray } from "drizzle-orm";
 
 import { integrationDatabase } from "../database";
 
 import { API_ORIGIN, WEB_ORIGIN } from "./environment";
+import { deleteBrowserGuests } from "./guest-cleanup";
 
 export { expect } from "@playwright/test";
 
@@ -332,25 +333,7 @@ export const test = base.extend<{
           const guestIds = [
             ...new Set(owners.map((owner) => owner.id).filter((id) => id !== null)),
           ];
-          if (guestIds.length > 0) {
-            await database.db.transaction(async (tx) => {
-              await tx
-                .delete(games)
-                .where(
-                  or(
-                    inArray(games.ownerGuestSessionId, guestIds),
-                    inArray(
-                      games.id,
-                      tx
-                        .select({ id: gameParticipants.gameId })
-                        .from(gameParticipants)
-                        .where(inArray(gameParticipants.guestSessionId, guestIds)),
-                    ),
-                  ),
-                );
-              await tx.delete(guestSessions).where(inArray(guestSessions.id, guestIds));
-            });
-          }
+          await deleteBrowserGuests(database, guestIds);
         } finally {
           await database.close();
         }

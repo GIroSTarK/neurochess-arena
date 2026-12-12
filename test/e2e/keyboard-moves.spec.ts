@@ -8,6 +8,7 @@ import {
   test,
 } from "./fixtures";
 import { expectRenderedContrast } from "./rendered-contrast";
+import { captureIllustration } from "./screenshots";
 
 for (const reducedMotion of ["no-preference", "reduce"] as const) {
   test(`accepted piece travel respects ${reducedMotion} motion and keeps square focus`, async ({
@@ -39,7 +40,7 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
     await from.press("Enter");
     await to.focus();
     if (reducedMotion === "no-preference") {
-      await page.screenshot({ path: info.outputPath("before-knight-travel.png") });
+      await captureIllustration(page, info, "before-knight-travel.png");
     }
     const response = page.waitForResponse((res) =>
       res.url().endsWith(`/games/${initial.gameId}/moves`),
@@ -72,7 +73,7 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
         expect(moving[axis]).toBeGreaterThan(Math.min(source[axis], destination[axis]));
         expect(moving[axis]).toBeLessThan(Math.max(source[axis], destination[axis]));
       }
-      await page.screenshot({ path: info.outputPath("accepted-knight-travel.png") });
+      await captureIllustration(page, info, "accepted-knight-travel.png");
       await animation.evaluate(({ travel }) => travel!.play());
       await animation.evaluate(({ travel }) => travel!.finished.then(() => undefined));
       // The transition can finish before React replaces the traveling SVG with the settled piece.
@@ -155,9 +156,11 @@ for (const scenario of [
     await expect(page.getByRole("grid")).toHaveAttribute("data-fen", current.fen);
     expect(await readSnapshot(page, current.gameId)).toEqual(current);
     await expectRenderedContrast(page);
-    await page.screenshot({
-      path: testInfo.outputPath(`keyboard-${scenario.name.replaceAll(" ", "-")}.png`),
-      fullPage: true,
-    });
+    await captureIllustration(
+      page,
+      testInfo,
+      `keyboard-${scenario.name.replaceAll(" ", "-")}.png`,
+      { fullPage: true },
+    );
   });
 }

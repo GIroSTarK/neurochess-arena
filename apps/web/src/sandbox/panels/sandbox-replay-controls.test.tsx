@@ -42,15 +42,20 @@ describe("replay navigation focus", () => {
     },
   );
 
-  it.each([
-    { replay: null, replayPly: 0, replayPhase: "loading", replayNotice: null },
-    { replay: null, replayPly: 0, replayPhase: "error", replayNotice: "network" },
-  ] as const)("shows the accepted final ply while replay is $replayPhase", (replayState) => {
+  it("shows the accepted final ply when replay fails", () => {
     const initial = props(0);
     renderLocalized(
       <SandboxReplayControls
         {...initial}
-        state={readyState({ snapshot: snapshot(FOOLS_MATE), replayState })}
+        state={readyState({
+          snapshot: snapshot(FOOLS_MATE),
+          replayState: {
+            replay: null,
+            replayPly: 0,
+            replayPhase: "error",
+            replayNotice: "network",
+          },
+        })}
       />,
     );
     expect(screen.getByText("Ply 4 of 4")).toBeInTheDocument();
@@ -93,7 +98,7 @@ describe("replay navigation focus", () => {
     },
   );
 
-  it("keeps every control focusable while the replay is loading", async () => {
+  it("keeps every control focusable and shows the accepted final ply while the replay is loading", async () => {
     const initial = props(0);
     renderLocalized(
       <SandboxReplayControls
@@ -109,6 +114,7 @@ describe("replay navigation focus", () => {
         })}
       />,
     );
+    expect(screen.getByText("Ply 4 of 4")).toBeInTheDocument();
     const user = userEvent.setup();
     for (const name of ["First", "Previous", "Next", "Last"]) {
       await user.tab();

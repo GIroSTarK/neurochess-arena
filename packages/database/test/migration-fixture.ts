@@ -66,15 +66,21 @@ export async function snapshotTables(
   tx: MigrationTransaction,
   tables: readonly string[],
   omittedColumns: Record<string, string[]> = {},
-) {
-  const snapshot: Record<string, unknown[]> = {};
-  for (const table of tables) {
+): Promise<Record<string, unknown[]>> {
+  if (!tables.length) return {};
+  const columns = tables.map((table) => {
     const omitted = sql.param(omittedColumns[table] ?? []);
-    snapshot[table] = (
-      await tx.execute(sql`
+    // Aggregate the projected record so every row keeps its { value } wrapper.
+    return sql`(
+      select coalesce(jsonb_agg(projected order by projected.value::text), '[]'::jsonb)
+      from (
         select to_jsonb(t) - ${omitted}::text[] as value from ${sql.identifier(table)} t
-        order by (to_jsonb(t) - ${omitted}::text[])::text`)
-    ).rows;
-  }
+      ) projected
+    ) as ${sql.identifier(table)}`;
+  });
+  const {
+    rows: [snapshot],
+  } = await tx.execute<Record<string, unknown[]>>(sql`select ${sql.join(columns, sql`, `)}`);
+  if (!snapshot) throw new Error("Missing migration snapshot");
   return snapshot;
 }

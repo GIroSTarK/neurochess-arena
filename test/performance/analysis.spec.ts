@@ -178,15 +178,19 @@ test("production entry, engine resources and repeated game lifetimes stay bounde
 function longHistory() {
   for (let seed = 1; seed <= 30; seed++) {
     const game = createGame();
-    game.start();
+    const started = game.start();
+    if (!started.ok) throw new Error("Could not start the long-history fixture");
+    let snapshot = started.value;
     let random = seed;
-    for (let ply = 0; ply < 200 && game.snapshot().state === "active"; ply++) {
+    while (snapshot.moves.length < 200 && snapshot.state === "active") {
       random = (Math.imul(random, 1664525) + 1013904223) >>> 0;
-      const legal = game.snapshot().legalMoves;
-      game.playMove(legal[random % legal.length]!);
+      const legal = snapshot.legalMoves;
+      const played = game.playMove(legal[random % legal.length]!);
+      if (!played.ok) throw new Error("Legal move rejected in the long-history fixture");
+      snapshot = played.value;
     }
-    if (game.snapshot().moves.length === 200 && game.snapshot().state === "active") {
-      return game.snapshot().moves.map((move) => move.uci);
+    if (snapshot.moves.length === 200 && snapshot.state === "active") {
+      return snapshot.moves.map((move) => move.uci);
     }
   }
   throw new Error("Could not construct the deterministic long-history fixture");
@@ -243,11 +247,10 @@ for (const extension of ["js", "wasm"]) {
     async ({ page, context }, info) => {
       await instrument(page);
       // Engine loading can begin before the controller grants permission to move.
+      const assetRequested = Promise.withResolvers<void>();
       await context.route("**/controller", async (route) => {
         const command = aiControllerRequestSchema.parse(route.request().postDataJSON());
-        if (command.action === "acquire") {
-          await new Promise((resolve) => setTimeout(resolve, 1000));
-        }
+        if (command.action === "acquire") await assetRequested.promise;
         await route.continue();
       });
       const release = Promise.withResolvers<void>();
@@ -255,6 +258,7 @@ for (const extension of ["js", "wasm"]) {
       const pattern = `**/stockfish-19-lite-single.${extension}`;
       await context.route(pattern, async (route) => {
         attempted++;
+        assetRequested.resolve();
         await release.promise;
         await route.abort();
       });
@@ -287,6 +291,7 @@ for (const extension of ["js", "wasm"]) {
         await page.getByRole("link", { name: "Arena", exact: true }).click();
         await expect.poll(() => page.workers().length).toBe(0);
       } finally {
+        assetRequested.resolve();
         release.resolve();
         await context.unroute(pattern);
       }

@@ -4,7 +4,7 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 import { integrationDatabase } from "../../../test/database.js";
 import type { DatabaseConnection } from "../src/index.js";
 
-import { withMigrationSchema } from "./migration-fixture.js";
+import { snapshotTables, withMigrationSchema } from "./migration-fixture.js";
 
 let database: DatabaseConnection;
 beforeAll(() => {
@@ -12,6 +12,23 @@ beforeAll(() => {
 });
 afterAll(async () => {
   await database.close();
+});
+
+it("preserves empty tables, sorted duplicate rows and per-table omissions in a snapshot", async () => {
+  await withMigrationSchema(database, async ({ tx }) => {
+    await tx.execute(sql`create table items (name text, id integer)`);
+    await tx.execute(sql`insert into items values ('c', 1), ('a', 2), ('a', 3)`);
+    await tx.execute(sql`create table labels (name text, id integer)`);
+    await tx.execute(sql`insert into labels values (null, 1)`);
+    await tx.execute(sql`create table unused (name text)`);
+
+    expect(await snapshotTables(tx, ["items", "labels", "unused"], { items: ["id"] })).toEqual({
+      items: [{ value: { name: "a" } }, { value: { name: "a" } }, { value: { name: "c" } }],
+      labels: [{ value: { name: null, id: 1 } }],
+      unused: [],
+    });
+    expect(await snapshotTables(tx, [])).toEqual({});
+  });
 });
 
 it.each(["success", "assertion failure", "SQL failure"] as const)(

@@ -9,11 +9,13 @@ test("persistent socket failure offers near-board reconnect without changing roo
   page,
   newContext,
 }) => {
+  await page.clock.install();
   let blocked = false;
+  let attempts = 0;
   let connection: WebSocketRoute | undefined;
   await page.routeWebSocket(API_ORIGIN.replace(/^http/, "ws") + "/rooms/realtime", (route) => {
     connection = route;
-    if (blocked) void route.close();
+    if (blocked) attempts++;
     else route.connectToServer();
   });
   const { invitation, gameId } = await createRoom(page, "White");
@@ -21,12 +23,25 @@ test("persistent socket failure offers near-board reconnect without changing roo
   await joinRoom(opponent, invitation, gameId);
   await expect(page.getByRole("grid")).toHaveAttribute("aria-readonly", "false");
   const before = await readSnapshot(page, gameId);
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1_000));
   blocked = true;
   await connection!.close();
   const play = page.getByRole("region", { name: "Play area", exact: true });
-  await expect(play.getByTestId("room-connection")).toContainText("Connection unavailable", {
-    timeout: 25_000,
-  });
+  const status = play.getByTestId("room-connection");
+  // The clock controls backoff only. Each attempt still needs a real identity check
+  // and a socket close event before the next backoff can begin.
+  for (const [index, delay] of [250, 1_000, 2_000, 5_000, 10_000].entries()) {
+    await expect(status).toContainText("Reconnecting");
+    await page.clock.fastForward(delay - 1);
+    await expect(status).toContainText("Reconnecting");
+    expect(attempts).toBe(index);
+    await page.clock.fastForward(1);
+    await expect.poll(() => attempts).toBe(index + 1);
+    await expect(status).toContainText("Synchronizing room");
+    await connection!.close();
+  }
+  await expect(status).toContainText("Connection unavailable");
+  await page.clock.resume();
   await expect(play.getByRole("button", { name: "Retry connection", exact: true })).toBeVisible();
   await expect(page.getByRole("grid")).toHaveAttribute("data-fen", before.fen);
   await expect(page.getByRole("grid")).toHaveAttribute("aria-readonly", "true");

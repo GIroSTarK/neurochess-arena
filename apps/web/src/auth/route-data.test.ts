@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createAppRouter } from "../app/router";
 import { GAME_ID, jsonResponse, requestBody, requestPath, snapshot } from "../test/fixtures";
 import { createHttpMock } from "../test/http";
+import { waitForRouterInitialization } from "../test/router";
 
 import { readAuthEntry } from "./auth-entry";
 
@@ -80,7 +81,7 @@ describe("auth route data", () => {
     });
     vi.stubGlobal("fetch", http.fetch);
     const router = setup("/auth/sign-up");
-    await vi.waitFor(() => expect(router.state.initialized).toBe(true));
+    await waitForRouterInitialization(router);
     await router.navigate("/auth/sign-up", {
       formMethod: "post",
       formData: form({ intent: "oauth", provider: "github" }),
@@ -134,7 +135,7 @@ describe("auth route data", () => {
       });
       vi.stubGlobal("fetch", http.fetch);
       const router = setup(`/auth/${kind}`);
-      await vi.waitFor(() => expect(router.state.initialized).toBe(true));
+      await waitForRouterInitialization(router);
       await router.navigate(`/auth/${kind}`, {
         formMethod: "post",
         formData: form({
@@ -167,7 +168,7 @@ describe("auth route data", () => {
     vi.stubGlobal("fetch", http.fetch);
     const path = `/games/${GAME_ID}`;
     const router = setup(`/auth/sign-in?returnTo=${encodeURIComponent(path)}`);
-    await vi.waitFor(() => expect(router.state.initialized).toBe(true));
+    await waitForRouterInitialization(router);
     await router.navigate(router.state.location.pathname + router.state.location.search, {
       formMethod: "post",
       formData: form({
@@ -203,7 +204,7 @@ describe("auth route data", () => {
     );
     const read = vi.spyOn(entry, "readResetToken");
     const router = setup("/auth/reset-password", entry);
-    await vi.waitFor(() => expect(router.state.initialized).toBe(true));
+    await waitForRouterInitialization(router);
     expect(read).not.toHaveBeenCalled();
     await router.navigate("/auth/reset-password", {
       formMethod: "post",

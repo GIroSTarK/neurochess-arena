@@ -16,7 +16,7 @@ jobs:
   checks:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    services:
+    services: &test-postgres
       postgres:
         image: postgres:18-alpine
         env:
@@ -58,7 +58,7 @@ jobs:
         run: npm audit --omit=dev && npm audit
 
       - name: Validate Docker Compose
-        run: docker compose config --quiet
+        run: docker compose --profile test config --quiet
 
       - name: Apply migrations twice
         run: npm run db:migrate && npm run db:migrate
@@ -66,11 +66,33 @@ jobs:
       - name: Check migration metadata
         run: npm run db:check
 
-      - name: Verify workspace
-        run: npm run verify
+      - name: Verify workspace (integration runs in its own matrix)
+        run: npm run verify:static && npm run test:unit && npm run test:architecture && npm run build
 
       - name: Smoke-test built services
         run: npm run smoke
+
+  integration:
+    name: integration-${{ matrix.shard }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    services: *test-postgres
+    env:
+      TEST_DATABASE_URL: postgresql://neurochess:neurochess_ci@127.0.0.1:5432/neurochess_test
+      NODE_ENV: test
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run build:packages
+      - run: npm run test:integration -- --shard=${{ matrix.shard }}/${{ strategy.job-total }}
 
   e2e:
     uses: ./.github/workflows/browser-e2e.yml
@@ -91,20 +113,7 @@ jobs:
       fail-fast: false
       matrix:
         project: [desktop, mobile-touch]
-    services:
-      postgres:
-        image: postgres:18-alpine
-        env:
-          POSTGRES_DB: neurochess_test
-          POSTGRES_PASSWORD: neurochess_ci
-          POSTGRES_USER: neurochess
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U neurochess -d neurochess_test"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
+    services: *test-postgres
     env:
       TEST_DATABASE_URL: postgresql://neurochess:neurochess_ci@127.0.0.1:5432/neurochess_test
       NODE_ENV: test
@@ -173,18 +182,20 @@ jobs:
 
   verify:
     if: ${{ always() }}
-    needs: [checks, e2e, performance, deployment]
+    needs: [checks, integration, e2e, performance, deployment]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - name: Require all CI jobs to succeed
         env:
           CHECKS_RESULT: ${{ needs.checks.result }}
+          INTEGRATION_RESULT: ${{ needs.integration.result }}
           E2E_RESULT: ${{ needs.e2e.result }}
           PERFORMANCE_RESULT: ${{ needs.performance.result }}
           DEPLOYMENT_RESULT: ${{ needs.deployment.result }}
         run: |
           test "$CHECKS_RESULT" = success
+          test "$INTEGRATION_RESULT" = success
           test "$E2E_RESULT" = success
           test "$PERFORMANCE_RESULT" = success
           test "$DEPLOYMENT_RESULT" = success

@@ -19,7 +19,7 @@ services:
       start_period: 5s
     restart: unless-stopped
 
-  postgres-test:
+  postgres-test: &test-database
     image: postgres:18-alpine
     profiles: [test]
     environment:
@@ -36,6 +36,12 @@ services:
       interval: 2s
       timeout: 5s
       retries: 10
+
+  postgres-test-shard:
+    <<: *test-database
+    scale: 2
+    ports:
+      - "127.0.0.1::5432"
 
 volumes:
   neurochess_postgres_data:

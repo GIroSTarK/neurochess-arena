@@ -7,13 +7,9 @@ import {
   createCredentialRepository,
   createGameRepository,
   createProfileRepository,
-  gameParticipants,
   type GameRepository,
-  games,
-  guestSessions,
   runMigrations,
 } from "@neurochess/database";
-import { inArray, or } from "drizzle-orm";
 import { createServer, preview, type PreviewServer } from "vite";
 
 import { createAnalysisService } from "../../apps/api/src/analysis/service.js";
@@ -32,6 +28,7 @@ import { integrationDatabase } from "../database.js";
 
 import { accountHarness } from "./account-harness.js";
 import { API_ORIGIN, DISABLED_WEB_ORIGIN, WEB_ORIGIN } from "./environment.js";
+import { deleteBrowserGuests } from "./guest-cleanup.js";
 import { testApiServerFactory, testTls } from "./https.js";
 import { closeResources, notifyParent, shutdownMessage } from "./lifecycle.js";
 import { setupHarness } from "./setup-harness.js";
@@ -58,7 +55,7 @@ async function main() {
     },
   };
   const guests = createGuestService(repository, 86_400);
-  const aiAdapters = setupProviders();
+  const { aiAdapters, installRetryControls } = setupProviders();
   const operations = createOperations();
   let app: Awaited<ReturnType<typeof buildApp>> | undefined;
   let web: Awaited<ReturnType<typeof createServer>> | undefined;
@@ -83,25 +80,7 @@ async function main() {
       { name: "test accounts", close: () => accounts.close() },
       {
         name: "test guests",
-        close: async () => {
-          if (guestIds.size > 0) {
-            await database.db.transaction(async (tx) => {
-              await tx.delete(games).where(
-                or(
-                  inArray(games.ownerGuestSessionId, [...guestIds]),
-                  inArray(
-                    games.id,
-                    tx
-                      .select({ id: gameParticipants.gameId })
-                      .from(gameParticipants)
-                      .where(inArray(gameParticipants.guestSessionId, [...guestIds])),
-                  ),
-                ),
-              );
-              await tx.delete(guestSessions).where(inArray(guestSessions.id, [...guestIds]));
-            });
-          }
-        },
+        close: () => deleteBrowserGuests(database, [...guestIds]),
       },
       { name: "database pool", close: () => database.close() },
     ]);
@@ -156,6 +135,7 @@ async function main() {
     app = await buildApp({
       operations,
       serverFactory: testApiServerFactory,
+      beforeRequestLimits: accounts.identifyClient,
       analysis: createAnalysisService(repository),
       roomRealtimeLimits: { heartbeatMs: 250, pongTimeoutMs: 1000, reconciliationMs: 250 },
       readiness: database,
@@ -186,6 +166,7 @@ async function main() {
       },
     });
     accounts.install(app);
+    installRetryControls(app);
     process.env.VITE_API_BASE_URL = API_ORIGIN;
     process.env.SANDBOX_ENABLED = "false";
     const productionDirectory =

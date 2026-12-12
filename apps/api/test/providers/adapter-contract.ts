@@ -50,13 +50,20 @@ export interface AdapterContractFixture {
   ) => Promise<Pick<MoveRequest, "modelId" | "instructions" | "parameters" | "context">>;
 }
 
-export function contractInput(
-  fixture: Pick<AdapterContractFixture, "modelId" | "parameters" | "capabilities">,
-): MoveRequest {
+function positionAfterE4() {
   const game = createGame();
   game.start();
   game.playMove("e2e4");
-  const { fen, pgn, turn, legalMoves } = game.snapshot();
+  return game.snapshot();
+}
+
+let position: ReturnType<typeof positionAfterE4> | undefined;
+
+export function contractInput(
+  fixture: Pick<AdapterContractFixture, "modelId" | "parameters" | "capabilities">,
+): MoveRequest {
+  position ??= positionAfterE4();
+  const { fen, pgn, turn, legalMoves } = position;
   return {
     apiKey: PROVIDER_KEY,
     signal: new AbortController().signal,
@@ -64,11 +71,20 @@ export function contractInput(
     modelId: fixture.modelId,
     parameters: fixture.parameters,
     capabilities: fixture.capabilities,
-    context: { fen, pgn, turn, color: turn, legalMoves },
+    context: { fen, pgn, turn, color: turn, legalMoves: [...legalMoves] },
   };
 }
 
 export function runAdapterContract(fixture: AdapterContractFixture) {
+  // Google returns the same 429 RESOURCE_EXHAUSTED envelope for both quota and rate limits.
+  const distinctFailure = (name: string) => name !== "rate_limit" || fixture.provider !== "google";
+  const discoveryFailures = [
+    "authentication",
+    "quota",
+    "rate_limit",
+    "upstream",
+    "timeout",
+  ] as const;
   describe(`${fixture.provider} shared adapter contract through HTTP`, () => {
     it("discovers the live catalog, keeps unknown IDs, and normalizes bounded capabilities", async () => {
       const http = mockHttp(fixture.catalog([fixture.modelId, "future-text-model"]));
@@ -115,7 +131,7 @@ export function runAdapterContract(fixture: AdapterContractFixture) {
       expect(fixture.credential(http.requests.at(-1)!)).toContain("different-key");
     });
 
-    it.each(["authentication", "quota", "rate_limit", "upstream", "timeout"] as const)(
+    it.each(discoveryFailures.filter(distinctFailure))(
       "classifies discovery %s without retries or upstream prose",
       async (scenario) => {
         const http = mockHttp([fixture.failure(scenario)]);
@@ -190,7 +206,7 @@ export function runAdapterContract(fixture: AdapterContractFixture) {
       });
     });
 
-    it.each(Object.entries(failureCases))(
+    it.each(Object.entries(failureCases).filter(([name]) => distinctFailure(name)))(
       "classifies %s without implicit retries or raw errors",
       async (name, error) => {
         const http = mockHttp([fixture.failure(name as keyof typeof failureCases)]);

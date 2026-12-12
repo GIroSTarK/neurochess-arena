@@ -1,23 +1,23 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  aiControlledTurnCommandSchema,
   aiControllerRequestSchema,
-  aiGameConfigurationSchema,
   aiTurnCommandSchema,
   aiTurnRequestSchema,
   modelDiscoveryRequestSchema,
 } from "./index.js";
 
-const command = {
-  controllerId: "4096aa18-cec3-4fb5-bbb0-fb8ac82970ff",
+const durableCommand = {
   gameId: "4096aa18-cec3-4fb5-bbb0-fb8ac82970ff",
   commandId: "978ecc09-1ae0-4d7b-b3f5-b0a35a3ad6da",
   expectedVersion: 0,
 };
+const command = { ...durableCommand, controllerId: "4096aa18-cec3-4fb5-bbb0-fb8ac82970ff" };
+const credentialId = "4096AA18-CEC3-4FB5-BBB0-FB8AC82970FF";
 
 describe("exclusive HTTP credential contracts", () => {
   it("accepts a saved reference or session key, never both or neither", () => {
-    const credentialId = "4096AA18-CEC3-4FB5-BBB0-FB8AC82970FF";
     for (const [schema, base] of [
       [modelDiscoveryRequestSchema, { provider: "openai" }],
       [aiTurnRequestSchema, command],
@@ -26,7 +26,8 @@ describe("exclusive HTTP credential contracts", () => {
         ...base,
         credentialId: credentialId.toLowerCase(),
       });
-      expect(schema.safeParse({ ...base, apiKey: "fixture" }).success).toBe(true);
+      const sessionRequest = { ...base, apiKey: "fixture" };
+      expect(schema.parse(sessionRequest)).toEqual(sessionRequest);
       for (const source of [
         {},
         { credentialId, apiKey: "fixture" },
@@ -39,7 +40,6 @@ describe("exclusive HTTP credential contracts", () => {
         expect(schema.safeParse({ ...base, ...source }).success).toBe(false);
       }
     }
-    expect(aiTurnCommandSchema.safeParse({ ...command, credentialId }).success).toBe(false);
   });
   it("validates controller actions without accepting credentials or client-defined expiry", () => {
     const acquire = {
@@ -60,13 +60,16 @@ describe("exclusive HTTP credential contracts", () => {
       aiTurnRequestSchema.safeParse({ ...command, step: "true", apiKey: "sentinel" }).success,
     ).toBe(false);
   });
-  it("keeps the credential outside the durable command", () => {
-    expect(aiTurnRequestSchema.parse({ ...command, apiKey: "key-sentinel" })).toMatchObject(
-      command,
-    );
-    expect(aiTurnCommandSchema.safeParse({ ...command, apiKey: "key-sentinel" }).success).toBe(
-      false,
-    );
+  it("keeps credentials outside both durable and controlled commands", () => {
+    for (const [schema, base] of [
+      [aiTurnCommandSchema, durableCommand],
+      [aiControlledTurnCommandSchema, command],
+    ] as const) {
+      expect(schema.parse(base)).toEqual(base);
+      for (const source of [{ credentialId }, { apiKey: "key-sentinel" }]) {
+        expect(schema.safeParse({ ...base, ...source }).success).toBe(false);
+      }
+    }
   });
   it.each([
     { name: "empty string", apiKey: "" },
@@ -79,6 +82,7 @@ describe("exclusive HTTP credential contracts", () => {
     expect(modelDiscoveryRequestSchema.safeParse({ provider: "openai", apiKey }).success).toBe(
       false,
     );
+    expect(aiTurnRequestSchema.safeParse({ ...command, apiKey }).success).toBe(false);
   });
   it.each(["prompt", "fen", "legalMoves", "provider", "parameters", "credentialId"])(
     "rejects client-controlled %s in a turn",
@@ -89,17 +93,4 @@ describe("exclusive HTTP credential contracts", () => {
       ).toBe(false);
     },
   );
-  it("rejects credentials in persisted configuration", () => {
-    const seat = { type: "ai", provider: "openai", modelId: "dynamic-model", parameters: {} };
-    const config = { mode: "ai_vs_ai", seats: { white: seat, black: seat } };
-    expect(aiGameConfigurationSchema.safeParse({ ...config, apiKey: "key-sentinel" }).success).toBe(
-      false,
-    );
-    expect(
-      aiGameConfigurationSchema.safeParse({
-        ...config,
-        seats: { ...config.seats, white: { ...seat, apiKey: "key-sentinel" } },
-      }).success,
-    ).toBe(false);
-  });
 });

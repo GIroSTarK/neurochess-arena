@@ -62,7 +62,7 @@ it("preserves a completed result and ordering while deleting a previously hidden
 });
 
 it("purges a waiting owner and serializes simultaneous participant deletion across API instances", async () => {
-  const waiting = await harness.room({ state: "waiting" });
+  const waiting = await harness.waitingRoom();
   expect(
     (
       await harness.post(waiting.api, waiting.owner.cookie, "/api/auth/delete-account", {

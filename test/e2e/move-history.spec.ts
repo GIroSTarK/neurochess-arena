@@ -15,6 +15,7 @@ import {
   test,
 } from "./fixtures";
 import { createRoom, joinRoom } from "./room-helpers";
+import { captureIllustration } from "./screenshots";
 import { setPseudoLocalization } from "./text-layout";
 
 const longGameMoves = [
@@ -184,7 +185,7 @@ test("uses available rail height without letting move rows grow the arena", asyn
     expect(layout.scrollHeight).toBe(layout.height);
   }
   await page.evaluate(() => window.scrollTo(0, 0));
-  await page.screenshot({ path: testInfo.outputPath("history-24-plies.png"), fullPage: true });
+  await captureIllustration(page, testInfo, "history-24-plies.png", { fullPage: true });
 
   for (const move of longGameMoves.slice(24)) {
     current = await playMove(page, current, move, touch);
@@ -295,8 +296,7 @@ for (const longHistory of [false, true]) {
         supportingTop: element.closest("aside")!.lastElementChild!.getBoundingClientRect().top,
       }));
       await page.evaluate(() => window.scrollTo(0, 0));
-      await page.screenshot({
-        path: testInfo.outputPath(`uncertain-resume-${width}.png`),
+      await captureIllustration(page, testInfo, `uncertain-resume-${width}.png`, {
         fullPage: true,
       });
       expect(
@@ -391,7 +391,7 @@ for (const enlarged of [false, true]) {
       await activate(square(page, move.slice(0, 2)), touch);
       const before = await historyTop();
       if (move === "e2e4") {
-        await page.screenshot({ path: testInfo.outputPath("move-ready.png"), fullPage: true });
+        await captureIllustration(page, testInfo, "move-ready.png", { fullPage: true });
       }
       const response = page.waitForResponse(
         (response) => response.url() === moveUrl && response.request().method() === "POST",
@@ -405,7 +405,7 @@ for (const enlarged of [false, true]) {
           current.moves.length + (current.moves.length === 1 ? " ply" : " plies"),
         );
         if (move === "e2e4") {
-          await page.screenshot({ path: testInfo.outputPath("move-pending.png"), fullPage: true });
+          await captureIllustration(page, testInfo, "move-pending.png", { fullPage: true });
         }
         expect
           .soft(Math.abs((await historyTop()) - before), "History shifted during submission")
@@ -420,7 +420,7 @@ for (const enlarged of [false, true]) {
         .toBeLessThan(1);
       await page.unroute(moveUrl);
     }
-    await page.screenshot({ path: testInfo.outputPath("move-accepted.png"), fullPage: true });
+    await captureIllustration(page, testInfo, "move-accepted.png", { fullPage: true });
   });
 
   test(`reveals the selected SAN in long replays without moving page scroll or focus${enlarged ? " with enlarged text" : ""}`, async ({
@@ -488,32 +488,41 @@ for (const enlarged of [false, true]) {
     await expect.poll(scrollTop).toBeLessThan(middle);
     expect(await settledPageScroll()).toBe(pageBeforeWheel);
 
+    const board = page.getByRole("grid");
+    const stopped = page.getByRole("heading", { name: "Game stopped", exact: true });
+    const expectLastMove = (coordinate: string) =>
+      expect(board.locator(`[data-square="${coordinate}"]`)).toHaveAttribute(
+        "data-last-move",
+        "true",
+      );
     async function navigate(name: string, ply: number) {
       const control = page.getByRole("button", { name, exact: true });
       await control.focus();
       const pageScroll = await settledPageScroll();
       await page.keyboard.press("Enter");
       await expect(control).toBeFocused();
-      expect(await settledPageScroll()).toBe(pageScroll);
-      await expect(page.getByRole("grid")).toHaveAttribute(
-        "data-fen",
-        ply === 0 ? initialFen : current.moves[ply - 1]!.fen,
-      );
-      await expect(page.getByRole("heading", { name: "Game stopped", exact: true })).toBeVisible();
+      const [afterScroll] = await Promise.all([
+        settledPageScroll(),
+        expect(board).toHaveAttribute(
+          "data-fen",
+          ply === 0 ? initialFen : current.moves[ply - 1]!.fen,
+        ),
+        expect(stopped).toBeVisible(),
+      ]);
+      expect(afterScroll).toBe(pageScroll);
       if (ply === 0) {
-        await expect(page.getByRole("grid").locator("[data-last-move]")).toHaveCount(0);
+        await expect(board.locator("[data-last-move]")).toHaveCount(0);
         expect(await scrollTop()).toBe(0);
         await expect(history.locator('[aria-current="step"]')).toHaveCount(0);
         return;
       }
       const selected = history.getByRole("button", { name: new RegExp("^View ply " + ply + ":") });
       const uci = current.moves[ply - 1]!.uci;
-      for (const squareName of [uci.slice(0, 2), uci.slice(2, 4)]) {
-        await expect(
-          page.getByRole("grid").locator(`[data-square="${squareName}"]`),
-        ).toHaveAttribute("data-last-move", "true");
-      }
-      await expect(selected).toHaveAttribute("aria-current", "step");
+      await Promise.all([
+        expectLastMove(uci.slice(0, 2)),
+        expectLastMove(uci.slice(2, 4)),
+        expect(selected).toHaveAttribute("aria-current", "step"),
+      ]);
       const bounds = await selected.evaluate((element) => {
         const panel = element.closest('[role="region"]')!;
         const head = panel.querySelector("thead")!.getBoundingClientRect();
@@ -560,7 +569,7 @@ for (const enlarged of [false, true]) {
     const visible = await scrollTop();
     await navigate("Next", 16);
     expect(await scrollTop()).toBe(visible);
-    await page.screenshot({ path: testInfo.outputPath("replay-selected.png"), fullPage: true });
+    await captureIllustration(page, testInfo, "replay-selected.png", { fullPage: true });
 
     // Inspecting other rows and unrelated renders must not continually pull the list back.
     await history.evaluate((element) => {

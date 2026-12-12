@@ -171,16 +171,24 @@ export class ApiHarness {
 
   async dispose(): Promise<void> {
     await Promise.all([...this.instances].map((api) => this.close(api)));
-    // Delete only this harness's fixtures, never truncate a configured database.
-    if (this.guestIds.size === 0) return;
+    // Keep cleanup independent of API pools that a test may have closed or faulted.
     const database = this.openDatabase();
     try {
-      await database.db.transaction(async (tx) => {
+      await this.deleteFixtures(database.db);
+    } finally {
+      await database.close();
+    }
+  }
+
+  protected async deleteFixtures(db: DatabaseConnection["db"]): Promise<void> {
+    // Delete only this harness's fixtures, never truncate a configured database.
+    if (this.guestIds.size === 0) return;
+    try {
+      await db.transaction(async (tx) => {
         await tx.delete(games).where(inArray(games.ownerGuestSessionId, [...this.guestIds]));
         await tx.delete(guestSessions).where(inArray(guestSessions.id, [...this.guestIds]));
       });
     } finally {
-      await database.close();
       this.guestIds.clear();
     }
   }

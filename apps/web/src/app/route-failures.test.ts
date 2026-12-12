@@ -1,6 +1,7 @@
-import { waitFor } from "@testing-library/react";
 import { createMemoryRouter } from "react-router";
 import { expect, it, vi } from "vitest";
+
+import { waitForRouterInitialization } from "../test/router";
 
 import { createAppRouter } from "./router";
 
@@ -14,7 +15,7 @@ it("reduces module exceptions to a bounded route error before router caching", a
     (routes) => createMemoryRouter(routes, { initialEntries: ["/sandbox"] }),
   );
   try {
-    await waitFor(() => expect(router.state.initialized).toBe(true));
+    await waitForRouterInitialization(router);
     const error = Object.values(router.state.errors ?? {})[0] as Error;
     expect(error.message).toBe("ROUTE_MODULE_UNAVAILABLE");
     expect(error.cause).toBeUndefined();

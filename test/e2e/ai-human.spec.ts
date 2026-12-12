@@ -15,6 +15,7 @@ import {
   submitGame,
   test,
 } from "./fixtures";
+import { captureIllustration } from "./screenshots";
 import { setPseudoLocalization } from "./text-layout";
 
 async function start(page: Page, color: "white" | "black", key = "match-fixture") {
@@ -159,10 +160,7 @@ for (const human of ["white", "black"] as const) {
     expect((await new AxeBuilder({ page }).include("#arena-match").analyze()).violations).toEqual(
       [],
     );
-    await page.screenshot({
-      path: testInfo.outputPath(`human-${human}-replay.png`),
-      fullPage: true,
-    });
+    await captureIllustration(page, testInfo, `human-${human}-replay.png`, { fullPage: true });
     await page.getByRole("button", { name: "Set up a rematch", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Set up a game" })).toBeFocused();
     await expect(page.getByLabel("Game mode")).toHaveValue("ai_vs_human");
@@ -301,10 +299,7 @@ for (const human of ["white", "black"] as const) {
     await page.keyboard.press("Escape");
     await expect(square(page, move.slice(2, 4))).toBeFocused();
     await activate(square(page, move.slice(2, 4)), touch);
-    await page.screenshot({
-      path: testInfo.outputPath(`human-${human}-promotion.png`),
-      scale: "css",
-    });
+    await captureIllustration(page, testInfo, `human-${human}-promotion.png`, { scale: "css" });
     const response = page.waitForResponse((response) =>
       response.url().endsWith(`/games/${game.gameId}/moves`),
     );
@@ -405,7 +400,7 @@ test("human mode and color selection work by keyboard with expanded mobile setup
   await expect(color).toHaveValue("black");
   await expect(page.getByLabel("API key", { exact: true })).toHaveCount(1);
   expect((await new AxeBuilder({ page }).include("#arena-setup").analyze()).violations).toEqual([]);
-  await page.screenshot({ path: testInfo.outputPath("human-setup.png"), fullPage: true });
+  await captureIllustration(page, testInfo, "human-setup.png", { fullPage: true });
   await setPseudoLocalization(page, true);
   await page.evaluate(() => {
     document.documentElement.style.fontSize = "200%";
@@ -486,7 +481,7 @@ for (const human of ["white", "black"] as const) {
     }
     expect(turns).toBe(turnCount);
     expect(await readSnapshot(page, game.gameId)).toEqual(before);
-    await page.screenshot({ path: testInfo.outputPath("human-expanded.png"), fullPage: true });
+    await captureIllustration(page, testInfo, "human-expanded.png", { fullPage: true });
     await setPseudoLocalization(page, false);
     await resign(page, human);
   });

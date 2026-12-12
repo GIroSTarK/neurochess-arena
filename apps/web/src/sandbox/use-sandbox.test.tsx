@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { jsonResponse, requestPath } from "../test/fixtures";
 import { createHttpMock } from "../test/http";
-import { renderApp } from "../test/render";
+import { renderApp } from "../test/render-app";
 
 import { useSandbox } from "./use-sandbox";
 

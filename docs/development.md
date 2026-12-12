@@ -86,17 +86,22 @@ Vite explicitly exposes only `SANDBOX_ENABLED` in addition to the public `VITE_`
 | `npm run typecheck`             | Type-check project references and tests                                 |
 | `npm test`                      | Run unit, PostgreSQL integration, and dependency-boundary checks        |
 | `npm run test:unit`             | Run database-free unit tests                                            |
+| `npm run test:watch -- <path>`  | Watch a unit test file or directory                                     |
+| `npm run test:changed`          | Run unit tests affected by local changes                                |
 | `npm run test:integration`      | Run required PostgreSQL-backed tests; fail if unavailable               |
+| `npm run test:integration:all`  | Run all integration tests, using isolated Compose shards when available |
 | `npm run test:e2e`              | Run desktop/mobile browser gameplay and accessibility checks            |
 | `npm run test:performance`      | Check production bundle, worker and replay lab budgets                  |
 | `npm run format:check`          | Verify Prettier formatting                                              |
 | `npm run docs:check`            | Check documentation links, anchors and documented environment variables |
+| `npm run verify:static`         | Check formatting, documentation, lint and types                         |
 | `npm run verify`                | Run formatting, documentation, lint, types, tests, and build            |
 | `npm run smoke`                 | Start and probe both built services                                     |
 | `npm run build:deployment:test` | Build API/Caddy images for the isolated production rehearsal            |
 | `npm run test:deployment`       | Rehearse actual production containers and all browser engines           |
 | `npm run infra:up`              | Start and health-check PostgreSQL                                       |
-| `npm run infra:test:up`         | Start the isolated disposable test PostgreSQL service                   |
+| `npm run infra:test:up`         | Start the three disposable test PostgreSQL instances                    |
+| `npm run infra:test:down`       | Stop only the test databases and discard their temporary data           |
 | `npm run infra:down`            | Stop PostgreSQL while preserving data                                   |
 | `npm run db:generate -- ...`    | Generate a named Drizzle migration                                      |
 | `npm run auth:generate`         | Regenerate Better Auth's Drizzle schema without database access         |
@@ -136,7 +141,7 @@ Special-position fixtures live in `packages/chess/test`, outside the production 
 
 ## Verification
 
-Run focused checks while iterating, then the full configured baseline before handing off a change:
+Use [focused checks](reference/testing.md#local-iteration) while iterating. Run the full configured baseline before handing off a change:
 
 ```text
 npm run lint

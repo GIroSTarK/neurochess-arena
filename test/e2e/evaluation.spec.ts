@@ -6,6 +6,7 @@ import { createAccount } from "./account-helpers";
 import { API_ORIGIN, WEB_ORIGIN } from "./environment";
 import { expect, playMove, readSnapshot, submitGame, test } from "./fixtures";
 import { confirm, createRoom, joinRoom, playRoomLine } from "./room-helpers";
+import { captureIllustration } from "./screenshots";
 
 async function configure(page: Page, color: "White" | "Black", key = "match-fixture") {
   const seat = page.getByRole("group", { name: color, exact: true });
@@ -53,7 +54,10 @@ async function checkGraphLayout(page: Page, testInfo: TestInfo) {
         document.documentElement.style.fontSize = `${scale * 100}%`;
       }, scale);
       await graph(page);
-      await chart.screenshot({ path: testInfo.outputPath(`graph-${width}-${scale}x.png`) });
+      await expect(chart).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+      await chart.scrollIntoViewIfNeeded();
+      await captureIllustration(chart, testInfo, `graph-${width}-${scale}x.png`);
       const labels = chart.getByText(/^(?:[+−]?\d+(?:\.\d+)?|Mate)$/);
       const heights = await labels.evaluateAll((labels) =>
         labels.map((label) => {
@@ -118,7 +122,7 @@ test("account AI observation persists every prefix and replays saved analysis wi
     page.getByRole("link", { name: "Stockfish 19 · License and exact source" }),
   ).toHaveAttribute("href", /engines\/sf19-lite-single-v2\/index.html$/);
   expect((await new AxeBuilder({ page }).include("#arena-match").analyze()).violations).toEqual([]);
-  await page.screenshot({ path: testInfo.outputPath("evaluation-replay.png"), fullPage: true });
+  await captureIllustration(page, testInfo, "evaluation-replay.png", { fullPage: true });
   const forbidden: string[] = [];
   page.on("request", (request) => {
     if (
@@ -144,7 +148,7 @@ test("account AI observation persists every prefix and replays saved analysis wi
   await page
     .getByRole("heading", { name: "Evaluation graph", exact: true })
     .scrollIntoViewIfNeeded();
-  await page.screenshot({ path: testInfo.outputPath("evaluation-graph.png"), fullPage: true });
+  await captureIllustration(page, testInfo, "evaluation-graph.png", { fullPage: true });
 
   await checkGraphLayout(page, testInfo);
 });

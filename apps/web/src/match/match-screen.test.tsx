@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { GAME_ID, jsonResponse, requestBody, requestPath, snapshot } from "../test/fixtures";
 import { createHttpMock } from "../test/http";
-import { renderApp } from "../test/render";
+import { renderApp } from "../test/render-app";
 
 describe("Arena route lifetime", () => {
   let http: ReturnType<typeof createHttpMock>;
@@ -53,7 +53,8 @@ describe("Arena route lifetime", () => {
       expect(step).toHaveAttribute("aria-disabled", "true");
       await user.click(await screen.findByRole("button", { name: "Restore keys" }));
       for (const input of await screen.findAllByLabelText(/· OpenAI · API key/, { exact: false })) {
-        await user.type(input, "fixture-key");
+        await user.click(input);
+        await user.paste("fixture-key");
       }
       await user.click(screen.getByRole("button", { name: "Keep paused" }));
       expect(step).toHaveAttribute("aria-disabled", String(!canStep));

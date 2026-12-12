@@ -11,6 +11,7 @@ import { observeCredentialPrivacy } from "./credential-privacy";
 import { expectDialogPlacement } from "./dialog-layout";
 import { API_ORIGIN, WEB_ORIGIN } from "./environment";
 import { expect, readSnapshot, test } from "./fixtures";
+import { captureIllustration } from "./screenshots";
 import { setPseudoLocalization } from "./text-layout";
 
 test("saved-key corrections keep the provider and label through an unconfirmed save", async ({
@@ -31,8 +32,7 @@ test("saved-key corrections keep the provider and label through an unconfirmed s
   await expect(label).toBeFocused();
   await expect(label).toHaveAccessibleDescription("Enter a label for this key.");
   await expect(key).toHaveAccessibleDescription("Enter an API key without spaces or line breaks.");
-  await page.screenshot({
-    path: testInfo.outputPath("saved-key-validation.png"),
+  await captureIllustration(page, testInfo, "saved-key-validation.png", {
     fullPage: true,
     scale: "css",
   });
@@ -58,8 +58,7 @@ test("saved-key corrections keep the provider and label through an unconfirmed s
   await expect(label).toHaveValue("Comparison budget");
   await expect(key).toHaveValue("");
   await expect(consent).not.toBeChecked();
-  await page.screenshot({
-    path: testInfo.outputPath("saved-key-unconfirmed.png"),
+  await captureIllustration(page, testInfo, "saved-key-unconfirmed.png", {
     fullPage: true,
     scale: "css",
   });
@@ -205,8 +204,7 @@ for (const combination of ["raw/raw", "saved/saved", "mixed"] as const) {
           await expect(resume).toBeDisabled();
           await expect(resume).toHaveAccessibleDescription(/Black.*without spaces or line breaks/);
           await resume.focus();
-          await page.screenshot({
-            path: testInfo.outputPath("mixed-recovery-key-format.png"),
+          await captureIllustration(page, testInfo, "mixed-recovery-key-format.png", {
             scale: "css",
           });
         }
@@ -248,8 +246,7 @@ for (const combination of ["raw/raw", "saved/saved", "mixed"] as const) {
     await page.unrouteAll({ behavior: "wait" });
     const failedChecks = results.filter((result) => result.status === "rejected").length;
     expect({ exposed, failedChecks }).toEqual({ exposed: false, failedChecks: 0 });
-    await page.screenshot({
-      path: testInfo.outputPath(`credentials-${combination.replace("/", "-")}.png`),
+    await captureIllustration(page, testInfo, `credentials-${combination.replace("/", "-")}.png`, {
       fullPage: true,
     });
   });
@@ -342,10 +339,7 @@ test("settings confirms individual revoke and clear-all, and revocation removes 
     await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
     await expectDialogPlacement(dialog);
     await expect(dialog).toHaveAccessibleDescription(/Anthropic.*Match budget.*Ends in 5678/);
-    await settings.screenshot({
-      path: testInfo.outputPath("duplicate-label-revoke.png"),
-      scale: "css",
-    });
+    await captureIllustration(settings, testInfo, "duplicate-label-revoke.png", { scale: "css" });
     await dialog.getByRole("button", { name: "Cancel" }).click();
     await expect(secondTrigger).toBeFocused();
     await firstTrigger.click();
@@ -372,10 +366,7 @@ test("settings confirms individual revoke and clear-all, and revocation removes 
     await expect(settings.getByText(/No saved keys yet/)).toBeVisible();
     const response = await settings.request.get(API_ORIGIN + "/credentials");
     expect(credentialListResponseSchema.parse(await response.json()).credentials).toEqual([]);
-    await settings.screenshot({
-      path: testInfo.outputPath("credential-settings.png"),
-      fullPage: true,
-    });
+    await captureIllustration(settings, testInfo, "credential-settings.png", { fullPage: true });
     expect((await new AxeBuilder({ page: settings }).analyze()).violations).toEqual([]);
   } finally {
     await settings.close();
@@ -624,8 +615,5 @@ test("credential settings and selectors fit expanded text and remain keyboard ac
   await page.getByLabel("Label", { exact: true }).focus();
   await page.keyboard.press("Tab");
   await expect(page.getByLabel("API key", { exact: true })).toBeFocused();
-  await page.screenshot({
-    path: testInfo.outputPath("credential-settings-expanded.png"),
-    fullPage: true,
-  });
+  await captureIllustration(page, testInfo, "credential-settings-expanded.png", { fullPage: true });
 });

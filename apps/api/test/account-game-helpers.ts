@@ -20,6 +20,7 @@ export const authEnvironment = {
 };
 
 export class AccountGameHarness extends ApiHarness {
+  protected readonly roomIds = new Set<string>();
   private readonly userIds: string[] = [];
   private readonly ip = `198.19.${randomInt(256)}.${randomInt(1, 255)}`;
 
@@ -101,17 +102,20 @@ export class AccountGameHarness extends ApiHarness {
     return response;
   }
 
-  override async dispose() {
-    await super.dispose();
-    const database = this.openDatabase();
+  protected override async deleteFixtures(db: TestApi["database"]["db"]) {
+    // Room seats can reference both guests and accounts, even after owner deletion.
     try {
-      await database.db.delete(authRateLimits).where(like(authRateLimits.key, `${this.ip}|%`));
-      if (this.userIds.length) {
-        await database.db.delete(games).where(inArray(games.ownerUserId, this.userIds));
-        await database.db.delete(authUsers).where(inArray(authUsers.id, this.userIds.splice(0)));
+      if (this.roomIds.size) {
+        await db.delete(games).where(inArray(games.id, [...this.roomIds]));
       }
     } finally {
-      await database.close();
+      this.roomIds.clear();
+      await super.deleteFixtures(db);
+      await db.delete(authRateLimits).where(like(authRateLimits.key, `${this.ip}|%`));
+      if (this.userIds.length) {
+        await db.delete(games).where(inArray(games.ownerUserId, this.userIds));
+        await db.delete(authUsers).where(inArray(authUsers.id, this.userIds.splice(0)));
+      }
     }
   }
 }

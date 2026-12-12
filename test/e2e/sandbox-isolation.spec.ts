@@ -3,6 +3,7 @@ import type { Page } from "@playwright/test";
 
 import { API_ORIGIN, WEB_ORIGIN } from "./environment";
 import { expect, playMove, readSnapshot, startSandbox, submitGame, test } from "./fixtures";
+import { captureIllustration } from "./screenshots";
 
 async function startAi(page: Page, mode: "ai_vs_ai" | "ai_vs_human") {
   await expect(page.getByRole("heading", { name: "Set up a game", exact: true })).toBeVisible();
@@ -73,7 +74,7 @@ for (const mode of ["ai_vs_ai", "ai_vs_human"] as const) {
       });
       sandbox = await playMove(page, sandbox, "e7e5", touch);
       expect(await readSnapshot(page, pausedAi.gameId)).toEqual(pausedAi);
-      await page.screenshot({ path: testInfo.outputPath("isolated-sandbox.png"), fullPage: true });
+      await captureIllustration(page, testInfo, "isolated-sandbox.png", { fullPage: true });
 
       await page.reload();
       await expect(page.getByRole("heading", { name: /^Game paused ·/ })).toBeVisible();

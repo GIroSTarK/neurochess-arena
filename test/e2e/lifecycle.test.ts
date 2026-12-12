@@ -11,18 +11,21 @@ describe("browser test server lifecycle", () => {
     await stop();
   });
 
-  it.each([
-    ["missing-ack", "without confirming cleanup"],
-    ["failed", "lifecycle failure"],
-    ["hang", "shutdown timed out"],
-    ["hang-after-ack", "shutdown timed out"],
-  ])("rejects %s teardown instead of reporting a passing cleanup", async (mode, message) => {
-    const stop = await startBrowserTestServer(fixture, {
-      args: [mode],
-      shutdownTimeout: 300,
-    });
-    await expect(stop()).rejects.toThrow(message);
-  });
+  it.concurrent.for([
+    { mode: "missing-ack", message: "without confirming cleanup" },
+    { mode: "failed", message: "lifecycle failure" },
+    { mode: "hang", message: "shutdown timed out" },
+    { mode: "hang-after-ack", message: "shutdown timed out" },
+  ])(
+    "rejects $mode teardown instead of reporting a passing cleanup",
+    async ({ mode, message }, { expect }) => {
+      const stop = await startBrowserTestServer(fixture, {
+        args: [mode],
+        ...(mode.startsWith("hang") ? { shutdownTimeout: 300 } : {}),
+      });
+      await expect(stop()).rejects.toThrow(message);
+    },
+  );
 
   it("rejects a process that exits before readiness", async () => {
     await expect(startBrowserTestServer(fixture, { args: ["early-exit"] })).rejects.toThrow(

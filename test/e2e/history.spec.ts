@@ -18,6 +18,7 @@ import { createAccount } from "./account-helpers";
 import { isArenaWide } from "./arena-layout";
 import { API_ORIGIN, WEB_ORIGIN } from "./environment";
 import { expect, test } from "./fixtures";
+import { captureIllustration } from "./screenshots";
 import { setPseudoLocalization } from "./text-layout";
 
 const headers = { origin: WEB_ORIGIN };
@@ -241,7 +242,7 @@ test("history reopens canonical results on another session without controllers, 
   await expect(list.getByText("Aborted", { exact: true })).toBeVisible();
   await expect(list.getByText("Completed", { exact: true })).toBeVisible();
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
-  await page.screenshot({ path: testInfo.outputPath("private-history.png"), fullPage: true });
+  await captureIllustration(page, testInfo, "private-history.png", { fullPage: true });
   await page.getByRole("button", { name: "Sign out", exact: true }).click();
   await expect(page.getByRole("link", { name: /Open replay/ })).toHaveCount(0);
 
@@ -384,7 +385,7 @@ test("history pages remain bounded, recover from load errors, and fit mobile and
   await expect(heading).toBeFocused();
   await expect(heading).toBeInViewport();
   await expect(rows.first()).toBeInViewport();
-  await page.screenshot({ path: testInfo.outputPath("history-older.png") });
+  await captureIllustration(page, testInfo, "history-older.png");
   await newer.click();
   await expect(pageStatus).toHaveText("Page 1, 20 games");
   await expect(heading).toBeFocused();
@@ -438,10 +439,7 @@ test("history pages remain bounded, recover from load errors, and fit mobile and
     document.documentElement.style.fontSize = "100%";
   });
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
-  await page.screenshot({
-    path: testInfo.outputPath("clear-history-confirmation.png"),
-    fullPage: true,
-  });
+  await captureIllustration(page, testInfo, "clear-history-confirmation.png", { fullPage: true });
   let failClear = true;
   await page.route("**/games/history/clear", async (route) => {
     if (failClear) {
@@ -539,10 +537,7 @@ test("individual deletion retries an uncertain acknowledgement and removes priva
   await page.keyboard.press("Tab");
   await expect(cancel).toBeFocused();
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
-  await page.screenshot({
-    path: testInfo.outputPath("delete-game-confirmation.png"),
-    fullPage: true,
-  });
+  await captureIllustration(page, testInfo, "delete-game-confirmation.png", { fullPage: true });
   await cancel.click();
   await expect(trigger).toBeFocused();
   expect((await page.request.get(`${API_ORIGIN}/games/${deleted.gameId}/pgn`)).status()).toBe(200);

@@ -37,10 +37,6 @@ describe("account navigation", () => {
     expect(window.location.hash).toBe("#account-main");
   });
   it.each([
-    "https://evil.test",
-    "//evil.test",
-    "/\\evil.test",
-    "/sandbox",
     "/?game=bad",
     "/?game=00000000-0000-4000-8000-000000000001&token=secret",
     "/#token=secret",

@@ -7,6 +7,7 @@ import {
 
 import { API_ORIGIN, WEB_ORIGIN } from "./environment";
 import { expect, playMove, readSnapshot, square, startSandbox, test } from "./fixtures";
+import { captureIllustration } from "./screenshots";
 
 for (const operation of ["move", "pause", "recovery"] as const) {
   test(`resolves an uncertain ${operation} only through an identical explicit retry`, async ({
@@ -86,10 +87,7 @@ for (const operation of ["move", "pause", "recovery"] as const) {
       await expect(square(page, "d6")).toBeFocused();
       await expect(board).toHaveAttribute("data-fen", current.fen);
       expect(commands).toHaveLength(1);
-      await page.screenshot({
-        path: testInfo.outputPath(`uncertain-${operation}.png`),
-        fullPage: true,
-      });
+      await captureIllustration(page, testInfo, `uncertain-${operation}.png`, { fullPage: true });
 
       await retry.focus();
       await page.keyboard.press("Enter");

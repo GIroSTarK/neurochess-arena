@@ -1,14 +1,15 @@
-import { setTimeout as delay } from "node:timers/promises";
-
 import { aiProviderSchema } from "@neurochess/contracts";
 
 import type { AiAdapters } from "../../apps/api/src/games/ai-turn";
 import type { MoveRequest } from "../../apps/api/src/providers/adapter";
 import { setupModels } from "../../apps/web/src/test/ai-setup";
 
-export function setupProviders(): AiAdapters {
+import { retryControls } from "./retry-controls.js";
+
+export function setupProviders() {
+  const { waitForRetry, installRetryControls } = retryControls();
   const attempts = new WeakMap<AbortSignal, number>();
-  return Object.fromEntries(
+  const aiAdapters: AiAdapters = Object.fromEntries(
     aiProviderSchema.options.map((provider) => [
       provider,
       {
@@ -66,8 +67,7 @@ export function setupProviders(): AiAdapters {
           const attempt = (attempts.get(input.signal) ?? 0) + 1;
           attempts.set(input.signal, attempt);
           if (input.apiKey === "slow-invalid-fixture" && attempt > 1) {
-            // Keep each automatic retry visible across the normal three-second telemetry poll.
-            await delay(5500, undefined, { signal: input.signal });
+            await waitForRetry(attempt - 1, input.signal);
           }
           if (input.apiKey.startsWith("cost-")) {
             const zero =
@@ -156,4 +156,5 @@ export function setupProviders(): AiAdapters {
       },
     ]),
   );
+  return { aiAdapters, installRetryControls };
 }

@@ -8,6 +8,7 @@ import { observeCredentialPrivacy } from "./credential-privacy";
 import { expectDialogPlacement } from "./dialog-layout";
 import { API_ORIGIN } from "./environment";
 import { expect, submitGame, test } from "./fixtures";
+import { captureIllustration } from "./screenshots";
 import { expectSelectArrowSpacing } from "./select-controls";
 import { expectUnbrokenWords, setPseudoLocalization } from "./text-layout";
 
@@ -83,7 +84,7 @@ test("compact controls keep status near the board and pacing changes never resum
   for (const width of [1440, 768, 390]) {
     await page.setViewportSize({ width, height: 1000 });
     await expect(pacing).toHaveValue("1500");
-    await page.screenshot({ path: info.outputPath(`controls-${width}.png`), fullPage: true });
+    await captureIllustration(page, info, `controls-${width}.png`, { fullPage: true });
   }
   expect(turns).toBe(pausedTurns);
   expect(await read(page, game.gameId)).toEqual(paused);
@@ -146,7 +147,7 @@ test("public Arena completes a match, exposes private replay and PGN, and keeps 
     await expect(next).toBeFocused();
   }
   await expect(page.getByRole("heading", { name: "Black wins by checkmate" })).toBeVisible();
-  await page.screenshot({ path: testInfo.outputPath("replay-keyboard.png") });
+  await captureIllustration(page, testInfo, "replay-keyboard.png");
   await page.getByRole("button", { name: "Last", exact: true }).click();
   await expect(page.getByRole("grid")).toHaveAttribute("data-fen", final.fen);
   const download = page.waitForEvent("download");
@@ -178,7 +179,7 @@ test("public Arena completes a match, exposes private replay and PGN, and keeps 
   for (const width of [1440, 768, 390]) {
     await page.setViewportSize({ width, height: 1000 });
     await page.evaluate(() => window.scrollTo(0, 0));
-    await page.screenshot({ path: testInfo.outputPath(`replay-${width}.png`), fullPage: true });
+    await captureIllustration(page, testInfo, `replay-${width}.png`, { fullPage: true });
   }
   await page.getByRole("grid").hover();
   await expect(page.getByRole("button", { name: "Download PGN", exact: true })).toHaveCSS(
@@ -193,7 +194,7 @@ test("public Arena completes a match, exposes private replay and PGN, and keeps 
     "background-color",
     "rgb(61, 231, 239)",
   );
-  await page.screenshot({ path: testInfo.outputPath("ai-replay.png"), fullPage: true });
+  await captureIllustration(page, testInfo, "ai-replay.png", { fullPage: true });
   await page.route("**/pgn", (route) => route.fulfill({ status: 200, json: {} }));
   await page.getByRole("button", { name: "Copy PGN", exact: true }).click();
   await expect(
@@ -312,7 +313,7 @@ test("Pause, speed, duplicate Next move and Resume use complete server snapshots
   await expect.poll(() => travel.jsonValue()).toEqual([after.moves.at(-1)!.uci]);
   await travel.dispose();
   expect((await new AxeBuilder({ page }).include("#arena-match").analyze()).violations).toEqual([]);
-  await page.screenshot({ path: testInfo.outputPath("ai-paused.png"), fullPage: true });
+  await captureIllustration(page, testInfo, "ai-paused.png", { fullPage: true });
   await page.getByRole("button", { name: "Resume", exact: true }).click();
   await expect.poll(async () => (await read(page, game.gameId)).moves.length).toBe(2);
   await stop(page);
@@ -355,7 +356,7 @@ test("ordinary Pause preserves keys and details without credential replacement c
   if (await commentaryTab.count()) await commentaryTab.click();
   await expect(page.getByRole("region", { name: "Commentary & move details" })).toBeVisible();
   await expect(page.getByRole("tab", { name: "Moves", exact: true })).toBeVisible();
-  await page.screenshot({ path: testInfo.outputPath("ordinary-pause.png"), fullPage: true });
+  await captureIllustration(page, testInfo, "ordinary-pause.png", { fullPage: true });
   await page.getByRole("button", { name: "Next move", exact: true }).click();
   await expect.poll(async () => (await read(page, game.gameId)).moves.length).toBe(2);
   await expect(keys).toHaveCount(0);
@@ -392,7 +393,7 @@ test("a provider-rejected key opens only its seat and replacement stays editable
   );
   await expect(resume).toBeDisabled();
   await expect(resume).toHaveAccessibleDescription(/White.*without spaces or line breaks/);
-  await page.screenshot({ path: testInfo.outputPath("recovery-key-format.png"), scale: "css" });
+  await captureIllustration(page, testInfo, "recovery-key-format.png", { scale: "css" });
   await whiteKey.clear();
   await whiteKey.pressSequentially("match-fixture");
   await expect(whiteKey).toHaveAttribute("aria-invalid", "false");
@@ -439,7 +440,7 @@ test("recovery fields and match controls reflow with expanded text and keyboard 
     await recoveryResume.scrollIntoViewIfNeeded();
     await expect(recoveryResume).toBeInViewport();
   }
-  await page.screenshot({ path: testInfo.outputPath("ai-expanded.png"), fullPage: true });
+  await captureIllustration(page, testInfo, "ai-expanded.png", { fullPage: true });
   await page.getByRole("button", { name: /^Keep paused/ }).click();
   await setPseudoLocalization(page, false);
   await stop(page);
@@ -455,7 +456,7 @@ test("credential dialog retains the board and inspector through dismissal and re
   await expect(page.getByRole("heading", { name: "Game paused", exact: true })).toBeVisible();
   for (const width of [1440, 768, 390]) {
     await page.setViewportSize({ width, height: 900 });
-    await page.screenshot({ path: info.outputPath(`recovery-entry-${width}.png`), fullPage: true });
+    await captureIllustration(page, info, `recovery-entry-${width}.png`, { fullPage: true });
   }
   const trigger = page.getByRole("button", { name: "Restore keys", exact: true });
   await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -502,8 +503,7 @@ test("credential dialog retains the board and inspector through dismissal and re
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
     );
-    await page.screenshot({
-      path: info.outputPath(`recovery-dialog-${width}x${height}.png`),
+    await captureIllustration(page, info, `recovery-dialog-${width}x${height}.png`, {
       scale: "css",
     });
   }
@@ -640,10 +640,7 @@ for (const during of ["inference", "delay"] as const) {
     await expect(page.locator('[role="tablist"]')).toHaveCount(1);
     await expect(page.locator('[role="grid"]')).toHaveCount(1);
     await expect(page.locator('[role="grid"]')).toHaveAttribute("data-fen", recovered.fen);
-    await page.screenshot({
-      path: testInfo.outputPath(`key-recovery-${during}.png`),
-      fullPage: true,
-    });
+    await captureIllustration(page, testInfo, `key-recovery-${during}.png`, { fullPage: true });
     await page.getByRole("button", { name: "Keep paused", exact: true }).click();
     await expect(recovery).toHaveCount(0);
     await expect(page.getByRole("tab", { name: "Moves", exact: true })).toBeVisible();

@@ -5,6 +5,7 @@ import { createAccount } from "./account-helpers";
 import { API_ORIGIN, WEB_ORIGIN } from "./environment";
 import { acceptedMove, activate, expect, playMove, readSnapshot, square, test } from "./fixtures";
 import { confirm, createRoom, expectSharedResult, joinRoom, room } from "./room-helpers";
+import { captureIllustration } from "./screenshots";
 import { setPseudoLocalization } from "./text-layout";
 
 test("a dropped native socket resynchronizes both seats without pausing or losing the latest move", async ({
@@ -147,10 +148,7 @@ for (const ownerColor of ["White", "Black"] as const) {
         for (const width of [1440, 768, 390]) {
           await page.setViewportSize({ width, height: 1000 });
           await page.evaluate(() => window.scrollTo(0, 0));
-          await page.screenshot({
-            path: testInfo.outputPath(`room-replay-${width}.png`),
-            fullPage: true,
-          });
+          await captureIllustration(page, testInfo, `room-replay-${width}.png`, { fullPage: true });
         }
       }
       await expect(page.getByRole("link", { name: "New private room", exact: true })).toHaveCSS(
@@ -338,10 +336,10 @@ test("room controls, live announcements and expanded text stay accessible on des
   await page.getByRole("button", { name: "Close room", exact: true }).focus();
   await playMove(guest, await readSnapshot(guest, gameId), "e2e4", false);
   await expect(page.getByRole("button", { name: "Close room", exact: true })).toBeFocused();
-  await page.screenshot({ path: testInfo.outputPath("room-live.png"), fullPage: true });
+  await captureIllustration(page, testInfo, "room-live.png", { fullPage: true });
   for (const width of [1440, 768, 390]) {
     await page.setViewportSize({ width, height: 900 });
-    await page.screenshot({ path: testInfo.outputPath(`room-live-${width}.png`), fullPage: true });
+    await captureIllustration(page, testInfo, `room-live-${width}.png`, { fullPage: true });
   }
   await setPseudoLocalization(page, true);
   await page.evaluate(() => {

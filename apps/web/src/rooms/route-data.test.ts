@@ -7,6 +7,7 @@ import { RouteRuntime } from "../routing/route-runtime";
 import { errorResponse, GAME_ID, jsonResponse, requestBody, requestPath } from "../test/fixtures";
 import { createHttpMock, type HttpRoutes } from "../test/http";
 import { INVITATION, joinedRoom, roomProfile, roomSession, waitingRoom } from "../test/rooms";
+import { waitForRouterInitialization } from "../test/router";
 
 import { consumeRoomInvitation } from "./invitation";
 import { roomRouteData } from "./route-data";
@@ -70,8 +71,6 @@ afterEach(() => {
   sessionStorage.clear();
   window.history.replaceState(null, "", "/");
 });
-const ready = async (router: ReturnType<typeof setup>["router"]) =>
-  vi.waitFor(() => expect(router.state.initialized).toBe(true));
 
 describe("room entry route data", () => {
   it.each(["guest", "account"])(
@@ -93,7 +92,7 @@ describe("room entry route data", () => {
         },
         access === "account",
       );
-      await ready(router);
+      await waitForRouterInitialization(router);
       const expectedIdentity = access === "account" ? roomSession.user.id : "guest";
       expect(router.state.loaderData["rooms-setup"]).toEqual({
         generation: runtime.account.getSnapshot().revision,
@@ -122,7 +121,7 @@ describe("room entry route data", () => {
       },
       false,
     );
-    await ready(router);
+    await waitForRouterInitialization(router);
     expect(router.state.loaderData["rooms-setup"]).toMatchObject({
       data: {
         access: "guest",
@@ -136,7 +135,7 @@ describe("room entry route data", () => {
   it("requires sign-in after account expiry without discovering a guest game", async () => {
     sessionStorage.setItem("neurochess.account-intent", "account");
     const { router, http } = setup("/rooms", {}, false);
-    await ready(router);
+    await waitForRouterInitialization(router);
     expect(router.state.loaderData["rooms-setup"]).toMatchObject({
       data: {
         access: "required",
@@ -165,7 +164,7 @@ describe("room entry route data", () => {
         return jsonResponse({ room: waitingRoom(), invitation: INVITATION });
       },
     });
-    await ready(router);
+    await waitForRouterInitialization(router);
     await submit("create", { ownerColor: "black" });
     await submit("retry-create");
     expect(feature.memory.getSnapshot()).toMatchObject({ issue: "limited", pending: "create" });
@@ -202,7 +201,7 @@ describe("room entry route data", () => {
       },
       false,
     );
-    await ready(router);
+    await waitForRouterInitialization(router);
     await submit("join");
     await submit("retry-join");
     expect(feature.memory.getSnapshot()).toMatchObject({ issue: "limited", pending: "join" });
@@ -223,7 +222,7 @@ describe("room entry route data", () => {
       "POST /rooms/creation-operation": () => operation.promise.then((value) => value.clone()),
       "POST /rooms": () => jsonResponse({ room: waitingRoom(), invitation: INVITATION }),
     });
-    await ready(router);
+    await waitForRouterInitialization(router);
     const invoke = () =>
       feature.setup.action({
         request: new Request("https://arena.test/rooms", {
@@ -277,7 +276,7 @@ describe("room entry route data", () => {
       feature.memory.setInput("invalid replacement");
       if (outcome === "success") response.resolve(jsonResponse({ status: "unavailable" }));
       else response.reject(new Error("offline"));
-      await ready(router);
+      await waitForRouterInitialization(router);
       expect(feature.memory.getSnapshot()).toMatchObject({ resolution: null, issue: null });
     },
   );
@@ -295,7 +294,7 @@ describe("room entry route data", () => {
         },
         false,
       );
-      await ready(router);
+      await waitForRouterInitialization(router);
       feature.memory.setInput(INVITATION);
       await submit("resolve");
       if (source === "join") await submit("join");
@@ -324,7 +323,7 @@ describe("room entry route data", () => {
       },
       false,
     );
-    await ready(router);
+    await waitForRouterInitialization(router);
     offline = true;
     await submit("resolve");
     expect(feature.memory.getSnapshot()).toMatchObject({
@@ -363,7 +362,7 @@ describe("room entry route data", () => {
         },
         false,
       );
-      await ready(router);
+      await waitForRouterInitialization(router);
       await submit("join");
       expect(feature.memory.getSnapshot()).toMatchObject({ issue, room: null });
       expect(
@@ -380,7 +379,7 @@ describe("room entry route data", () => {
         jsonResponse({ operationId: GAME_ID, expiresAt: "2027-10-01T00:00:00.000Z" }),
       "POST /rooms": () => response.promise,
     });
-    await ready(router);
+    await waitForRouterInitialization(router);
     const action = submit("create", { ownerColor: "black" });
     await vi.waitFor(() =>
       expect(http.fetch.mock.calls.some(([url]) => requestPath(url) === "/rooms")).toBe(true),
@@ -396,7 +395,7 @@ describe("room entry route data", () => {
   });
   it("resolves a fragment invitation without guest bootstrap or private reads", async () => {
     const { router, feature, http } = setup(`/rooms/join#invite=${INVITATION}`, {}, false);
-    await ready(router);
+    await waitForRouterInitialization(router);
     expect(feature.memory.getSnapshot().resolution).toBe("joinable");
     expect(
       JSON.stringify({ loaders: router.state.loaderData, location: router.state.location }),
@@ -419,7 +418,7 @@ describe("room entry route data", () => {
         return jsonResponse({ room: waitingRoom("black"), invitation: null });
       },
     });
-    await ready(router);
+    await waitForRouterInitialization(router);
     await submit("create", { ownerColor: "black" });
     expect(feature.memory.getSnapshot()).toMatchObject({ issue: "uncertain", pending: "create" });
     await submit("create", { ownerColor: "white" });
@@ -457,7 +456,7 @@ describe("room entry route data", () => {
       },
       false,
     );
-    await ready(router);
+    await waitForRouterInitialization(router);
     await submit("join");
     expect(feature.memory.getSnapshot()).toMatchObject({ issue: "uncertain", pending: "join" });
     await router.revalidate();
@@ -494,7 +493,7 @@ describe("room entry route data", () => {
       else if (reason === "pagehide") window.dispatchEvent(new Event("pagehide"));
       else await runtime.account.chooseGuest();
       pending.resolve(jsonResponse({ status: "joinable" }));
-      await ready(router);
+      await waitForRouterInitialization(router);
       expect(feature.memory.getSnapshot()).toMatchObject({
         input: "",
         room: null,
@@ -510,7 +509,7 @@ describe("room entry route data", () => {
         jsonResponse({ operationId: GAME_ID, expiresAt: "2027-10-01T00:00:00.000Z" }),
       "POST /rooms": () => jsonResponse({ room, invitation: INVITATION }),
     });
-    await ready(router);
+    await waitForRouterInitialization(router);
     await submit("create", { ownerColor: "black" });
     expect(feature.peekHandoff(GAME_ID)).toEqual(room);
     expect(

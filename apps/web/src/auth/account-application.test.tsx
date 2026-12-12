@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { GAME_ID, jsonResponse, requestBody, requestPath } from "../test/fixtures";
 import { createHttpMock } from "../test/http";
-import { renderApp } from "../test/render";
+import { renderApp } from "../test/render-app";
 
 const session = {
   user: { id: GAME_ID, email: "private@example.com", emailVerified: true },

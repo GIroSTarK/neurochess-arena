@@ -22,7 +22,7 @@ import {
   moves,
 } from "@neurochess/database";
 import { eq, inArray } from "drizzle-orm";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createLoggerOptions } from "../src/logger.js";
 
@@ -213,6 +213,7 @@ describe("protected discovery and ordinary AI HTTP operations", () => {
   it.each(["discovery", "inference"] as const)(
     "turn deadline cancels %s and commits a provider pause",
     async (stage) => {
+      const entered = Promise.withResolvers<AbortSignal>();
       const waitForAbort = (signal: AbortSignal) =>
         new Promise<never>((_resolve, reject) => {
           signal.addEventListener(
@@ -220,6 +221,7 @@ describe("protected discovery and ordinary AI HTTP operations", () => {
             () => reject(Object.assign(new Error(apiKey), { code: apiKey })),
             { once: true },
           );
+          entered.resolve(signal);
         });
       const adapter = createScriptedAdapter({
         provider: "openai",
@@ -232,10 +234,30 @@ describe("protected discovery and ordinary AI HTTP operations", () => {
       });
       const guest = await harness.guest(api);
       const { snapshot } = await createControlledGame(api, guest);
-      const response = await post(api, guest, `/games/${snapshot.gameId}/ai-turn`, {
-        ...turnCommand(snapshot, snapshot.gameId),
-        apiKey,
-      });
+      // Let the selected adapter stage start before advancing the deadline across real database I/O.
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      let response;
+      try {
+        const pending = Promise.resolve(
+          post(api, guest, `/games/${snapshot.gameId}/ai-turn`, {
+            ...turnCommand(snapshot, snapshot.gameId),
+            apiKey,
+          }),
+        );
+        const signal = await Promise.race([
+          entered.promise,
+          pending.then(() => {
+            throw new Error("Turn completed before adapter entry");
+          }),
+        ]);
+        await vi.advanceTimersByTimeAsync(149);
+        expect(signal.aborted).toBe(false);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(signal.aborted).toBe(true);
+        response = await pending;
+      } finally {
+        vi.useRealTimers();
+      }
       expect(response.statusCode).toBe(200);
       expect(response.json()).toMatchObject({
         state: "paused",

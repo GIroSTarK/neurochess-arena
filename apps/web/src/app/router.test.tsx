@@ -18,7 +18,7 @@ import {
   snapshot,
 } from "../test/fixtures";
 import { createHttpMock } from "../test/http";
-import { renderApp } from "../test/render";
+import { renderApp } from "../test/render-app";
 import { roomProfile, roomSession } from "../test/rooms";
 
 const options = { apiBaseUrl: "http://localhost:3001", sandboxEnabled: true };
@@ -455,10 +455,8 @@ describe("Data router integration", () => {
     await screen.findByRole("heading", { name: "Set up a game" });
     for (const color of ["White", "Black"]) {
       const seat = within(screen.getByRole("group", { name: color }));
-      await userEvent.type(
-        seat.getByLabelText("API key", { exact: true }),
-        `${color}-route-key-canary`,
-      );
+      await userEvent.click(seat.getByLabelText("API key", { exact: true }));
+      await userEvent.paste(`${color}-route-key-canary`);
       await userEvent.click(seat.getByRole("button", { name: "Load models" }));
       const model = seat.getByRole("combobox", { name: "Model" });
       await waitFor(() => expect(model).toHaveAttribute("aria-disabled", "false"));

@@ -3,7 +3,11 @@ export { parseDatabaseUrl } from "./database-url.js";
 export { runMigrations } from "./migrations.js";
 export { rooms, roomCreationOperations } from "./schema/rooms.js";
 export { roomHistoryAccess } from "./schema/shared-history.js";
-export { cleanupSharedRooms, type AbortSharedGame } from "./shared-history-repository.js";
+export {
+  cleanupSharedRooms,
+  lockSharedRooms,
+  type AbortSharedGame,
+} from "./shared-history-repository.js";
 export type {
   RoomReader,
   RoomTransaction,

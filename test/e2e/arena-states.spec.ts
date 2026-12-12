@@ -4,6 +4,7 @@ import type { Locator, Page, TestInfo } from "@playwright/test";
 import { expectArenaLayout, isArenaWide } from "./arena-layout";
 import { API_ORIGIN } from "./environment";
 import { activate, expect, playMove, readSnapshot, square, startSandbox, test } from "./fixtures";
+import { captureIllustration } from "./screenshots";
 import { setPseudoLocalization } from "./text-layout";
 
 const widths = [320, 390, 768, 1024, 1025, 1440];
@@ -72,14 +73,16 @@ async function checkLayouts(
         );
         expect(moving, "Reduced motion must suppress transitions and animations").toBe(false);
         await page.evaluate(() => window.scrollTo(0, 0));
-        await page.screenshot({
-          path: testInfo.outputPath(`${state}-${width}${enlarged ? "-enlarged" : ""}.png`),
-          fullPage: true,
-        });
+        await captureIllustration(
+          page,
+          testInfo,
+          `${state}-${width}${enlarged ? "-enlarged" : ""}.png`,
+          { fullPage: true },
+        );
         if (state === "live" && width === 320 && enlarged) {
-          await page.getByRole("group", { name: /^Game controls/ }).screenshot({
-            path: testInfo.outputPath("controls-320-enlarged.png"),
-          });
+          const controls = page.getByRole("group", { name: /^Game controls/ });
+          await expect(controls).toBeVisible();
+          await captureIllustration(controls, testInfo, "controls-320-enlarged.png");
         }
       }
     }
@@ -133,7 +136,7 @@ test("entry previews standard chess without creating a guest and places one Star
   await page.setViewportSize(testInfo.project.use.viewport!);
   await page.getByRole("heading", { name: "Sandbox", exact: true }).click();
   await page.evaluate(() => window.scrollTo(0, 0));
-  await page.screenshot({ path: testInfo.outputPath("entry.png"), fullPage: true });
+  await captureIllustration(page, testInfo, "entry.png", { fullPage: true });
   expect(
     (
       await new AxeBuilder({ page })
@@ -185,7 +188,7 @@ test("recovery and result retain the arena composition, explicit Resume and fina
   });
   await page.getByRole("heading", { name: "Sandbox", exact: true }).click();
   await page.evaluate(() => window.scrollTo(0, 0));
-  await page.screenshot({ path: testInfo.outputPath("recovery.png"), fullPage: true });
+  await captureIllustration(page, testInfo, "recovery.png", { fullPage: true });
   expect(
     (
       await new AxeBuilder({ page })
@@ -233,7 +236,7 @@ test("recovery and result retain the arena composition, explicit Resume and fina
   await page.setViewportSize(testInfo.project.use.viewport!);
   await result.click();
   await page.evaluate(() => window.scrollTo(0, 0));
-  await page.screenshot({ path: testInfo.outputPath("replay.png"), fullPage: true });
+  await captureIllustration(page, testInfo, "replay.png", { fullPage: true });
   const accessibility = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
     .analyze();

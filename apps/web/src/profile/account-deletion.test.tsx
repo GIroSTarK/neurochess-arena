@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from "vitest";
 
 import { GAME_ID, jsonResponse, requestBody } from "../test/fixtures";
 import { createHttpMock } from "../test/http";
-import { renderApp } from "../test/render";
+import { renderApp } from "../test/render-app";
 
 afterEach(() => {
   sessionStorage.clear();

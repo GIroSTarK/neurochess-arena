@@ -3,18 +3,66 @@ import { createConnection, createServer } from "node:net";
 import { getCACertificates, setDefaultCACertificates } from "node:tls";
 
 import { createGameRepository, games, guestSessions } from "@neurochess/database";
-import { eq, inArray } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
+import { ApiHarness, createSandbox } from "../../apps/api/test/helpers.js";
 import { integrationDatabase } from "../database.js";
 
 import { API_ORIGIN, DISABLED_WEB_ORIGIN, WEB_ORIGIN } from "./environment.js";
+import { deleteBrowserGuests } from "./guest-cleanup.js";
 import { testTls } from "./https.js";
 import { startBrowserTestServer } from "./lifecycle.js";
 
 const defaultCertificates = getCACertificates("default");
 beforeAll(() => setDefaultCACertificates([...defaultCertificates, testTls.cert.toString()]));
 afterAll(() => setDefaultCACertificates(defaultCertificates));
+
+it("lets a final guest request lock its game while browser cleanup waits for the guest", async () => {
+  const harness = new ApiHarness();
+  try {
+    const api = await harness.createApi();
+    const guest = await harness.guest(api);
+    const game = await createSandbox(api, guest);
+    const { db } = api.database;
+    let cleanup: Promise<void> | undefined;
+    try {
+      await db.transaction(async (tx) => {
+        await tx
+          .select({ id: guestSessions.id })
+          .from(guestSessions)
+          .where(eq(guestSessions.id, guest.id))
+          .for("update");
+        cleanup = deleteBrowserGuests(api.database, [guest.id]);
+        await expect
+          .poll(async () => {
+            const result = await tx.execute<{ waiting: boolean }>(sql`
+              select exists (
+                select 1 from pg_locks
+                where not granted and pg_backend_pid() = any(pg_blocking_pids(pid))
+              ) as waiting
+            `);
+            return result.rows[0]?.waiting;
+          })
+          .toBe(true);
+        // Reversed cleanup order would already own the game and fail NOWAIT here.
+        expect(
+          await tx
+            .select({ id: games.id })
+            .from(games)
+            .where(eq(games.id, game.gameId))
+            .for("update", { noWait: true }),
+        ).toEqual([{ id: game.gameId }]);
+      });
+    } finally {
+      await cleanup;
+    }
+    expect(await db.$count(games, eq(games.id, game.gameId))).toBe(0);
+    expect(await db.$count(guestSessions, eq(guestSessions.id, guest.id))).toBe(0);
+  } finally {
+    await harness.dispose();
+  }
+});
 
 async function isListening(origin: string): Promise<boolean> {
   const url = new URL(origin);

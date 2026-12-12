@@ -42,8 +42,12 @@ describe("AI HTTP client", () => {
   });
   it("skips guest bootstrap for account intent and fences an obsolete response", async () => {
     const lifetime = new AbortController();
+    const requested = Promise.withResolvers<void>();
     const response = Promise.withResolvers<Response>();
-    const fetch = vi.fn<typeof globalThis.fetch>(() => response.promise);
+    const fetch = vi.fn<typeof globalThis.fetch>(() => {
+      requested.resolve();
+      return response.promise;
+    });
     const api = createAiApi("https://api.example.test", {
       fetch,
       identity: { intent: "account", signal: lifetime.signal, verify: async () => undefined },
@@ -51,7 +55,8 @@ describe("AI HTTP client", () => {
     await api.bootstrap(signal());
     expect(fetch).not.toHaveBeenCalled();
     const pending = api.unfinished(signal());
-    await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce());
+    await requested.promise;
+    expect(fetch).toHaveBeenCalledOnce();
     expect(new Headers(fetch.mock.calls[0]?.[1]?.headers).get("x-neurochess-identity")).toBe(
       "account",
     );
@@ -146,7 +151,13 @@ describe("AI HTTP client", () => {
       expected: { code: "UNAUTHORIZED" },
     },
     {
-      name: "unrecognized cancellation code",
+      name: "cancelled turn",
+      payload: { code: "AI_TURN_CANCELLED", requestId: "request-1" },
+      status: 409,
+      expected: { code: "AI_TURN_CANCELLED" },
+    },
+    {
+      name: "cancelled turn with unexpected message",
       payload: { code: "AI_TURN_CANCELLED", requestId: "request-1", message: apiKey },
       status: 409,
       expected: { kind: "malformed" },

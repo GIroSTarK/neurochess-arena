@@ -10,7 +10,7 @@ import {
   games,
 } from "@neurochess/database";
 import { eq, inArray, like, or } from "drizzle-orm";
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 
 import type { AuthEmailSender } from "../../apps/api/src/auth/email.js";
@@ -26,6 +26,8 @@ export function accountHarness(database: DatabaseConnection, roomEvents?: RoomEv
   const createdSessionIds = new Set<string>();
   const states = new Set<string>();
   const addresses = new Set<string>();
+  const anonymousClient = randomUUID();
+  const clientId = z.uuid();
   const messages: { email: string; kind: string; link: string }[] = [];
   const grants = new Map<string, { url: URL; provider: "google" | "github"; email: string }>();
   const accessTokens = new Map<string, string>();
@@ -196,22 +198,18 @@ export function accountHarness(database: DatabaseConnection, roomEvents?: RoomEv
         return response;
       },
     },
+    identifyClient: async (request: FastifyRequest) => {
+      // The test server sees all engines as loopback. Establish the browser identity
+      // before both the HTTP IP budget and the downstream auth/socket checks.
+      const client =
+        clientId.safeParse(request.cookies.neurochess_test_client).data ?? anonymousClient;
+      const address =
+        "2001:db8:" +
+        (createHash("sha256").update(client).digest("hex").slice(0, 24).match(/.{4}/g)?.join(":") ??
+          "1");
+      Object.defineProperty(request, "ip", { value: address });
+    },
     install(app: FastifyInstance) {
-      app.addHook("onRequest", async (request) => {
-        const client =
-          request.headers.cookie?.match(/(?:^|;\s*)neurochess_test_client=([a-f0-9-]+)/)?.[1] ??
-          "anonymous";
-        const address =
-          "2001:db8:" +
-          (createHash("sha256")
-            .update(client)
-            .digest("hex")
-            .slice(0, 24)
-            .match(/.{4}/g)
-            ?.join(":") ?? "1");
-        // Give isolated browser clients independent socket identities for real rate limits.
-        Object.defineProperty(request, "ip", { value: address });
-      });
       app.post("/__test__/mail", async (request, reply) => {
         const { email, kind } = z
           .object({ email: z.email(), kind: z.enum(["verification", "reset"]) })

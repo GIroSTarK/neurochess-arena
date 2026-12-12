@@ -7,6 +7,7 @@ import { expectClipboardCopy } from "./clipboard";
 import { API_ORIGIN, WEB_ORIGIN } from "./environment";
 import { expect, test } from "./fixtures";
 import { confirm, createRoom, joinRoom, room } from "./room-helpers";
+import { captureIllustration } from "./screenshots";
 import { setPseudoLocalization } from "./text-layout";
 
 const entryPath = "/rooms";
@@ -34,10 +35,12 @@ test("a returning guest can reopen the joined board from Arena and Rooms", async
       await guest.setViewportSize({ width, height: width < 768 ? 844 : 900 });
       await expect(action).toBeInViewport({ ratio: 1 });
       if (width === 390 || width === 1440) {
-        await guest.screenshot({
-          path: testInfo.outputPath(`return-${path === "/" ? "arena" : "rooms"}-${width}.png`),
-          scale: "css",
-        });
+        await captureIllustration(
+          guest,
+          testInfo,
+          `return-${path === "/" ? "arena" : "rooms"}-${width}.png`,
+          { scale: "css" },
+        );
       }
     }
     await guest.evaluate(() => {
@@ -64,7 +67,7 @@ test("waiting room keeps board-first invitation access across desktop tablet and
   for (const width of [1440, 768, 390, 320]) {
     await page.setViewportSize({ width, height: 900 });
     await expectArenaLayout(page);
-    await page.screenshot({ path: testInfo.outputPath(`waiting-${width}.png`), fullPage: true });
+    await captureIllustration(page, testInfo, `waiting-${width}.png`, { fullPage: true });
   }
   await expectArenaTransition(page);
   const play = page.getByRole("region", { name: /^Play area/ });
@@ -471,10 +474,7 @@ test("occupied slots and invalid invitations show bounded feedback", async ({
     await guest.setViewportSize({ width, height: width < 768 ? 844 : 900 });
     await expect(unavailable).toBeVisible();
     if (width === 390 || width === 1440) {
-      await guest.screenshot({
-        path: testInfo.outputPath(`unavailable-${width}.png`),
-        scale: "css",
-      });
+      await captureIllustration(guest, testInfo, `unavailable-${width}.png`, { scale: "css" });
     }
   }
   await guest.setViewportSize({ width: 320, height: 844 });

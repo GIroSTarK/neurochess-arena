@@ -31,9 +31,15 @@ export async function expectClipboardCopy(
   else await button.click();
   await expect
     .poll(() =>
-      page.evaluate((wanted) => Reflect.get(window, "acceptedClipboardWrite") === wanted, expected),
+      page.evaluate(() => typeof Reflect.get(window, "acceptedClipboardWrite") === "string"),
     )
     .toBe(true);
+  expect(
+    await page.evaluate(
+      (wanted) => Reflect.get(window, "acceptedClipboardWrite") === wanted,
+      expected,
+    ),
+  ).toBe(true);
   if (browserName !== "firefox") {
     // Native Windows clipboard readback may normalize line endings.
     // Keep invitation tokens and unrelated OS clipboard contents out of assertion reports.

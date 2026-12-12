@@ -50,13 +50,6 @@ it("recovers a private populated database and separate secrets, then reconciles 
       createDatabase(infrastructure.source.url("neurochess")),
     );
     resources.push({ name: "source harness", close: () => sourceHarness.dispose() });
-    let restoredUrl = "";
-    const targetHarness = new RoomSocketHarness(() => createDatabase(restoredUrl));
-    let targetDisposed = false;
-    resources.splice(1, 0, {
-      name: "target harness",
-      close: () => (targetDisposed ? undefined : targetHarness.dispose()),
-    });
     vi.stubGlobal("fetch", () => {
       throw new Error("OUTBOUND_NETWORK_DISABLED");
     });
@@ -214,7 +207,13 @@ it("recovers a private populated database and separate secrets, then reconciles 
       /^RESTORE_FAILED$/,
     );
     const result = await restore(restoreConfig);
-    restoredUrl = infra.target.url(result.database);
+    const restoredUrl = infra.target.url(result.database);
+    const targetHarness = new RoomSocketHarness(() => createDatabase(restoredUrl));
+    let targetDisposed = false;
+    resources.splice(1, 0, {
+      name: "target harness",
+      close: () => (targetDisposed ? undefined : targetHarness.dispose()),
+    });
     await command("age", ["-d", "-i", identityFile, secretArchive], { outputFile: secretPlain });
     const recoveredSecrets = JSON.parse(await readFile(secretPlain, "utf8")) as typeof secrets;
     await rm(secretPlain);

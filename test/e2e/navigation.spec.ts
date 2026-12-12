@@ -3,6 +3,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { createAccount } from "./account-helpers";
 import { API_ORIGIN, DISABLED_WEB_ORIGIN, WEB_ORIGIN } from "./environment";
 import { activate, expect, playMove, readSnapshot, startSandbox, test } from "./fixtures";
+import { captureIllustration } from "./screenshots";
 
 for (const source of ["/", "/sandbox"]) {
   test(`leaving ${source} never briefly announces stopped game controls`, async ({ page }) => {
@@ -61,7 +62,7 @@ test("Arena checks unfinished games without bootstrapping and links to Sandbox o
     expect(box!.x + box!.width).toBeLessThanOrEqual(width);
   }
   await page.setViewportSize(testInfo.project.use.viewport!);
-  await page.screenshot({ path: testInfo.outputPath("arena.png"), fullPage: true });
+  await captureIllustration(page, testInfo, "arena.png", { fullPage: true });
   expect(
     (await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze())
       .violations,
@@ -80,7 +81,7 @@ test("Arena checks unfinished games without bootstrapping and links to Sandbox o
   await expect(page.getByRole("heading", { name: "Sandbox", exact: true })).toBeVisible();
   await expect(sandbox).toHaveAttribute("aria-current", "page");
   await expect(arena).not.toHaveAttribute("aria-current");
-  await page.screenshot({ path: testInfo.outputPath("sandbox-navigation.png"), fullPage: true });
+  await captureIllustration(page, testInfo, "sandbox-navigation.png", { fullPage: true });
   await page.goBack();
   await expect(page).toHaveTitle("Neurochess Arena");
   await expect(arena).toHaveAttribute("aria-current", "page");
@@ -115,10 +116,7 @@ test("a disabled Sandbox is absent from navigation and direct links make no API 
   await expect(navigation.getByRole("link")).toHaveText(["Arena", "Private rooms", "History"]);
   await expect(page.getByRole("link", { name: "Sandbox", exact: true })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Open development sandbox" })).toHaveCount(0);
-  await page.screenshot({
-    path: testInfo.outputPath("arena-sandbox-disabled.png"),
-    fullPage: true,
-  });
+  await captureIllustration(page, testInfo, "arena-sandbox-disabled.png", { fullPage: true });
   apiRequests.length = 0;
   for (const path of ["/sandbox", "/sandbox/", "/sandbox/games/invalid"]) {
     await page.goto(DISABLED_WEB_ORIGIN + path);
@@ -128,7 +126,7 @@ test("a disabled Sandbox is absent from navigation and direct links make no API 
     await expect(page.getByRole("grid")).toHaveCount(0);
     await expect(page.locator("vite-error-overlay")).toHaveCount(0);
   }
-  await page.screenshot({ path: testInfo.outputPath("sandbox-unavailable.png"), fullPage: true });
+  await captureIllustration(page, testInfo, "sandbox-unavailable.png", { fullPage: true });
   expect(apiRequests).toEqual([]);
   await activate(
     page.getByRole("link", { name: "Back to Arena" }),
@@ -168,7 +166,7 @@ test("Sandbox loads on demand and keeps navigation visible while its module is p
   expect(
     apiRequests.every((path) => ["/games/unfinished", "/api/auth/get-session"].includes(path)),
   ).toBe(true);
-  await page.screenshot({ path: testInfo.outputPath("sandbox-loading.png"), fullPage: true });
+  await captureIllustration(page, testInfo, "sandbox-loading.png", { fullPage: true });
 
   loading.resolve();
   await expect(page).toHaveURL(/\/sandbox$/);

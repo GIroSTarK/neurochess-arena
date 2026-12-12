@@ -12,6 +12,7 @@ import {
   snapshot,
 } from "../test/fixtures";
 import { createHttpMock } from "../test/http";
+import { waitForRouterInitialization } from "../test/router";
 
 const session = {
   user: { id: GAME_ID, email: "private@example.com", emailVerified: true },
@@ -65,7 +66,7 @@ describe("profile route data", () => {
       });
       vi.stubGlobal("fetch", http.fetch);
       const router = setup("/account");
-      await vi.waitFor(() => expect(router.state.initialized).toBe(true));
+      await waitForRouterInitialization(router);
       const input = form({ intent: "save-profile", expectedAccount: GAME_ID, username: "Player" });
       input.append(field, input.get(field)!);
       await router.navigate("/account", { formMethod: "post", formData: input });
@@ -91,7 +92,7 @@ describe("profile route data", () => {
     });
     vi.stubGlobal("fetch", http.fetch);
     const router = setup("/account");
-    await vi.waitFor(() => expect(router.state.initialized).toBe(true));
+    await waitForRouterInitialization(router);
     const before: unknown = router.state.loaderData.account;
     expect(before).toMatchObject({ data: { profile } });
     await router.navigate("/account", {
@@ -124,7 +125,7 @@ describe("profile route data", () => {
     vi.stubGlobal("fetch", http.fetch);
     const path = `/account?returnTo=${encodeURIComponent(`/games/${GAME_ID}`)}`;
     const router = setup(path);
-    await vi.waitFor(() => expect(router.state.initialized).toBe(true));
+    await waitForRouterInitialization(router);
     await router.navigate(path, {
       formMethod: "post",
       formData: form({ intent: "save-profile", username: "Player", expectedAccount: GAME_ID }),
@@ -145,7 +146,7 @@ describe("profile route data", () => {
     });
     vi.stubGlobal("fetch", http.fetch);
     const router = setup("/account");
-    await vi.waitFor(() => expect(router.state.initialized).toBe(true));
+    await waitForRouterInitialization(router);
     await router.navigate("/account", {
       formMethod: "post",
       formData: form({ intent: "remove-avatar", expectedAccount: GAME_ID }),
@@ -167,7 +168,7 @@ describe("profile route data", () => {
     });
     vi.stubGlobal("fetch", http.fetch);
     const router = setup("/account");
-    await vi.waitFor(() => expect(router.state.initialized).toBe(true));
+    await waitForRouterInitialization(router);
     await router.fetch("profile", "account", "/account", {
       formMethod: "post",
       formData: form(input),
@@ -186,7 +187,7 @@ describe("profile route data", () => {
     });
     vi.stubGlobal("fetch", http.fetch);
     const router = setup("/account");
-    await vi.waitFor(() => expect(router.state.initialized).toBe(true));
+    await waitForRouterInitialization(router);
     const issued: unknown = router.state.loaderData.account;
     const operation = router.navigate("/account", {
       formMethod: "post",
@@ -208,7 +209,7 @@ describe("profile route data", () => {
     });
     vi.stubGlobal("fetch", http.fetch);
     const router = setup("/account");
-    await vi.waitFor(() => expect(router.state.initialized).toBe(true));
+    await waitForRouterInitialization(router);
     await router.navigate("/account", {
       formMethod: "post",
       formData: form({ intent: "sign-out", expectedAccount: OTHER_GAME_ID }),

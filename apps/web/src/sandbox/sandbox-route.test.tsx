@@ -12,7 +12,7 @@ import {
   snapshot,
 } from "../test/fixtures";
 import { createHttpMock } from "../test/http";
-import { renderApp } from "../test/render";
+import { renderApp } from "../test/render-app";
 
 const options = { apiBaseUrl: "http://localhost:3001", sandboxEnabled: true };
 const gamePath = "/sandbox/games/" + GAME_ID;

@@ -11,7 +11,7 @@ import {
   snapshot,
 } from "../test/fixtures";
 import { createHttpMock } from "../test/http";
-import { renderApp } from "../test/render";
+import { renderApp } from "../test/render-app";
 import { INVITATION, joinedRoom, roomProfile, roomSession } from "../test/rooms";
 
 const options = { apiBaseUrl: "http://localhost:3001", sandboxEnabled: false };

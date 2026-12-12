@@ -16,6 +16,7 @@ import {
   test,
 } from "./fixtures";
 import { createRoom, joinRoom } from "./room-helpers";
+import { captureIllustration } from "./screenshots";
 
 test("long history stays inside the inspector above the next action across the arena transition", async ({
   page,
@@ -123,7 +124,7 @@ for (const mode of ["ai", "human", "room"] as const) {
       await expect(action).toBeFocused();
       await expect(action).toBeInViewport();
       await page.evaluate(() => window.scrollTo(0, 0));
-      await page.screenshot({ path: testInfo.outputPath(`${mode}-${width}.png`), fullPage: true });
+      await captureIllustration(page, testInfo, `${mode}-${width}.png`, { fullPage: true });
     }
 
     const trigger = page.getByRole("button", { name: /^View White identity:/ });
@@ -292,7 +293,7 @@ test("keeps live status above the board and game controls below it", async ({ pa
     expect(Math.abs((await bounds(pause)).top - (await bounds(abort)).top)).toBeLessThan(1);
   }
   await activate(title, touch);
-  await page.screenshot({ path: testInfo.outputPath("live.png"), fullPage: true });
+  await captureIllustration(page, testInfo, "live.png", { fullPage: true });
   await activate(pause, touch);
   await expect(page.getByRole("heading", { name: /^Game paused ·/ })).toBeVisible();
   const resume = page.getByRole("button", { name: "Resume", exact: true });
@@ -301,8 +302,9 @@ test("keeps live status above the board and game controls below it", async ({ pa
   expect(Math.abs((await bounds(board)).top - initial.top)).toBeLessThan(1);
   expect(Math.abs((await bounds(controls)).top - beforeControls.top)).toBeLessThan(1);
   expect(Math.abs((await bounds(history)).top - beforeHistory.top)).toBeLessThan(1);
-  await page.screenshot({ path: testInfo.outputPath("paused.png"), fullPage: true });
-  await controls.screenshot({ path: testInfo.outputPath("paused-toolbar.png") });
+  await captureIllustration(page, testInfo, "paused.png", { fullPage: true });
+  await expect(controls).toBeVisible();
+  await captureIllustration(controls, testInfo, "paused-toolbar.png");
   await activate(flip, touch);
   await expect(board).toHaveAttribute("data-orientation", "black");
   await expect(square(page, "h1")).toHaveAccessibleName(/h1: White rook/);

@@ -15,6 +15,7 @@ import {
   startSandbox,
   test,
 } from "./fixtures";
+import { captureIllustration } from "./screenshots";
 import { expectUnbrokenWords } from "./text-layout";
 
 const promotionApproach = ["a2a4", "h7h5", "a4a5", "h5h4", "a5a6", "h4h3", "a6b7", "h3g2"];
@@ -57,9 +58,9 @@ test("preserves lifecycle keyboard focus through pending commands without steali
       }
       await expect.poll(actionFrames).toEqual(initialFrames);
       if (index === 0) {
-        await page
-          .getByRole("group", { name: "Game controls" })
-          .screenshot({ path: testInfo.outputPath("controls-pending.png") });
+        const controls = page.getByRole("group", { name: "Game controls" });
+        await expect(controls).toBeVisible();
+        await captureIllustration(controls, testInfo, "controls-pending.png");
       }
       await page.keyboard.press("Enter");
       await page.keyboard.press("Space");
@@ -127,7 +128,7 @@ test("creates, recovers, completes, replays and exports a private game", async (
   });
   expect(restored.pgn).toContain("Qh4#");
   expect(restored.pgn.trim().endsWith("0-1")).toBe(true);
-  await page.screenshot({ path: testInfo.outputPath("checkmate.png"), fullPage: true });
+  await captureIllustration(page, testInfo, "checkmate.png", { fullPage: true });
   await expect(page.getByRole("button", { name: "First", exact: true })).toBeEnabled();
   await activate(page.getByRole("button", { name: "First", exact: true }), touch);
   await expect(page.getByRole("grid")).toHaveAttribute(
@@ -233,7 +234,7 @@ test("promotes both colors from the standard position with modal cancellation an
     );
   expect(choices.every((choice) => choice.width >= 44 && choice.height >= 44)).toBe(true);
   if (touch) expect(new Set(choices.map((choice) => choice.top)).size).toBe(2);
-  await page.screenshot({ path: testInfo.outputPath("promotion.png"), fullPage: true });
+  await captureIllustration(page, testInfo, "promotion.png", { fullPage: true });
   for (const enlarged of [false, true]) {
     await page.evaluate((enlarged) => {
       document.documentElement.style.fontSize = enlarged ? "200%" : "";
@@ -260,10 +261,7 @@ test("promotes both colors from the standard position with modal cancellation an
         await expect(choice).toBeInViewport();
       }
       if (width === 320 && enlarged) {
-        await page.screenshot({
-          path: testInfo.outputPath("promotion-320-enlarged.png"),
-          fullPage: true,
-        });
+        await captureIllustration(page, testInfo, "promotion-320-enlarged.png", { fullPage: true });
       }
     }
   }
@@ -376,7 +374,7 @@ test("confirms both resignation colors and abortion with accessible cancellation
       await expect(dialog).toHaveAccessibleDescription(
         "This ends the game without awarding a win or loss. Its moves remain available for replay and PGN export during your guest session.",
       );
-      await page.screenshot({ path: testInfo.outputPath("sandbox-abort.png") });
+      await captureIllustration(page, testInfo, "sandbox-abort.png");
     }
     await page.keyboard.press("Shift+Tab");
     await expect(dialog.getByRole("button", { name: ending.confirm })).toBeFocused();

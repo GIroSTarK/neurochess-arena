@@ -4,6 +4,7 @@ import type { Page } from "@playwright/test";
 import { observeCredentialPrivacy } from "./credential-privacy";
 import { API_ORIGIN, DISABLED_WEB_ORIGIN, WEB_ORIGIN } from "./environment";
 import { expect, startSandbox, submitGame, test } from "./fixtures";
+import { captureIllustration } from "./screenshots";
 import { expectSelectArrowSpacing } from "./select-controls";
 import { expectUnbrokenWords, setPseudoLocalization } from "./text-layout";
 
@@ -63,8 +64,7 @@ test("stacked AI seats keep independent mounted fields through Done, Edit and de
     await start.evaluate((button) => button.getBoundingClientRect().top + scrollY),
   ).toBeLessThan(before);
   await page.evaluate(() => window.scrollTo(0, 0));
-  await page.screenshot({
-    path: testInfo.outputPath("setup-summaries-390.png"),
+  await captureIllustration(page, testInfo, "setup-summaries-390.png", {
     fullPage: true,
     scale: "css",
   });
@@ -120,8 +120,7 @@ test("stacked AI seats keep independent mounted fields through Done, Edit and de
   expect(whiteBox.width).toBeCloseTo(blackBox.width, 0);
   await black.getByText("Advanced parameters", { exact: true }).click();
   await page.evaluate(() => window.scrollTo(0, 0));
-  await page.screenshot({
-    path: testInfo.outputPath("setup-columns-1440.png"),
+  await captureIllustration(page, testInfo, "setup-columns-1440.png", {
     fullPage: true,
     scale: "css",
   });
@@ -144,7 +143,7 @@ test("model discovery groups results by capability and keeps unavailable models 
   await input.click();
   const list = white.getByRole("listbox", { name: "Model", exact: true });
   const options = list.getByRole("option");
-  await page.screenshot({ path: testInfo.outputPath("model-catalog.png") });
+  await captureIllustration(page, testInfo, "model-catalog.png");
   await expect(options).toHaveText([
     /^Model A /,
     /^Long test model /,
@@ -248,7 +247,7 @@ test("setup selects share arrow spacing and revealing a key preserves field widt
   await expect(input).toHaveAttribute("type", "text");
   expect((await input.boundingBox())!.width).toBeCloseTo(inputBefore!.width, 1);
   expect((await hide.boundingBox())!.width).toBeCloseTo(revealBefore!.width, 1);
-  await page.screenshot({ path: testInfo.outputPath("setup-revealed-key.png"), fullPage: true });
+  await captureIllustration(page, testInfo, "setup-revealed-key.png", { fullPage: true });
   await hide.press("Space");
   await expect(input).toHaveAttribute("type", "password");
   expect((await input.boundingBox())!.width).toBeCloseTo(inputBefore!.width, 1);
@@ -364,7 +363,7 @@ test("model results overlay the form without moving the selection, parameters or
     document.documentElement.style.fontSize = "100%";
   });
   await input.click();
-  await page.screenshot({ path: testInfo.outputPath("model-overlay.png"), fullPage: true });
+  await captureIllustration(page, testInfo, "model-overlay.png", { fullPage: true });
 });
 
 test("setup uses protected discovery and hands off an independently configured game", async ({
@@ -425,7 +424,7 @@ test("setup uses protected discovery and hands off an independently configured g
   await expect(start).toBeDisabled();
   await expect(start).toHaveAccessibleDescription("Black needs 16–4096 output tokens.");
   await start.scrollIntoViewIfNeeded();
-  await page.screenshot({ path: testInfo.outputPath("setup-output-limit.png"), scale: "css" });
+  await captureIllustration(page, testInfo, "setup-output-limit.png", { scale: "css" });
   await tokens.fill("512");
   await tokens.press("Tab");
   await expect(page.getByRole("button", { name: "Start game" })).toHaveAttribute(
@@ -433,7 +432,7 @@ test("setup uses protected discovery and hands off an independently configured g
     "false",
   );
   expect((await new AxeBuilder({ page }).include("#arena-setup").analyze()).violations).toEqual([]);
-  await page.screenshot({ path: testInfo.outputPath("setup-ready.png"), fullPage: true });
+  await captureIllustration(page, testInfo, "setup-ready.png", { fullPage: true });
   await expectPrivate();
   const { details: game } = await submitGame(page);
   await expect(page.getByRole("status")).toContainText("Handoff received");
@@ -576,5 +575,5 @@ test("setup reflows at all reference widths with expanded text, long names and v
     !testInfo.project.use.isMobile ? { width: 1440, height: 1080 } : { width: 390, height: 844 },
   );
   await page.evaluate(() => window.scrollTo(0, 0));
-  await page.screenshot({ path: testInfo.outputPath("setup-layout.png"), fullPage: true });
+  await captureIllustration(page, testInfo, "setup-layout.png", { fullPage: true });
 });

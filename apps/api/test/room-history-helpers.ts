@@ -1,22 +1,29 @@
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 
 import { createGame } from "@neurochess/chess";
-import { games } from "@neurochess/database";
-import { inArray } from "drizzle-orm";
 
-import { integrationDatabase } from "../../../test/database.js";
 import { positionOf, transportSnapshot } from "../src/games/command-persistence.js";
 import { createGameService } from "../src/games/service.js";
+import type { Principal } from "../src/identity/principal.js";
 
 import { AccountGameHarness } from "./account-game-helpers.js";
-import { FOOLS_MATE } from "./helpers.js";
+import { FOOLS_MATE, type TestApi } from "./helpers.js";
 
 export class RoomHistoryHarness extends AccountGameHarness {
-  private readonly roomIds: string[] = [];
+  async waitingRoom(ownerColor: "white" | "black" = "white") {
+    const api = await this.createAuthenticatedApi();
+    const owner = await this.account(api);
+    const digest = randomBytes(32).toString("hex");
+    const room = await this.seedRoom(api, owner.principal.userId, ownerColor, {
+      state: "waiting",
+      digest,
+    });
+    return { api, owner, digest, ...room };
+  }
 
   async room(
     options: {
-      state?: "active" | "waiting" | "completed" | "aborted";
+      state?: "active" | "completed" | "aborted";
       guest?: boolean;
       ownerColor?: "white" | "black";
     } = {},
@@ -24,10 +31,24 @@ export class RoomHistoryHarness extends AccountGameHarness {
     const api = await this.createAuthenticatedApi();
     const owner = await this.account(api);
     const opponent = options.guest ? await this.guest(api) : await this.account(api);
-    const ownerColor = options.ownerColor ?? "white";
-    const state = options.state ?? "completed";
+    const room = await this.seedRoom(api, owner.principal.userId, options.ownerColor ?? "white", {
+      state: options.state ?? "completed",
+      opponent: opponent.principal,
+    });
+    return { api, owner, opponent, ...room };
+  }
+
+  private async seedRoom(
+    api: TestApi,
+    ownerId: string,
+    ownerColor: "white" | "black",
+    room:
+      | { state: "waiting"; digest: string }
+      | { state: "active" | "completed" | "aborted"; opponent: Principal },
+  ) {
+    const { state } = room;
     const gameId = randomUUID();
-    this.roomIds.push(gameId);
+    this.roomIds.add(gameId);
     const domain = createGame();
     domain.start();
     if (state === "waiting") domain.pause();
@@ -38,7 +59,7 @@ export class RoomHistoryHarness extends AccountGameHarness {
       await tx.insertGame(
         {
           id: gameId,
-          ownerUserId: owner.principal.userId,
+          ownerUserId: ownerId,
           mode: "human_vs_human",
           ...positionOf(snapshot),
         },
@@ -47,12 +68,12 @@ export class RoomHistoryHarness extends AccountGameHarness {
           color,
           seatType: "human",
           ...(color === ownerColor
-            ? { userId: owner.principal.userId }
+            ? { userId: ownerId }
             : state === "waiting"
               ? {}
-              : opponent.principal.kind === "account"
-                ? { userId: opponent.principal.userId }
-                : { guestSessionId: opponent.principal.guestSessionId }),
+              : room.opponent.kind === "account"
+                ? { userId: room.opponent.userId }
+                : { guestSessionId: room.opponent.guestSessionId }),
         })),
       );
       await tx.insertRoom({
@@ -60,7 +81,7 @@ export class RoomHistoryHarness extends AccountGameHarness {
         ownerColor,
         state: state === "waiting" ? "waiting" : "joined",
         joinedAt: state === "waiting" ? null : new Date(),
-        invitationDigest: state === "waiting" ? gameId.replaceAll("-", "").repeat(2) : null,
+        invitationDigest: state === "waiting" ? room.digest : null,
       });
       for (const move of snapshot.moves) {
         const commandId = randomUUID();
@@ -69,18 +90,6 @@ export class RoomHistoryHarness extends AccountGameHarness {
       }
     });
     const service = createGameService(api.repository, { nodeEnv: "test", sandboxEnabled: false });
-    return { api, owner, opponent, snapshot, service };
-  }
-
-  override async dispose() {
-    const db = integrationDatabase();
-    try {
-      if (this.roomIds.length) {
-        await db.db.delete(games).where(inArray(games.id, this.roomIds.splice(0)));
-      }
-    } finally {
-      await db.close();
-      await super.dispose();
-    }
+    return { snapshot, service };
   }
 }

@@ -7,6 +7,7 @@ import { createAccount } from "./account-helpers";
 import { expectArenaLayout } from "./arena-layout";
 import { activate, expect, square, startSandbox, test } from "./fixtures";
 import { expectRenderedContrast } from "./rendered-contrast";
+import { captureIllustration } from "./screenshots";
 import { setPseudoLocalization } from "./text-layout";
 
 async function tabTo(page: Page, target: Locator) {
@@ -165,7 +166,7 @@ test("keyboard account, setup, key recovery, replay, export and history form one
     page.getByRole("table", { name: "Evaluation values" }).getByRole("button").first(),
   ).toBeFocused();
   await expectRenderedContrast(page);
-  await page.screenshot({ path: testInfo.outputPath("keyboard-replay.png"), fullPage: true });
+  await captureIllustration(page, testInfo, "keyboard-replay.png", { fullPage: true });
   expect(
     (
       await new AxeBuilder({ page })
@@ -390,10 +391,7 @@ test("supports keyboard inspection in both orientations, reflow, and enlarged lo
   for (const width of touch ? [320, 390] : [320, 390, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 1000 });
     await expectArenaLayout(page);
-    await page.screenshot({
-      path: testInfo.outputPath("layout-" + width + ".png"),
-      fullPage: true,
-    });
+    await captureIllustration(page, testInfo, "layout-" + width + ".png", { fullPage: true });
   }
   await page.emulateMedia({ reducedMotion: "reduce" });
   const animations = await page
@@ -411,10 +409,10 @@ test("supports keyboard inspection in both orientations, reflow, and enlarged lo
   await page.setViewportSize({ width: 320, height: 900 });
   await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
   await expectArenaLayout(page);
-  await page.screenshot({ path: testInfo.outputPath("text-200-percent.png"), fullPage: true });
+  await captureIllustration(page, testInfo, "text-200-percent.png", { fullPage: true });
   await setPseudoLocalization(page, true);
   await expectArenaLayout(page);
-  await page.screenshot({ path: testInfo.outputPath("expanded-translation.png"), fullPage: true });
+  await captureIllustration(page, testInfo, "expanded-translation.png", { fullPage: true });
   const accessibility = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
     .analyze();

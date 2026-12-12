@@ -332,6 +332,7 @@ describe("private discovery, replay and PGN", () => {
     const owner = await harness.guest(api);
     const intruder = await harness.guest(api);
     const current = await play(api, owner, await createSandbox(api, owner), FOOLS_MATE);
+    const disabled = await harness.createApi({ sandboxEnabled: false });
     for (const path of [
       "/games/" + current.gameId,
       "/games/" + current.gameId + "/replay",
@@ -342,7 +343,6 @@ describe("private discovery, replay and PGN", () => {
       expect(denied.json()).not.toHaveProperty("currentSnapshot");
       expect(denied.body).not.toContain(current.fen);
       expect((await api.app.inject({ method: "GET", url: path })).statusCode).toBe(401);
-      const disabled = await harness.createApi({ sandboxEnabled: false });
       expect((await get(disabled, owner, path)).statusCode).toBe(404);
     }
     expect((await send(api, intruder, control(current, { action: "abort" }))).statusCode).toBe(404);

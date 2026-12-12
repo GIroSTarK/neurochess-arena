@@ -73,7 +73,7 @@ it("rolls back shared abort, access, slots and account cascades after a late tra
 });
 
 it("rechecks account deletion expiry after the shared gate wait without removing data", async () => {
-  const { api, owner, snapshot, service } = await harness.room({ state: "waiting" });
+  const { api, owner, snapshot, service } = await harness.waitingRoom();
   let pending: ReturnType<typeof harness.post> | undefined;
   await api.repository.write(async (tx) => {
     await tx.lockSharedRooms();

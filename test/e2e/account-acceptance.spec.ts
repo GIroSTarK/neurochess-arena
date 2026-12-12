@@ -12,6 +12,7 @@ import { configureCredential, saveCredential, startCredentialGame } from "./cred
 import { observeCredentialPrivacy } from "./credential-privacy";
 import { API_ORIGIN, WEB_ORIGIN } from "./environment";
 import { expect, readSnapshot, test } from "./fixtures";
+import { captureIllustration } from "./screenshots";
 
 async function signIn(page: Page, account: { email: string; password: string }) {
   await page.goto(WEB_ORIGIN + "/auth/sign-in");
@@ -191,8 +192,7 @@ for (const mode of ["ai_vs_ai", "ai_vs_human"] as const) {
       expect(stream).not.toBeNull();
       expect(await streamText(stream)).toBe(canonical.pgn);
       await originalPrivacy();
-      await page.screenshot({
-        path: testInfo.outputPath(`${mode}-cross-device-result.png`),
+      await captureIllustration(page, testInfo, `${mode}-cross-device-result.png`, {
         fullPage: true,
       });
     } finally {

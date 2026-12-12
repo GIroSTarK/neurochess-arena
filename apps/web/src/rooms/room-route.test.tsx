@@ -13,7 +13,7 @@ import {
   snapshot,
 } from "../test/fixtures";
 import { createHttpMock as createBaseHttpMock, type HttpRoutes } from "../test/http";
-import { renderApp } from "../test/render";
+import { renderApp } from "../test/render-app";
 import { INVITATION, joinedRoom, roomProfile, roomSession, waitingRoom } from "../test/rooms";
 
 const configuration = {

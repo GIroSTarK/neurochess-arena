@@ -22,7 +22,7 @@ import {
 } from "../src/index.js";
 
 let database: DatabaseConnection;
-const guestIds: string[] = [];
+const testGuestIds: string[] = [];
 
 beforeAll(() => {
   database = integrationDatabase();
@@ -30,16 +30,18 @@ beforeAll(() => {
 afterAll(async () => {
   await database.close();
 });
-afterEach(async () => {
+afterEach(() => cleanupGuests(testGuestIds));
+
+async function cleanupGuests(guestIds: string[]) {
   if (guestIds.length === 0) return;
   await database.db.transaction(async (tx) => {
     await tx.delete(games).where(inArray(games.ownerGuestSessionId, guestIds));
     await tx.delete(guestSessions).where(inArray(guestSessions.id, guestIds));
   });
   guestIds.length = 0;
-});
+}
 
-async function guest() {
+async function guest(guestIds = testGuestIds) {
   const result = await createGameRepository(database).createGuest(
     createHash("sha256").update(randomUUID()).digest("hex"),
     3600,
@@ -60,8 +62,8 @@ function gameValues(ownerGuestSessionId: string): NewGame {
   };
 }
 
-async function game() {
-  const owner = await guest();
+async function game(guestIds = testGuestIds) {
+  const owner = await guest(guestIds);
   const [created] = await database.db.insert(games).values(gameValues(owner.id)).returning();
   if (!created) throw new Error("Fixture insertion failed");
   return { ...created, ownerGuestSessionId: owner.id };
@@ -79,8 +81,8 @@ function moveValues(gameId: string): NewMove {
   };
 }
 
-async function aiTurn() {
-  const created = await game();
+async function aiTurn(guestIds = testGuestIds) {
+  const created = await game(guestIds);
   const [turn] = await database.db
     .insert(aiTurns)
     .values({ gameId: created.id, ply: 1, color: "white", attemptCount: 1 })
@@ -89,8 +91,8 @@ async function aiTurn() {
   return turn;
 }
 
-async function invocation(outcome: "accepted" | "in_flight" = "accepted") {
-  const turn = await aiTurn();
+async function invocation(outcome: "accepted" | "in_flight" = "accepted", guestIds = testGuestIds) {
+  const turn = await aiTurn(guestIds);
   const [attempt] = await database.db
     .insert(modelInvocations)
     .values({
@@ -110,8 +112,8 @@ async function invocation(outcome: "accepted" | "in_flight" = "accepted") {
   return { turn, attempt };
 }
 
-async function aiParticipant() {
-  const created = await game();
+async function aiParticipant(guestIds = testGuestIds) {
+  const created = await game(guestIds);
   const [seat] = await database.db
     .insert(gameParticipants)
     .values({
@@ -363,7 +365,7 @@ describe("reviewed PostgreSQL migration and structural constraints", () => {
       column: gameParticipants.parameters,
       constraint: "game_participants_parameters_check",
       nullable: true,
-      create: async () => (await aiParticipant()).seat.id,
+      create: async (guestIds: string[]) => (await aiParticipant(guestIds)).seat.id,
     },
     {
       name: "invocation effective parameters",
@@ -371,9 +373,13 @@ describe("reviewed PostgreSQL migration and structural constraints", () => {
       column: modelInvocations.effectiveParameters,
       constraint: "model_invocations_parameters_check",
       nullable: false,
-      create: async () => (await invocation()).attempt.id,
+      create: async (guestIds: string[]) => (await invocation("accepted", guestIds)).attempt.id,
     },
   ])("$name", ({ table, column, constraint, nullable, create }) => {
+    const rejectionGuestIds: string[] = [];
+    let rejectionRowId: string | undefined;
+    afterAll(() => cleanupGuests(rejectionGuestIds));
+
     async function declaredCheck(json: string | null) {
       const check = getTableConfig(table).checks.find((check) => check.name === constraint);
       if (!check) throw new Error(`Missing constraint: ${constraint}`);
@@ -404,7 +410,7 @@ describe("reviewed PostgreSQL migration and structural constraints", () => {
       { name: "512-byte object", json: `{"temperature": 0.${"0".repeat(492)}1}` },
     ])("accepts $name in the declaration and migrated table", async ({ json }) => {
       expect(await declaredCheck(json)).toEqual([{ valid: true }]);
-      const id = await create();
+      const id = await create(testGuestIds);
       await database.db.execute(sql`
         update ${table} set ${sql.identifier(column.name)} = ${json}::jsonb where id = ${id}
       `);
@@ -454,12 +460,18 @@ describe("reviewed PostgreSQL migration and structural constraints", () => {
       { name: "513-byte object", json: `{"temperature": 0.${"0".repeat(493)}1}` },
     ])("rejects $name in the declaration and migrated table", async ({ json }) => {
       expect(await declaredCheck(json)).toEqual([{ valid: false }]);
-      const id = await create();
+      rejectionRowId ??= await create(rejectionGuestIds);
+      const id = rejectionRowId;
       const before = await database.db.execute(sql`select * from ${table} where id = ${id}`);
+      expect(before.rows).toHaveLength(1);
       await expect(
-        database.db.execute(sql`
-          update ${table} set ${sql.identifier(column.name)} = ${json}::jsonb where id = ${id}
-        `),
+        database.db.transaction(async (tx) => {
+          await tx.execute(sql`
+            update ${table} set ${sql.identifier(column.name)} = ${json}::jsonb where id = ${id}
+          `);
+          // Roll back even if a broken constraint allows a write to the shared row.
+          throw new Error("Unexpectedly accepted invalid parameters");
+        }),
       ).rejects.toMatchObject({ cause: { code: "23514", constraint } });
       expect(
         (await database.db.execute(sql`select * from ${table} where id = ${id}`)).rows,
@@ -481,7 +493,7 @@ describe("reviewed PostgreSQL migration and structural constraints", () => {
           .returning();
         expect(seat?.parameters).toBeNull();
       } else {
-        const id = await create();
+        const id = await create(testGuestIds);
         await expect(
           database.db.execute(sql`
             update ${table} set ${sql.identifier(column.name)} = null where id = ${id}

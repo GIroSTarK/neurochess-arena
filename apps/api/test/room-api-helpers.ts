@@ -3,35 +3,18 @@ import {
   roomIssuedResponseSchema,
   roomViewSchema,
 } from "@neurochess/contracts";
-import { games } from "@neurochess/database";
-import { inArray } from "drizzle-orm";
 import { expect } from "vitest";
 
 import { AccountGameHarness } from "./account-game-helpers.js";
 import type { TestApi } from "./helpers.js";
 
 export class RoomApiHarness extends AccountGameHarness {
-  private readonly roomIds = new Set<string>();
-
   override async post(api: TestApi, cookie: string, url: string, payload: object) {
     const response = await super.post(api, cookie, url, payload);
     if (url === "/rooms" && response.statusCode === 200) {
       this.roomIds.add(roomIssuedResponseSchema.parse(response.json()).room.snapshot.gameId);
     }
     return response;
-  }
-
-  override async dispose() {
-    const database = this.openDatabase();
-    try {
-      if (this.roomIds.size) {
-        await database.db.delete(games).where(inArray(games.id, [...this.roomIds]));
-      }
-      this.roomIds.clear();
-    } finally {
-      await database.close();
-      await super.dispose();
-    }
   }
 
   async operation(api: TestApi, cookie: string) {

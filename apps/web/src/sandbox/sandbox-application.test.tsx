@@ -16,7 +16,7 @@ import {
 } from "../test/fixtures";
 import { createHttpMock, type HttpRoutes } from "../test/http";
 import { square, squaresOnBoard } from "../test/queries";
-import { renderApp } from "../test/render";
+import { renderApp } from "../test/render-app";
 
 let http: ReturnType<typeof createHttpMock>;
 

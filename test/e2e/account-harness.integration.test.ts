@@ -26,7 +26,12 @@ let app: Awaited<ReturnType<typeof buildApp>>;
 beforeEach(async () => {
   database = integrationDatabase();
   fixture = accountHarness(database);
-  app = await buildApp({ readiness: database, webOrigin: WEB_ORIGIN, auth: fixture.auth });
+  app = await buildApp({
+    readiness: database,
+    webOrigin: WEB_ORIGIN,
+    auth: fixture.auth,
+    beforeRequestLimits: fixture.identifyClient,
+  });
   fixture.install(app);
 });
 afterEach(async () => {
@@ -46,6 +51,24 @@ afterEach(async () => {
 });
 const post = (path: string, payload: object) =>
   app.inject({ method: "POST", url: path, headers: { origin: WEB_ORIGIN }, payload });
+
+it("keeps real invitation limits per browser client even when contexts share loopback", async () => {
+  app.post("/rooms/invitations/resolve", async () => ({ status: "ok" }));
+  const resolve = (client: string) =>
+    app.inject({
+      method: "POST",
+      url: "/rooms/invitations/resolve",
+      headers: { cookie: `neurochess_test_client=${client}`, origin: WEB_ORIGIN },
+    });
+  const first = randomUUID();
+  for (let i = 0; i < 30; i++) expect((await resolve(first)).statusCode).toBe(200);
+  expect((await resolve(first)).statusCode).toBe(429);
+  expect((await resolve(randomUUID())).statusCode).toBe(200);
+  expect((await resolve(first)).statusCode).toBe(429);
+  for (let i = 0; i < 30; i++) expect((await resolve("")).statusCode).toBe(200);
+  expect((await resolve("malformed")).statusCode).toBe(429);
+});
+
 async function existingAccount() {
   const api = await external.createAuthenticatedApi();
   const account = await external.account(api);

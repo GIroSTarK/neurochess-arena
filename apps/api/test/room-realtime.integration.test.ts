@@ -158,7 +158,7 @@ describe("room transport resource boundaries", () => {
     let hold = false;
     const entered = Promise.withResolvers<void>();
     const release = Promise.withResolvers<void>();
-    const { api, owner } = await harness.room("white", {
+    const api = await harness.createAuthenticatedApi({
       roomRealtimeLimits: { handshakeMs: 200 },
       repository: (repository) => ({
         ...repository,
@@ -179,6 +179,7 @@ describe("room transport resource boundaries", () => {
           ),
       }),
     });
+    const owner = await harness.account(api);
     const url = await address(api);
     hold = true;
     const socket = new WebSocket(url, { headers: { cookie: owner.cookie, origin: WEB_ORIGIN } });
@@ -453,7 +454,8 @@ describe("private room realtime delivery", () => {
   );
 
   it("rejects absent/foreign Origin, missing authority, incomplete profiles and secret-bearing URLs", async () => {
-    const { api, owner } = await harness.room();
+    const api = await harness.createAuthenticatedApi();
+    const owner = await harness.account(api);
     for (const origin of [undefined, "null", WEB_ORIGIN + ".evil", "https://localhost:5173"]) {
       expect(await rejectedUpgrade(api, owner.cookie, origin)).toBe(403);
     }
@@ -490,7 +492,8 @@ describe("private room realtime delivery", () => {
     },
     { protocol: 1, type: "move", move: "e2e4" },
   ])("closes on invalid subscription %# without echoing payloads", async (message) => {
-    const { api, owner } = await harness.room();
+    const api = await harness.createAuthenticatedApi();
+    const owner = await harness.account(api);
     const client = await connect(api, owner.cookie);
     client.send(message);
     expect(await client.next()).toEqual({ protocol: 1, type: "error", code: "INVALID_MESSAGE" });
@@ -498,7 +501,8 @@ describe("private room realtime delivery", () => {
   });
 
   it("closes malformed and oversized frames", async () => {
-    const { api, owner } = await harness.room();
+    const api = await harness.createAuthenticatedApi();
+    const owner = await harness.account(api);
     const invalid = await connect(api, owner.cookie);
     invalid.socket.send("{not json secret");
     expect(await invalid.next()).toEqual({ protocol: 1, type: "error", code: "INVALID_MESSAGE" });

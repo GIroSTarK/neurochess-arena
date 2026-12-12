@@ -5,6 +5,7 @@ import { configureCredential, saveCredential } from "./credential-helpers";
 import { API_ORIGIN, WEB_ORIGIN } from "./environment";
 import { expect, submitGame, test } from "./fixtures";
 import { confirm, createRoom } from "./room-helpers";
+import { captureIllustration } from "./screenshots";
 import { expectUnbrokenWords, setPseudoLocalization } from "./text-layout";
 
 async function inspectLayouts(
@@ -82,11 +83,7 @@ async function inspectLayouts(
       }
     }
   }
-  await page.screenshot({
-    path: info.outputPath(`${flow}-expanded.png`),
-    fullPage: true,
-    scale: "css",
-  });
+  await captureIllustration(page, info, `${flow}-expanded.png`, { fullPage: true, scale: "css" });
   await setPseudoLocalization(page, false);
   await page.evaluate(() => (document.documentElement.style.fontSize = "100%"));
 }

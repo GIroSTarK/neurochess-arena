@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppNavigation } from "../shell/app-navigation";
 import { GAME_ID, jsonResponse, requestPath, snapshot } from "../test/fixtures";
 import { createHttpMock } from "../test/http";
-import { renderApp } from "../test/render";
+import { renderApp } from "../test/render-app";
 
 function visit(path: string, sandboxEnabled: boolean) {
   return renderApp(

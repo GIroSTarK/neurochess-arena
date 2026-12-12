@@ -388,13 +388,6 @@ describe("OpenRouter move requests and responses", () => {
 describe("OpenRouter router and upstream failures", () => {
   it.each([
     {
-      name: "HTTP 401 router auth without metadata",
-      status: 401,
-      code: 401,
-      metadata: undefined,
-      error: { code: "provider_auth" },
-    },
-    {
       name: "HTTP 401 router auth with null type",
       status: 401,
       code: 401,

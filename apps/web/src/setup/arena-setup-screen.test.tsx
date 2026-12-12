@@ -19,7 +19,7 @@ import {
   requestPath,
   snapshot,
 } from "../test/fixtures";
-import { renderRouteScreen } from "../test/render";
+import { renderRouteScreen } from "../test/render-route-screen";
 
 import { ArenaSetupScreen } from "./arena-setup-screen";
 

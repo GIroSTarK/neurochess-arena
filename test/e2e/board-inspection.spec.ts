@@ -1,4 +1,5 @@
 import { activate, expect, startSandbox, test } from "./fixtures";
+import { captureIllustration } from "./screenshots";
 
 test("sandbox preserves board inspection and keyboard order through live and replay", async ({
   page,
@@ -46,7 +47,7 @@ test("sandbox preserves board inspection and keyboard order through live and rep
   await expect(flip).toHaveAccessibleDescription("White at bottom");
   await expect(instructions).toBeVisible();
   await page.evaluate(() => window.scrollTo(0, 0));
-  await page.screenshot({ path: testInfo.outputPath("live-inspection.png"), fullPage: true });
+  await captureIllustration(page, testInfo, "live-inspection.png", { fullPage: true });
 
   await activate(page.getByRole("button", { name: "Abort game" }), touch);
   await activate(page.getByRole("dialog").getByRole("button", { name: "Stop game" }), touch);
@@ -76,7 +77,7 @@ test("sandbox preserves board inspection and keyboard order through live and rep
   await expect(board).toHaveAttribute("data-fen", fen!);
   await expect(instructions).toBeVisible();
   await page.evaluate(() => window.scrollTo(0, 0));
-  await page.screenshot({ path: testInfo.outputPath("replay-inspection.png"), fullPage: true });
+  await captureIllustration(page, testInfo, "replay-inspection.png", { fullPage: true });
   await page.keyboard.press("Tab");
   await expect(help).toBeFocused();
   await page.keyboard.press("Space");

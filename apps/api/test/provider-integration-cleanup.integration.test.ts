@@ -55,6 +55,7 @@ it("cleans a failed provider case, including pending HTTP work, without deleting
               .from(aiTurns)
               .where(eq(aiTurns.gameId, initial.gameId));
             expect(turns).toHaveLength(2);
+            expect(api.database.poolStats().total).toBeGreaterThan(0);
             expect(
               await api.database.db
                 .select()
@@ -81,9 +82,8 @@ it("cleans a failed provider case, including pending HTTP work, without deleting
     await expect(api.app.inject({ method: "GET", url: "/games/unfinished" })).rejects.toMatchObject(
       { code: "FST_ERR_REOPENED_CLOSE_SERVER" },
     );
-    await expect(api.database.check()).rejects.toThrow(
-      "Cannot use a pool after calling end on the pool",
-    );
+    expect(api.database.poolStats()).toEqual({ total: 0, waiting: 0 });
+    await expect(api.database.check()).rejects.toThrow(Error);
     const db = survivor.api.database.db;
     const deleted = await Promise.all([
       db.select().from(guestSessions).where(eq(guestSessions.id, guestId)),

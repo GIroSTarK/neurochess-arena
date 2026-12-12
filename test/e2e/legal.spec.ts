@@ -2,6 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 
 import { API_ORIGIN, WEB_ORIGIN } from "./environment";
 import { expect, test } from "./fixtures";
+import { captureIllustration } from "./screenshots";
 
 for (const [path, title] of [
   ["/privacy.html", "Privacy Policy"],
@@ -81,7 +82,7 @@ for (const [path, title] of [
     await page.setViewportSize(testInfo.project.use.viewport!);
     await page.getByRole("heading", { level: 1 }).click();
     await page.evaluate(() => window.scrollTo(0, 0));
-    await page.screenshot({ path: testInfo.outputPath(path.slice(1) + ".png"), fullPage: true });
+    await captureIllustration(page, testInfo, path.slice(1) + ".png", { fullPage: true });
   });
 }
 

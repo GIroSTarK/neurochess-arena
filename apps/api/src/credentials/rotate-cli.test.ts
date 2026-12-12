@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { execFile, type ExecFileException } from "node:child_process";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -6,18 +6,35 @@ import { fileURLToPath } from "node:url";
 
 import { expect, it } from "vitest";
 
+const canary = "secret-canary-never-print";
+const cli = new URL("./rotate-cli.ts", import.meta.url);
+
+function runCli(args: string[]) {
+  return new Promise<{ status: ExecFileException["code"]; stdout: string; stderr: string }>(
+    (resolve) => {
+      execFile(
+        process.execPath,
+        ["--import", "tsx", ...args],
+        {
+          env: { ...process.env, DATABASE_URL: canary },
+          encoding: "utf8",
+          timeout: 10_000,
+          windowsHide: true,
+        },
+        (error, stdout, stderr) => resolve({ status: error?.code, stdout, stderr }),
+      );
+    },
+  );
+}
+
 it("returns only a fixed failure for malformed secret files and arguments", async () => {
   const directory = await mkdtemp(join(tmpdir(), "neurochess-rotation-"));
   const file = join(directory, "keys.json");
-  const canary = "secret-canary-never-print";
   try {
     await writeFile(file, `{"old":"${canary}`, { mode: 0o600 });
-    for (const args of [["rotate", file], [canary], ["rotate", file, canary]]) {
-      const result = spawnSync(
-        process.execPath,
-        ["--import", "tsx", fileURLToPath(new URL("./rotate-cli.ts", import.meta.url)), ...args],
-        { env: { ...process.env, DATABASE_URL: canary }, encoding: "utf8", timeout: 10000 },
-      );
+    const inputs = [["rotate", file], [canary], ["rotate", file, canary]];
+    const results = await Promise.all(inputs.map((args) => runCli([fileURLToPath(cli), ...args])));
+    for (const result of results) {
       expect(result.status).toBe(1);
       expect(result.stdout).toBe("");
       expect(result.stderr).toBe('{"event":"credential_maintenance","status":"failure"}\n');
@@ -28,19 +45,12 @@ it("returns only a fixed failure for malformed secret files and arguments", asyn
   }
 });
 
-it("does not expose uncaught database-client errors outside the promise boundary", () => {
-  const canary = "secret-canary-never-print";
-  const result = spawnSync(
-    process.execPath,
-    [
-      "--import",
-      "tsx",
-      "--input-type=module",
-      "-e",
-      `await import(${JSON.stringify(new URL("./rotate-cli.ts", import.meta.url).href)}); throw new Error(${JSON.stringify(canary)});`,
-    ],
-    { encoding: "utf8", timeout: 10000 },
-  );
+it("does not expose uncaught database-client errors outside the promise boundary", async () => {
+  const result = await runCli([
+    "--input-type=module",
+    "-e",
+    `await import(${JSON.stringify(cli.href)}); throw new Error(${JSON.stringify(canary)});`,
+  ]);
   expect(result.status).toBe(1);
   expect(result.stdout).toBe("");
   expect(result.stderr).not.toContain(canary);

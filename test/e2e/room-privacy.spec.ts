@@ -289,10 +289,9 @@ for (const { deletedSeat, opponentKind } of [
       moves: [{ uci: "e2e4" }, { uci: "e7e5" }],
     });
     await expectSharedResult([retained], final, "Game stopped");
-    expect((await retained.request.get(API_ORIGIN + "/games/unfinished")).ok()).toBe(true);
-    expect(await (await retained.request.get(API_ORIGIN + "/games/unfinished")).json()).toEqual({
-      game: null,
-    });
+    const unfinished = await retained.request.get(API_ORIGIN + "/games/unfinished");
+    expect(unfinished.ok()).toBe(true);
+    expect(await unfinished.json()).toEqual({ game: null });
     if (opponentKind === "account") {
       await retained.goto("/history");
       await expect(
