@@ -48,7 +48,6 @@ const unitTestExclude = [...configDefaults.exclude, "**/*.integration.test.ts"];
 
 export default defineConfig({
   define: {
-    __ARENA_REFERENCE_ENABLED__: "true",
     "import.meta.env.SANDBOX_ENABLED": '"true"',
   },
   plugins: [react()],

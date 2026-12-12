@@ -456,6 +456,15 @@ for (const human of ["white", "black"] as const) {
       await expect
         .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
         .toBe(true);
+      const identity = page.locator(`[data-seat="${human}"]`).getByRole("button");
+      await identity.click();
+      const identityDialog = page.getByRole("dialog");
+      await expect(identityDialog).toContainText(username);
+      expect(
+        await identityDialog.evaluate((element) => element.scrollWidth <= element.clientWidth),
+      ).toBe(true);
+      await page.keyboard.press("Escape");
+      await expect(identity).toBeFocused();
       const resignButton = page.getByRole("button", {
         name: human === "white" ? /^Resign White/ : /^Resign Black/,
       });

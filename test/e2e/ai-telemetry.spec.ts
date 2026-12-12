@@ -259,6 +259,27 @@ test("stored estimates compare identical seats, include retries and follow live 
   await methodology.press("Enter");
   await expect(estimateBasis).toBeVisible();
   expect((await new AxeBuilder({ page }).include("#arena-match").analyze()).violations).toEqual([]);
+
+  // Identical seats must stay distinguishable and readable at the narrowest enlarged layout.
+  await page.setViewportSize({ width: 320, height: 844 });
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "200%";
+  });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  for (const color of ["White", "Black"]) {
+    const identity = page.getByRole("button", {
+      name: `View ${color} identity: gpt-4.1-mini-2025-04-14`,
+      exact: true,
+    });
+    await identity.click();
+    const dialog = page.getByRole("dialog", { name: `${color} player`, exact: true });
+    await expect(dialog).toContainText("gpt-4.1-mini-2025-04-14");
+    expect(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
+      true,
+    );
+    await page.keyboard.press("Escape");
+    await expect(identity).toBeFocused();
+  }
 });
 
 test("incomplete billing keeps known details while game and seat estimates are unavailable", async ({
@@ -770,6 +791,7 @@ test("live details stay within the primary controls across tabs and long comment
   const widths = desktop ? [1025, 1280, 1440, 1920] : [320, 390, 768, 1024];
   const rail = page.getByRole("complementary", { name: "Game details" });
   const controls = page.getByRole("region", { name: "Game controls" });
+  const preview = page.getByRole("region", { name: "Move commentary", exact: true });
   const anchors = new Map<string, { tabs: number; cards: number[] }>();
   async function checkRail() {
     const railBounds = await rail.boundingBox();
@@ -784,8 +806,15 @@ test("live details stay within the primary controls across tabs and long comment
       expect(
         await rail.evaluate((element) => element.scrollHeight - element.clientHeight),
       ).toBeLessThanOrEqual(1);
+      await expect(preview).toHaveCount(0);
     } else {
       expect(railBounds!.y).toBeGreaterThan(controlsBounds!.y + controlsBounds!.height);
+      const summary = (await preview.boundingBox())!;
+      const evaluation = (await page
+        .getByRole("region", { name: "Stockfish evaluation" })
+        .boundingBox())!;
+      expect(summary.y).toBeGreaterThanOrEqual(controlsBounds!.y + controlsBounds!.height);
+      expect(summary.y + summary.height).toBeLessThanOrEqual(evaluation.y);
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,

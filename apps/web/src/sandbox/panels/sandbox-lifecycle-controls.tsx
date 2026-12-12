@@ -32,13 +32,10 @@ export function SandboxLifecycleControls({
       onAbort={() => {
         void controller.lifecycle({ action: "abort" });
       }}
+      onResign={(losingColor) => {
+        void controller.lifecycle({ action: "resign", losingColor });
+      }}
       abortDescription={t("sandbox.abortDescription")}
-      resignations={(["white", "black"] as const).map((color) => ({
-        color,
-        onResign: () => {
-          void controller.lifecycle({ action: "resign", losingColor: color });
-        },
-      }))}
     />
   );
 }

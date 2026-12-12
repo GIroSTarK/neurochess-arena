@@ -11,24 +11,22 @@ function confirmationProps() {
     paused: false,
     disabled: false,
     epoch: "match:1",
+    onTogglePause: vi.fn(),
     onAbort: vi.fn(),
+    onResign: vi.fn(),
     abortDescription: "Stop this test match.",
-    resignations: [
-      { color: "white" as const, onResign: vi.fn() },
-      { color: "black" as const, onResign: vi.fn() },
-    ],
     boardTools: { orientation: "white" as const, onFlip: vi.fn(), helpId: "board-help" },
   };
 }
 
 describe("shared lifecycle capabilities", () => {
   it.each([
-    { name: "Abort game", confirm: "Stop game", callback: "abort" },
-    { name: "Resign White", confirm: "Confirm resignation", callback: "white" },
-    { name: "Resign Black", confirm: "Confirm resignation", callback: "black" },
+    { name: "Abort game", confirm: "Stop game", aborts: 1, resignations: [] },
+    { name: "Resign White", confirm: "Confirm resignation", aborts: 0, resignations: [["white"]] },
+    { name: "Resign Black", confirm: "Confirm resignation", aborts: 0, resignations: [["black"]] },
   ])(
     "invalidates an open $name confirmation when its epoch changes",
-    async ({ name, confirm, callback }) => {
+    async ({ name, confirm, aborts, resignations }) => {
       const initial = confirmationProps();
       const { rerender } = renderLocalized(<LifecycleControls {...initial} />);
       const trigger = screen.getByRole("button", { name });
@@ -43,19 +41,14 @@ describe("shared lifecycle capabilities", () => {
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
       expect(trigger).toHaveFocus();
       fireEvent.click(staleConfirm);
-      const callbacks = {
-        abort: initial.onAbort,
-        white: initial.resignations[0]!.onResign,
-        black: initial.resignations[1]!.onResign,
-      };
-      for (const action of Object.values(callbacks)) expect(action).not.toHaveBeenCalled();
+      expect(initial.onAbort).not.toHaveBeenCalled();
+      expect(initial.onResign).not.toHaveBeenCalled();
       await userEvent.click(trigger);
       await userEvent.click(
         within(screen.getByRole("dialog")).getByRole("button", { name: confirm }),
       );
-      for (const [action, handler] of Object.entries(callbacks)) {
-        expect(handler).toHaveBeenCalledTimes(action === callback ? 1 : 0);
-      }
+      expect(initial.onAbort).toHaveBeenCalledTimes(aborts);
+      expect(initial.onResign.mock.calls).toEqual(resignations);
       expect(trigger).toHaveFocus();
     },
   );
@@ -86,11 +79,8 @@ describe("shared lifecycle capabilities", () => {
       epoch: "match:1",
       onTogglePause: togglePause,
       onAbort: abort,
+      onResign: resign,
       abortDescription: "Stop this test match.",
-      resignations: [
-        { color: "white" as const, onResign: resign },
-        { color: "black" as const, onResign: resign },
-      ],
       boardTools: { orientation: "white" as const, onFlip: flip, helpId: "board-help" },
     };
     const { rerender } = renderLocalized(<LifecycleControls {...props} />);
@@ -165,65 +155,18 @@ describe("shared lifecycle capabilities", () => {
     expect(document.getElementById("board-help")).not.toBeVisible();
   });
 
-  it.each(["white", "black"] as const)(
-    "offers resignation only for the %s human seat",
-    async (color) => {
-      const resign = vi.fn();
-      renderLocalized(
-        <LifecycleControls
-          paused={false}
-          disabled={false}
-          epoch="match:1"
-          abortDescription="Stop this test match."
-          resignations={[{ color, onResign: resign }]}
-          boardTools={{ orientation: color, onFlip: vi.fn(), helpId: "board-help" }}
-        />,
-      );
-      expect(screen.queryByRole("button", { name: "Pause" })).toBeNull();
-      expect(screen.queryByRole("button", { name: "Abort game" })).toBeNull();
-      const resignation = color === "white" ? "Resign White" : "Resign Black";
-      expect(screen.getAllByRole("button")).toEqual(
-        ["Flip board", resignation, "Keyboard controls"].map((name) =>
-          screen.getByRole("button", { name }),
-        ),
-      );
-      await userEvent.click(screen.getByRole("button", { name: resignation }));
-      expect(resign).not.toHaveBeenCalled();
-      await userEvent.click(
-        within(screen.getByRole("dialog")).getByRole("button", { name: "Confirm resignation" }),
-      );
-      expect(resign).toHaveBeenCalledExactlyOnceWith();
-      expect(screen.getByRole("button", { name: resignation })).toHaveFocus();
-    },
-  );
-
-  it("dismisses a confirmation when its action is withdrawn without a new position", async () => {
-    const abort = vi.fn();
-    const props = {
-      paused: false,
-      disabled: false,
-      epoch: "match:1",
-      resignations: [],
-      abortDescription: "Stop this test match.",
-      boardTools: { orientation: "white" as const, onFlip: vi.fn(), helpId: "board-help" },
-    };
-    const { rerender } = renderLocalized(<LifecycleControls {...props} onAbort={abort} />);
+  it("dismisses an open confirmation when commands lock without reviving it on unlock", async () => {
+    const props = confirmationProps();
+    const { rerender } = renderLocalized(<LifecycleControls {...props} />);
     await userEvent.click(screen.getByRole("button", { name: "Abort game" }));
-    expect(screen.getByRole("dialog")).toBeVisible();
     expect(screen.getByRole("dialog")).toHaveAccessibleDescription(props.abortDescription);
 
+    rerender(<LifecycleControls {...props} disabled />);
+    expect(screen.queryByRole("dialog")).toBeNull();
+
     rerender(<LifecycleControls {...props} />);
-
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Abort game" })).toBeNull();
-    expect(abort).not.toHaveBeenCalled();
-    expect(screen.getAllByRole("button")).toEqual(
-      ["Flip board", "Keyboard controls"].map((name) => screen.getByRole("button", { name })),
-    );
-
-    rerender(<LifecycleControls {...props} onAbort={abort} />);
-
-    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(props.onAbort).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole("button", { name: "Abort game" }));
     expect(screen.getByRole("dialog")).toBeVisible();
   });

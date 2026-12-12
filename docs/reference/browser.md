@@ -59,7 +59,7 @@ Terminal AI and room entry opens at the final ply with **Moves** selected. Later
 
 ## Sandbox UI
 
-`sandbox/sandbox-route.tsx` and `sandbox/route-data.ts` load lazily behind the Sandbox flag. Entry loaders own readiness and guest-authorized discovery/snapshot reads; `useSandbox` consumes committed results. Keep Start, versioned recovery, command reconciliation, replay and PGN in the controller. Revalidation may update readiness or clear denied access, but must not repeat recovery, replace a live snapshot, or reset an uncertain command. Retry connection and failed entry reads use loader revalidation; command retries retain their original payloads. Reference fixtures use their own API-independent branch.
+`sandbox/sandbox-route.tsx` and `sandbox/route-data.ts` load lazily behind the Sandbox flag. Entry loaders own readiness and guest-authorized discovery/snapshot reads; `useSandbox` consumes committed results. Keep Start, versioned recovery, command reconciliation, replay and PGN in the controller. Revalidation may update readiness or clear denied access, but must not repeat recovery, replace a live snapshot, or reset an uncertain command. Retry connection and failed entry reads use loader revalidation; command retries retain their original payloads.
 
 Set `SANDBOX_ENABLED=true` in the local `.env`, apply migrations, and run `npm run dev`. Open `http://localhost:5173`, choose **Sandbox** in the header, then **Start sandbox**, or open `http://localhost:5173/sandbox` directly. Arena at `/` provides the separate [AI-versus-AI flow](http-api.md#arena-controller-api); loading setup reads unfinished-game discovery without creating a guest. When disabled, Sandbox is absent from navigation and direct links show an unavailable page without mounting the game client. The Sandbox service indicator checks the database through `/ready`; API creation and access checks remain authoritative if web and API settings differ.
 
@@ -78,16 +78,6 @@ Completed and aborted games show their result and termination reason, open repla
 Visible copy and document metadata come from `apps/web/src/i18n/en.ts`. Use complete messages and named placeholders; keep UCI, SAN, and coordinates unchanged. The i18next resource declaration type-checks keys, falls back to English, and ships no browser-language detection. Inter and Orbitron are bundled locally. API error codes map to catalog entries; do not display server messages or caught exceptions.
 
 Presentation uses Tailwind CSS utilities in JSX. The [design-system tokens](../design-system.md#foundations), base layer, and the few custom utilities live in `apps/web/src/styles.css`; shared controls sit under `apps/web/src/ui`. Prettier sorts class names, so run `npm run format` after editing markup. Tests select elements by role, accessible name, or data attribute rather than by class.
-
-## Arena reference scenarios
-
-With `SANDBOX_ENABLED=true` and Vite running in development, open [the arena reference screen](http://localhost:5173/dev/arena). This page needs no running API, database, guest session, or provider key. Production builds and Sandbox-disabled apps show the unavailable page at this URL.
-
-Choose Human vs human, AI vs human with either human color, AI vs AI, or identical models with long names. Live and Replay use the same shared components as Sandbox. The board is for inspection; Pause/Resume, flip, confirmed resignation/abort, and replay navigation affect only the in-memory fixture. The chess package derives all positions and results from the standard-position sample game. Reloading or selecting another scenario resets the fixture.
-
-All sample identities, commentary, and measurements are explicitly labeled **Test data**. Human seats omit AI details; only the supplied human seat receives a resignation action. AI scenarios exercise the responsive inspector: commentary/telemetry is pinned above Moves/Analysis/Events in the wide layout and becomes the Commentary tab in the stacked layout. Replay synchronizes sample details with the selected position. Missing commentary, missing usage/pricing, and the initial position have explicit empty/unavailable states. Analysis is a labeled extension slot; no Stockfish or provider is invoked.
-
-The reference adapter and data live in `apps/web/src/reference`; reusable composition lives in `arena/arena-details.tsx` and `ui/detail-tabs.tsx`. Keep fixture data and adapters out of shared presentation components. Cover every scenario's seat/capability mapping in `apps/web/src/reference/arena-reference-screen.test.tsx`; extend `test/e2e/arena-reference.spec.ts` when a new capability needs browser-specific geometry, scrolling, or native interaction coverage. This is a UI reuse check, not acceptance of real AI orchestration or room permissions.
 
 ## Account UI
 

@@ -38,11 +38,11 @@ describe("Sandbox lifecycle mapping", () => {
     expect(panel.abortDescription).toBe(
       "This ends the game without awarding a win or loss. Its moves remain available for replay and PGN export during your guest session.",
     );
-    expect(panel.resignations.map(({ color }) => color)).toEqual(["white", "black"]);
     expect(initial.controller.lifecycle).not.toHaveBeenCalled();
-    panel.onTogglePause!();
-    panel.onAbort!();
-    for (const seat of panel.resignations) seat.onResign();
+    panel.onTogglePause();
+    panel.onAbort();
+    panel.onResign("white");
+    panel.onResign("black");
 
     rerender(
       <SandboxLifecycleControls
@@ -51,7 +51,7 @@ describe("Sandbox lifecycle mapping", () => {
       />,
     );
     expect(panelProps()).toMatchObject({ paused: true, disabled: false });
-    panelProps().onTogglePause!();
+    panelProps().onTogglePause();
     expect(initial.controller.lifecycle.mock.calls).toEqual([
       [{ action: "pause" }],
       [{ action: "abort" }],

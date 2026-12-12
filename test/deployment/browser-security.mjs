@@ -85,7 +85,7 @@ export async function checkBrowserPolicy(page, web, api) {
     .poll(() => page.evaluate(() => globalThis.policyViolations))
     .toEqual(expect.arrayContaining(["img-src", "connect-src", "script-src-elem"]));
 
-  for (const path of ["/sandbox", "/arena-reference", "/__test__/mail"]) {
+  for (const path of ["/sandbox", "/__test__/mail"]) {
     await page.goto(web + path);
     await expect(page.getByRole("heading", { name: "Page unavailable" })).toBeVisible();
   }

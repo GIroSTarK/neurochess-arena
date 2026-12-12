@@ -49,7 +49,7 @@ it.each(["development", "test"])(
       expect(content).not.toContain(secret);
       if (item.type === "chunk") {
         expect(Object.keys(item.modules).join("\n")).not.toMatch(
-          /\/src\/(?:sandbox|arena-reference)\/|\/test\/|setup-providers/,
+          /\/src\/sandbox\/|\/test\/|setup-providers/,
         );
       }
     }

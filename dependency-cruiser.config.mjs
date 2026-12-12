@@ -40,7 +40,6 @@ const webFeatureImports = {
   ],
   setup: ["auth/account-access"],
   sandbox: [],
-  reference: [],
 };
 const webFeatures = Object.keys(webFeatureImports).join("|");
 const webTestModules = "(^|/)apps/web/src/(test/|.*\\.test\\.[^/]+$)";
@@ -191,14 +190,6 @@ export default {
       severity: "error",
       from: { path: "(^|/)apps/web/src/setup/", pathNot: "\\.test\\.tsx?$" },
       to: { path: "(^|/)apps/web/src/sandbox/" },
-    },
-    {
-      name: "reference-no-sandbox",
-      comment:
-        "Reference scenarios exercise presentation without Sandbox controllers or HTTP clients.",
-      severity: "error",
-      from: { path: "(^|/)apps/web/src/reference/", pathNot: "\\.test\\.tsx?$" },
-      to: { path: "(^|/)apps/web/src/(api|sandbox)/" },
     },
     {
       name: "api-no-web",

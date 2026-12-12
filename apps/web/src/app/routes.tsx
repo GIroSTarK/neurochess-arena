@@ -20,8 +20,6 @@ import { RouteNotice } from "../shell/route-notice";
 import { RouteErrorBoundary } from "./route-error-boundary";
 import { RouteRoot } from "./route-root";
 
-declare const __ARENA_REFERENCE_ENABLED__: boolean;
-
 export function createAppRoutes(context: AppRouteContext, rooms?: RoomEntryFeature): RouteObject[] {
   const sandboxEnabled = context.sandboxEnabled && import.meta.env.SANDBOX_ENABLED === "true";
   const enabledContext = { ...context, sandboxEnabled };
@@ -123,7 +121,7 @@ export function createAppRoutes(context: AppRouteContext, rooms?: RoomEntryFeatu
             ...publicPages.map((route) => ({ ...route, caseSensitive: true })),
           ],
         },
-        // Literal build flags exclude the entire optional branches from the module graph.
+        // The literal build flag excludes the entire optional branch from the module graph.
         ...(import.meta.env.SANDBOX_ENABLED === "true" && sandboxEnabled
           ? [
               {
@@ -154,25 +152,6 @@ export function createAppRoutes(context: AppRouteContext, rooms?: RoomEntryFeatu
                     },
                   },
                 ],
-              } satisfies RouteObject,
-            ]
-          : []),
-        ...(import.meta.env.DEV && __ARENA_REFERENCE_ENABLED__ && sandboxEnabled
-          ? [
-              {
-                id: "reference",
-                path: "dev/arena",
-                caseSensitive: true,
-                handle: { page: "reference" },
-                lazy: async () => {
-                  try {
-                    const { ArenaReferenceScreen } =
-                      await import("../reference/arena-reference-screen");
-                    return { Component: ArenaReferenceScreen };
-                  } catch {
-                    throw new Error("ROUTE_MODULE_UNAVAILABLE");
-                  }
-                },
               } satisfies RouteObject,
             ]
           : []),

@@ -413,7 +413,7 @@ try {
   assert.equal(applicationSource.status, 200);
   assert.deepEqual([...applicationSource.body.subarray(0, 2)], [0x1f, 0x8b]);
   securityHeaders(applicationSource, "web");
-  for (const path of ["/games/" + randomUUID(), "/__test__/mail", "/arena-reference", "/sandbox"]) {
+  for (const path of ["/games/" + randomUUID(), "/__test__/mail", "/sandbox"]) {
     const response = await request(api + path, { headers: { accept: "text/html" } });
     assert([401, 403, 404].includes(response.status));
     assert.match(response.headers["content-type"], /application\/json/);

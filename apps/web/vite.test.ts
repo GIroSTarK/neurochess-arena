@@ -25,11 +25,10 @@ const sandboxModules = /\/apps\/web\/src\/(sandbox\/|api\/sandbox-client\.ts$)/;
 describe.each(["production", "development"] as const)(
   "production bundles with NODE_ENV=%s",
   (nodeEnv) => {
-    it("excludes disabled Sandbox and reference fixtures while retaining startup validation", async () => {
+    it("excludes disabled Sandbox while retaining startup validation", async () => {
       const chunks = await productionChunks(false, nodeEnv);
       const modules = chunks.flatMap((chunk) => chunk.moduleIds);
       expect(modules.filter((id) => sandboxModules.test(id))).toEqual([]);
-      expect(modules.filter((id) => id.includes("/apps/web/src/reference/"))).toEqual([]);
       expect(modules.filter((id) => id.includes("/test/e2e/"))).toEqual([]);
       expect(
         modules.filter((id) => /\/apps\/web\/src\/(setup|arena\/setup)\//.test(id)),
@@ -41,15 +40,10 @@ describe.each(["production", "development"] as const)(
       expect(modules.some((id) => id.includes("/node_modules/zod/"))).toBe(true);
     });
 
-    it("loads enabled Sandbox through a separate dynamic entry without reference fixtures", async () => {
+    it("loads enabled Sandbox through a separate dynamic entry", async () => {
       const chunks = await productionChunks(true, nodeEnv);
       expect(
         chunks.flatMap((chunk) => chunk.moduleIds).filter((id) => id.includes("/test/e2e/")),
-      ).toEqual([]);
-      expect(
-        chunks
-          .flatMap((chunk) => chunk.moduleIds)
-          .filter((id) => id.includes("/apps/web/src/reference/")),
       ).toEqual([]);
       const entry = chunks.find((chunk) => chunk.isEntry)!;
       expect(

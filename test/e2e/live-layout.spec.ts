@@ -106,7 +106,7 @@ for (const mode of ["ai", "human", "room"] as const) {
     page.on("request", (request) => {
       if (request.method() === "POST") writes.push(new URL(request.url()).pathname);
     });
-    await expectArenaTransition(page);
+    const transition = await expectArenaTransition(page);
     for (const width of [320, 390, 768, 1024, 1025, 1440]) {
       await page.setViewportSize({ width, height: width === 1440 ? 600 : 900 });
       await expectArenaLayout(page);
@@ -125,6 +125,53 @@ for (const mode of ["ai", "human", "room"] as const) {
       await page.evaluate(() => window.scrollTo(0, 0));
       await page.screenshot({ path: testInfo.outputPath(`${mode}-${width}.png`), fullPage: true });
     }
+
+    const trigger = page.getByRole("button", { name: /^View White identity:/ });
+    await trigger.click();
+    const dialog = page.getByRole("dialog", { name: "White player", exact: true });
+    const close = dialog.getByRole("button", { name: "Close player identity" });
+    const identity = await dialog.textContent();
+    for (const width of [
+      320,
+      390,
+      768,
+      1024,
+      1025,
+      transition - 1,
+      transition,
+      transition + 1,
+      1440,
+    ]) {
+      const dialogNode = await dialog.elementHandle();
+      await page.setViewportSize({ width, height: width === 1440 ? 600 : 900 });
+      await expect(close).toBeFocused();
+      await page.keyboard.press("Tab");
+      await expect(close).toBeFocused();
+      expect(await dialog.evaluate((current, original) => current === original, dialogNode)).toBe(
+        true,
+      );
+      expect(await dialog.textContent()).toBe(identity);
+      await page.keyboard.press("Escape");
+      await expect(trigger).toBeFocused();
+      expect(await board.evaluate((current, original) => current === original, boardNode)).toBe(
+        true,
+      );
+      await expect(board).toHaveAttribute("data-fen", fen!);
+      const alignment = await page.evaluate(() => ({
+        title: document.querySelector("h1")!.getBoundingClientRect().left,
+        board: document.querySelector('[role="grid"]')!.getBoundingClientRect().left,
+        names: [...document.querySelectorAll("[data-player-name]")].map((name) => ({
+          height: name.getBoundingClientRect().height,
+          line: Number.parseFloat(getComputedStyle(name).lineHeight),
+        })),
+      }));
+      expect(Math.abs(alignment.title - alignment.board)).toBeLessThanOrEqual(1);
+      for (const name of alignment.names) {
+        expect(name.height).toBeLessThanOrEqual(name.line * 2 + 1);
+      }
+      await trigger.click();
+    }
+    await page.keyboard.press("Escape");
     expect(writes.filter((path) => /\/(ai-turn|lifecycle|moves)$/.test(path))).toEqual([]);
   });
 }
