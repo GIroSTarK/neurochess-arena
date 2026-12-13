@@ -5,23 +5,24 @@ test("clipboard assertion failures do not disclose copied or expected private te
   page,
   browserName,
 }) => {
-  await page.goto("/");
-  await page.evaluate(() => {
-    const button = document.createElement("button");
-    button.textContent = "Copy clipboard fixture";
-    button.addEventListener("click", () => {
+  // Native clipboard writes need a secure origin. Playwright serves this document without loading Arena.
+  const url = "https://clipboard.test/";
+  await page.route(url, (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: '<!doctype html><html lang="en"><title>Clipboard test</title><body><button>Copy clipboard fixture</button></body></html>',
+    }),
+  );
+  await page.goto(url);
+  const button = page.getByRole("button", { name: "Copy clipboard fixture", exact: true });
+  await button.evaluate((element) => {
+    element.addEventListener("click", () => {
       void navigator.clipboard.writeText("actual-private-clipboard-fixture");
     });
-    document.body.append(button);
   });
   let diagnostic = "";
   try {
-    await expectClipboardCopy(
-      page,
-      page.getByRole("button", { name: "Copy clipboard fixture", exact: true }),
-      "expected-private-clipboard-fixture",
-      browserName,
-    );
+    await expectClipboardCopy(page, button, "expected-private-clipboard-fixture", browserName);
   } catch (error) {
     diagnostic = error instanceof Error ? error.message : "";
   }
