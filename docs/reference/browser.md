@@ -35,7 +35,7 @@ and provider arrangements. These static documents are not React Router routes.
 3. Pass committed loader data to screen adapters. Require loader revalidation for entry retries; retain controller reads only for explicit command reconciliation, provider discovery, telemetry, replay and PGN. A canceled request never proves a write failed.
 4. Preserve shared game owners, creation handoffs and pending-departure cleanup. Define revalidation by cause so metadata/action refreshes cannot repeat recovery or reset live keys.
    Use `routing/use-game-route-controller.ts` and the shared lifetime/navigation services. Keep bootstrap auth callback handling in `auth/auth-entry.ts` and page-shell components in `shell/`.
-5. Exercise the actual tree with `renderApp` and `createMemoryRouter`, then cover native link/history/focus behavior in Playwright. `renderLocalized` supplies an isolated router for presentation tests; the isolated setup harness owns its own entry loader and never mounts public identity loaders. Test-only routes remain outside the production tree and module graph.
+5. Exercise the actual tree with `renderApp` and `createMemoryRouter`, then cover native link/history/focus behavior on the application routes in Playwright. Use `renderLocalized` for isolated presentation tests. Test-only routes remain outside the production tree and module graph.
 
 ### Public identity and authentication data
 

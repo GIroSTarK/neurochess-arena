@@ -31,7 +31,6 @@ import { API_ORIGIN, DISABLED_WEB_ORIGIN, WEB_ORIGIN } from "./environment.js";
 import { deleteBrowserGuests } from "./guest-cleanup.js";
 import { testApiServerFactory, testTls } from "./https.js";
 import { closeResources, notifyParent, shutdownMessage } from "./lifecycle.js";
-import { setupHarness } from "./setup-harness.js";
 import { setupProviders } from "./setup-providers.js";
 
 async function main() {
@@ -211,7 +210,6 @@ async function main() {
     });
     process.env.SANDBOX_ENABLED = "true";
     web = await createServer({
-      plugins: [setupHarness()],
       root: fileURLToPath(new URL("../../apps/web", import.meta.url)),
       configFile: fileURLToPath(new URL("../../apps/web/vite.config.ts", import.meta.url)),
       mode: "test",

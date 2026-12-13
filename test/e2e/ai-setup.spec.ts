@@ -2,20 +2,24 @@ import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 
 import { observeCredentialPrivacy } from "./credential-privacy";
-import { API_ORIGIN, DISABLED_WEB_ORIGIN, WEB_ORIGIN } from "./environment";
+import { API_ORIGIN, WEB_ORIGIN } from "./environment";
 import { expect, startSandbox, submitGame, test } from "./fixtures";
 import { captureIllustration } from "./screenshots";
 import { expectSelectArrowSpacing } from "./select-controls";
 import { expectUnbrokenWords, setPseudoLocalization } from "./text-layout";
 
-async function configure(page: Page, color: "White" | "Black", search = "model-a") {
+async function configure(
+  page: Page,
+  color: "White" | "Black",
+  { search = "model-a", key = `${color}-fixture-sentinel` }: { search?: string; key?: string } = {},
+) {
   const seat = page.getByRole("group", { name: color, exact: true });
   await expect(seat.getByLabel("Provider", { exact: true })).toHaveAttribute(
     "aria-disabled",
     "false",
   );
   await seat.getByLabel("Provider", { exact: true }).selectOption("openai");
-  await seat.getByLabel("API key", { exact: true }).fill(`${color}-fixture-sentinel`);
+  await seat.getByLabel("API key", { exact: true }).fill(key);
   await seat.getByRole("button", { name: "Load models", exact: true }).click();
   await expect(seat.getByText("Models loaded. Choose a model to continue.")).toBeVisible();
   const model = seat.getByRole("combobox", { name: "Model", exact: true });
@@ -136,7 +140,7 @@ test("model discovery groups results by capability and keeps unavailable models 
   isMobile,
 }, testInfo) => {
   await page.setViewportSize(isMobile ? { width: 390, height: 844 } : { width: 1440, height: 900 });
-  await page.goto("/__test__/setup");
+  await page.goto("/");
   const white = await configure(page, "White");
   const input = white.getByRole("combobox", { name: "Model", exact: true });
   await input.evaluate((field) => field.scrollIntoView({ block: "center" }));
@@ -194,7 +198,7 @@ test("model discovery groups results by capability and keeps unavailable models 
 });
 
 test("key visibility is disabled for empty fields and resets after clearing", async ({ page }) => {
-  await page.goto("/__test__/setup");
+  await page.goto("/");
   const white = page.getByRole("group", { name: "White", exact: true });
   const black = page.getByRole("group", { name: "Black", exact: true });
   await expect(white.getByLabel("Provider", { exact: true })).toHaveAttribute(
@@ -226,7 +230,7 @@ test("key visibility is disabled for empty fields and resets after clearing", as
 test("setup selects share arrow spacing and revealing a key preserves field widths", async ({
   page,
 }, testInfo) => {
-  await page.goto("/__test__/setup");
+  await page.goto("/");
   const white = await configure(page, "White");
   const black = await configure(page, "Black");
   for (const seat of [white, black]) {
@@ -258,7 +262,7 @@ test("native model-list scrolling keeps the list open and allows selection", asy
   browserName,
   isMobile,
 }) => {
-  await page.goto("/__test__/setup");
+  await page.goto("/");
   const white = await configure(page, "White");
   const input = white.getByRole("combobox", { name: "Model", exact: true });
   await input.click();
@@ -314,7 +318,7 @@ test("native model-list scrolling keeps the list open and allows selection", asy
 test("model results overlay the form without moving the selection, parameters or page", async ({
   page,
 }, testInfo) => {
-  await page.goto("/__test__/setup");
+  await page.goto("/");
   await configure(page, "White");
   const white = page.getByRole("group", { name: /^White\b/ });
   const input = white.getByRole("combobox", { name: /^Model\b/ });
@@ -366,27 +370,32 @@ test("model results overlay the form without moving the selection, parameters or
   await captureIllustration(page, testInfo, "model-overlay.png", { fullPage: true });
 });
 
-test("setup uses protected discovery and hands off an independently configured game", async ({
+test("Arena starts with independent seat settings and keeps session keys private through recovery", async ({
   page,
   context,
   isMobile,
 }, testInfo) => {
   await page.setViewportSize(isMobile ? { width: 390, height: 844 } : { width: 1440, height: 900 });
-  const posts: { url: string; body: string | null }[] = [];
+  const whiteKey = "slow-fixture";
+  const blackKey = "Black-fixture-sentinel";
+  const posts: { path: string; white: boolean; black: boolean }[] = [];
+  const turns = () => posts.filter((post) => post.path.endsWith("/ai-turn"));
   const apiReads: string[] = [];
-  const expectPrivate = observeCredentialPrivacy(page, [
-    "White-fixture-sentinel",
-    "Black-fixture-sentinel",
-  ]);
+  const expectPrivate = observeCredentialPrivacy(page, [whiteKey, blackKey]);
   page.on("request", (request) => {
-    if (request.url().startsWith(API_ORIGIN) && request.method() === "GET") {
-      apiReads.push(new URL(request.url()).pathname);
-    }
-    if (request.url().startsWith(API_ORIGIN) && request.method() === "POST") {
-      posts.push({ url: request.url(), body: request.postData() });
+    const { origin, pathname } = new URL(request.url());
+    if (origin !== API_ORIGIN) return;
+    if (request.method() === "GET") apiReads.push(pathname);
+    if (request.method() === "POST") {
+      const body = request.postData() ?? "";
+      posts.push({
+        path: pathname,
+        white: body.includes(whiteKey),
+        black: body.includes(blackKey),
+      });
     }
   });
-  await page.goto("/__test__/setup");
+  await page.goto("/");
   await expect(page.getByRole("button", { name: "Start game" })).toHaveAttribute(
     "aria-disabled",
     "true",
@@ -394,15 +403,18 @@ test("setup uses protected discovery and hands off an independently configured g
   await expect(
     page.getByRole("group", { name: "White", exact: true }).getByLabel("Provider", { exact: true }),
   ).toHaveAttribute("aria-disabled", "false");
-  expect(apiReads).toEqual(["/games/unfinished"]);
+  expect(apiReads).toContain("/api/auth/get-session");
+  expect(apiReads.filter((path) => path !== "/api/auth/get-session")).toEqual([
+    "/games/unfinished",
+  ]);
   expect(posts).toEqual([]);
   expect(
     (await context.cookies(API_ORIGIN))
       .map((cookie) => cookie.name)
       .filter((name) => name !== "neurochess_test_client"),
   ).toEqual([]);
-  const white = await configure(page, "White");
-  const black = await configure(page, "Black");
+  const white = await configure(page, "White", { key: whiteKey });
+  const black = await configure(page, "Black", { key: blackKey });
   await white.getByText("Advanced parameters", { exact: true }).click();
   await white.getByLabel("Temperature", { exact: true }).fill("1e");
   await white.getByLabel("Temperature", { exact: true }).press("Tab");
@@ -434,37 +446,42 @@ test("setup uses protected discovery and hands off an independently configured g
   expect((await new AxeBuilder({ page }).include("#arena-setup").analyze()).violations).toEqual([]);
   await captureIllustration(page, testInfo, "setup-ready.png", { fullPage: true });
   await expectPrivate();
+  expect(turns()).toHaveLength(0);
   const { details: game } = await submitGame(page);
-  await expect(page.getByRole("status")).toContainText("Handoff received");
+  const gamePath = "/games/" + game.snapshot.gameId;
+  await expect(page).toHaveURL(WEB_ORIGIN + gamePath);
+  await expect(page.getByRole("grid", { name: "Chessboard" })).toBeVisible();
   expect(game.configuration?.seats).toMatchObject({
     white: { provider: "openai", modelId: "fixture/model-a", parameters: { temperature: 0.4 } },
     black: { provider: "openai", modelId: "fixture/model-a", parameters: { maxOutputTokens: 512 } },
   });
-  expect(JSON.stringify(game).includes("fixture-sentinel")).toBe(false);
-  expect(
-    posts
-      .filter((post) => !post.url.endsWith("/providers/models"))
-      .some((post) => post.body?.includes("fixture-sentinel")),
-  ).toBe(false);
-  expect(posts.some((post) => post.url.endsWith("/ai-turn"))).toBe(false);
+  expect([whiteKey, blackKey].some((key) => JSON.stringify(game).includes(key))).toBe(false);
+  await expect.poll(turns).toHaveLength(1);
+  await page.getByRole("button", { name: "Pause", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Game paused", exact: true })).toBeVisible();
   await expectPrivate();
-  await page.reload();
+  await page.goto("/");
   await expect(page.getByRole("button", { name: "Return to game" })).toBeInViewport({ ratio: 1 });
   await expect(page.getByLabel("API key", { exact: true })).toHaveCount(0);
   await page.goto("/rooms");
   const returnToGame = page.getByRole("link", { name: "Return to game", exact: true });
   await expect(returnToGame).toBeInViewport({ ratio: 1 });
   await returnToGame.press("Enter");
-  await expect(page).toHaveURL(WEB_ORIGIN + "/games/" + game.snapshot.gameId);
+  await expect(page).toHaveURL(WEB_ORIGIN + gamePath);
   await expect(page.getByRole("heading", { name: "Game paused", exact: true })).toBeVisible();
-  expect(posts.some((post) => post.url.endsWith("/ai-turn"))).toBe(false);
+  expect(turns()).toHaveLength(1);
+  expect(posts.filter((post) => post.white || post.black)).toEqual([
+    { path: "/providers/models", white: true, black: false },
+    { path: "/providers/models", white: false, black: true },
+    { path: gamePath + "/ai-turn", white: true, black: false },
+  ]);
   await expectPrivate();
 });
 
 test("setup keeps key rejection and empty discovery recoverable and clears page-memory fields", async ({
   page,
 }) => {
-  await page.goto("/__test__/setup");
+  await page.goto("/");
   const white = page.getByRole("group", { name: "White", exact: true });
   await expect(white.getByLabel("Provider", { exact: true })).toHaveAttribute(
     "aria-disabled",
@@ -499,9 +516,6 @@ test("setup ignores an existing Sandbox and explicit game URLs preserve the retu
   page,
 }) => {
   const game = await startSandbox(page, false);
-  await page.goto("/__test__/setup");
-  await expect(page.getByLabel("Game mode")).toHaveAttribute("aria-disabled", "false");
-  await expect(page.getByRole("button", { name: "Return to game" })).toHaveCount(0);
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Set up a game" })).toBeVisible();
   await expect(page.getByLabel("Game mode")).toHaveAttribute("aria-disabled", "false");
@@ -516,17 +530,15 @@ test("setup ignores an existing Sandbox and explicit game URLs preserve the retu
     "href",
     `/sandbox/games/${game.gameId}`,
   );
-  await page.goto(DISABLED_WEB_ORIGIN + "/__test__/setup");
-  await expect(page.getByRole("heading", { name: "Page unavailable" })).toBeVisible();
 });
 
 test("setup reflows at all reference widths with expanded text, long names and visible keyboard focus", async ({
   page,
 }, testInfo) => {
   test.setTimeout(90_000);
-  await page.goto("/__test__/setup");
-  const white = await configure(page, "White", "fixture/long");
-  const black = await configure(page, "Black", "fixture/long");
+  await page.goto("/");
+  const white = await configure(page, "White", { search: "fixture/long" });
+  const black = await configure(page, "Black", { search: "fixture/long" });
   await white.getByText("Advanced parameters", { exact: true }).click();
   await black.getByText("Advanced parameters", { exact: true }).click();
   await page.emulateMedia({ reducedMotion: "reduce" });
