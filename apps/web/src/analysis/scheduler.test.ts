@@ -264,6 +264,29 @@ describe("bounded analysis scheduling", () => {
     h.scheduler.dispose();
   });
 
+  it("keeps a higher-ranked write result ready when retrying after a worker fault", async () => {
+    const h = harness();
+    const retained = {
+      profileId: "future-v4",
+      generation: 1,
+      depth: 8,
+      durationMs: 50,
+      score: { kind: "cp", value: 99 },
+    };
+    await h.scheduler.seed([{ ...initialTarget, ...retained }], "write");
+    h.scheduler.show(4);
+    await h.advance(0);
+    h.finish({ status: "unavailable", reason: "engine_crashed", fatal: true });
+    await settle();
+
+    h.scheduler.retry(0);
+    await h.advance();
+    expect(h.retries()).toBe(1);
+    expect(h.scheduler.getState(0)).toMatchObject({ status: "ready", sample: retained });
+    expect(h.calls.map((job) => job.ply)).toEqual([4, 1]);
+    h.scheduler.dispose();
+  });
+
   it("retains completed samples while hidden and requires fresh authorization before resuming", async () => {
     const h = harness();
     h.scheduler.show(4);

@@ -1,8 +1,13 @@
 import { randomUUID } from "node:crypto";
 
-import { type AiProvider, gameInvocationsSchema, gameSnapshotSchema } from "@neurochess/contracts";
-import { providerCredentials } from "@neurochess/database";
-import { and, eq } from "drizzle-orm";
+import {
+  type AiProvider,
+  gameInvocationsSchema,
+  gameSnapshotSchema,
+  operationsSnapshotSchema,
+} from "@neurochess/contracts";
+import { guestSessions, providerCredentials } from "@neurochess/database";
+import { and, eq, sql } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { buildApp } from "../src/app.js";
@@ -76,6 +81,93 @@ async function invocations(api: TestApi, cookie: string, gameId: string) {
 }
 
 describe("saved credentials in authorized provider operations", () => {
+  it.each([
+    { failure: "guest expiry", status: 401, code: "UNAUTHORIZED" },
+    { failure: "session-key sign-out", status: 401, code: "UNAUTHORIZED" },
+    { failure: "saved-key sign-out", status: 401, code: "UNAUTHORIZED" },
+    { failure: "database error", status: 500, code: "INTERNAL_SERVER_ERROR" },
+  ])(
+    "keeps $failure before inference dispatch out of provider telemetry",
+    async ({ failure, status, code }) => {
+      const http = mockHttp(openAiFixture.catalog([openAiFixture.modelId]));
+      const adapter = openAiFixture.createAdapter(http.transport);
+      const api = await harness.createAuthenticatedApi({ aiAdapters: { openai: adapter } });
+      const owner =
+        failure === "guest expiry" ? await harness.guest(api) : await harness.account(api);
+      const credential =
+        failure === "saved-key sign-out"
+          ? { credentialId: await save(api, owner.cookie, "openai") }
+          : { apiKey: PROVIDER_KEY };
+      const snapshot = await createControlledGame(api, owner.cookie);
+      const requestMove = adapter.requestMove.bind(adapter);
+      const inference = vi.spyOn(adapter, "requestMove").mockImplementationOnce(async (input) => {
+        if (failure === "database error") {
+          vi.spyOn(api.repository, "write").mockRejectedValueOnce(
+            new Error("Database unavailable"),
+          );
+        } else if (owner.principal.kind === "guest") {
+          await api.database.db
+            .update(guestSessions)
+            .set({
+              lastSeenAt: sql`clock_timestamp() - interval '2 hours'`,
+              expiresAt: sql`clock_timestamp() - interval '1 hour'`,
+            })
+            .where(eq(guestSessions.id, owner.principal.guestSessionId));
+        } else {
+          await harness.post(api, owner.cookie, "/api/auth/sign-out", {});
+        }
+        return requestMove(input);
+      });
+      const result = await harness.post(api, owner.cookie, `/games/${snapshot.gameId}/ai-turn`, {
+        ...turnCommand(snapshot, snapshot.gameId),
+        ...credential,
+      });
+      expect(result.statusCode).toBe(status);
+      expect(result.json()).toMatchObject({ code });
+      expect(result.body).not.toContain("Database unavailable");
+      expect(http.requests.map((request) => request.method)).toEqual(["GET"]);
+      expect(inference.mock.calls[0]?.[0].apiKey.length).toBe(0);
+      expect(await api.repository.read((reader) => reader.getGame(snapshot.gameId))).toMatchObject({
+        state: "active",
+        version: 0,
+      });
+      const attempts = await api.repository.read((reader) =>
+        reader.getModelInvocations(snapshot.gameId),
+      );
+      expect(attempts).toMatchObject([{ errorCode: null, errorReason: null, durationMs: null }]);
+      const telemetry = await api.app.inject("/internal/operations");
+      expect(operationsSnapshotSchema.parse(telemetry.json()).counters).toMatchObject({
+        providerCalls: 1,
+        providerUnavailable: 0,
+      });
+    },
+  );
+
+  it("clears discovery access after a failed dispatch check without counting a provider call", async () => {
+    const http = mockHttp([]);
+    const adapter = openAiFixture.createAdapter(http.transport);
+    const api = await harness.createAuthenticatedApi({ aiAdapters: { openai: adapter } });
+    const guest = await harness.guest(api);
+    const listModels = adapter.listModels.bind(adapter);
+    const discovery = vi.spyOn(adapter, "listModels").mockImplementationOnce((input) => {
+      vi.spyOn(api.repository, "write").mockRejectedValueOnce(new Error("Database unavailable"));
+      return listModels(input);
+    });
+    const result = await harness.post(api, guest.cookie, "/providers/models", {
+      provider: "openai",
+      apiKey: PROVIDER_KEY,
+    });
+    expect(result.statusCode).toBe(500);
+    expect(result.json()).toMatchObject({ code: "INTERNAL_SERVER_ERROR" });
+    expect(http.requests).toHaveLength(0);
+    expect(discovery.mock.calls[0]?.[0].apiKey.length).toBe(0);
+    const telemetry = await api.app.inject("/internal/operations");
+    expect(operationsSnapshotSchema.parse(telemetry.json()).counters).toMatchObject({
+      providerCalls: 0,
+      providerUnavailable: 0,
+    });
+  });
+
   it("rejects standalone discovery delivery after its exact account session is revoked", async () => {
     const entered = Promise.withResolvers<void>();
     const release = Promise.withResolvers<void>();
@@ -525,6 +617,10 @@ describe("saved credentials in authorized provider operations", () => {
       } else {
         expect(result.statusCode).toBe(401);
         expect(result.json()).toMatchObject({ code: "UNAUTHORIZED" });
+        const telemetry = await api.app.inject("/internal/operations");
+        expect(operationsSnapshotSchema.parse(telemetry.json()).counters.providerUnavailable).toBe(
+          0,
+        );
       }
     },
   );

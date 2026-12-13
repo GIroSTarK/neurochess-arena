@@ -228,14 +228,19 @@ export class GameAnalysisController {
     }));
     await this.scheduler.seed(seeded, source);
     if (!this.current(epoch)) return;
+    let rejected = false;
     for (const sample of seeded) {
       const saved = signature(sample);
       if (source === "write") {
         const accepted = this.scheduler.getState(sample.ply).sample;
-        if (!accepted || signature(accepted) !== saved) throw new ApiFailure("malformed");
+        if (!accepted || signature(accepted) !== saved) {
+          rejected = true;
+          continue;
+        }
       }
       this.saved.set(sample.ply, saved);
     }
+    if (rejected) throw new ApiFailure("malformed");
   }
 
   private async read() {

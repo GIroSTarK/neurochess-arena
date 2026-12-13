@@ -199,29 +199,40 @@ describe("game analysis lifetime and persistence", () => {
     h.controller.dispose();
   });
 
-  it("stops uploading when a retained score fails position validation", async () => {
+  it("stops uploading on an invalid retained score but marks later accepted plies saved", async () => {
     const s = storage();
+    // Let both plies finish before retrying persistence in a single batch.
+    vi.spyOn(s.api, "read").mockRejectedValueOnce(new ApiFailure("network"));
     vi.spyOn(s.api, "write")
       .mockImplementationOnce(async (gameId, samples) => ({
         gameId,
-        samples: [
-          {
-            ...samples[0]!,
-            score: { kind: "mate", winner: "white", moves: 0 },
-            recordedAt: "2026-10-11T00:00:00.000Z",
-          },
-        ],
+        samples: samples.map((sample) => ({
+          ...sample,
+          score:
+            sample.ply === 0
+              ? { kind: "mate", winner: "white", moves: 0 }
+              : { kind: "cp", value: 99 },
+          recordedAt: "2026-10-11T00:00:00.000Z",
+        })),
       }))
       .mockRejectedValue(new ApiFailure("network"));
-    const h = harness(s.api);
+    const h = harness(s.api, ["e2e4"]);
     await settle();
     await h.advance(0);
     h.complete();
     await settle();
+    await h.advance();
+    h.complete();
+    await settle();
+    h.controller.retryPersistence();
+    await settle();
     expect(s.api.write).toHaveBeenCalledOnce();
     expect(h.controller.getSnapshot()).toMatchObject({
       persistence: "error",
-      plies: [{ saved: "unsaved", sample: { score: { value: 10 } } }],
+      plies: [
+        { saved: "unsaved", sample: { score: { value: 10 } } },
+        { saved: "saved", sample: { score: { value: 99 } } },
+      ],
     });
     h.controller.dispose();
   });

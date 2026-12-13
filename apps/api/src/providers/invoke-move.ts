@@ -11,7 +11,12 @@ import { z } from "zod";
 
 import { observeProvider, type Operations } from "../monitoring/operations.js";
 
-import type { AiProviderAdapter, MoveRequest } from "./adapter.js";
+import {
+  type AiProviderAdapter,
+  callAdapter,
+  DispatchCheckError,
+  type MoveRequest,
+} from "./adapter.js";
 import { sanitizeMoveOutput } from "./move-output.js";
 import { cancellationFailure } from "./transport.js";
 
@@ -47,17 +52,8 @@ async function invokeMoveResult(
   });
   const isAborted = () => input.signal.aborted;
   if (isAborted()) return failure(cancellationFailure(input.signal));
-  const cancelled = Promise.withResolvers<never>();
-  const onAbort = () => cancelled.reject(new Error("AI request cancelled"));
-  input.signal.addEventListener("abort", onAbort, { once: true });
   try {
-    const raw: unknown = await Promise.race([
-      Promise.resolve().then(() => {
-        if (input.signal.aborted) throw new Error("AI request cancelled");
-        return adapter.requestMove(input);
-      }),
-      cancelled.promise,
-    ]);
+    const raw: unknown = await callAdapter(input, (request) => adapter.requestMove(request));
     const parsed = normalizedMoveResponseSchema.safeParse(raw);
     if (parsed.success) {
       const response = parsed.data;
@@ -79,14 +75,13 @@ async function invokeMoveResult(
           envelope.data.billing,
         )
       : failure({ code: "provider_unavailable", reason: "invalid_response" });
-  } catch {
+  } catch (error) {
+    if (error instanceof DispatchCheckError) throw error.cause;
     // Never forward exception text, request objects, or AbortSignal.reason.
     return failure(
       input.signal.aborted
         ? cancellationFailure(input.signal)
         : { code: "provider_unavailable", reason: "upstream" },
     );
-  } finally {
-    input.signal.removeEventListener("abort", onAbort);
   }
 }

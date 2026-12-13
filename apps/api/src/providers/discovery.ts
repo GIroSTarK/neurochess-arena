@@ -7,7 +7,12 @@ import {
 
 import { observeProvider, type Operations } from "../monitoring/operations.js";
 
-import type { AiProviderAdapter, ProviderRequestAccess } from "./adapter.js";
+import {
+  type AiProviderAdapter,
+  callAdapter,
+  DispatchCheckError,
+  type ProviderRequestAccess,
+} from "./adapter.js";
 import { cancellationFailure } from "./transport.js";
 
 export function discoverModels(
@@ -27,17 +32,8 @@ async function discoverModelsResult(
   if (!adapter) {
     return { ok: false, error: { code: "provider_unavailable", reason: "unsupported_model" } };
   }
-  const cancelled = Promise.withResolvers<never>();
-  const onAbort = () => cancelled.reject(new Error("Discovery cancelled"));
-  input.signal.addEventListener("abort", onAbort, { once: true });
   try {
-    const raw: unknown = await Promise.race([
-      Promise.resolve().then(() => {
-        if (input.signal.aborted) throw new Error("Discovery cancelled");
-        return adapter.listModels(input);
-      }),
-      cancelled.promise,
-    ]);
+    const raw: unknown = await callAdapter(input, (request) => adapter.listModels(request));
     const result = modelDiscoveryResultSchema.safeParse(raw);
     if (
       !result.success ||
@@ -58,15 +54,14 @@ async function discoverModelsResult(
       return { ok: false, error: { code: "provider_unavailable", reason: "invalid_response" } };
     }
     return isAborted() ? { ok: false, error: cancellationFailure(input.signal) } : result.data;
-  } catch {
+  } catch (error) {
+    if (error instanceof DispatchCheckError) throw error.cause;
     return {
       ok: false,
       error: isAborted()
         ? cancellationFailure(input.signal)
         : { code: "provider_unavailable", reason: "upstream" },
     };
-  } finally {
-    input.signal.removeEventListener("abort", onAbort);
   }
 }
 
