@@ -1,14 +1,14 @@
 # Stockfish 19 lite single-threaded distribution
 
 This directory supplies the exact corresponding source and network for the unmodified
-`stockfish@19.0.1` lite single-threaded JS/WASM pair. The Vite plugin verifies hashes
+`stockfish@19.0.2` lite single-threaded JS/WASM pair. The Vite plugin verifies hashes
 and the module's memory declaration before emitting or serving these assets. It
 copies only the selected pair from npm; this package version has no install script.
 The application loads the self-hosted worker on demand.
 
 `manifest.json` records the npm integrity, source revision, build inputs, hashes,
 options and limits. `stockfish-source.tar.gz` is the unmodified archive of release
-commit `0d5dd7944f88c817c07a26bc4fb1905d5f9c46d6`, including the upstream build scripts.
+commit `6ab3d63f7fe06d609b113f1caff2eac039542843`, including the upstream build scripts.
 Rebuilding that commit verifies its correspondence to the npm bytes.
 The separately supplied NNUE file is embedded byte-for-byte in the WASM. Keep these
 materials available for as long as this engine version is distributed.
@@ -53,10 +53,11 @@ The embedded lite network is by Chris Bao (sscg13).
 The unmodified loader retains its upstream notices. See `Copying.txt` for GPLv3.
 `SOURCE-NOTICES.txt` supplements the unchanged source archive with the licenses
 and attribution for its upstream example dependencies, artwork and build tools.
-The current immutable profile is `sf19-lite-single-v2`, rank 2. The previous
-`sf19-lite-single-v1` manifest is archived in the repository's `profiles/` directory; its saved samples remain
-readable until replaced by current-profile analysis. Keep the corresponding
-source materials with every older release that remains distributed.
+The current immutable profile is `sf19-lite-single-v3`, rank 3. The repository's
+`profiles/` directory preserves the manifests for `sf19-lite-single-v1` and
+`sf19-lite-single-v2`. Their saved samples remain readable until replaced by
+current-profile analysis. Keep the corresponding source materials with every
+older release that remains distributed.
 
 Neurochess Arena's original code is licensed under GPL-3.0-only, selected in
 ADR-0021. The engine and its third-party materials retain their existing terms.

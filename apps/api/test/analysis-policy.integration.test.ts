@@ -61,9 +61,12 @@ it("accepts earlier history after new moves without touching execution, slots or
   ).toEqual(slots);
 });
 
-it("retains old labelled profiles until a current higher-rank replacement commits, regardless of depth", async () => {
+const pastProfiles = analysisProfiles.known.filter(
+  (profile) => profile.id !== currentAnalysisProfile.id,
+);
+
+it.each(pastProfiles)("retains $id until a higher rank commits", async (previous) => {
   const { api, owner, snapshot } = await harness.room();
-  const previous = analysisProfiles.known.find((profile) => profile.id === "sf19-lite-single-v1")!;
   const old = createAnalysisService(api.repository, { current: previous, known: [previous] });
   const sample = { ...analysisSample(snapshot), profileId: previous.id, depth: 18 };
   const saved = await old.write(owner.principal, snapshot.gameId, { samples: [sample] });

@@ -1,15 +1,15 @@
 {
-  "profileId": "sf19-lite-single-v2",
-  "rank": 2,
+  "profileId": "sf19-lite-single-v3",
+  "rank": 3,
   "package": {
     "name": "stockfish",
-    "version": "19.0.1",
-    "integrity": "sha512-bTwsO4e9HAwPBKls1+szcfibmaWRNzTF20rQE/XPdB3LOSoT6XTZDr1zYwriwSRRFT5MkvqrglPmJrKEVXGnyQ==",
-    "tarball": "https://registry.npmjs.org/stockfish/-/stockfish-19.0.1.tgz"
+    "version": "19.0.2",
+    "integrity": "sha512-07S8KS41u7LbhlI3cgdl//zeJtBk9/ul3Q2FId9gWXNRXCoNn3D+iURp8DxYDEZtXhrx8lk6MeZR/jg46/eKIA==",
+    "tarball": "https://registry.npmjs.org/stockfish/-/stockfish-19.0.2.tgz"
   },
   "source": {
     "repository": "https://github.com/nmrugg/stockfish.js",
-    "revision": "0d5dd7944f88c817c07a26bc4fb1905d5f9c46d6",
+    "revision": "6ab3d63f7fe06d609b113f1caff2eac039542843",
     "archive": "stockfish-source.tar.gz",
     "network": "nn-61e7af4bb97d.nnue",
     "networkUrl": "https://tests.stockfishchess.org/api/nn/nn-61e7af4bb97d.nnue",
@@ -78,8 +78,8 @@
   "files": {
     "stockfish-19-lite-single.js": {
       "origin": "npm",
-      "bytes": 28230,
-      "sha256": "ccb130d7ff29408531c47d859a49f91d59d4f482d05a53eb1a3231a4f624c91a"
+      "bytes": 28360,
+      "sha256": "2ecba87750dc4dbd47085c1975610980f0cedba87ebab2e47a91f43ba5c3404c"
     },
     "stockfish-19-lite-single.wasm": {
       "origin": "npm",
@@ -88,8 +88,8 @@
     },
     "stockfish-source.tar.gz": {
       "origin": "vendored",
-      "bytes": 426352,
-      "sha256": "e5289a920554bf0069a6601c228e81d957c00522bb31c4343588dc5d7d251879"
+      "bytes": 585056,
+      "sha256": "5ac4c607e2e16db3e1a09f1b68c08c5f1f8e9bf0e5ab5a02824bd6d8d947a419"
     },
     "nn-61e7af4bb97d.nnue": {
       "origin": "vendored",
@@ -119,7 +119,7 @@
     "build-package-lock.json": {
       "origin": "vendored",
       "bytes": 4881,
-      "sha256": "cfafd4b1b8bb59e25c5fc076c7b28c2e81942fbc26f88585ffa70c436a3a48ff"
+      "sha256": "b8bf591f12be089881b4f9dc478bd66c85e653d6ba76571c54c7c6da21c5b2cf"
     }
   }
 }

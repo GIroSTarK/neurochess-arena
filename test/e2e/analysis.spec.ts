@@ -12,7 +12,7 @@ let server: PreviewServer | undefined;
 let origin: string;
 const base = "/analysis-smoke/";
 const probePath = `${base}analysis-probe.js`;
-const enginePath = `${base}engines/sf19-lite-single-v2/`;
+const enginePath = `${base}engines/sf19-lite-single-v3/`;
 
 test.beforeAll(async () => {
   const directory = process.env.E2E_ANALYSIS_DIRECTORY;
@@ -111,7 +111,7 @@ test("production deep links load the real engine lazily with correct MIME types 
     "stockfish-source.tar.gz",
   );
   const manifest = await request.get(`${origin}${enginePath}manifest.json`);
-  expect(((await manifest.json()) as { profileId: string }).profileId).toBe("sf19-lite-single-v2");
+  expect(((await manifest.json()) as { profileId: string }).profileId).toBe("sf19-lite-single-v3");
 });
 
 test("real no-move completion reports verified checkmate without inventing a score from a result", async ({

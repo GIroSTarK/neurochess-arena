@@ -25,8 +25,9 @@ interface BoardSquareProps {
 
 // Keyboard focus uses a dual light/dark keyline plus an inner dashed frame so it
 // stays distinct from selection on both square colors.
+// Anchor the button to its cell. WebKit can collapse an empty grid button when a move marker appears.
 const squareClassName = cx(
-  "relative grid size-full place-items-center rounded-none border-0 p-0",
+  "absolute inset-0 grid size-full place-items-center rounded-none border-0 p-0",
   "focus-visible:z-2 focus-visible:shadow-[inset_0_0_0_3px_var(--color-board-ink-light),inset_0_0_0_5px_var(--color-board-ink-dark)] focus-visible:outline-none",
   "focus-visible:before:pointer-events-none focus-visible:before:absolute focus-visible:before:inset-0.5 focus-visible:before:border focus-visible:before:border-dashed focus-visible:before:border-board-ink-dark focus-visible:before:content-['']",
 );

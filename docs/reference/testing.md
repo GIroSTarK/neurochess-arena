@@ -79,7 +79,6 @@ release checks; a new stable release must be rechecked before claiming support.
 
 The automated baseline uses the exact `@playwright/test` version in `package-lock.json`
 and its matching bundled browser revisions, installed with `npm exec playwright -- install`.
-The 1.64.1 pin avoids a [Firefox crash during accessibility checks in Playwright 1.65.x](https://github.com/microsoft/playwright/issues/44135).
 Update Playwright and all installed engines together, rerun the complete matrix, and
 review failures before accepting the update. Bundled engines are reproducible compatibility
 checks; they do not certify branded browsers or physical devices. See
@@ -175,7 +174,7 @@ matching Linux browser server while keeping tests, services and output in the cu
 checkout. In a separate terminal, start:
 
 ```text
-docker run --rm --init --ipc=host --name neurochess-playwright -p 127.0.0.1:39099:3000 -w /home/pwuser mcr.microsoft.com/playwright:v1.64.1-noble npx -y playwright@1.64.1 run-server --port 3000 --host 0.0.0.0 --unsafe
+docker run --rm --init --ipc=host --name neurochess-playwright -p 127.0.0.1:39099:3000 -w /home/pwuser mcr.microsoft.com/playwright:v1.66.0-noble npx -y playwright@1.66.0 run-server --port 3000 --host 0.0.0.0 --unsafe
 ```
 
 Then run from PowerShell:

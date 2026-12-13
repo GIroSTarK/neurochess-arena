@@ -347,6 +347,19 @@ test("supports keyboard inspection in both orientations, reflow, and enlarged lo
   await square(page, "e2").focus();
   await page.keyboard.press("Enter");
   await expect(square(page, "e2")).toHaveAttribute("data-selected", "true");
+  await expect(square(page, "e3")).toHaveAttribute("data-target", "move");
+  const squares = page.getByRole("grid").locator("[data-square]");
+  await expect(squares).toHaveCount(64);
+  const undersized = await squares.evaluateAll((buttons) =>
+    buttons.flatMap((button) => {
+      const { width, height } = button.getBoundingClientRect();
+      const cell = button.parentElement!.getBoundingClientRect();
+      return width > 0 && height > 0 && width === cell.width && height === cell.height
+        ? []
+        : [button.getAttribute("data-square")];
+    }),
+  );
+  expect(undersized).toEqual([]);
   await page.keyboard.press("ArrowUp");
   await expect(square(page, "e3")).toBeFocused();
   await page.keyboard.press("Escape");

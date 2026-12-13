@@ -137,10 +137,10 @@ worker failure and unsaved-result recovery. Provider fixtures assert that their
 chess context contains no analysis, opponent commentary or identities.
 
 Vite verifies and emits only the pinned lite single-threaded pair under
-`<base>/engines/sf19-lite-single-v2/`. Its `index.html` links the manifest, exact
+`<base>/engines/sf19-lite-single-v3/`. Its `index.html` links the manifest, exact
 source archive, embedded network, notices and rebuild instructions from
 `apps/web/vendor/stockfish`. Ordinary application entry does not fetch the engine.
-Stockfish 19.0.1 has no install script; builds consume the versioned files directly.
+Stockfish 19.0.2 has no install script; builds consume the versioned files directly.
 The source rebuild separately pins Emscripten and Terser through the manifest and
 `build-package-lock.json`. Keep corresponding source materials with every distributed version.
 An engine rollback must retain all registered analysis profiles so samples already
