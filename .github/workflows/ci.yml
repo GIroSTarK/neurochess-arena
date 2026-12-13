@@ -57,8 +57,15 @@ jobs:
       - name: Audit production and development dependencies
         run: npm audit --omit=dev && npm audit
 
-      - name: Validate Docker Compose
-        run: docker compose --profile test config --quiet
+      - name: Validate local PostgreSQL port bindings
+        run: |
+          docker compose --profile test config --format json | node --input-type=module -e '
+            import assert from "node:assert/strict";
+            import { readFileSync } from "node:fs";
+            const { services } = JSON.parse(readFileSync(0, "utf8"));
+            for (const name of ["postgres", "postgres-test", "postgres-test-shard"]) {
+              assert.deepEqual(services[name].ports.map(port => port.host_ip), ["127.0.0.1"], name);
+            }'
 
       - name: Apply migrations twice
         run: npm run db:migrate && npm run db:migrate

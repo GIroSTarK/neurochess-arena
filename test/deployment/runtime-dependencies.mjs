@@ -69,4 +69,5 @@ for (const name of [
 }
 await import("/app/apps/api/dist/app.js");
 await import("/app/apps/api/dist/auth/service.js");
+await import("/app/apps/api/dist/credentials/rotation.js");
 process.stdout.write(`API runtime dependency check passed (${packages.size} package names).\n`);

@@ -22,7 +22,7 @@ Copy `.env.example` to `.env`. The committed values are local placeholders only;
 
 Set `BETTER_AUTH_SECRET` to a cryptographically random value of at least 32 characters (for example, 32 random bytes encoded as base64). Store it only in the local environment or deployment secret storage; keep it stable across API restarts. The API refuses to start without it. Set `BETTER_AUTH_URL` to the public API origin.
 
-Start PostgreSQL and wait for its health check:
+Compose publishes the development PostgreSQL port on `127.0.0.1` only. Start PostgreSQL and wait for its health check:
 
 ```text
 npm run infra:up

@@ -2,10 +2,8 @@
 **/dist
 **/*.tsbuildinfo
 .git
-.env
-.env.*
-**/.env
-**/.env.*
+**/*.env
+**/*.env.*
 !/.env.example
 **/*.log
 coverage

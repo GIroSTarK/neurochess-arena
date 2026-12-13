@@ -4,12 +4,14 @@ node_modules/
 # Build and test output
 dist/
 coverage/
+playwright-report/
+test-results/
 *.tsbuildinfo
 .vite/
 
 # Local environment and secrets
-.env
-.env.*
+*.env
+*.env.*
 !.env.example
 
 # Logs and process output
