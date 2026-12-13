@@ -14,9 +14,7 @@ it.each(["owner", "opponent"] as const)(
     const deleted = which === "owner" ? owner : opponent;
     const remaining = which === "owner" ? opponent : owner;
     if (deleted.principal.kind !== "account") throw new Error("Expected account");
-    const response = await harness.post(api, deleted.cookie, "/api/auth/delete-account", {
-      confirm: true,
-    });
+    const response = await harness.deleteAccount(api, deleted);
     expect(response.statusCode, response.body).toBe(200);
     const result = await service.details(remaining.principal, snapshot.gameId);
     expect(result.snapshot).toMatchObject({
@@ -51,10 +49,7 @@ it("preserves a completed result and ordering while deleting a previously hidden
   const { api, owner, opponent, snapshot, service } = await harness.room();
   const before = await service.history(opponent.principal, { limit: 20 });
   await service.clearHistory(owner.principal, { confirm: true });
-  expect(
-    (await harness.post(api, owner.cookie, "/api/auth/delete-account", { confirm: true }))
-      .statusCode,
-  ).toBe(200);
+  expect((await harness.deleteAccount(api, owner)).statusCode).toBe(200);
   expect((await service.details(opponent.principal, snapshot.gameId)).snapshot).toEqual(snapshot);
   expect((await service.history(opponent.principal, { limit: 20 })).games[0]?.finishedAt).toBe(
     before.games[0]?.finishedAt,
@@ -63,21 +58,15 @@ it("preserves a completed result and ordering while deleting a previously hidden
 
 it("purges a waiting owner and serializes simultaneous participant deletion across API instances", async () => {
   const waiting = await harness.waitingRoom();
-  expect(
-    (
-      await harness.post(waiting.api, waiting.owner.cookie, "/api/auth/delete-account", {
-        confirm: true,
-      })
-    ).statusCode,
-  ).toBe(200);
+  expect((await harness.deleteAccount(waiting.api, waiting.owner)).statusCode).toBe(200);
   expect(
     await waiting.api.database.db.$count(rooms, eq(rooms.gameId, waiting.snapshot.gameId)),
   ).toBe(0);
   const { api, owner, opponent, snapshot } = await harness.room({ state: "active" });
   const other = await harness.createAuthenticatedApi();
   const results = await Promise.all([
-    harness.post(api, owner.cookie, "/api/auth/delete-account", { confirm: true }),
-    harness.post(other, opponent.cookie, "/api/auth/delete-account", { confirm: true }),
+    harness.deleteAccount(api, owner),
+    harness.deleteAccount(other, opponent),
   ]);
   expect(results.map((r) => r.statusCode)).toEqual([200, 200]);
   expect(await api.database.db.$count(games, eq(games.id, snapshot.gameId))).toBe(0);

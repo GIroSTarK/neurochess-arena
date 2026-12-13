@@ -9,6 +9,7 @@ import { z } from "zod";
 
 import { authOptions } from "../src/auth/options.js";
 import { createAccountAuth } from "../src/auth/service.js";
+import type { Principal } from "../src/identity/principal.js";
 
 import { aiMatch } from "./ai-turn-helpers.js";
 import { ApiHarness, type TestApi, WEB_ORIGIN } from "./helpers.js";
@@ -89,6 +90,21 @@ export class AccountGameHarness extends ApiHarness {
     const response = await this.post(api, cookie, "/games", configuration);
     expect(response.statusCode, response.body).toBe(201);
     return gameDetailsSchema.parse(response.json());
+  }
+
+  async deleteAccount(
+    api: TestApi,
+    { cookie, principal }: { cookie: string; principal: Principal },
+    payload: object = { confirm: true },
+  ) {
+    if (principal.kind !== "account") throw new Error("Expected account");
+    return api.app.inject({
+      method: "POST",
+      url: "/api/auth/delete-account",
+      payload,
+      remoteAddress: this.ip,
+      headers: { origin: WEB_ORIGIN, cookie, "x-neurochess-expected-account": principal.userId },
+    });
   }
 
   async post(api: TestApi, cookie: string, url: string, payload: object) {

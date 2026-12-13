@@ -26,16 +26,14 @@ it.each(["account", "delete", "clear"] as const)(
     const failure = vi.spyOn(api.database.db, "selectDistinct").mockImplementation(() => {
       throw new Error("private-cleanup-failure-canary");
     });
-    const path =
-      action === "account"
-        ? "/api/auth/delete-account"
-        : action === "clear"
-          ? "/games/history/clear"
-          : `/games/${snapshot.gameId}/delete`;
-    const response = await harness.post(api, owner.cookie, path, {
-      confirm: true,
-      ...(action === "delete" ? { gameId: snapshot.gameId } : {}),
-    });
+    const response = await (action === "account"
+      ? harness.deleteAccount(api, owner)
+      : action === "clear"
+        ? harness.post(api, owner.cookie, "/games/history/clear", { confirm: true })
+        : harness.post(api, owner.cookie, `/games/${snapshot.gameId}/delete`, {
+            gameId: snapshot.gameId,
+            confirm: true,
+          }));
     failure.mockRestore();
     expect(response.statusCode, response.body).toBe(200);
     expect(response.json()).toEqual(

@@ -231,7 +231,7 @@ describe("private room admission transactions", () => {
       await tx.select().from(games).where(eq(games.id, gameId)).for("update");
       const pid = (await tx.execute<{ pid: number }>(sql`select pg_backend_pid() as pid`)).rows[0]!
         .pid;
-      deleting = harness.post(api, owner.cookie, "/api/auth/delete-account", { confirm: true });
+      deleting = harness.deleteAccount(api, owner);
       await blocked(api, pid);
       joining = harness.post(second, opponent.cookie, "/rooms/join", {
         invitation,
@@ -279,7 +279,7 @@ describe("private room admission transactions", () => {
       const deleting = deleted === "owner" ? owner : opponent;
       const [join, removal] = await Promise.all([
         harness.post(api, opponent.cookie, "/rooms/join", { invitation, commandId: randomUUID() }),
-        harness.post(second, deleting.cookie, "/api/auth/delete-account", { confirm: true }),
+        harness.deleteAccount(second, deleting),
       ]);
       expect(removal.statusCode, removal.body).toBe(200);
       expect([200, 401, 409]).toContain(join.statusCode);

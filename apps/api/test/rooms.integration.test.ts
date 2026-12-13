@@ -202,10 +202,7 @@ describe("private room HTTP admission", () => {
     });
     expect(fresh.statusCode).toBe(200);
     expect(roomIssuedResponseSchema.parse(fresh.json()).room.snapshot.gameId).not.toBe(gameId);
-    expect(
-      (await harness.post(api, owner.cookie, "/api/auth/delete-account", { confirm: true }))
-        .statusCode,
-    ).toBe(200);
+    expect((await harness.deleteAccount(api, owner)).statusCode).toBe(200);
     expect(
       await api.repository.read((reader) =>
         reader.getRoomCreationOperation(owner.principal.userId),

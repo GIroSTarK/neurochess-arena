@@ -17,7 +17,6 @@ afterEach(async () => {
   vi.restoreAllMocks();
   await harness.dispose();
 });
-const path = "/api/auth/delete-account";
 
 async function blocked(tx: Pick<TestApi["database"]["db"], "execute">, pid: number, count = 1) {
   await expect
@@ -50,7 +49,7 @@ it("rolls back every cascade on a commit failure and never clears cookies or rep
       throw new Error("private-commit-failure-canary");
     }, options),
   );
-  const response = await harness.post(api, owner.cookie, path, { confirm: true });
+  const response = await harness.deleteAccount(api, owner);
   fault.mockRestore();
   expect(response.statusCode).toBe(500);
   expect(response.body).not.toContain("canary");
@@ -61,7 +60,7 @@ it("rolls back every cascade on a commit failure and never clears cookies or rep
       await api.app.inject({ url: "/api/auth/get-session", headers: { cookie: owner.cookie } })
     ).json(),
   ).not.toBeNull();
-  expect((await harness.post(api, owner.cookie, path, { confirm: true })).statusCode).toBe(200);
+  expect((await harness.deleteAccount(api, owner)).statusCode).toBe(200);
 });
 
 it.each(["account", "game", "credential"])(
@@ -111,7 +110,7 @@ it.each(["account", "game", "credential"])(
           .set({ expiresAt: new Date(Date.now() + 700) })
           .where(eq(authSessions.id, owner.principal.sessionId));
       }
-      pending = harness.post(api, owner.cookie, path, { confirm: true });
+      pending = harness.deleteAccount(api, owner);
       await blocked(tx, result.rows[0]!.pid);
       if (lock === "credential") await new Promise((resolve) => setTimeout(resolve, 750));
       else {
@@ -159,7 +158,7 @@ it("serializes deletion with another instance's commands, controller renewal and
   await api.database.db.transaction(async (tx) => {
     const result = await tx.execute<{ pid: number }>(sql`select pg_backend_pid() as pid`);
     await tx.select().from(authUsers).where(eq(authUsers.id, owner.principal.userId)).for("update");
-    deletion = harness.post(api, owner.cookie, path, { confirm: true });
+    deletion = harness.deleteAccount(api, owner);
     await blocked(tx, result.rows[0]!.pid);
     commands.push(
       second

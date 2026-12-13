@@ -380,7 +380,7 @@ test("a provider-rejected key opens only its seat and replacement stays editable
   await expect(
     page
       .getByRole("dialog")
-      .getByText("The provider rejected this key. Enter a replacement, then retry.", {
+      .getByText("This key is unavailable or was rejected. Enter a replacement, then retry.", {
         exact: true,
       }),
   ).toBeVisible();

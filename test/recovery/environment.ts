@@ -15,17 +15,15 @@ export async function environment(directory: string, command: Command = runComma
   const containers: { name: string; container: string }[] = [];
   const secretDirectory = join(directory, "database-secrets");
   const envFile = join(directory, "restore.env");
-  const overrideFile = join(directory, "restore-override.json");
+  const project = `${network}-db`;
   const compose = [
     "compose",
     "--project-name",
-    `${network}-target`,
+    project,
     "--env-file",
     envFile,
     "-f",
     resolve("deploy/recovery/compose.yml"),
-    "-f",
-    overrideFile,
   ];
   let composeStarted = false;
   let networkStarted = false;
@@ -73,21 +71,17 @@ export async function environment(directory: string, command: Command = runComma
       certificate,
     ]);
     await writeFile(envFile, `SECRETS_DIR=${secretDirectory.replaceAll("\\", "/")}\n`);
-    await writeFile(
-      overrideFile,
-      JSON.stringify({ services: { postgres: { container_name: `${network}-target` } } }),
-    );
     networkStarted = true;
     await command("docker", ["network", "create", "--internal", network]);
     const databases = [];
     for (const kind of ["source", "target"]) {
-      const name = `${network}-${kind}`;
+      const name = kind === "target" ? `${project}-postgres` : `${network}-source`;
       let databaseNetwork = network;
       if (kind === "target") {
         composeStarted = true;
         await command("docker", [...compose, "config", "--quiet"]);
         await command("docker", [...compose, "up", "-d", "--wait"]);
-        databaseNetwork = `${network}-target_database`;
+        databaseNetwork = `${project}_database`;
       } else {
         containers.push({ name: "source container", container: name });
         await command("docker", [
@@ -177,8 +171,8 @@ export async function environment(directory: string, command: Command = runComma
       close,
       recovery: {
         compose,
-        network: `${network}-target_database`,
-        volume: `${network}-target_restored-data`,
+        network: `${project}_database`,
+        volume: `${project}_restored-data`,
         secretDirectory,
         certificate,
         password,

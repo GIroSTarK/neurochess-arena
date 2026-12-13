@@ -144,7 +144,7 @@ export class AnalysisScheduler {
     this.schedule();
   }
 
-  async seed(input: unknown, retained = false): Promise<void> {
+  async seed(input: unknown, source: "read" | "write" = "read"): Promise<void> {
     const parsed = seedSchema.safeParse(input);
     const history = this.history;
     const epoch = this.epoch;
@@ -194,14 +194,16 @@ export class AnalysisScheduler {
       const existing = this.states.get(sample.ply);
       if (
         existing?.sample?.profileId === PROFILE_ID &&
-        (sample.profileId !== PROFILE_ID ||
-          existing.sample.depth > sample.depth ||
-          (existing.sample.depth === sample.depth && !retained))
+        (sample.profileId === PROFILE_ID ? existing.sample.depth > sample.depth : source === "read")
       ) {
         continue;
       }
+      // A write returning another profile proves it outranks ours. A read alone
+      // cannot establish that ordering, but it must not reopen a settled ply.
+      const ready =
+        sample.profileId === PROFILE_ID || source === "write" || existing?.status === "ready";
       this.setState(sample.ply, {
-        status: sample.profileId === PROFILE_ID ? "ready" : "pending",
+        status: ready ? "ready" : "pending",
         sample,
       });
     }
@@ -263,7 +265,9 @@ export class AnalysisScheduler {
     if (!this.fault && this.states.get(ply)?.status !== "unavailable") return;
     if (this.fault) this.worker.retry();
     this.fault = false;
-    this.setState(ply, { ...this.states.get(ply), status: "pending", reason: undefined });
+    if (this.states.get(ply)?.status !== "ready") {
+      this.setState(ply, { ...this.states.get(ply), status: "pending", reason: undefined });
+    }
     this.show(ply);
     this.publish();
   }
@@ -281,7 +285,7 @@ export class AnalysisScheduler {
 
   private missing(ply: number): boolean {
     const state = this.states.get(ply);
-    return state?.status !== "unavailable" && state?.sample?.profileId !== PROFILE_ID;
+    return state?.status !== "unavailable" && state?.status !== "ready";
   }
 
   private fen(ply: number): string {

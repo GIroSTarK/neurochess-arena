@@ -144,6 +144,24 @@ function session(cookie?: string) {
 }
 
 describe("PostgreSQL Better Auth foundation", () => {
+  it("acknowledges cookie-free sign-out only without an expected account", async () => {
+    const signOut = (headers: Record<string, string>) =>
+      app.inject({
+        method: "POST",
+        url: "/api/auth/sign-out",
+        remoteAddress: ip,
+        headers: { origin: environment.WEB_ORIGIN, ...headers },
+        payload: {},
+      });
+    const signedOut = await signOut({});
+    expect(signedOut.statusCode).toBe(200);
+    expect(signedOut.json()).toEqual({ success: true });
+
+    const asserted = await signOut({ "x-neurochess-expected-account": randomUUID() });
+    expect(asserted.statusCode).toBe(401);
+    expect(asserted.json()).toMatchObject({ code: "AUTH_UNAUTHORIZED" });
+  });
+
   it("does not revoke or clear a replacement account's cookie when a stale page signs out", async () => {
     const original = await accountFixture();
     const replacement = await accountFixture();

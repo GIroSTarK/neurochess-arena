@@ -5,6 +5,7 @@ import { join } from "node:path";
 
 import { roomIssuedResponseSchema } from "@neurochess/contracts";
 import {
+  authAccounts,
   authSessions,
   authUsers,
   authVerifications,
@@ -17,12 +18,14 @@ import {
   rooms,
   runMigrations,
 } from "@neurochess/database";
-import { eq } from "drizzle-orm";
+import { and, eq, isNotNull, isNull } from "drizzle-orm";
 import { expect, it } from "vitest";
 
+import { createAccountAuth } from "../../apps/api/src/auth/service.js";
 import { abortSharedGame } from "../../apps/api/src/games/account-deletion.js";
 import { authEnvironment } from "../../apps/api/test/account-game-helpers.js";
 import { analysisSample } from "../../apps/api/test/analysis-helpers.js";
+import { createTestMailbox } from "../../apps/api/test/auth-mailbox.js";
 import { RoomSocketHarness } from "../../apps/api/test/room-socket-helpers.js";
 import { command } from "../../scripts/recovery/runtime.ts";
 
@@ -30,7 +33,7 @@ import { environment } from "./environment.js";
 import { closeRecoveryScenario } from "./lifecycle.js";
 import { recoveryApiEnvironment, runReconciliation } from "./promotion.js";
 
-it("reconciles known deletions without user sessions and preserves the surviving room participant", async () => {
+it("reconciles deletions and superseded passwords while preserving the surviving room participant", async () => {
   const directory = await mkdtemp(join(tmpdir(), "nc-recovery-reconcile-"));
   let infra: Awaited<ReturnType<typeof environment>> | undefined;
   const resources: { name: string; close(): unknown }[] = [];
@@ -103,14 +106,12 @@ it("reconciles known deletions without user sessions and preserves the surviving
     await maintenance.db
       .update(authSessions)
       .set({ createdAt: new Date(0), expiresAt: new Date(1) });
-    expect(
-      (await harness.post(api, owner.cookie, "/api/auth/delete-account", { confirm: true }))
-        .statusCode,
-    ).toBe(401);
+    expect((await harness.deleteAccount(api, owner)).statusCode).toBe(401);
     await harness.close(api);
     const manifest = {
-      confirm: "reconcile-isolated-restore-v1",
+      confirm: "reconcile-isolated-restore-v2",
       accounts: [owner.principal.userId, soloOwner.principal.userId],
+      invalidatePasswords: [peer.principal.userId],
       history: [],
       credentials: [{ userId: peer.principal.userId, credentialId }],
       guests: [guest.id],
@@ -129,6 +130,37 @@ it("reconciles known deletions without user sessions and preserves the surviving
     );
     await otherConnection.close();
     otherOpen = false;
+    for (const incomplete of [
+      { ...manifest, confirm: "reconcile-isolated-restore-v1" },
+      { ...manifest, invalidatePasswords: undefined },
+    ]) {
+      await expect(
+        reconcileRestoredDatabase(maintenance, incomplete, abortSharedGame),
+      ).rejects.toMatchObject({ name: "ZodError" });
+    }
+    const peerMethod = eq(authAccounts.userId, peer.principal.userId);
+    await maintenance.db
+      .update(authAccounts)
+      .set({ providerId: "google", password: null })
+      .where(eq(authAccounts.userId, waitingOwner.principal.userId));
+    for (const invalidId of [randomUUID(), peer.principal.userId, waitingOwner.principal.userId]) {
+      await expect(
+        reconcileRestoredDatabase(
+          maintenance,
+          { ...manifest, invalidatePasswords: [peer.principal.userId, invalidId] },
+          abortSharedGame,
+        ),
+      ).rejects.toThrow("RESTORE_PASSWORD_METHOD_MISMATCH");
+      expect(await maintenance.db.$count(authUsers, eq(authUsers.id, owner.principal.userId))).toBe(
+        1,
+      );
+      expect(
+        await maintenance.db.$count(
+          authAccounts,
+          and(peerMethod, isNotNull(authAccounts.password)),
+        ),
+      ).toBe(1);
+    }
     await maintenance.close();
     maintenanceOpen = false;
     const apiEnv = await recoveryApiEnvironment(directory, infra, databaseName, {
@@ -151,6 +183,9 @@ it("reconciles known deletions without user sessions and preserves the surviving
     expect(await maintenance.db.$count(providerCredentials)).toBe(0);
     expect(await maintenance.db.$count(authSessions)).toBe(0);
     expect(await maintenance.db.$count(authVerifications)).toBe(0);
+    expect(
+      await maintenance.db.$count(authAccounts, and(peerMethod, isNull(authAccounts.password))),
+    ).toBe(1);
     expect(
       (await maintenance.db.select().from(rooms).where(eq(rooms.gameId, waiting.gameId)))[0]
         ?.invitationDigest,
@@ -187,6 +222,31 @@ it("reconciles known deletions without user sessions and preserves the surviving
     );
     expect(await maintenance.db.$count(games, eq(games.id, room.snapshot.gameId))).toBe(0);
     expect(await maintenance.db.$count(gameAnalysisSamples)).toBe(0);
+    const mailbox = createTestMailbox();
+    const recovered = await harness.createApi({
+      auth: (database, events) => createAccountAuth(database, authEnvironment, mailbox, events),
+    });
+    const signIn = async (password: string) =>
+      (
+        await harness.post(recovered, "", "/api/auth/sign-in/email", {
+          email: peer.email,
+          password,
+        })
+      ).statusCode;
+    expect(await signIn(peer.password)).toBe(401);
+    expect(
+      (await harness.post(recovered, "", "/api/auth/request-password-reset", { email: peer.email }))
+        .statusCode,
+    ).toBe(200);
+    await expect.poll(() => mailbox.messages.length).toBe(1);
+    const token = new URLSearchParams(mailbox.link().hash.slice(1)).get("token");
+    const newPassword = "new-recovery-fixture-password";
+    expect(
+      (await harness.post(recovered, "", "/api/auth/reset-password", { token, newPassword }))
+        .statusCode,
+    ).toBe(200);
+    expect(await signIn(peer.password)).toBe(401);
+    expect(await signIn(newPassword)).toBe(200);
     const ordinary = createDatabase(infra.source.url("neurochess"));
     resources.push({ name: "source database", close: () => ordinary.close() });
     await expect(reconcileRestoredDatabase(ordinary, manifest, abortSharedGame)).rejects.toThrow(

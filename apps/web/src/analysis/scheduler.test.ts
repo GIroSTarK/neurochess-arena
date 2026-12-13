@@ -108,7 +108,7 @@ describe("bounded analysis scheduling", () => {
           score: { kind: "cp", value: 25 },
         },
       ],
-      true,
+      "write",
     );
     expect(h.scheduler.getState(0).sample?.score).toEqual({ kind: "cp", value: 25 });
     h.scheduler.dispose();

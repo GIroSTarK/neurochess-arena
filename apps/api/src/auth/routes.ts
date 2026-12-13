@@ -15,6 +15,7 @@ import {
   authSignInRequestSchema,
   authSignOutResponseSchema,
   authVerificationQuerySchema,
+  expectedAccountIdSchema,
   expectedAccountSchema,
 } from "@neurochess/contracts";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
@@ -177,9 +178,9 @@ export async function registerAuthRoutes(
       }
       try {
         if (path === "/sign-out" || path === "/delete-account") {
-          const expected = expectedAccountSchema.safeParse(
-            request.headers["x-neurochess-expected-account"],
-          );
+          const schema =
+            path === "/delete-account" ? expectedAccountIdSchema : expectedAccountSchema;
+          const expected = schema.safeParse(request.headers["x-neurochess-expected-account"]);
           if (!expected.success) return await fail(request, reply, 400);
           if (expected.data !== undefined) {
             const account = await options.auth.resolve(headers);

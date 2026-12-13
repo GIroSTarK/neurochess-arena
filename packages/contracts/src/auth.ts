@@ -1,7 +1,10 @@
 import { z } from "zod";
 
 export const gameIdentityIntentSchema = z.enum(["account", "guest"]).optional();
-export const expectedAccountSchema = z.union([z.uuid(), z.literal("guest")]).optional();
+export const expectedAccountIdSchema = z.uuid();
+export const expectedAccountSchema = z
+  .union([expectedAccountIdSchema, z.literal("guest")])
+  .optional();
 
 export const authEmptyRequestSchema = z.strictObject({});
 export const authDeleteAccountRequestSchema = z.strictObject({ confirm: z.literal(true) });

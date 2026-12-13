@@ -150,6 +150,24 @@ function cleanupCalls(calls: string[][]) {
 }
 
 describe("recovery infrastructure", () => {
+  it("scopes the recovery container, network and volume to a fresh project per drill", async () => {
+    const { run } = recordingCommand();
+    const projects = new Set<string>();
+    for (let drill = 0; drill < 2; drill++) {
+      const infra = await environment(await directory("nc-recovery-drill-"), run);
+      const { compose, network, volume } = infra.recovery;
+      expect(compose).toContain("--project-name");
+      const project = compose[compose.indexOf("--project-name") + 1]!;
+      projects.add(project);
+      expect(infra.target.name).toBe(`${project}-postgres`);
+      expect(infra.target.name.length).toBeLessThanOrEqual(63);
+      expect(network).toBe(`${project}_database`);
+      expect(volume).toBe(`${project}_restored-data`);
+      await infra.close();
+    }
+    expect(projects.size).toBe(2);
+  });
+
   it("continues through relay and Compose failures to source-network removal", async () => {
     const path = await directory("nc-recovery-drill-");
     const { run, calls } = recordingCommand((args) => args[0] === "rm" || args.includes("down"));

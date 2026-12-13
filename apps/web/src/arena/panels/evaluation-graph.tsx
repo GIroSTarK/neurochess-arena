@@ -1,11 +1,10 @@
 import type { GameSnapshot } from "@neurochess/contracts";
 import { useTranslation } from "react-i18next";
 
-import { PROFILE_ID } from "../../analysis/protocol";
 import type { EvaluationPly } from "../../gameplay/analysis-controller";
 import { Button } from "../../ui/button";
 
-import { evaluationScore } from "./evaluation-copy";
+import { evaluationScore, profileNotice } from "./evaluation-copy";
 
 export function EvaluationGraph({
   plies,
@@ -186,7 +185,7 @@ export function EvaluationGraph({
                         depth: ply.sample.depth,
                       })}
                       <br />
-                      {ply.sample.profileId !== PROFILE_ID ? t("analysis.older") : null}
+                      {profileNotice(ply, t)}
                       <br />
                       {t(`analysis.saved.${ply.saved}`)}
                     </>

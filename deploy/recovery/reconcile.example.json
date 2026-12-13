@@ -1,6 +1,7 @@
 {
-  "confirm": "reconcile-isolated-restore-v1",
+  "confirm": "reconcile-isolated-restore-v2",
   "accounts": [],
+  "invalidatePasswords": [],
   "history": [],
   "credentials": [],
   "guests": [],

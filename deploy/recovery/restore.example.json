@@ -1,5 +1,5 @@
 {
-  "container": "neurochess-restore-postgres",
+  "container": "REPLACE_WITH_ISOLATED_CONTAINER",
   "role": "neurochess",
   "directory": "/var/lib/neurochess-restore",
   "archiveFile": "/var/lib/neurochess-restore/selected.dump.age",

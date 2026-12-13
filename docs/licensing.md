@@ -9,10 +9,9 @@ The complete terms are in [LICENSE](../LICENSE). You may redistribute and modify
 the program under those terms. It is supplied without any warranty, including
 merchantability or fitness for a particular purpose.
 
-Third-party components retain their own licenses; see
+Third-party components retain their own licenses, as detailed in
 [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md). This grant applies only to
-rights held by the project authors. Generated reference images do not imply
-exclusive rights in AI-generated output or third-party names and marks.
+rights held by the project authors.
 
 ## Website source offer
 
@@ -23,7 +22,7 @@ The archive contains the application source and configuration used for that buil
 the npm lockfile, workspace manifests and the supplied Stockfish build inputs.
 Local environments, installed dependencies, generated output, private operations
 configuration and test fixtures are excluded. The full development repository,
-including tests and design references, is linked separately.
+including tests, is linked separately.
 
 To build from the downloaded archive, extract it into an empty directory and use
 Node.js 24.15 or newer within major 24, npm 11 and `tar` on PATH (provided by current
@@ -68,9 +67,10 @@ code; this project uses that route, not a written offer on request.
    mappings too; maintain a mirror if an upstream archive is unavailable.
    Confirm source is the deployed build's source and
    not an SPA fallback document. Keep these checks in the release acceptance process.
-4. Reassess new dependencies and assets. Stockfish's GPL, the fonts' OFL and the
-   example images' CC BY-SA terms remain in force. Package metadata and security
-   vulnerability audits do not replace a license review.
+4. Reassess new dependencies and assets. Preserve the GPL terms for Stockfish,
+   the OFL terms for the fonts and the CC BY-SA terms for the example images
+   in the Stockfish source archive. Package metadata and security vulnerability
+   audits do not replace a license review.
 
 The current distribution scope is the public GitHub source and a hosted website.
 Publishing API/web container images or other binaries adds review of the actual

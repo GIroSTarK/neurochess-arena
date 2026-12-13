@@ -69,10 +69,7 @@ it("denies expired guests immediately and sweeps terminal guest-only rooms on re
 it("retains a guest's aborted replay after owner deletion and cleans immediately when already expired", async () => {
   const fixture = await harness.room({ state: "active", guest: true });
   const { api, owner, opponent, snapshot, service } = fixture;
-  expect(
-    (await harness.post(api, owner.cookie, "/api/auth/delete-account", { confirm: true }))
-      .statusCode,
-  ).toBe(200);
+  expect((await harness.deleteAccount(api, owner)).statusCode).toBe(200);
   expect((await service.details(opponent.principal, snapshot.gameId)).snapshot.state).toBe(
     "aborted",
   );

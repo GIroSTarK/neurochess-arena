@@ -50,7 +50,7 @@ it.each([true, false])(
         );
       };
       const remove = () => {
-        deleting = harness.post(api, owner.cookie, "/api/auth/delete-account", { confirm: true });
+        deleting = harness.deleteAccount(api, owner);
       };
       (moveFirst ? move : remove)();
       await blocked(api, pid);
@@ -108,7 +108,7 @@ it("fences the public final move after owner deletion without committing checkma
     await tx.select().from(games).where(eq(games.id, gameId)).for("update");
     const pid = (await tx.execute<{ pid: number }>(sql`select pg_backend_pid() as pid`)).rows[0]!
       .pid;
-    deleting = harness.post(api, owner.cookie, "/api/auth/delete-account", { confirm: true });
+    deleting = harness.deleteAccount(api, owner);
     await blocked(api, pid);
     moving = harness.post(other, opponent.cookie, `/games/${gameId}/moves`, finalMove);
     await blocked(api, pid, 2);

@@ -95,12 +95,16 @@ afterEach(async () => {
   logs.length = 0;
 });
 
-function post(path: string, payload: object, cookie?: string) {
+function post(path: string, payload: object, cookie?: string, expectedAccount?: string) {
   return app.inject({
     method: "POST",
     url: `/api/auth/${path}`,
     remoteAddress: ip,
-    headers: { origin: environment.WEB_ORIGIN, ...(cookie ? { cookie } : {}) },
+    headers: {
+      origin: environment.WEB_ORIGIN,
+      ...(cookie ? { cookie } : {}),
+      ...(expectedAccount ? { "x-neurochess-expected-account": expectedAccount } : {}),
+    },
     payload,
   });
 }
@@ -204,11 +208,13 @@ describe.each(["google", "github"] as const)(
         .update(authSessions)
         .set({ createdAt: new Date(Date.now() - 6 * 60_000) })
         .where(eq(authSessions.userId, userId));
-      expect((await post("delete-account", { confirm: true }, first)).json()).toMatchObject({
-        code: "AUTH_REAUTH_REQUIRED",
-      });
+      expect((await post("delete-account", { confirm: true }, first, userId)).json()).toMatchObject(
+        {
+          code: "AUTH_REAUTH_REQUIRED",
+        },
+      );
       const second = sessionCookie(await callback(await start(provider)));
-      const deleted = await post("delete-account", { confirm: true }, second);
+      const deleted = await post("delete-account", { confirm: true }, second, userId);
       expect(deleted.statusCode, deleted.body).toBe(200);
       for (const cookie of [first, second]) expect((await session(cookie)).json()).toBeNull();
       expect(await database.db.select().from(authUsers).where(eq(authUsers.id, userId))).toEqual(

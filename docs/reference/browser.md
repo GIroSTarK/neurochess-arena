@@ -14,7 +14,7 @@ Keep route handoffs in page memory. The [browser architecture](../architecture/b
 
 Static hosting must return the web HTML for these document paths while preserving assets and the separate API origin. Do not proxy all `/games/*` or `/sandbox/*` web requests to the API. Verify the selected host's fallback at deployment. Roll back only to a frontend that supports canonical paths, or use a forward fix; an older frontend cannot open newly shared game links even with HTML fallback.
 
-After building, `npm run smoke` starts the built API and Vite preview. It checks that canonical Arena/Sandbox game paths, account/auth/History and unknown paths return the same SPA HTML without redirects; emitted scripts/styles retain their asset types and missing assets requested with a non-HTML Accept header return 404. Overlapping private paths on the API origin must still return JSON authorization/not-found responses even with an HTML Accept header. Use a running, migrated local database; an environment override may point the smoke API at the disposable test database after integration/browser suites stop.
+After building, stop development and preview servers. `npm run smoke` starts the built API and Vite preview using the [local API environment and migrated database](testing.md#fresh-install-and-migration-acceptance). It checks that canonical Arena/Sandbox game paths, account/auth/History and unknown paths return the same SPA HTML without redirects. Emitted scripts/styles retain their asset types and missing assets requested with a non-HTML Accept header return 404. Overlapping private paths on the API origin must still return JSON authorization/not-found responses even with an HTML Accept header.
 
 Vite preview's generic fallback also returns HTML for missing asset URLs when Accept permits HTML or `*/*`. The [production Caddy artifact and rehearsal](../operations.md#probes-and-acceptance) exclude static asset paths from fallback regardless of Accept and verify document routes, MIME/cache behavior and the separate JSON API origin. `npm run smoke` remains the local preview check; it does not establish live-host deployment behavior.
 
@@ -49,19 +49,19 @@ Use the [identity lifetime rules](../architecture/identity-and-credentials.md#au
 
 ### Arena entry data
 
-Open `/` for AI setup. The Arena and Private rooms entries both offer a return to an existing unfinished public game. A first guest visit does not create a session. Setup and unfinished AI play can read masked account key metadata. See [route ownership and revalidation](../architecture/browser.md#browser-routing) before changing these reads.
+Open `/` for AI setup. The Arena and Private rooms entries both offer a return to an unfinished game in any of the [public modes](../product.md#game-modes). A first guest visit does not create a session. Setup and unfinished AI play can read masked account key metadata. See [route ownership and revalidation](../architecture/browser.md#browser-routing) before changing these reads.
 
 Configure White and Black independently, or choose a human color and configure only the opponent. Start preserves the controller and credentials through the canonical URL change. Use Pause/Resume, Next move on an eligible paused AI turn, and Delay between moves for pacing. Stop requires confirmation. Only the human seat can resign against AI.
 
 On return, use [recovery by mode](../product.md#recovery-by-mode). The authorized server mode determines the game view. A wrong-mode link between Arena and enabled Sandbox offers a link to the correct path without silently switching modes. If recovery requires keys, open **Restore keys** and explicitly choose how to continue.
 
-Open **Private rooms** at `/rooms` to create a room or follow `/rooms/join#invite=…` to join explicitly. Waiting, live play and terminal replay share `/games/:gameId`. The room controller synchronizes each WebSocket connection without acquiring an AI lease or reading credentials. A lost move acknowledgement freezes new commands until an accepted revision resolves it or the user explicitly retries the identical command. Reconnect uses bounded backoff followed by a user retry; resignation and owner closure always require a fresh confirmation. Departure, pagehide and identity loss retire sockets, requests and private state.
+Open **Private rooms** at `/rooms` to create a room or follow `/rooms/join#invite=…` to join explicitly. Waiting, live play and terminal replay share `/games/:gameId`. The room controller synchronizes each WebSocket connection without acquiring an AI lease or reading credentials. A lost move acknowledgement freezes new commands until an accepted revision resolves it or the user explicitly retries the identical command. [Room reconnection](../architecture/rooms.md#browser-room-reconnection) uses bounded backoff followed by a user retry. Resignation and owner closure always require a fresh confirmation. Departure, pagehide and identity loss retire sockets, requests and private state.
 
 Terminal AI and room entry opens at the final ply with **Moves** selected. Later tab choices survive data refresh, replay navigation and completion of an already open game. The shared inspector remembers wide and stacked choices separately. These reads require private game access and no provider credentials. Follow the shared [replay presentation contract](../design-system.md#keyboard-and-chess-interaction) for synchronized details, archive recovery and PGN/next-game action priority; Sandbox retains its existing controls and independent game limit. For an [AI rematch](../product.md#ai-rematch), load each seat's models again and resolve any flagged changes before Start.
 
 ### Private history
 
-Open `/history` to view completed and aborted public games. Guests see sign-in guidance. Older/Newer paginate through 20 summaries at a time. Re-entry returns to the newest page. Open replay to inspect a game without provider credentials.
+Open `/history` to view your account's completed and aborted games. Guests see sign-in guidance. Older/Newer paginate through 20 summaries at a time. Re-entry returns to the newest page. Open replay to inspect a game without provider credentials.
 
 History rows offer **Delete game**, and **Clear history** covers terminal games on every page. Separate dialogs explain the scope, initially focus Cancel, and block duplicate submissions. Success clears old list data, resets to the newest page, announces the result and focuses the list heading. Unconfirmed requests retain their dialog and offer explicit retry or Cancel/refresh. A failed refresh after confirmed deletion never restores old rows or claims the games are still saved. See the [deletion API](http-api.md#private-game-history) and [shared retention rules](../product.md#shared-room-retention).
 
@@ -69,7 +69,7 @@ History rows offer **Delete game**, and **Clear history** covers terminal games 
 
 For implementation details, see the [Sandbox loaders and controller](../architecture/browser.md#sandbox-web-client).
 
-Set `SANDBOX_ENABLED=true` in the local `.env`, apply migrations, and run `npm run dev`. Open `http://localhost:5173`, choose **Sandbox** in the header, then **Start sandbox**, or open `http://localhost:5173/sandbox` directly. Arena at `/` provides the separate [AI-versus-AI flow](http-api.md#arena-controller-api); loading setup reads unfinished-game discovery without creating a guest. When disabled, Sandbox is absent from navigation and direct links show an unavailable page without mounting the game client. The Sandbox service indicator checks the database through `/ready`; API creation and access checks remain authoritative if web and API settings differ.
+Set `SANDBOX_ENABLED=true` in the local `.env`, apply migrations, and run `npm run dev`. Open `http://localhost:5173`, choose **Sandbox** in the header, then **Start sandbox**, or open `http://localhost:5173/sandbox` directly. Arena at `/` provides the separate [AI-versus-AI flow](#arena-entry-data). Loading setup checks for an unfinished game without creating a guest. When disabled, Sandbox is absent from navigation and direct links show an unavailable page without mounting the game client. The Sandbox service indicator checks the database through `/ready`; API creation and access checks remain authoritative if web and API settings differ.
 
 One guest controls White and Black. Select a source and a highlighted destination, or use the [board keyboard controls](../design-system.md#keyboard-and-chess-interaction). Promotion always requires an explicit piece choice. Flip board changes presentation only. Pieces, turn, result, and SAN history stay unchanged until an authoritative response arrives.
 
@@ -81,7 +81,7 @@ Creation updates the private URL to `/sandbox/games/<uuid>`. Refresh, reopening 
 
 **Pause** and **Resume** preserve the position and history. **Abort**, **Resign White**, and **Resign Black** are available while active or paused. The confirmation dialog initially focuses Cancel and explains the outcome. Abortion displays **Game stopped**, keeps result `*`, and releases the unfinished-game slot. Resignation awards the other color the win, including when the resigning color is off-turn.
 
-Completed and aborted games show their result and termination reason, open replay at the final ply, and offer **First**, **Previous**, **Next**, **Last**, and selectable SAN moves. Replay changes only the displayed position. **Copy PGN** and **Download PGN** fetch the private, authorized export endpoint; clipboard failure reveals selectable text. A download contains the canonical UTF-8 text in `neurochess-<uuid>.pgn`. **New game** preserves the previous record and private URL; browser Back can reopen it. Access remains limited to the owning guest until the existing inactivity expiry (24 hours by default). This development flow exposes no recent-games list and performs no retention cleanup.
+Completed and aborted games show their result and termination reason, open replay at the final ply, and offer **First**, **Previous**, **Next**, **Last**, and selectable SAN moves. Replay changes only the displayed position. **Copy PGN** and **Download PGN** fetch the private, authorized export endpoint; clipboard failure reveals selectable text. A download contains the canonical UTF-8 text in `neurochess-<uuid>.pgn`. **New game** preserves the previous record and private URL; browser Back can reopen it. Access remains limited to the owning guest until the [configured inactivity expiry](../development.md#environment-contract). This development flow exposes no recent-games list and performs no retention cleanup.
 
 Visible copy and document metadata come from `apps/web/src/i18n/en.ts`. Use complete messages and named placeholders; keep UCI, SAN, and coordinates unchanged. The i18next resource declaration type-checks keys, falls back to English, and ships no browser-language detection. Inter and Orbitron are bundled locally. API error codes map to catalog entries; do not display server messages or caught exceptions.
 
@@ -91,13 +91,13 @@ Presentation uses Tailwind CSS utilities in JSX. The [design-system tokens](../d
 
 Use `/auth/sign-up`, `/auth/sign-in`, `/auth/verify`, `/auth/forgot-password` and `/auth/reset-password` for the email lifecycle, or the Google/GitHub buttons on the entry forms. Configure [SMTP](../development.md#email-delivery) or [OAuth clients](../development.md#oauth-clients) for the desired methods. An unavailable method offers a safe error and another sign-in path. Registration and verification require a subsequent explicit sign-in. Request acknowledgements describe receipt, never guaranteed email delivery. The password reset form removes its token fragment immediately and requires a fresh sign-in after completion.
 
-Every method reaches username onboarding before account gameplay. `/account` edits the private profile, renames the username, removes an imported avatar, and offers sign-out and [account deletion](http-api.md#account-deletion). Shared onboarding returns to the allowlisted destination. Deletion remains available before onboarding and preserves the recent-sign-in and uncertain-acknowledgement rules. Provider image failures use initials; uploads and arbitrary URLs remain unavailable. Public setup, game controls and recovery use account authority without guest bootstrap. Guest games remain separate, and Sandbox remains guest-only. [Provider keys](#credential-ui) opens account credential settings; [History](#private-history) opens private results and terminal game deletion.
+Every method reaches username onboarding before account gameplay. `/account` edits the private profile, renames the username, removes an imported avatar, and offers sign-out and [account deletion](http-api.md#account-deletion). Shared onboarding returns to the allowlisted destination. Deletion remains available before onboarding and preserves the recent-sign-in and uncertain-acknowledgement rules. Provider image failures use initials; uploads and arbitrary URLs remain unavailable. When signed in, setup, game controls and recovery in the public modes use account authority without guest bootstrap. Guest games remain separate, and Sandbox remains guest-only. [Provider keys](#credential-ui) opens account credential settings; [History](#private-history) opens private results and terminal game deletion.
 
 Identity changes, expiry and reset invalidation clear page keys and private state. A previously authenticated page that loses its session requires sign-in or explicit guest continuation. Follow the [identity policy](../architecture/identity-and-credentials.md#authentication-and-guest-sessions) and [mode-specific recovery rules](../product.md#recovery-by-mode). See [account acceptance](testing.md#account-lifecycle-acceptance) for fixture setup and verification.
 
 ## Credential UI
 
-Open **Provider keys** at `/account/credentials` to save a labeled key, inspect masked metadata, revoke one key or clear all saved keys. Management is available before username onboarding. The **Save this key to my account** checkbox starts unchecked. Read the persistence notice and explicitly check the box to enable saving. Submitted raw values are cleared, including when acknowledgement fails; an uncertain save refreshes metadata and reconciles its ID before another save is offered, and later attempts reuse that ID until it is settled. Revoke/clear dialogs initially focus Cancel and explain the accepted in-flight result policy. Leaving an AI match for settings ends its controller. Returning to that AI game requires paused recovery.
+Open **Provider keys** at `/account/credentials` to save a labeled key, inspect masked metadata, revoke one key or clear all saved keys. Management is available before username onboarding. The **Save this key to my account** checkbox starts unchecked. Read the persistence notice and explicitly check the box to enable saving. Submitted raw values clear even when acknowledgement fails. Reconcile [uncertain saves](http-api.md#saved-credential-api) before offering an explicit retry. Revoke/clear dialogs initially focus Cancel and explain [what happens to in-flight requests](../product.md#saved-credential-use-and-revocation). Leaving an AI match for settings ends its controller. Returning requires [paused recovery](../product.md#recovery-by-mode).
 
 Setup and paused recovery default each AI seat to **Use for this tab**. Accounts can explicitly select a saved key from the matching provider. Changing source or provider discards obsolete discovery results and model selections. Metadata refresh never selects a key. See [credential ownership and invalidation](../architecture/identity-and-credentials.md#credential-lifecycle), the [recovery dialog](../design-system.md#credential-and-telemetry-rules) and [browser acceptance](testing.md#account-lifecycle-acceptance).
 
@@ -126,12 +126,11 @@ grant access.
 
 `gameplay/analysis-binding.ts` connects accepted match, room and Sandbox snapshots
 to the scheduler through a separate `GameAnalysisController`. It owns cancellable
-sample reads, one upload at a time (up to 32 samples), retained-write convergence,
-and explicit saving retries. Feature adapters supply read-only access refresh and
-the replay selection; shared arena components receive data and callbacks. Account
-samples persist through the private API, while guests and Sandbox remain in page
-memory. Engine Retry and saving Retry never issue game commands. An obsolete
-profile requires a page reload.
+sample reads, uploads, retained responses and explicit saving retries under the
+[private persistence policy](../architecture/analysis.md#private-persistence-and-replacement).
+Feature adapters supply read-only access refresh and the replay selection.
+Shared arena components receive data and callbacks. Engine Retry and saving Retry
+never issue game commands.
 
 Run `npm run test:e2e -- test/e2e/evaluation.spec.ts` for the five-project browser
 acceptance of all public modes, private saved replay, independent room samples,
@@ -141,8 +140,8 @@ chess context contains no analysis, opponent commentary or identities.
 Vite verifies and emits the [current lite single-threaded engine](../architecture/analysis.md#engine-and-analysis-profile) under `<base>/engines/<profileId>/`. Its `index.html` links the manifest, exact source archive, embedded network, notices and rebuild instructions from `apps/web/vendor/stockfish`. Ordinary application entry does not fetch the engine. Builds consume the verified package files directly.
 The source rebuild separately pins Emscripten and Terser through the manifest and
 `build-package-lock.json`. Keep corresponding source materials with every distributed version.
-An engine rollback must retain all registered analysis profiles so samples already
-stored by a newer engine remain readable; change the current profile without removing known entries.
+Follow the [rollback gate](../operations.md#application-rollback-compatibility)
+before changing the active engine to an earlier profile.
 The application license and compatibility policy are selected in
 [ADR-0021](../decisions/0021-project-license-and-source-distribution.md). Web builds
 also package the application build sources and GPL text using `tar` on PATH;
@@ -181,18 +180,18 @@ allowlisted numeric measurements and asset names.
 
 Budgets for this repeatable Chromium lab profile:
 
-| Measurement                                                           | Budget                                                                                             |
-| --------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| Initial requested JS + CSS, sum of individual gzip sizes              | 300 KiB (1 MiB uncompressed)                                                                       |
-| Engine JS + WASM pair, uncompressed                                   | 2 MiB; zero engine requests on entry/account routes                                                |
-| Worker creation through first `readyok`, cold localhost fetch         | 2 seconds                                                                                          |
-| Exported WASM linear-memory allocation after initial/live analysis    | 160 MiB                                                                                            |
-| Worker JavaScript used heap                                           | 16 MiB                                                                                             |
-| Sampled worker CPU active fraction during live/200-ply replay windows | 90% of one worker thread                                                                           |
-| Human move through UI and local API acknowledgement                   | 1 second                                                                                           |
-| Board DOM commit through two animation frames                         | 100 ms                                                                                             |
-| Open 200-ply private replay / select a position through two frames    | 2 seconds / 200 ms                                                                                 |
-| Worker lifetime and scheduling                                        | Peak one, zero after hide/unmount; no dispatch while hidden; at least 250 ms idle between searches |
+| Measurement                                                           | Budget                                                                                         |
+| --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Initial requested JS + CSS, sum of individual gzip sizes              | 300 KiB (1 MiB uncompressed)                                                                   |
+| Engine JS + WASM pair, uncompressed                                   | 2 MiB; zero engine requests on entry/account routes                                            |
+| Worker creation through first `readyok`, cold localhost fetch         | 2 seconds                                                                                      |
+| Exported WASM linear-memory allocation after initial/live analysis    | 160 MiB                                                                                        |
+| Worker JavaScript used heap                                           | 16 MiB                                                                                         |
+| Sampled worker CPU active fraction during live/200-ply replay windows | 90% of one worker thread                                                                       |
+| Human move through UI and local API acknowledgement                   | 1 second                                                                                       |
+| Board DOM commit through two animation frames                         | 100 ms                                                                                         |
+| Open 200-ply private replay / select a position through two frames    | 2 seconds / 200 ms                                                                             |
+| Worker lifetime and scheduling                                        | Check [profile limits](../architecture/analysis.md#engine-and-analysis-profile) and suspension |
 
 The initial reference host is Windows 11, Intel Core Ultra 5 225F (10 logical CPUs),
 32 GiB RAM, Playwright 1.63.0 Chromium 153, with 1440×1080 desktop and 390×844 Pixel 7
@@ -209,7 +208,7 @@ records the WASM transfer separately. A separate memory-only test wraps WASM
 instantiation to read exported memory sizes, because the CDP JavaScript heap excludes
 WASM linear memory. Timing and CPU runs use untouched engine assets. These memory
 figures exclude browser/native overhead and do not replace the profile's verified
-2 GiB compiled maximum. CPU sampling reduces the profile to numeric active/elapsed
+[compiled maximum](../architecture/analysis.md#engine-and-analysis-profile). CPU sampling reduces the profile to numeric active/elapsed
 time; raw stacks, UCI, private game content, cookies and keys are not retained.
 
 Delayed and rejected JS/WASM loads must leave moves, terminal replay and explicit

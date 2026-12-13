@@ -790,10 +790,7 @@ describe("private room realtime delivery", () => {
       client.subscribe(room.snapshot.gameId, (index ? opponent : owner).principal.userId);
       await client.next();
     }
-    expect(
-      (await harness.post(api, owner.cookie, "/api/auth/delete-account", { confirm: true }))
-        .statusCode,
-    ).toBe(200);
+    expect((await harness.deleteAccount(api, owner)).statusCode).toBe(200);
     expect(await clients[0].next()).toEqual({ protocol: 1, type: "access_lost" });
     expect(await clients[1].next()).toMatchObject({
       type: "update",

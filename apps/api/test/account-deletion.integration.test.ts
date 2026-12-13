@@ -22,7 +22,7 @@ import {
   output,
   turnCommand,
 } from "./ai-turn-helpers.js";
-import { createSandbox, type TestApi, WEB_ORIGIN } from "./helpers.js";
+import { createSandbox, type TestApi } from "./helpers.js";
 import { gameRecords, residualExecution, terminalGame } from "./history-deletion-helpers.js";
 
 const harness = new AccountGameHarness();
@@ -61,9 +61,9 @@ describe("account deletion", () => {
       .set({ createdAt: new Date(Date.now() - 6 * 60_000) })
       .where(eq(authSessions.id, owner.principal.sessionId));
     for (let attempt = 0; attempt < 3; attempt++) {
-      expect((await harness.post(api, owner.cookie, path, { confirm: true })).statusCode).toBe(403);
+      expect((await harness.deleteAccount(api, owner)).statusCode).toBe(403);
     }
-    expect((await harness.post(api, owner.cookie, path, { confirm: true })).statusCode).toBe(429);
+    expect((await harness.deleteAccount(api, owner)).statusCode).toBe(429);
     expect((await accountRecords(api, owner.principal.userId)).users).toHaveLength(1);
   });
   it("atomically removes all account data and every game state while preserving other identities", async () => {
@@ -101,8 +101,9 @@ describe("account deletion", () => {
     const gameBefore = await gameRecords(api, stopped.gameId);
     expect(Object.values(gameBefore).every((rows) => rows.length > 0)).toBe(true);
     const preserved = await accountRecords(api, other.principal.userId);
-    const response = await harness.post(api, `${owner.cookie}; ${guest.cookie}`, path, {
-      confirm: true,
+    const response = await harness.deleteAccount(api, {
+      cookie: `${owner.cookie}; ${guest.cookie}`,
+      principal: owner.principal,
     });
     expect(response.statusCode, response.body).toBe(200);
     expect(response.json()).toEqual({ success: true });
@@ -143,7 +144,9 @@ describe("account deletion", () => {
       expect(
         (await api.app.inject({ url: "/api/auth/get-session", headers: { cookie } })).json(),
       ).toBeNull();
-      expect((await harness.post(api, cookie, path, { confirm: true })).statusCode).toBe(401);
+      expect(
+        (await harness.deleteAccount(api, { cookie, principal: owner.principal })).statusCode,
+      ).toBe(401);
       expect(
         (await harness.post(api, cookie, "/providers/models", { provider: "openai", credentialId }))
           .statusCode,
@@ -165,10 +168,12 @@ describe("account deletion", () => {
       { confirm: "true" },
       { confirm: true, userId: randomUUID() },
     ]) {
-      expect((await harness.post(api, owner.cookie, path, payload)).statusCode).toBe(400);
+      expect((await harness.deleteAccount(api, owner, payload)).statusCode).toBe(400);
     }
     for (const cookie of ["", guest.cookie, "__Secure-neurochess.session_token=forged"]) {
-      expect((await harness.post(api, cookie, path, { confirm: true })).statusCode).toBe(401);
+      expect(
+        (await harness.deleteAccount(api, { cookie, principal: owner.principal })).statusCode,
+      ).toBe(401);
     }
     for (const origin of [undefined, "https://foreign.example"]) {
       expect(
@@ -177,25 +182,34 @@ describe("account deletion", () => {
             method: "POST",
             url: path,
             payload: { confirm: true },
-            headers: { cookie: owner.cookie, ...(origin ? { origin } : {}) },
+            headers: {
+              cookie: owner.cookie,
+              "x-neurochess-expected-account": owner.principal.userId,
+              ...(origin ? { origin } : {}),
+            },
           })
         ).statusCode,
       ).toBe(403);
     }
-    expect(
-      (
-        await api.app.inject({
-          method: "POST",
-          url: path,
-          payload: { confirm: true },
-          headers: {
-            cookie: owner.cookie,
-            origin: WEB_ORIGIN,
-            "x-neurochess-expected-account": randomUUID(),
-          },
-        })
-      ).statusCode,
-    ).toBe(401);
+    const missing = await harness.post(api, owner.cookie, path, { confirm: true });
+    expect(missing.statusCode).toBe(400);
+    expect(missing.json()).toMatchObject({ code: "AUTH_INVALID_REQUEST" });
+    expect(missing.cookies).toEqual([]);
+    const replacement = await harness.account(api);
+    const mismatch = await harness.deleteAccount(api, {
+      cookie: replacement.cookie,
+      principal: owner.principal,
+    });
+    expect(mismatch.statusCode).toBe(401);
+    expect(mismatch.json()).toMatchObject({ code: "AUTH_UNAUTHORIZED" });
+    expect(mismatch.cookies).toEqual([]);
+    for (const user of [owner, replacement]) {
+      const session = await api.app.inject({
+        url: "/api/auth/get-session",
+        headers: { cookie: user.cookie },
+      });
+      expect(session.json()).toMatchObject({ user: { id: user.principal.userId } });
+    }
   });
 
   it("rejects a stale session even after refresh and permits fresh sign-in without profile onboarding", async () => {
@@ -205,12 +219,12 @@ describe("account deletion", () => {
       .update(authSessions)
       .set({ createdAt: new Date(Date.now() - 6 * 60_000), updatedAt: new Date() })
       .where(eq(authSessions.id, owner.principal.sessionId));
-    const stale = await harness.post(api, owner.cookie, path, { confirm: true });
+    const stale = await harness.deleteAccount(api, owner);
     expect(stale.statusCode).toBe(403);
     expect(stale.json()).toMatchObject({ code: "AUTH_REAUTH_REQUIRED" });
     expect((await accountRecords(api, owner.principal.userId)).users).toHaveLength(1);
     const fresh = await owner.anotherSession();
-    expect((await harness.post(api, fresh.cookie, path, { confirm: true })).statusCode).toBe(200);
+    expect((await harness.deleteAccount(api, fresh)).statusCode).toBe(200);
     for (const alternate of ["/delete-user", "/delete-user/callback"]) {
       expect((await harness.post(api, fresh.cookie, `/api/auth${alternate}`, {})).statusCode).toBe(
         404,
@@ -239,9 +253,7 @@ describe("account deletion", () => {
         .catch((error: unknown) => error);
       await gate.entered;
       const before = await gameRecords(api, snapshot.gameId);
-      expect((await harness.post(api, second.cookie, path, { confirm: true })).statusCode).toBe(
-        200,
-      );
+      expect((await harness.deleteAccount(api, second)).statusCode).toBe(200);
       gate.resolve(output(uci));
       await pending;
       expect(calls).toBe(1);

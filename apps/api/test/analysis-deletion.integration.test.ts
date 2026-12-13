@@ -125,10 +125,7 @@ it("cascades solo game and account deletion without retaining analysis identitie
       })
     ).statusCode,
   ).toBe(200);
-  expect(
-    (await harness.post(api, owner.cookie, "/api/auth/delete-account", { confirm: true }))
-      .statusCode,
-  ).toBe(200);
+  expect((await harness.deleteAccount(api, owner)).statusCode).toBe(200);
   expect(await api.database.db.$count(authUsers, eq(authUsers.id, owner.principal.userId))).toBe(0);
   expect(
     await api.database.db.$count(
@@ -147,10 +144,7 @@ it("removes live-room account samples while preserving the opponent's analysis t
         .statusCode,
     ).toBe(200);
   }
-  expect(
-    (await harness.post(api, owner.cookie, "/api/auth/delete-account", { confirm: true }))
-      .statusCode,
-  ).toBe(200);
+  expect((await harness.deleteAccount(api, owner)).statusCode).toBe(200);
   expect(
     await api.database.db.$count(
       gameAnalysisSamples,

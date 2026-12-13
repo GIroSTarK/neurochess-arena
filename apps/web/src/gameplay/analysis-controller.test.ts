@@ -159,6 +159,73 @@ describe("game analysis lifetime and persistence", () => {
     h.controller.dispose();
   });
 
+  it("converges on a higher-ranked saved sample after rollback without recomputing or uploading again", async () => {
+    const s = storage();
+    const h = harness(s.api);
+    await settle();
+    await h.advance(0);
+    const retained: StoredAnalysisSample = {
+      ...h.calls[0]!,
+      profileId: "future-v4",
+      depth: 1,
+      durationMs: 50,
+      score: { kind: "cp", value: 99 },
+      recordedAt: "2026-10-11T00:00:00.000Z",
+    };
+    s.rows.set(0, retained);
+    const write = s.api.write;
+    s.api.write = vi
+      .fn<AnalysisApi["write"]>()
+      .mockImplementationOnce(write)
+      .mockRejectedValue(new ApiFailure("network"));
+    h.complete();
+    await settle();
+    await h.advance(1_000);
+    h.controller.suspend();
+    await h.controller.resume(async () => true);
+    await h.advance(1_000);
+    expect(s.api.write).toHaveBeenCalledOnce();
+    expect(h.calls).toHaveLength(1);
+    expect(h.controller.getSnapshot()).toMatchObject({
+      persistence: "ready",
+      plies: [
+        {
+          status: "ready",
+          saved: "saved",
+          sample: { profileId: retained.profileId, depth: 1, score: retained.score },
+        },
+      ],
+    });
+    h.controller.dispose();
+  });
+
+  it("stops uploading when a retained score fails position validation", async () => {
+    const s = storage();
+    vi.spyOn(s.api, "write")
+      .mockImplementationOnce(async (gameId, samples) => ({
+        gameId,
+        samples: [
+          {
+            ...samples[0]!,
+            score: { kind: "mate", winner: "white", moves: 0 },
+            recordedAt: "2026-10-11T00:00:00.000Z",
+          },
+        ],
+      }))
+      .mockRejectedValue(new ApiFailure("network"));
+    const h = harness(s.api);
+    await settle();
+    await h.advance(0);
+    h.complete();
+    await settle();
+    expect(s.api.write).toHaveBeenCalledOnce();
+    expect(h.controller.getSnapshot()).toMatchObject({
+      persistence: "error",
+      plies: [{ saved: "unsaved", sample: { score: { value: 10 } } }],
+    });
+    h.controller.dispose();
+  });
+
   it("loads saved samples before engine startup and keeps older profiles during failed backfill", async () => {
     const s = storage();
     const first = harness(s.api);

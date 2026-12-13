@@ -4,6 +4,8 @@
 
 **Date:** 2026-09-14
 
+**Scope update (2026-12-13):** [ADR-0011](0011-ai-controller-presence-and-step.md) adds controller leases and paused single steps. [ADR-0015](0015-saved-credential-dispatch-and-revocation.md) defines saved-key checks before each dispatch and the effect of revocation on retries. Both preserve the logical turn's invalid-output budget.
+
 ## Context
 
 Pause/Resume changes the game revision without changing the chess turn. An execution reservation alone cannot preserve the invalid-output budget or account for attempts that never produce a move. Provider failures must pause without becoming chess losses.

@@ -106,7 +106,7 @@ The current durable records are defined in [the database schema](../packages/dat
 | `provider_credentials`                   | Owner/provider-scoped authenticated ciphertext and masked metadata; no plaintext storage                                     |
 | `games`, `game_participants`             | Mode, lifecycle/result, cached FEN/PGN, version and ownership; independent human/AI seat configuration                       |
 | `moves`, `game_commands`                 | Canonical ordered UCI history and projections; accepted game-scoped command IDs/revisions                                    |
-| `game_slots`                             | One unfinished public game per account/guest, plus an independent guest Sandbox slot                                         |
+| `game_slots`                             | One unfinished-game slot across public modes per account/guest, plus a separate guest Sandbox slot                           |
 | `ai_turns`, `model_invocations`          | Logical next-ply invalid-output budgets; numbered attempts, effective parameters, safe outcomes, usage and price provenance  |
 | `ai_turn_reservations`, `ai_controllers` | One execution fence and one browser-presence lease per AI game; neither stores a credential                                  |
 | `rooms`, `room_creation_operations`      | Waiting/joined admission and invitation digests; bounded account creation-retry records that survive result deletion         |
@@ -130,11 +130,11 @@ erDiagram
     games ||--o{ game_analysis_samples : private_samples
 ```
 
-Stable relational fields stay in typed columns. Bounded provider-specific parameters, usage/billing metadata, and rates may use `jsonb`; provider keys never appear in JSON metadata. Room-creation operations are outside game cascades: deletion clears their result reference while preserving consumed/unavailable status until expiry or replacement. See the [room persistence contract](architecture/rooms.md#shared-room-persistence-and-access).
+Stable relational fields stay in typed columns. Bounded provider-specific parameters, usage/billing metadata, and rates may use `jsonb`; provider keys never appear in JSON metadata. The [room persistence contract](architecture/rooms.md#shared-room-persistence-and-access) defines creation-operation lifetime and game deletion behavior.
 
-Solo games have exactly one owner, `owner_guest_session_id` or `owner_user_id`; Sandbox requires a guest owner. Human seats have at most one guest/account reference, and an identity occupies at most one seat per game; AI seats have neither. Normalized slot reservations cover owners and joined participants across public modes. Retained partial owner indexes provide additional uniqueness protection; they cannot alone enforce a non-owner participant's slot. Legacy guest owners and unassigned Sandbox Black seats remain supported.
+Solo games have exactly one owner, `owner_guest_session_id` or `owner_user_id`; Sandbox requires a guest owner. Human seats have at most one guest/account reference, and an identity occupies at most one seat per game; AI seats have neither. [Slot reservations](architecture/rooms.md#shared-room-persistence-and-access) enforce the [unfinished-game limit](product.md#game-lifecycle) for owners and joined participants. Legacy guest owners and unassigned Sandbox Black seats remain supported.
 
-Account foreign keys do not cascade user deletion into games. The dedicated lifecycle removes solo games explicitly and aborts/anonymizes or cleans up shared rooms under their retention rules. Only terminal human-room records may become ownerless. Full-history restoration verifies cached FEN/PGN and move projections; inconsistent data is rejected rather than silently repaired.
+Account foreign keys do not cascade user deletion into games. The dedicated lifecycle removes solo games explicitly and applies the [shared-room retention policy](product.md#shared-room-retention). Only terminal human-room records may become ownerless. Full-history restoration verifies cached FEN/PGN and move projections; inconsistent data is rejected rather than silently repaired.
 
 ## Authority boundaries
 
@@ -163,7 +163,7 @@ flowchart LR
 
 Auth/profile/credential-only writes lock the account before their dependent rows. Solo analysis follows requester account → game → sample; room analysis prepends the shared-room gate. Shared account deletion acquires the gate before the outer auth-user lock. Recheck exact session, profile where required, and applicable deadlines after lock waits and before committing; cleanup has its own stored-identity authority and cannot renew a session or call a provider.
 
-Never acquire the shared-room gate after an identity/game lock or acquire a peer identity lock after the requester/game. Establish retained account access at admission so completion need not create peer identity references. Guest-bound terminal cleanup runs separately after commit and through startup/periodic sweeps, synchronizing with renewal before checking expiry. The [shared write protocol](architecture/rooms.md#shared-room-write-order) defines the complete ordering and race requirements.
+Never acquire the shared-room gate after an identity/game lock or acquire a peer identity lock after the requester/game. The [shared write protocol](architecture/rooms.md#shared-room-write-order) defines the lock and race requirements for admission, retained access, deletion and guest cleanup.
 
 External provider calls, SMTP delivery, and socket publication stay outside these write transactions. Publish only committed changes. AI outcome writes recheck all execution fences; uncertainty never expires into automatic provider redispatch. [Recovery](recovery.md) handles database restoration and post-snapshot deletion/revocation reconciliation.
 
@@ -184,7 +184,7 @@ Shared runtime schemas live in `packages/contracts`; Fastify validates requests 
 The foundational Sandbox regression suite must additionally verify:
 
 - one guest completes a game through human commands, replays it, and exports PGN without calling a provider. Another guest cannot read or mutate any of these resources;
-- sandbox creation/control paths are unavailable when disabled, production cannot enable them, and ordinary games never inherit authority over both seats;
+- sandbox creation/control paths are unavailable when disabled, production cannot enable them, and games in the public modes never inherit authority over both seats;
 - concurrent game creation respects the active/paused limit, completion or abortion releases the slot, and duplicate move submissions append only one move;
 - refresh recovers an unfinished game paused, and resume preserves the full move history;
 - repeating `g1f3 g8f6 f3g1 f6g8` twice from the initial position ends the game on the eighth half-move, including after database restoration between the cycles;

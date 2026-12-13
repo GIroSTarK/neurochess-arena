@@ -212,7 +212,11 @@ export class GameAnalysisController {
     this.resuming = false;
   }
 
-  private async retain(samples: readonly StoredAnalysisSample[], epoch: number) {
+  private async retain(
+    samples: readonly StoredAnalysisSample[],
+    epoch: number,
+    source: "read" | "write",
+  ) {
     const game = this.snapshot;
     if (!game || !this.current(epoch) || this.hidden) return;
     if (samples.some((sample) => sample.ply > game.moves.length)) throw new ApiFailure("malformed");
@@ -222,9 +226,16 @@ export class GameAnalysisController {
       gameId: game.gameId,
       generation: 1,
     }));
-    await this.scheduler.seed(seeded, true);
+    await this.scheduler.seed(seeded, source);
     if (!this.current(epoch)) return;
-    for (const sample of seeded) this.saved.set(sample.ply, signature(sample));
+    for (const sample of seeded) {
+      const saved = signature(sample);
+      if (source === "write") {
+        const accepted = this.scheduler.getState(sample.ply).sample;
+        if (!accepted || signature(accepted) !== saved) throw new ApiFailure("malformed");
+      }
+      this.saved.set(sample.ply, saved);
+    }
   }
 
   private async read() {
@@ -241,7 +252,7 @@ export class GameAnalysisController {
       do {
         const page = await this.api.read(game.gameId, cursor, this.io.signal);
         if (!this.current(epoch)) return;
-        await this.retain(page.samples, epoch);
+        await this.retain(page.samples, epoch, "read");
         if (!this.current(epoch)) return;
         cursor = page.nextCursor ?? undefined;
       } while (cursor);
@@ -288,7 +299,7 @@ export class GameAnalysisController {
     try {
       const result = await this.api.write(game.gameId, batch, this.io.signal);
       if (!this.current(epoch)) return;
-      await this.retain(result.samples, epoch);
+      await this.retain(result.samples, epoch, "write");
     } catch (error) {
       if (!this.current(epoch)) return;
       if (isAccessFailure(error)) {

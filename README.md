@@ -52,49 +52,20 @@ The development sandbox is disabled by default. Set `SANDBOX_ENABLED=true` in yo
 
 ## Verification
 
-`npm test` includes real PostgreSQL integration tests. Ensure `.env` contains the explicit `TEST_DATABASE_URL` from `.env.example`, then run the local baseline:
+For a clean checkout, follow [fresh-install acceptance](docs/reference/testing.md#fresh-install-and-migration-acceptance) for environment setup, migrations, browser checks and smoke testing.
+
+For routine changes, use `npm run test:unit` for database-free checks. The [full verification baseline](docs/development.md#verification) includes PostgreSQL integration tests. Configure `TEST_DATABASE_URL` for the [disposable test databases](docs/reference/testing.md#postgresql-integration-tests), then run the local checks.
 
 ```text
 npm run infra:test:up
 npm run verify
 ```
 
-Run browser acceptance separately. On Windows, first follow the [Linux browser-server instructions](docs/reference/testing.md#windows-browser-server): native Windows WebKit does not cover the required keyboard journey. On a clean Linux host, follow [browser installation](docs/reference/testing.md#browser-installation) to include OS dependencies. With system dependencies already installed, run the following commands.
-
-```text
-npm exec playwright -- install chromium firefox webkit
-npm run test:e2e
-```
-
-The repository also exposes the required checks individually:
-
-```text
-npm run lint
-npm run typecheck
-npm test
-npm run build
-```
-
-After a successful build, `npm start` runs the compiled API and the Vite production preview. With PostgreSQL running, `npm run smoke` checks both built services.
-
-Use `npm run test:unit` for database-free checks. The [disposable test databases](docs/reference/testing.md#postgresql-integration-tests) use a primary instance on port 5433 by default and two shards on dynamically assigned loopback ports. They share no storage with the development database.
-
-The [browser suite](docs/reference/testing.md#browser-tests) starts isolated Fastify/Vite services on localhost ports 3101, 5174 and 5175. It covers desktop and mobile touch gameplay, promotion, keyboard navigation, responsive layouts, and automated accessibility. Browser traces are disabled to avoid recording guest cookie headers.
+Run [browser acceptance](docs/reference/testing.md#browser-installation) separately. After a build, `npm start` is available for interactive preview. Stop any development or preview servers before `npm run smoke`, which starts its own API and preview against the running, migrated database selected by `DATABASE_URL`.
 
 ## Database workflow
 
-Drizzle schema source and migrations live in `packages/database`. Use:
-
-```text
-npm run db:generate -- --name <migration-name>
-npm run db:check
-npm run db:migrate
-npm run db:studio
-```
-
-Review generated SQL before applying or committing it. Do not use `drizzle-kit push`, and never edit an already-applied migration; add a forward migration instead.
-
-See the [migration guide](docs/development.md#migrations) for the workflow and [migration reference](docs/reference/migrations.md) for compatibility requirements.
+Drizzle schema source and migrations live in `packages/database`. Follow the [migration guide](docs/development.md#migrations) to generate, review and apply forward migrations, and check [upgrade compatibility](docs/reference/migrations.md) before deploying.
 
 ## Workspace boundaries
 

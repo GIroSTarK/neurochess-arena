@@ -4,6 +4,8 @@
 
 **Date:** 2026-10-03
 
+**Scope clarification (2026-12-13):** Expected-account matching is mandatory for every [account deletion request](../reference/http-api.md#account-deletion). A client that omits the observed account UUID must update before it can delete an account. The first-party browser already sends it. Rejecting older requests prevents a changed cookie from redirecting an irreversible action to another account. Sign-out retains its separate, optional assertion.
+
 **Scope update (2026-10-27):** [ADR-0018](0018-private-room-lifecycle-and-shared-retention.md) adds the shared-room exception to owned-game physical deletion and prepends the room gate to deletion's lock order. The atomic deletion and fresh-session requirements remain binding. Follow the [current retention policy](../product.md#shared-room-retention) and [write ordering](../architecture/rooms.md#shared-room-write-order) for human rooms; the original decision is preserved below.
 
 ## Context

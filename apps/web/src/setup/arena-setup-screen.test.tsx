@@ -451,7 +451,7 @@ describe("Arena setup presentation and validated API handoff", () => {
       .mockResolvedValueOnce(jsonResponse({ status: "ready" }))
       .mockResolvedValueOnce(jsonResponse({ ok: false, error: { code: "provider_auth" } }));
     await user.click(seat.getByRole("button", { name: "Refresh models" }));
-    await seat.findByText(/This key was rejected/);
+    await seat.findByText(/This key is unavailable or was rejected/);
     expect(seat.getByLabelText("API key")).toHaveAttribute("aria-invalid", "true");
     fetch
       .mockResolvedValueOnce(jsonResponse({ status: "ready" }))

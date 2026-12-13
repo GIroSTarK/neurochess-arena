@@ -54,7 +54,8 @@ test("account deletion confirms full scope, clears another tab and rejects old p
   let dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("button", { name: "Cancel", exact: true })).toBeFocused();
   await expect(dialog).toContainText("Unfinished shared human games are aborted");
-  await expect(dialog).toContainText("other participants keep anonymized history");
+  await expect(dialog).toContainText("Other participants keep anonymized history");
+  await expect(dialog).toContainText("Guest opponents keep access until their session expires");
   await expect(dialog).toContainText("external backups");
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await page.keyboard.press("Escape");

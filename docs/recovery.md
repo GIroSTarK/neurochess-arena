@@ -4,7 +4,7 @@ The deployment owner selected a **24-hour recovery-point objective (RPO), two-ho
 
 ## Retention and ownership
 
-- Production guest access expires after 24 hours without renewal. Keep the existing renewal and [shared-room cleanup](product.md#shared-room-retention): expiry denies guest access immediately, makes guest-only terminal rooms eligible for cleanup, and never closes unfinished rooms or replaces seats. Expired solo guest records have no automatic purge; their physical retention remains a separate product decision.
+- Preserve [guest expiry](product.md#navigation-and-guest-access) and [shared-room cleanup](product.md#shared-room-retention) during restoration. Never renew an expired guest, replace their seat or close an unfinished room solely because access expired. Do not infer deletion of an expired solo guest record.
 - Database backups include private games, account/authentication records, encrypted provider credentials and private analysis. A backup can contain records subsequently deleted or credentials subsequently revoked. Live deletion does not rewrite an earlier backup, a downloaded PGN or an operator copy.
 - The dedicated private OCI Standard bucket expires `database/` objects after seven days using `deploy/recovery/lifecycle.json`. Keep versioning **Disabled** so old versions do not outlive the policy. Expiry is eligibility for asynchronous cloud deletion, not a claim of immediate erasure at the seven-day boundary. Verify actual removal and investigate overdue objects daily; do not enable immutable retention rules or archive tiers that prevent the policy or delay recovery.
 - No local archive history is retained. Each job removes its plaintext, encrypted staging copy and readback copy on completion/failure. An abrupt process/host failure may leave its private `running/` directory. Confirm the service is stopped before removing that exact directory and rerunning; never remove a lock belonging to a running job. File removal is not a secure-erasure guarantee for underlying storage or snapshots.
@@ -44,6 +44,11 @@ Copy `deploy/recovery/backup.example.json` to `/etc/neurochess/backup.json`, mod
 
 ```sh
 node scripts/recovery/run.ts backup /etc/neurochess/backup.json
+```
+
+[Identify the verified backup](#identify-a-verified-backup) before activating the timer. An immediate catch-up run can replace the status file.
+
+```sh
 install -m 0644 deploy/recovery/neurochess-backup.service /etc/systemd/system/
 install -m 0644 deploy/recovery/neurochess-backup.timer /etc/systemd/system/
 systemctl daemon-reload
@@ -57,6 +62,16 @@ The job encrypts before cloud upload, uses unique object names with no overwrite
 
 Use the existing bounded monitoring journal namespace. Rehearse a denied upload in isolation, confirm `BackupFailure` firing and resolution after a good job, and verify real delivery to the owner. Monitor expiry, capacity, timer execution and separate secret recoverability as well as success timestamps. A successful backup is never sufficient recovery evidence.
 
+### Identify a verified backup
+
+The journal reports aggregate success. Before another run can replace `status.json`, match **each** successful scheduled or manual run to its encrypted object in the private deployment inventory.
+
+1. Check the job's successful exit and fresh `success` evidence. Match both UTC timestamps to this run and verify the configured source container, database and destination. Use the exact `startedAt`, including milliseconds, replacing both colons with hyphens. For example, `2026-12-13T02:00:00.123Z` becomes the prefix `database/2026-12-13T02-00-00.123Z-`.
+2. In the operator's private OCI console, open the configured Frankfurt namespace and bucket. List all objects with that prefix. Require exactly one match with a UUID followed by `.dump.age`, a nonzero size within the upload limit and a creation time consistent with this run. A failed readback can leave an object, so never select by recency alone.
+3. Record its full name, namespace, bucket, size, ETag and both timestamps alongside the source database, release, image and migration identifiers, recipient fingerprint and matching [secret versions](#prepare-independent-secret-recovery). Keep this inventory off the VM and out of logs. On retrieval compare the exact object and metadata with this entry before decryption.
+
+Missing, stale or ambiguous evidence blocks use of that backup. Investigate and take a new verified backup before proceeding with a rollout or rotation.
+
 ## Restore into isolation
 
 Declare the incident and preserve its time and the last known good release. Stop/drain the production API if it could still write; retain the original volume and images. Never restore onto it. Retrieve a trusted archive and its matching secret versions through the operator identity. Verify the inventory and encryption recipient; do not execute a dump from an untrusted source. PostgreSQL restore can execute source-controlled SQL. [Restore security](https://www.postgresql.org/docs/18/app-pgrestore.html).
@@ -68,19 +83,53 @@ Choose and record one recovery path before running commands:
 
 In both paths, **recovery host** below means the selected host. Put the reviewed checkout at `/opt/neurochess`, install the [recovery tools](#prepare-independent-secret-recovery), and run commands from that checkout. Retrieve the backup's matching API/web images from the [independent artifact copy](operations.md#artifacts-and-rollout), plus the compatible rollback pair. Load the protected image archive with `docker image load --input <archive-path>` or pull the recorded immutable digests; compare image IDs and architecture with the inventory before use. A rebuild is a new candidate requiring validation, not evidence that the original image was recovered.
 
-Use the deployment's [certificate/password setup](operations.md#secrets-and-database-tls) in a **new** private directory, `/etc/neurochess/recovery-secrets`, without overwriting the original secrets. New database passwords and a certificate for hostname `postgres` may be generated because the dump does not restore cluster roles; preserve the recovered auth/encryption secrets needed for validation. Set `SECRETS_DIR` in `/etc/neurochess/restore.env` to that directory. The dedicated recovery Compose artifact uses the pinned PostgreSQL 18 image, a new volume, the existing TLS initialization scripts and the `neurochess` role. Its database network is internal, with no published ports, no Caddy/API and the required isolation label:
+### Allocate a fresh recovery project
+
+**Never reuse a recovery project, even after its container has been removed.** Its volume and secret files may now serve production. Use one protected shell for this restore, with exclusive control of the recovery host's Docker changes. Stop on any error. Generate a fresh project before provisioning anything and record its names in the private incident inventory.
 
 ```sh
-docker compose --env-file /etc/neurochess/restore.env -f deploy/recovery/compose.yml config --quiet
-docker compose --env-file /etc/neurochess/restore.env -f deploy/recovery/compose.yml up -d --wait
+set -eu
+umask 077
+suffix=$(openssl rand -hex 16)
+recovery_project="nc-restore-$suffix"
+recovery_dir="/etc/neurochess/$recovery_project"
+recovery_container="$recovery_project-postgres"
+recovery_volume="${recovery_project}_restored-data"
+recovery_network="${recovery_project}_database"
+printf '%s\n' "$recovery_project" "$recovery_container" "$recovery_volume" "$recovery_network"
 ```
 
-Keep this recovery project disconnected from production. Do not reuse a source volume or label a production container to bypass admission. Subsequent drills need a new project/volume; inspect the previous recovery resources before deliberately removing them.
-
-Copy `deploy/recovery/restore.example.json` outside Git, supplying the isolated container, downloaded archive, protected staging directory and temporarily recovered age identity. Then run:
+Compare these names against **all live and retained production volumes**, including adopted `RECOVERED_VOLUME` values, stopped owners and earlier projects on either host. Stop on a match or incomplete inventory. Also require the project to be unused on this daemon, including unattached volumes. A failed lookup must halt the procedure.
 
 ```sh
-node scripts/recovery/run.ts restore /etc/neurochess/restore.json
+volumes=$(docker volume ls -q --filter "name=$recovery_project")
+containers=$(docker ps -aq --filter "name=$recovery_project")
+networks=$(docker network ls -q --filter "name=$recovery_project")
+test -z "$volumes$containers$networks"
+mkdir -p /etc/neurochess
+mkdir "$recovery_dir"
+```
+
+Use the [certificate/password setup](operations.md#secrets-and-database-tls), replacing **every** `/etc/neurochess/secrets` path with `"$recovery_dir/secrets"`. Generate fresh database passwords and a certificate for `postgres`. Preserve the recovered auth/encryption secrets needed for validation. The recovery stack uses the pinned PostgreSQL image, TLS initialization and `neurochess` role on an internal network, with no published ports, API or Caddy. Create the container stopped and check its actual mount before starting PostgreSQL.
+
+```sh
+recovery_compose() {
+  SECRETS_DIR="$recovery_dir/secrets" docker compose --project-name "$recovery_project" \
+    --env-file /dev/null -f deploy/recovery/compose.yml "$@"
+}
+mounted_volume() {
+  docker inspect --type container --format '{{range .Mounts}}{{if eq .Destination "/var/lib/postgresql"}}{{.Name}}{{end}}{{end}}' "$1"
+}
+recovery_compose config --quiet
+recovery_compose create postgres
+test "$(mounted_volume "$recovery_container")" = "$recovery_volume"
+recovery_compose up -d --no-recreate --wait postgres
+```
+
+Keep this project disconnected from production. Never label a production container to bypass admission. Copy `deploy/recovery/restore.example.json` to `$recovery_dir/restore.json`, setting `container` to the actual value of `$recovery_container` and supplying the downloaded archive, protected staging directory and temporarily recovered age identity. JSON does not expand shell variables.
+
+```sh
+node scripts/recovery/run.ts restore "$recovery_dir/restore.json"
 ```
 
 The command validates the isolation label and network/port boundary, decrypts and authenticates the **entire** age stream before executing SQL, creates a unique `nc_restore_<uuid>` database from `template0` owned by `neurochess`, and uses `pg_restore --no-owner --no-privileges --exit-on-error --single-transaction`. It never uses `--clean`, replaces an existing database or starts an API. Wrong/missing age keys and damaged archives fail before database creation. SQL failures leave a new empty database for diagnosis, with the original database untouched. Its only success output is the generated database name and elapsed time. Remove failed isolated databases only after checking their exact identities; do not retry against a populated target.
@@ -89,33 +138,41 @@ The dedicated **isolated** `pg_hba.conf` permits the application role's recovere
 
 ## Reconcile and validate before reopening
 
-Use the surviving authoritative database, independently retained privacy requests and operator incident records to establish every deletion/revocation after the snapshot. Do not create a new permanent application tombstone table or pretend the backup knows later changes. Before public access:
+Use the surviving authoritative database, independently retained privacy requests and operator incident records to establish all deletions, revocations, password changes and authentication-method changes from the backup's `startedAt` through the last possible write. Do not create a new permanent application tombstone table or pretend the backup knows later changes. Before public access:
 
 1. Use the isolated operator command below to reapply known account deletions, saved-credential revocations and terminal history deletions without needing users' passwords or sessions. It shares the application's account/history removal primitives, locks and room-retention rules: owned solo games and account records disappear, while the other room participant's entitlement and analysis survive. Do not directly delete a shared game to imitate access removal.
-2. Reconcile upstream provider revocations and password/auth-method changes from authoritative evidence. The operator command invalidates every restored account session and database-backed recovery/OAuth token, and can expire specified guests and disable specified invitations. Before promotion, generate and independently store a **new `BETTER_AUTH_SECRET`** to invalidate stateless signed verification links and cookies too. Preserve the recovered credential-encryption key pair; it is independent of the auth secret. Users sign in again; never renew expired guests or reconstruct old invitation secrets.
+2. Reconcile upstream provider revocations and [invalidate superseded passwords](#operator-reconciliation). The operator command invalidates every restored account session and database-backed recovery/OAuth token, and can expire specified guests and disable specified invitations. Before promotion, generate and independently store a **new `BETTER_AUTH_SECRET`** to invalidate stateless signed verification links and cookies too. Preserve the recovered credential-encryption key pair; it is independent of the auth secret. Users sign in again; never renew expired guests or reconstruct old invitation secrets.
 3. If the post-snapshot record is incomplete, **keep the recovered data private**. Establish affected owners' deletion/revocation instructions or use the surviving authoritative database/forward repair. Do not infer consent from silence or a successful sign-in. This can exceed the RTO and is an incident to report; the two-hour target never authorizes resurfacing possibly deleted data.
 4. Check migration identity and representative complete histories through the deterministic engine: all UCI moves legal, final FEN/result and canonical PGN matching; invocation counts/provenance and analysis prefixes preserved. Check account separation, removed room entitlements, opponent retained access and expired guest denial through the API, including replay/PGN/analysis. Test correct credential-key decryption through an authorized operation and safe failure with a wrong/missing key in a synthetic copy; never print a real credential.
 5. Reopen unfinished AI games through explicit paused recovery with no automatic inference; require new controllers and user-directed continuation. Start one socket owner and verify that both room participants receive authoritative snapshots and can resynchronize after a restart. Guest expiry alone must not abort a room. Verify account/history/game deletion cascades in synthetic data, not by deleting real records merely for a check.
 
 ### Operator reconciliation
 
-Copy `deploy/recovery/reconcile.example.json` to a protected `/etc/neurochess/reconcile.json`. Populate only established post-snapshot changes: `accounts` contains account UUIDs to delete, `history` contains `{ "userId": "UUID", "gameId": "UUID" }` entries, `credentials` contains `{ "userId": "UUID", "credentialId": "UUID" }`, `guests` contains identities to expire, and `invitations` contains room UUIDs to disable. Resolve history-clear requests into explicit game IDs from authoritative evidence. Keep confirmation `reconcile-isolated-restore-v1` and `invalidateSessions: true`. The manifest contains private identifiers: restrict it to mode 0600 and expire it with the incident record, never in Git or telemetry.
+Use a reviewed image supporting [ADR-0022](decisions/0022-restored-password-invalidation.md) and the restored schema. Copy `deploy/recovery/reconcile.example.json` to `$recovery_dir/reconcile.json` with mode 0600. Keep `confirm: "reconcile-isolated-restore-v2"` and `invalidateSessions: true`. The command rejects older manifests. Expire the file with the private incident record and keep its identifiers out of Git and telemetry.
 
-Stop all APIs and close operator SQL clients connected to the recovered database. Prepare `/etc/neurochess/recovered-api.env` with the new auth secret, recovered credential key pair and other API settings. Its `DATABASE_URL` must use the generated `nc_restore_*` database, the isolated database's application password, host `postgres`, `sslmode=verify-full` and `sslrootcert=/run/secrets/postgres-cert`. Run the reviewed API image as a one-shot operator process on the isolated network, using the actual public-certificate path:
+- Put deleted user UUIDs in `accounts`. For surviving accounts put explicit `{ "userId": "UUID", "gameId": "UUID" }` entries in `history` (resolve clear requests to individual games) and `{ "userId": "UUID", "credentialId": "UUID" }` in `credentials`. Use `guests` for identities to expire and `invitations` for room UUIDs to disable.
+- For every known post-snapshot password change on a surviving restored account, verify the user UUID, mailbox and sign-in method against authoritative evidence. List its user UUID once in `invalidatePasswords`. Use `[]` only after confirming none are affected. Never supply passwords, hashes or reset links. The transaction requires exactly one matching password method per listed user and verifies that its hash has been cleared. The binding remains available for a fresh [email reset](product.md#emailpassword-lifecycle).
+- **Keep recovery private** if evidence is incomplete or a mailbox, provider subject or method changed. Use a later authoritative source or reviewed forward repair and repeat reconciliation. Never rebind by email, add a password to an OAuth-only account or assume that rotating the auth secret disables a restored password.
+
+Stop all APIs and close operator SQL clients connected to the recovered database. Prepare `$recovery_dir/recovered-api.env` with the new auth secret, recovered credential key pair and other API settings. Its `DATABASE_URL` must use the generated `nc_restore_*` database, the isolated database's application password, host `postgres`, `sslmode=verify-full` and `sslrootcert=/run/secrets/postgres-cert`. Run the reviewed API image as a one-shot operator process on the isolated network, using the actual public-certificate path:
 
 ```sh
-docker run --rm --user "$(stat -c '%u:%g' /etc/neurochess/reconcile.json)" --read-only --cap-drop ALL \
-  --security-opt no-new-privileges:true --network neurochess-restore_database \
-  --env-file /etc/neurochess/recovered-api.env -e RECOVERY_ISOLATED=true \
-  -v /etc/neurochess/recovery-secrets/postgres-cert.pem:/run/secrets/postgres-cert:ro \
-  -v /etc/neurochess/reconcile.json:/recovery-manifest.json:ro \
+manifest="$recovery_dir/reconcile.json"
+owner=$(stat -c '%u:%g' "$manifest")
+docker run --rm --user "$owner" --read-only --cap-drop ALL \
+  --security-opt no-new-privileges:true --network "$recovery_network" \
+  --env-file "$recovery_dir/recovered-api.env" -e RECOVERY_ISOLATED=true \
+  -v "$recovery_dir/secrets/postgres-cert.pem:/run/secrets/postgres-cert:ro" \
+  -v "$manifest:/recovery-manifest.json:ro" \
   neurochess-api:REVIEWED_RELEASE \
   node apps/api/dist/operations/reconcile-cli.js /recovery-manifest.json
 ```
 
 The process uses the manifest's numeric owner UID/GID so it can read the mode-0600 file with all capabilities dropped. A different UID, including root without permission-bypass capabilities, cannot read that mount. Keep the mounted public certificate readable as described in the deployment runbook.
 
-This command exposes no HTTP endpoint and never creates or impersonates a user session. It refuses ordinary database names or another client connection, validates a bounded strict manifest, and applies removals plus session/token invalidation atomically. It can be repeated after an uncertain acknowledgement. Account deletion aborts/anonymizes shared rooms through the canonical deterministic implementation. A history-deletion entry whose restored game is still unfinished fails the transaction: recover a later authoritative point or resolve its lifecycle explicitly while isolated, rather than fabricating post-snapshot moves/results. Unknown later changes still block public reopening.
+This command exposes no HTTP endpoint and never creates or impersonates a user session. It refuses ordinary database names or another client connection, validates a bounded strict manifest, and applies removals and password, session and token invalidation atomically. Repeat the same manifest after an uncertain acknowledgement only while all other writers remain stopped. Account deletion aborts/anonymizes shared rooms through the canonical deterministic implementation. A history-deletion entry whose restored game is still unfinished fails the transaction: recover a later authoritative point or resolve its lifecycle explicitly while isolated, rather than fabricating post-snapshot moves/results. Unknown later changes still block public reopening.
+
+Require successful exit and `restore_reconciliation` success for the reviewed manifest. In a synthetic drill on the selected release, verify a listed account's snapshot password returns 401 without a session, a new single-use email reset permits explicit sign-in with the replacement password, and an unlisted account still signs in. Verify real SMTP delivery with a dedicated operator account during restricted acceptance. Direct affected users to request a new reset after reopening. Never obtain a user's password to test recovery.
 
 Keep a private incident checklist containing the selected backup/release/secret **identifiers**, completed reconciliation decisions, aggregate counts, duration and pass/fail results. Exclude account/game contents, credentials and raw dumps from evidence. The owner signs off the reconciled restore before the following cutover. Keep the old volume private for diagnosis with an explicitly recorded short incident expiry; the switch does not erase it. Remove the temporary age identity and plaintext staging after validation, retaining the selected runtime secrets and their independent recovery copies.
 
@@ -139,28 +196,36 @@ On the **recovery host**, restrict HTTPS ingress to trusted operator/probe sourc
 
 Run every command in this section on the **recovery host**. For replacement-host recovery this becomes the new production host; do not run promotion against the old host's Docker daemon. Use `deploy/recovery/promote.override.yml` with the normal production Compose file. It mounts the **verified local recovered volume** in the production PostgreSQL service and applies the recovered-database HBA policy. The API/migrator then reach it as `postgres` on the production private database network with normal TLS verification.
 
-Record the recovery volume's exact name:
+Recheck the selected mount against the [fresh recovery project](#allocate-a-fresh-recovery-project) and private inventory.
 
 ```sh
-docker inspect neurochess-restore-postgres --format '{{range .Mounts}}{{if eq .Destination "/var/lib/postgresql"}}{{.Name}}{{end}}{{end}}'
+test "$(mounted_volume "$recovery_container")" = "$recovery_volume"
+printf '%s\n' "$recovery_volume" "$recovery_dir/secrets" "$recovery_dir/recovered-api.env"
 ```
 
-On a replacement host, prepare `/etc/neurochess/deploy.env` from `deploy/.env.example`; on the same host, preserve a protected copy of the previous configuration before editing it. Set `RECOVERED_VOLUME` to the verified name, `SECRETS_DIR` to `/etc/neurochess/recovery-secrets`, and `API_ENV_FILE` to `/etc/neurochess/recovered-api.env`. Keep the reviewed API/web image pair, original public origins and a non-overlapping proxy subnet/address. Ensure the recovered API file has the new auth secret, correct credential key pair and recovered database URL. Changing public origins would also require a new web build and OAuth configuration; it is outside this host replacement.
+On a replacement host, prepare `/etc/neurochess/deploy.env` from `deploy/.env.example`. On the same host, preserve a protected copy of the previous configuration before editing it. Set `RECOVERED_VOLUME`, `SECRETS_DIR` and `API_ENV_FILE` to the three values printed above, in order. Check that no shell overrides are present. Keep the reviewed API/web image pair, original public origins and a non-overlapping proxy subnet/address. Ensure the recovered API file has the new auth secret, correct credential key pair and recovered database URL. Changing public origins would also require a new web build and OAuth configuration; it is outside this host replacement.
 
 Stop any isolated validation API/SQL clients, then stop and inspect the recovery PostgreSQL owner:
 
 ```sh
-docker compose --env-file /etc/neurochess/restore.env -f deploy/recovery/compose.yml stop postgres
-docker inspect neurochess-restore-postgres --format '{{.Name}} {{.State.Running}}'
+recovery_compose stop postgres
+test "$(docker inspect --type container --format '{{.State.Running}}' "$recovery_container")" = false
 ```
 
-It must report `false`. The old production owner was separately fenced above; its containers are not expected on a clean replacement host. Never attach the same PostgreSQL data volume to two running servers. Validate and start the selected volume with the override:
+The old production owner was separately fenced above. Never attach the same PostgreSQL data volume to two running servers. Validate the stopped production container's mount before startup with the override.
 
 ```sh
-docker compose --env-file /etc/neurochess/deploy.env -f deploy/compose.yml -f deploy/recovery/promote.override.yml config --quiet
-docker compose --env-file /etc/neurochess/deploy.env -f deploy/compose.yml -f deploy/recovery/promote.override.yml up -d --wait postgres
-docker compose --env-file /etc/neurochess/deploy.env -f deploy/compose.yml -f deploy/recovery/promote.override.yml run --rm migrate
-docker compose --env-file /etc/neurochess/deploy.env -f deploy/compose.yml -f deploy/recovery/promote.override.yml up -d --wait api
+production_compose() {
+  docker compose --env-file /etc/neurochess/deploy.env -f deploy/compose.yml \
+    -f deploy/recovery/promote.override.yml "$@"
+}
+production_compose config --quiet
+production_compose create postgres
+production_container=$(production_compose ps -aq postgres)
+test "$(mounted_volume "$production_container")" = "$recovery_volume"
+production_compose up -d --no-recreate --wait postgres
+production_compose run --rm migrate
+production_compose up -d --wait api
 ```
 
 Keep Caddy stopped while checking readiness and the selected database/journal identity through the private operator path. Do not publish the API/database ports. Store the new auth-secret version independently before creating a new backup.
@@ -172,23 +237,23 @@ For **same-host recovery**, preserve the current DNS and Caddy data/config volum
 On the **recovery host**, start Caddy with the selected recovered volume configuration:
 
 ```sh
-docker compose --env-file /etc/neurochess/deploy.env -f deploy/compose.yml -f deploy/recovery/promote.override.yml up -d web
+production_compose up -d web
 ```
 
 From an allowed operator source, verify public certificate trust, both HTTPS origins, `/health` and `/ready`, the expected release/source download, real Stockfish loading and private WebSocket reconnect. For replacement-host checks, resolve both names to the new address explicitly until ordinary DNS agrees; use normal hostname/certificate validation. Confirm fresh sign-in can access a retained private game, old sessions fail, and reconciled deletions remain absent. Use dedicated test identities for SMTP/OAuth checks; keep inference user-directed. The old host stays fenced even while clients retain cached DNS.
 
 On the **recovery host**, install/reactivate the [backup job](#configure-and-run-backups) and [monitoring service](operations.md#install-and-activate-monitoring). For a replacement, update the narrowly scoped OCI dynamic group to the new VM, verify bucket/metric permissions with its instance principal, and retain the existing private bucket, topic and alarm identities. Do not create duplicate alarms or leave two collectors publishing the same service dimension. Restore only the age **public recipient** to this host's scheduled backup configuration. Point `/etc/neurochess/backup.json` at the production PostgreSQL container and generated `nc_restore_*` database; keep the role `neurochess`. Update monitor container/origin/status paths and verify the timer is active.
 
-Run a successful encrypted backup/readback from the promoted database and confirm the monitor sees fresh success evidence. Verify new-host metric ingestion, heartbeat, alarm firing/recovery and actual owner notification delivery. Old success timestamps or the previous VM's last heartbeat do not establish recovery. Only after these checks and owner sign-off, restore normal public HTTPS ingress and verify both origins from an independent public client. Record the recovered host/volume, image IDs, secret-version identifiers, routing change and measured RTO in the protected incident record.
+Run a successful encrypted backup/readback from the promoted database, [record its identity](#identify-a-verified-backup) and confirm the monitor sees fresh success evidence. Verify new-host metric ingestion, heartbeat, alarm firing/recovery and actual owner notification delivery. Old success timestamps or the previous VM's last heartbeat do not establish recovery. Only after these checks and owner sign-off, restore normal public HTTPS ingress and verify both origins from an independent public client. Record the recovered host/volume, image IDs, secret-version identifiers, routing change and measured RTO in the protected incident record.
 
 ### Subsequent rollout and rollback
 
-**Include the promotion override on every subsequent production Compose command**, including rollout, restart, migration and rollback. Keep `RECOVERED_VOLUME`, the recovered database URL and backup target together in protected deployment configuration. Never restart the old recovery PostgreSQL container or use `down --volumes` on the recovery project: that project originally created the volume now serving production. Remove only its stopped container when decommissioning it; preserve the adopted volume. Future drills use fresh projects/volumes. A schema-compatible application rollback uses this same selected database and secrets, never the previous live volume.
+**Include the promotion override on every subsequent production Compose command**, including rollout, restart, migration and rollback. Keep `RECOVERED_VOLUME`, the recovered database URL and backup target together in protected deployment configuration. Never restart the old recovery PostgreSQL container or use `down --volumes` on the recovery project: that project originally created the volume now serving production. Remove only its stopped container when decommissioning it; preserve the adopted volume. Future drills use fresh projects/volumes.
 
-For a failed migration/deployment, keep public ingress restricted and stop the candidate API before repair. Prefer a forward fix or the known compatible previous API/web pair against the **current recovered database and secrets**, following the [stop/inspect rollout](operations.md#artifacts-and-rollout) with the promotion override. Verify readiness, the schema journal, fresh sign-in, retained private history, old-session denial, sockets and the matching web artifact before reopening. If schema compatibility prevents application rollback, use a new isolated restore and repeat reconciliation. Never switch back to the original volume/old VM, reverse DNS to an unfenced stale writer, overlap socket owners or roll back SQL. The populated deployment rehearsal verifies restart and optional prior-image rollback; set `DEPLOY_ROLLBACK_API_IMAGE` to an actual reviewed prior image, not the same current image.
+For a failed migration/deployment, keep public ingress restricted and stop the candidate API before repair. Prefer a forward fix. Require the [application rollback gate](operations.md#application-rollback-compatibility), including all registered analysis profiles, before using the previous API/web pair against the **current recovered database and secrets**. Follow the [stop/inspect rollout](operations.md#artifacts-and-rollout) with the promotion override. Verify readiness, the schema journal, fresh sign-in, retained private history and analysis, old-session denial, sockets and the matching web artifact before reopening. If data restoration is necessary, use a new isolated restore and repeat reconciliation. Never switch back to the original volume/old VM, reverse DNS to an unfenced stale writer, overlap socket owners or roll back SQL.
 
 ## Repeatable acceptance
 
-First build the reviewed images with `npm run build:deployment:test`, then run `npm run test:recovery` with Docker, OpenSSL and network access to fetch the checksum-pinned age test tool. It provisions disposable PostgreSQL 18 source/target containers on internal networks, including the actual recovery Compose/TLS setup; fixture-only loopback relays connect the host test runner. Application fixtures use real API/auth/database services with injected providers and blocked fetch. Compiled reconciliation/promotion containers have no outbound network route; SMTP uses a deliberately unreachable fixture configuration. There is no public API or real inference/mail. The tests cover real dump/encryption/restore and separately recovered secrets; private legal history, invocations/analysis, key failure, AI recovery, sockets and cascades; reconciliation with expired sessions and retained opponent access; and the actual promotion override, fresh sign-in after auth-secret rotation, a private API read and a backup from the promoted database. They explicitly demonstrate that post-backup deletions reappear until reconciled. The OCI boundary is a local storage fixture; it does **not** establish live IAM, cloud durability or notification delivery.
+First build the reviewed images with `npm run build:deployment:test`, then run `npm run test:recovery` with Docker, OpenSSL and network access to fetch the checksum-pinned age test tool. It provisions disposable PostgreSQL 18 source/target containers on internal networks, including the actual recovery Compose/TLS setup; fixture-only loopback relays connect the host test runner. Application fixtures use real API/auth/database services with injected providers and blocked fetch. Compiled reconciliation/promotion containers have no outbound network route; SMTP uses a deliberately unreachable fixture configuration. There is no public API or real inference/mail. The tests cover real dump/encryption/restore and separately recovered secrets; private legal history, invocations/analysis, key failure, AI recovery, sockets and cascades; reconciliation with expired sessions, superseded-password denial, fresh reset and retained opponent access; and the actual promotion override, fresh sign-in after auth-secret rotation, a private API read and a backup from the promoted database. They explicitly demonstrate that post-backup deletions reappear until reconciled. The OCI boundary is a local storage fixture; it does **not** establish live IAM, cloud durability or notification delivery.
 
 The drill prints only aggregate archive bytes and backup/restore/recovery durations and fails above the agreed two-hour target. It verifies same-Docker-host volume adoption, not VM replacement or DNS/certificate cutover. Run it after relevant schema/credential/backup changes. Before launch and quarterly thereafter, rehearse both recovery paths, including replacement capacity, old-host fencing, independent image/secret/cloud retrieval, public routing/certificates, backup/monitoring reactivation and compatible rollback. Record revision, environment, representative data size and measured results in the change/incident evidence outside this canonical document. A small local synthetic drill does not establish full-size Oracle capacity or end-to-end disaster RTO. Preserve live checks as release gates until performed.

@@ -24,8 +24,9 @@ const baseUrl =
 const verifiedUrl = `${baseUrl}?sslmode=verify-full`;
 const manifestFile = "recovery-manifest.json";
 const manifest = {
-  confirm: "reconcile-isolated-restore-v1",
+  confirm: "reconcile-isolated-restore-v2",
   accounts: [],
+  invalidatePasswords: ["29b041c9-ec81-43aa-a2a7-1ddacb86f0c2"],
   history: [],
   credentials: [],
   guests: [],

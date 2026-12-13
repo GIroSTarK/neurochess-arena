@@ -55,8 +55,17 @@ describe("evaluation presentation", () => {
     },
     { state: { ...ready, saved: "unsaved" }, message: "Not saved", retry: false },
     {
-      state: { ...ready, sample: { ...ready.sample!, profileId: "previous-v0" } },
-      message: "Older profile · awaiting current analysis",
+      state: {
+        ...ready,
+        status: "pending",
+        sample: { ...ready.sample!, profileId: "previous-v0" },
+      },
+      message: "Evaluation from a different profile",
+      retry: false,
+    },
+    {
+      state: { ...ready, sample: { ...ready.sample!, profileId: "future-v4" } },
+      message: "Saved evaluation from a newer profile",
       retry: false,
     },
     {
@@ -174,7 +183,7 @@ describe("evaluation presentation", () => {
         sample: {
           ...ready.sample!,
           ply: 3,
-          profileId: "previous-v0",
+          profileId: "future-v4",
           score: { kind: "cp", value: -50 },
         },
       },
@@ -191,7 +200,7 @@ describe("evaluation presentation", () => {
     await userEvent.keyboard("{Enter}");
     expect(select).toHaveBeenCalledWith(3);
     expect(row).toHaveFocus();
-    expect(within(table).getByText(/Older profile/)).toBeVisible();
+    expect(within(table).getByText(/Saved evaluation from a newer profile/)).toBeVisible();
   });
 
   it("shares one mate label across adjacent marks in a long game", () => {

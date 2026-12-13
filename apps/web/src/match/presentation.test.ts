@@ -222,7 +222,9 @@ describe("match presentation", () => {
     expect(auth.credentials.rejectedColor).toBe("black");
     expect(auth.header.technicalLoss).toBeNull();
     expect(auth.credentials.notice).toBeNull();
-    expect(auth.issueText).toBe("Black · This key was rejected. Update it and retry.");
+    expect(auth.issueText).toBe(
+      "Black · This key is unavailable or was rejected. Update it and retry.",
+    );
     const quota = matchPresentation(
       state({
         details,

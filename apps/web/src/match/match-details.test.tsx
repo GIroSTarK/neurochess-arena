@@ -315,4 +315,10 @@ describe("minimal Arena telemetry panels", () => {
     expect(events.getByText("The provider reported a quota or rate limit.")).toBeVisible();
     expect(events.queryByText(viewerCommentary)).not.toBeInTheDocument();
   });
+  it("keeps credential failures neutral when the attempt may have failed locally", () => {
+    const records = invocationRecords();
+    records.turns[0]!.attempts[1]!.error = { code: "provider_auth" };
+    renderLocalized(<InvocationEvents snapshot={telemetryDetails.snapshot} records={records} />);
+    expect(screen.getByText("The key was unavailable or rejected.")).toBeVisible();
+  });
 });

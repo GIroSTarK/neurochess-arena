@@ -224,6 +224,9 @@ for (const action of ["individual", "clear"] as const) {
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByRole("button", { name: "Cancel", exact: true })).toBeFocused();
     await expect(dialog).toContainText(/other participants? keep/i);
+    await expect(dialog).toContainText(
+      "Your username remains visible to them until you delete your account",
+    );
     await dialog
       .getByRole("button", {
         name: action === "clear" ? "Clear history" : "Delete game",

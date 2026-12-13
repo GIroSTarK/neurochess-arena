@@ -93,16 +93,15 @@ it.each([
       await tx.select().from(games).where(eq(games.id, snapshot.gameId)).for("update");
       const pid = (await tx.execute<{ pid: number }>(sql`select pg_backend_pid() as pid`)).rows[0]!
         .pid;
-      const path =
-        action === "single"
-          ? `/games/${snapshot.gameId}/delete`
+      deleting =
+        action === "account"
+          ? harness.deleteAccount(api, owner)
           : action === "clear"
-            ? "/games/history/clear"
-            : "/api/auth/delete-account";
-      deleting = harness.post(api, owner.cookie, path, {
-        confirm: true,
-        ...(action === "single" ? { gameId: snapshot.gameId } : {}),
-      });
+            ? harness.post(api, owner.cookie, "/games/history/clear", { confirm: true })
+            : harness.post(api, owner.cookie, `/games/${snapshot.gameId}/delete`, {
+                gameId: snapshot.gameId,
+                confirm: true,
+              });
       await blocked(api, pid);
       writing = analysis
         .write(owner.principal, snapshot.gameId, { samples: [{ ...sample, depth: 18 }] })

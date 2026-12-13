@@ -477,9 +477,13 @@ describe("saved credentials in authorized provider operations", () => {
     },
   );
 
-  it.each([anthropicFixture, googleFixture, openRouterFixture])(
-    "stops $provider pagination when the credential is cleared",
-    async (fixture) => {
+  it.each(
+    [anthropicFixture, googleFixture, openRouterFixture].flatMap((fixture) =>
+      (["saved", "session-only"] as const).map((source) => ({ fixture, source })),
+    ),
+  )(
+    "stops $fixture.provider pagination when $source access is revoked",
+    async ({ fixture, source }) => {
       const pages = fixture.catalog([fixture.modelId, "future-text-model"]);
       expect(pages.length).toBeGreaterThan(1);
       const entered = Promise.withResolvers<void>();
@@ -496,22 +500,32 @@ describe("saved credentials in authorized provider operations", () => {
         aiAdapters: { [fixture.provider]: fixture.createAdapter(http.transport) },
       });
       const account = await harness.account(api);
-      const credentialId = await save(api, account.cookie, fixture.provider);
+      const credential =
+        source === "saved"
+          ? { credentialId: await save(api, account.cookie, fixture.provider) }
+          : { apiKey: PROVIDER_KEY };
       const pending = harness.post(api, account.cookie, "/providers/models", {
         provider: fixture.provider,
-        credentialId,
+        ...credential,
       });
       await entered.promise;
       try {
-        expect(
-          (await harness.post(api, account.cookie, "/credentials/clear", { confirm: true }))
-            .statusCode,
-        ).toBe(200);
+        const revoked =
+          source === "saved"
+            ? await harness.post(api, account.cookie, "/credentials/clear", { confirm: true })
+            : await harness.post(api, account.cookie, "/api/auth/sign-out", {});
+        expect(revoked.statusCode).toBe(200);
       } finally {
         release.resolve();
       }
-      expect((await pending).json()).toEqual({ ok: false, error: { code: "provider_auth" } });
+      const result = await pending;
       expect(http.requests).toHaveLength(1);
+      if (source === "saved") {
+        expect(result.json()).toEqual({ ok: false, error: { code: "provider_auth" } });
+      } else {
+        expect(result.statusCode).toBe(401);
+        expect(result.json()).toMatchObject({ code: "UNAUTHORIZED" });
+      }
     },
   );
 

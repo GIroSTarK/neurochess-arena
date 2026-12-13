@@ -1,11 +1,10 @@
 import { useTranslation } from "react-i18next";
 
-import { PROFILE_ID } from "../../analysis/protocol";
 import type { EvaluationPly } from "../../gameplay/analysis-controller";
 import { Button } from "../../ui/button";
 import { cx } from "../../ui/cx";
 
-import { evaluationScore } from "./evaluation-copy";
+import { evaluationScore, profileNotice } from "./evaluation-copy";
 
 function reserveReplayHeight(content: HTMLDivElement | null) {
   const panel = content?.parentElement;
@@ -53,6 +52,7 @@ export function EvaluationIndicator({
   const { t, i18n } = useTranslation();
   const status = state?.status ?? "pending";
   const sample = state?.sample;
+  const notice = state && profileNotice(state, t, obsolete);
   const compact = density === "compact";
   const score = sample ? (
     <p
@@ -96,9 +96,7 @@ export function EvaluationIndicator({
       )}
       {sample ? (
         <>
-          {sample.profileId !== PROFILE_ID || obsolete ? (
-            <p className="text-caption text-warning">{t("analysis.older")}</p>
-          ) : null}
+          {notice ? <p className="text-caption text-warning">{notice}</p> : null}
           <p className="text-caption text-text-secondary">{t(`analysis.saved.${state.saved}`)}</p>
         </>
       ) : null}

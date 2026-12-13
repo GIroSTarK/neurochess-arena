@@ -364,6 +364,9 @@ describe("private history presentation", () => {
     const dialog = screen.getByRole("dialog", { name: "Clear all finished games?" });
     expect(within(dialog).getByRole("button", { name: "Cancel" })).toHaveFocus();
     expect(within(dialog).getByText(/every page/)).toBeVisible();
+    expect(dialog).toHaveTextContent(
+      /your username remains visible to them until you delete your account/i,
+    );
     await userEvent.click(within(dialog).getByRole("button", { name: "Clear history" }));
     await screen.findByRole("alert");
     expect(screen.getByText("Finished game history cleared.")).toBeVisible();

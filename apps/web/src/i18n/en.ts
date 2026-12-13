@@ -36,7 +36,8 @@ export const en = {
     checkmate: "{{color}} delivered checkmate",
     provenance: "{{profile}} · Depth {{depth}}",
     provenanceDetails: "Details",
-    older: "Older profile · awaiting current analysis",
+    otherProfile: "Evaluation from a different profile",
+    newerProfile: "Saved evaluation from a newer profile",
     initial: "Initial position · Ply 0",
     ply: "Ply {{ply}} · {{move}}",
     position: "Replay position",
@@ -219,7 +220,7 @@ export const en = {
     clear: "Clear history",
     clearTitle: "Clear all finished games?",
     clearHint:
-      "Remove your completed and aborted games on every page, including your replay and PGN access. Other participants keep their access to shared human games. This includes games finished before this request is processed; games finishing later remain. This cannot be undone. Active and paused games, saved provider keys and your profile are kept.",
+      "Clear completed and aborted games from every page of your history. Solo games are permanently deleted. You lose replay and PGN access. Other participants keep access to shared games. Your username remains visible to them until you delete your account. You keep games still active or paused when this request is processed, saved provider keys and your profile. This cannot be undone.",
     gameSummary: "{{date}} · {{result}}",
     deleted: { game: "Game deleted.", history: "Finished game history cleared." },
     deletionErrors: {
@@ -297,7 +298,7 @@ export const en = {
       title: "Delete account",
       hint: "Permanently remove your account and its data. Sign in within the last five minutes before confirming.",
       description:
-        "Delete your profile, saved provider keys, solo games, and login and recovery records. Unfinished shared human games are aborted; other participants keep anonymized history, replay and PGN. Every device will be signed out. This cannot be undone. Separate guest games and other accounts are kept. This removes data from the application database; it does not remove external backups or undo provider requests or charges.",
+        "Delete your profile, saved provider keys, solo games, and login and recovery records. Unfinished shared human games are aborted. Other participants keep anonymized history, replay and PGN. Guest opponents keep access until their session expires. Every device will be signed out. This cannot be undone. Separate guest games and other accounts are kept. Deletion does not remove external backups or undo provider requests or charges.",
       confirm: "Permanently delete account",
       signIn: "Sign in again",
       deleted: "Account deleted",
@@ -484,7 +485,7 @@ export const en = {
       illegal_move: "The model selected an illegal move.",
       refusal: "The model declined to provide a move.",
       truncated_output: "The model response was incomplete.",
-      provider_auth: "The provider rejected the key.",
+      provider_auth: "The key was unavailable or rejected.",
       provider_quota: "The provider reported a quota or rate limit.",
       provider_timeout: "The provider request timed out.",
       network: "The provider connection failed.",
@@ -522,7 +523,8 @@ export const en = {
     closeRecovery: "Close key recovery",
     retryProvider: "Retry and resume game",
     recoveryDescription: "Your game was restored after a refresh. Session-only keys were cleared.",
-    rejectedKeyDescription: "The provider rejected an API key. Replace it before continuing.",
+    rejectedKeyDescription:
+      "An API key is unavailable or was rejected. Replace it before continuing.",
     resumeGame: "Resume game",
     returnPaused: "Returning to the board leaves this game paused.",
     keyPlaceholder: "Enter API key",
@@ -530,7 +532,7 @@ export const en = {
     showSeatKey: "Show {{color}} API key",
     hideSeatKey: "Hide {{color}} API key",
     keysRequired: "Re-enter the missing API keys before continuing.",
-    keyRejected: "The provider rejected this key. Enter a replacement, then retry.",
+    keyRejected: "This key is unavailable or was rejected. Enter a replacement, then retry.",
     next: "Next move",
     speed: "Delay between moves",
     fast: "Fast · 0.5 seconds",
@@ -652,7 +654,7 @@ export const en = {
       "Game creation could not be confirmed. Check for an existing game before trying again.",
   },
   provider: {
-    authError: "This key was rejected. Update it and retry.",
+    authError: "This key is unavailable or was rejected. Update it and retry.",
     quotaError:
       "The provider reported a quota or rate limit. Check your provider account, then retry.",
     timeoutError: "The provider took too long to respond. Retry when ready.",

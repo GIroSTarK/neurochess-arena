@@ -3,6 +3,8 @@
 **Status:** Accepted  
 **Date:** 2026-08-15
 
+**Scope update (2026-12-13):** [ADR-0019](0019-browser-analysis-and-private-samples.md) defines browser Stockfish analysis and private samples. The deterministic engine retains sole authority over play and results.
+
 ## Context
 
 LLMs can produce malformed, ambiguous, or illegal chess moves and can incorrectly describe game state. The product aims to compare model choices fairly, so position state and rules cannot depend on a model's claims or on a potentially stale client.

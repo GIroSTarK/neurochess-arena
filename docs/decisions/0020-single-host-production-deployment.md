@@ -5,6 +5,8 @@
 
 **Scope update (2026-12-13):** The build versions and service assumptions below record the original selection. Follow the [Dockerfile](../../deploy/Dockerfile) for current image and tool pins, [operations](../operations.md) for monitoring and rollout, and [recovery](../recovery.md) for backups and restoration.
 
+**Recovery extension (2026-12-13):** [ADR-0022](0022-restored-password-invalidation.md) governs superseded passwords before reopening a restored database.
+
 ## Context
 
 The MVP has one in-process room socket owner, private PostgreSQL records and a static browser application with self-hosted Stockfish. A rolling deployment that temporarily starts a second API is incompatible with that ownership model. The owner selected **Oracle Cloud Always Free, Frankfurt, a $0 hosting budget and self-managed PostgreSQL**, accepting regional capacity limits and idle reclamation. This selects a deployment target; it does not provision infrastructure or approve public distribution.

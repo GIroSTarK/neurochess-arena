@@ -96,7 +96,7 @@ test("shared history keeps each participant's labels and access through history 
     expect(
       (
         await page.request.post(API_ORIGIN + "/api/auth/delete-account", {
-          headers,
+          headers: { ...headers, "x-neurochess-expected-account": ownerSession.user.id },
           data: { confirm: true },
         })
       ).ok(),

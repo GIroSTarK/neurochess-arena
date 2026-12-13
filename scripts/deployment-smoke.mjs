@@ -7,6 +7,7 @@ import { request as httpsRequest } from "node:https";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { isDeepStrictEqual } from "node:util";
 
 import { chromium, firefox, webkit } from "@playwright/test";
 import WebSocket from "ws";
@@ -468,6 +469,36 @@ try {
   assert.notEqual(anonymousRead.status, 200);
   securityHeaders(anonymousRead, "api");
 
+  const analysisPath = `/games/${gameId}/analysis`;
+  const sample = {
+    ply: 0,
+    fen: joined.snapshot.fen,
+    historyDigest: createHash("sha256")
+      .update(JSON.stringify(["standard-v1"]))
+      .digest("hex"),
+    profileId: manifest.profileId,
+    depth: 8,
+    durationMs: 40,
+    score: { kind: "cp", value: 10 },
+  };
+  const saved = (await post(analysisPath, { samples: [sample] }, accountCookie)).json();
+  assert.equal(saved.samples.length, 1);
+  const { recordedAt, ...stored } = saved.samples[0];
+  assert(Number.isFinite(Date.parse(recordedAt)) && isDeepStrictEqual(stored, sample));
+  async function checkPrivateAnalysis() {
+    const owner = await request(api + analysisPath, { cookie: accountCookie });
+    assert.equal(owner.status, 200, "API cannot read the candidate's saved analysis");
+    securityHeaders(owner, "api");
+    assert(
+      isDeepStrictEqual(owner.json(), { gameId, samples: saved.samples, nextCursor: null }),
+      "Saved analysis changed during rollout",
+    );
+    const peer = await request(api + analysisPath, { cookie: guestCookie });
+    assert.equal(peer.status, 401);
+    securityHeaders(peer, "api");
+  }
+  await checkPrivateAnalysis();
+
   async function socketSnapshot() {
     const socket = new WebSocket(api.replace("https:", "wss:") + "/rooms/realtime", {
       ca,
@@ -572,6 +603,7 @@ try {
   const recovered = (await socketSnapshot()).snapshot;
   assert.equal(recovered.state, "active");
   assert.equal(recovered.moves[0].uci, "e2e4");
+  await checkPrivateAnalysis();
   assert.equal(
     (await request(api + "/api/auth/get-session", { cookie: accountCookie })).status,
     200,
@@ -594,6 +626,9 @@ try {
     "Private monitoring: compiled provider timeout, API/database outage, dashboard/alert generation and recovery passed (policy clock accelerated).",
   );
   if (process.env.DEPLOY_ROLLBACK_API_IMAGE) {
+    const runningImage = () =>
+      command("docker", ["inspect", "--format", "{{.Image}}", project + "-api"]);
+    const candidate = await runningImage();
     await compose("stop", "api");
     const deploymentFile = join(directory, "deploy.env");
     const original = await readFile(deploymentFile, "utf8");
@@ -605,17 +640,19 @@ try {
       ),
     );
     await compose("up", "-d", "--wait", "api");
+    assert.notEqual(await runningImage(), candidate, "Rollback requires a different API image");
     const rollback = (await socketSnapshot()).snapshot;
     assert.equal(rollback.state, "active");
     assert.equal(rollback.moves[0].uci, "e2e4");
+    await checkPrivateAnalysis();
     assert((await request(api + "/api/auth/get-session", { cookie: accountCookie })).json().user);
     await compose("stop", "api");
     await writeFile(deploymentFile, original);
     await compose("up", "-d", "--wait", "api");
+    assert.equal(await runningImage(), candidate);
     assert.equal((await socketSnapshot()).snapshot.moves[0].uci, "e2e4");
-    step(
-      "Previous API image rollback and return to the new image preserved populated state and sessions.",
-    );
+    await checkPrivateAnalysis();
+    step("API rollback and return preserved the room, sessions and private analysis.");
   }
   step("Checking real proxy enforcement against forged client addresses.");
   let authLimited = false;

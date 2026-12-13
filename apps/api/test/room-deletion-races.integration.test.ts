@@ -31,9 +31,7 @@ it.each(["delete", "clear", "account"])(
     await Promise.all([
       service.clearHistory(owner.principal, { confirm: true }),
       action === "account"
-        ? harness
-            .post(other, opponent.cookie, "/api/auth/delete-account", { confirm: true })
-            .then((r) => expect(r.statusCode).toBe(200))
+        ? harness.deleteAccount(other, opponent).then((r) => expect(r.statusCode).toBe(200))
         : action === "clear"
           ? otherService.clearHistory(opponent.principal, { confirm: true })
           : otherService.deleteGame(opponent.principal, { gameId: snapshot.gameId, confirm: true }),
@@ -57,9 +55,7 @@ it("rolls back shared abort, access, slots and account cascades after a late tra
       throw new Error("shared-deletion-failure-canary");
     }, options),
   );
-  const result = await harness.post(api, owner.cookie, "/api/auth/delete-account", {
-    confirm: true,
-  });
+  const result = await harness.deleteAccount(api, owner);
   fault.mockRestore();
   expect(result.statusCode).toBe(500);
   expect(result.cookies).toEqual([]);
@@ -77,7 +73,7 @@ it("rechecks account deletion expiry after the shared gate wait without removing
   let pending: ReturnType<typeof harness.post> | undefined;
   await api.repository.write(async (tx) => {
     await tx.lockSharedRooms();
-    pending = harness.post(api, owner.cookie, "/api/auth/delete-account", { confirm: true });
+    pending = harness.deleteAccount(api, owner);
     await expect
       .poll(
         async () =>

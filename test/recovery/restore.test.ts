@@ -174,13 +174,7 @@ it("recovers a private populated database and separate secrets, then reconciles 
         )
       ).statusCode,
     ).toBe(200);
-    expect(
-      (
-        await sourceHarness.post(source, fixture.recovering.cookie, "/api/auth/delete-account", {
-          confirm: true,
-        })
-      ).statusCode,
-    ).toBe(200);
+    expect((await sourceHarness.deleteAccount(source, fixture.recovering)).statusCode).toBe(200);
     await sourceHarness.close(source);
 
     const recoveryStarted = performance.now();
@@ -343,13 +337,7 @@ it("recovers a private populated database and separate secrets, then reconciles 
         )
       ).statusCode,
     ).toBe(200);
-    expect(
-      (
-        await targetHarness.post(restored, fixture.recovering.cookie, "/api/auth/delete-account", {
-          confirm: true,
-        })
-      ).statusCode,
-    ).toBe(200);
+    expect((await targetHarness.deleteAccount(restored, fixture.recovering)).statusCode).toBe(200);
     expect(
       await restored.database.db.$count(
         authUsers,
@@ -404,8 +392,9 @@ it("recovers a private populated database and separate secrets, then reconciles 
     await writeFile(
       manifestFile,
       JSON.stringify({
-        confirm: "reconcile-isolated-restore-v1",
+        confirm: "reconcile-isolated-restore-v2",
         accounts: [],
+        invalidatePasswords: [fixture.outsider.principal.userId],
         history: [],
         credentials: [],
         invalidateSessions: true,
@@ -419,6 +408,12 @@ it("recovers a private populated database and separate secrets, then reconciles 
       expect(
         (await promoted.read(`/games/${fixture.shared.gameId}`, fixture.peer.cookie)).status,
       ).toBe(401);
+      const denied = await promoted.read("/api/auth/sign-in/email", "", {
+        email: fixture.outsider.email,
+        password: fixture.outsider.password,
+      });
+      expect(denied.status).toBe(401);
+      expect(denied.cookie).toBe("");
       const signedIn = await promoted.read("/api/auth/sign-in/email", "", {
         email: fixture.peer.email,
         password: fixture.peer.password,

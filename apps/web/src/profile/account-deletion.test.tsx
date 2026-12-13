@@ -62,6 +62,7 @@ it.each(["success", "failure", "lost response", "stale"])(
     expect(within(dialog).getByRole("button", { name: "Cancel" })).toHaveFocus();
     expect(dialog).toHaveTextContent(/unfinished shared human games are aborted/i);
     expect(dialog).toHaveTextContent(/other participants keep anonymized history/i);
+    expect(dialog).toHaveTextContent(/guest opponents keep access until their session expires/i);
     expect(dialog).toHaveTextContent(/backups/);
     await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
     expect(trigger).toHaveFocus();

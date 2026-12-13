@@ -72,12 +72,16 @@ afterEach(async () => {
   logs.length = 0;
 });
 
-function post(path: string, payload: object, cookie?: string) {
+function post(path: string, payload: object, cookie?: string, expectedAccount?: string) {
   return app.inject({
     method: "POST",
     url: `/api/auth/${path}`,
     remoteAddress: ip,
-    headers: { origin: environment.WEB_ORIGIN, ...(cookie ? { cookie } : {}) },
+    headers: {
+      origin: environment.WEB_ORIGIN,
+      ...(cookie ? { cookie } : {}),
+      ...(expectedAccount ? { "x-neurochess-expected-account": expectedAccount } : {}),
+    },
     payload,
   });
 }
@@ -124,7 +128,8 @@ it("deletes recovery tokens and rejects old verification links after same-email 
   expect((await verify(oldLink)).statusCode).toBe(303);
   const cookie = await signIn();
   const token = await requestReset();
-  const deleted = await post("delete-account", { confirm: true }, cookie);
+  const userId = (await session(cookie)).json<{ user: { id: string } }>().user.id;
+  const deleted = await post("delete-account", { confirm: true }, cookie, userId);
   expect(deleted.statusCode, deleted.body).toBe(200);
   expect((await session(cookie)).json()).toBeNull();
   expect(await database.db.select().from(authUsers).where(eq(authUsers.email, email))).toEqual([]);

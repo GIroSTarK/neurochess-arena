@@ -25,7 +25,16 @@ export function createProviderCredentialAccess(
   ): Promise<T | null> {
     const access = await repository.write(async (tx) => {
       await authorize(tx);
-      if ("apiKey" in source) return { apiKey: source.apiKey, signal: source.signal };
+      if ("apiKey" in source) {
+        return {
+          apiKey: source.apiKey,
+          signal: source.signal,
+          beforeDispatch: async () => {
+            await repository.write(authorize);
+            return null;
+          },
+        };
+      }
       if (principal.kind !== "account" || !cipher) return null;
       const envelope = await tx.getProviderCredential(
         principal.userId,

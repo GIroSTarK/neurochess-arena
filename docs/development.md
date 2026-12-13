@@ -174,7 +174,7 @@ npm test
 npm run build
 ```
 
-`npm run verify` also checks formatting and documentation. PostgreSQL-backed checks require the dedicated disposable test service and `TEST_DATABASE_URL`; follow the [integration setup](reference/testing.md#postgresql-integration-tests). Run integration and browser suites sequentially because their lifecycle checks share ports. Add or update behavior tests at the affected boundary, then use the [testing reference](reference/testing.md) for unit environments, browser acceptance, CI and release evidence.
+`npm run verify` also checks formatting and documentation. Add or update behavior tests at the affected boundary. Follow the [integration setup](reference/testing.md#postgresql-integration-tests) for disposable PostgreSQL and the [fresh-install procedure](reference/testing.md#fresh-install-and-migration-acceptance) for clean checkout, migration, browser and smoke checks. The [testing reference](reference/testing.md) covers unit environments, CI and release evidence.
 
 ## Migrations
 

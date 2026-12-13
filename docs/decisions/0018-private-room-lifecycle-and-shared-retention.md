@@ -3,6 +3,8 @@
 **Status:** Accepted  
 **Date:** 2026-10-09
 
+**Scope update (2026-12-13):** [ADR-0019](0019-browser-analysis-and-private-samples.md) extends retained access to each participant's private analysis. Removing an account's access deletes its samples in the same transaction and preserves the other participant's entitlement.
+
 ## Context
 
 Private human rooms add a second independent principal to a game. Owner-only unfinished indexes cannot reserve the opponent's public slot, and deleting an owner's games would erase the opponent's promised history. The current account-deletion adapter acquires the auth-user lock before application cleanup. Adding an opponent lock inside that cleanup can deadlock simultaneous deletions or a command already holding a game lock.

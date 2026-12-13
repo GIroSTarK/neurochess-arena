@@ -21,6 +21,29 @@ async function createApp(handle: (request: Request) => Promise<Response>, emailE
 }
 
 describe("auth HTTP bridge", () => {
+  it.each([undefined, "guest", "not-an-id"])(
+    "requires an account UUID for deletion before invoking auth (received %s)",
+    async (expected) => {
+      let calls = 0;
+      const app = await createApp(async () => {
+        calls++;
+        return Response.json({ success: true });
+      });
+      const response = await app.inject({
+        method: "POST",
+        url: "/api/auth/delete-account",
+        headers: {
+          origin: webOrigin,
+          ...(expected ? { "x-neurochess-expected-account": expected } : {}),
+        },
+        payload: { confirm: true },
+      });
+      expect(response.statusCode).toBe(400);
+      expect(response.json()).toMatchObject({ code: "AUTH_INVALID_REQUEST" });
+      expect(calls).toBe(0);
+    },
+  );
+
   it("sends invalid browser verification links to a token-free localized recovery page, retaining JSON errors", async () => {
     const app = await createApp(
       async () =>

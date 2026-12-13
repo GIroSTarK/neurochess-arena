@@ -1,9 +1,9 @@
-import { and, asc, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { removeAccountData, removeAccountHistory } from "./account-removal.js";
 import type { DatabaseConnection } from "./client.js";
-import { session, user, verification } from "./schema/auth.js";
+import { account, session, user, verification } from "./schema/auth.js";
 import { providerCredentials } from "./schema/credentials.js";
 import { games, guestSessions } from "./schema/games.js";
 import { rooms } from "./schema/rooms.js";
@@ -14,8 +14,9 @@ import {
 } from "./shared-history-repository.js";
 
 const manifestSchema = z.strictObject({
-  confirm: z.literal("reconcile-isolated-restore-v1"),
+  confirm: z.literal("reconcile-isolated-restore-v2"),
   accounts: z.array(z.uuid()).max(10000),
+  invalidatePasswords: z.array(z.uuid()).max(10000),
   history: z.array(z.strictObject({ userId: z.uuid(), gameId: z.uuid() })).max(10000),
   credentials: z.array(z.strictObject({ userId: z.uuid(), credentialId: z.uuid() })).max(10000),
   guests: z.array(z.uuid()).max(10000).default([]),
@@ -44,6 +45,7 @@ export async function reconcileRestoredDatabase(
     const userIds = [
       ...new Set([
         ...manifest.accounts,
+        ...manifest.invalidatePasswords,
         ...manifest.history.map((x) => x.userId),
         ...manifest.credentials.map((x) => x.userId),
       ]),
@@ -58,6 +60,29 @@ export async function reconcileRestoredDatabase(
     }
     for (const userId of manifest.accounts) {
       await removeAccountData(tx, userId, abort, async () => undefined);
+    }
+    if (manifest.invalidatePasswords.length) {
+      // Retain the credential binding so Better Auth can still issue a fresh
+      // email reset. Reject missing, linked or unexpected methods atomically.
+      const methods = await tx
+        .update(account)
+        .set({ password: null })
+        .where(inArray(account.userId, manifest.invalidatePasswords))
+        .returning({
+          userId: account.userId,
+          subject: account.accountId,
+          provider: account.providerId,
+          cleared: isNull(account.password),
+        });
+      if (
+        methods.length !== manifest.invalidatePasswords.length ||
+        methods.some(
+          (method) =>
+            method.provider !== "credential" || method.subject !== method.userId || !method.cleared,
+        )
+      ) {
+        throw new Error("RESTORE_PASSWORD_METHOD_MISMATCH");
+      }
     }
     for (const entry of manifest.history) {
       if (entry.gameId) {

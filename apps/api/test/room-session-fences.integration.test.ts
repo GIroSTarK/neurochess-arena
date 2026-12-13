@@ -179,24 +179,15 @@ describe("idle room session fences", () => {
       await removed.next("revision");
       await retained.next("revision");
       vi.spyOn(api.roomEvents, "publish").mockImplementation(() => undefined);
-      const endpoint =
-        kind === "account_delete"
-          ? "/api/auth/delete-account"
-          : kind === "history_clear"
-            ? "/games/history/clear"
-            : `/games/${room.snapshot.gameId}/delete`;
-      expect(
-        (
-          await harness.post(
-            api,
-            owner.cookie,
-            endpoint,
-            kind === "history_delete"
-              ? { gameId: room.snapshot.gameId, confirm: true }
-              : { confirm: true },
-          )
-        ).statusCode,
-      ).toBe(200);
+      const response = await (kind === "account_delete"
+        ? harness.deleteAccount(api, owner)
+        : kind === "history_clear"
+          ? harness.post(api, owner.cookie, "/games/history/clear", { confirm: true })
+          : harness.post(api, owner.cookie, `/games/${room.snapshot.gameId}/delete`, {
+              gameId: room.snapshot.gameId,
+              confirm: true,
+            }));
+      expect(response.statusCode).toBe(200);
       await removed.next("access_lost");
       expect(await removed.closed).toBe(1008);
       if (kind === "account_delete") {

@@ -472,7 +472,9 @@ test("setup keeps key rejection and empty discovery recoverable and clears page-
   );
   await white.getByLabel("API key", { exact: true }).fill("rejected-fixture");
   await white.getByRole("button", { name: "Load models", exact: true }).click();
-  await expect(white.getByText("This key was rejected. Update it and retry.")).toBeVisible();
+  await expect(
+    white.getByText("This key is unavailable or was rejected. Update it and retry."),
+  ).toBeVisible();
   await expect(white.getByLabel("API key", { exact: true })).toHaveAttribute(
     "aria-invalid",
     "true",

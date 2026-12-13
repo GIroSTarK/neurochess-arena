@@ -24,7 +24,7 @@ docker inspect neurochess-api --format '{{.State.Running}} {{.State.ExitCode}}'
 node scripts/recovery/run.ts backup /etc/neurochess/backup.json
 ```
 
-The backup service must report `inactive`; that check normally exits nonzero. The API must report `false 0`; investigate a failed drain before continuing. Confirm there are no other deployments connected to this database. Require the manual encrypted backup/readback to succeed and record its identity before rotation. A missing key, failed backup or unavailable independent recovery copy blocks the procedure.
+The backup service must report `inactive`; that check normally exits nonzero. The API must report `false 0`; investigate a failed drain before continuing. Confirm there are no other deployments connected to this database. Require the manual encrypted backup/readback to succeed and [record its identity](recovery.md#identify-a-verified-backup) with the old key version before rotation. A missing key, failed backup or unavailable independent recovery copy blocks the procedure.
 
 Create a private transient directory. The script reads the current API file selected by the deployment configuration, generates a new random 32-byte key, and creates a mode-0600 manifest without printing values. Replace the **non-secret** new ID below with a never-before-used ID. Existing files cause an error rather than being overwritten.
 
@@ -110,11 +110,16 @@ Set `API_ENV_FILE=/etc/neurochess/api-rotated.env` in the protected `/etc/neuroc
 docker compose --env-file /etc/neurochess/deploy.env -f deploy/compose.yml config --quiet
 docker compose --env-file /etc/neurochess/deploy.env -f deploy/compose.yml up -d --wait --force-recreate api
 node scripts/recovery/run.ts backup /etc/neurochess/backup.json
+```
+
+Require readiness and a successful encrypted backup/readback. [Identify that backup](recovery.md#identify-a-verified-backup) and record its new key version before reopening the web service and reactivating the timer.
+
+```sh
 docker compose --env-file /etc/neurochess/deploy.env -f deploy/compose.yml up -d web
 systemctl start neurochess-monitor.service neurochess-backup.timer
 ```
 
-Require readiness and the new encrypted backup/readback before reopening the web service. Record that backup's new key version. Through the normal authenticated UI, check metadata and an operator-owned saved credential with a provider-model discovery request; this checks authorization and decrypt/dispatch without executing a chess turn. Do not use another user's credential, print a key or create billable inference merely to test rotation. A provider outage is distinct from a decryption failure; keep it explicit in the maintenance evidence. AI games resume only through their existing user-directed recovery, and room clients resynchronize normally.
+Through the normal authenticated UI, check metadata and an operator-owned saved credential with a provider-model discovery request. This checks authorization and decrypt/dispatch without executing a chess turn. Do not use another user's credential, print a key or create billable inference merely to test rotation. A provider outage is distinct from a decryption failure. Keep it explicit in the maintenance evidence. AI games resume only through their existing user-directed recovery, and room clients resynchronize normally.
 
 After verification and independent recovery checks, remove the exact temporary manifest with `rm -- /run/neurochess-rotation/keys.json` and remove the empty directory with `rmdir /run/neurochess-rotation`. Apply the existing secret retention policy to the old environment file; retain recoverable old key versions separately. File deletion does not guarantee erasure from storage snapshots.
 
