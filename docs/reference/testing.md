@@ -37,7 +37,7 @@ project uses jsdom and `apps/web/src/test/setup.ts` for the remaining frontend t
 including components, hooks, navigation, and page-memory credentials.
 
 Keep `webNodeTestFiles` as the shared inclusion/exclusion allowlist. When splitting
-a listed test such as `sandbox/controller.commands.test.ts`, audit each resulting file's imports
+a listed test such as `apps/web/src/sandbox/controller.commands.test.ts`, audit each resulting file's imports
 and exercised browser APIs before adding its exact path; unlisted frontend tests
 stay in jsdom regardless of `.ts` or `.tsx` extension. Both unit projects exclude
 `*.integration.test.ts`, which belongs only to the PostgreSQL configuration.
@@ -126,11 +126,11 @@ SMTP and production TLS/proxy checks remain separate release gates.
 
 Run `npm run test:e2e -- test/e2e/rooms.spec.ts test/e2e/room-privacy.spec.ts test/e2e/room-recovery.spec.ts` for private-room acceptance in independent desktop/mobile browser contexts. The suites cover either owner color with account/guest opponents, matching final FEN/result and downloaded PGN, keyboard/touch play, promotion, maximum-length names, focus and announcements, participant history/deletion, account deletion during play, outsider HTTP/socket denial, consumed invitations, public-slot conflicts and independent Sandbox use. Recovery cases include refresh after multiple moves, all tabs disconnecting, duplicate/older socket events, delayed or lost HTTP acknowledgements, offline-opponent closure and identity switching.
 
-These browser tests use the real room/auth services and disposable PostgreSQL. Delivery-fault tests hold HTTP replies, replay previously received frames or interrupt socket delivery while commands still use the real service. Room controller/store/client and route tests cover bounded reconnect, stale decisions, invitation handoffs and late-response fencing. Run `npm run test:integration -- apps/api/test/room apps/api/test/participant-slots.integration.test.ts` for the complementary PostgreSQL/native-socket proof: standard draw/history restoration, a new API process after a crash, missed-publication reconciliation, competing admission and both AI modes, idle session revocation/expiry, account deletion races and renewal-safe guest cleanup. Keep integration and browser runs sequential because their lifecycle checks share ports.
+These browser tests use the real room/auth services and disposable PostgreSQL. Delivery-fault tests hold HTTP replies, replay previously received frames or interrupt socket delivery while commands still use the real service. Room controller/store/client and route tests cover bounded reconnect, stale decisions, invitation handoffs and late-response fencing. Run `npm run test:integration -- apps/api/test/room apps/api/test/participant-slots.integration.test.ts` for the complementary PostgreSQL/native-socket proof: standard draw/history restoration, a new API process after a crash, missed-publication reconciliation, competing admission and both AI modes, idle session revocation/expiry, account deletion races and renewal-safe guest cleanup. Keep integration and browser runs sequential because their lifecycle checks share ports. For the subscription schema, run `npm run test:unit -- packages/contracts/src/room-realtime.test.ts`.
 
 Run `npm run test:e2e -- test/e2e/room-entry.spec.ts` for focused entry checks through the production `/rooms`, `/rooms/join`, and `/games/:gameId` routes, using the shared room helpers and the same real room/auth services and disposable PostgreSQL. The suite covers invitation sharing/replacement/revocation, fragment and history cleanup, account/guest admission, token-free authentication returns, lost create/join acknowledgement recovery, clipboard fallback, keyboard use, and accessibility. Waiting, joined, and terminal assertions exercise the room controller and WebSocket synchronization.
 
-Run `npm run test:e2e -- test/e2e/room-http.spec.ts` for two independent browser identities completing and closing rooms through the real cookie-authenticated HTTP API on desktop/mobile. It verifies creation/join retries and the existing private history presentation without introducing room gameplay screens. PostgreSQL admission, concurrency, retention and command checks live in `rooms.integration.test.ts`, `room-admission-races.integration.test.ts` and `room-commands.integration.test.ts` alongside the predecessor room suites.
+Run `npm run test:e2e -- test/e2e/room-http.spec.ts` for two independent desktop or mobile identities. It covers creation and join retries, completion, closure and private history using HTTP commands and native cookie-authenticated sockets, including multiple tabs and reconnects. PostgreSQL admission, concurrency, retention and command checks live in `rooms.integration.test.ts`, `room-admission-races.integration.test.ts` and `room-commands.integration.test.ts` alongside the predecessor room suites.
 
 The isolated browser-test server also serves `/__test__/setup`, mounting the Arena setup adapter with injected discovery fixtures and the real guest/game API and disposable database. This isolated entry stops at a creation/return handoff; the public `/` entry exercises the complete match controller using the same test-only provider fixtures. Run `npm run test:e2e -- test/e2e/ai-setup.spec.ts` for setup behavior and layout checks. For interactive review, run `node --conditions=development --import tsx test/e2e/server.ts` and open `https://localhost:5174/__test__/setup`; use non-secret placeholder keys only. `rejected-fixture` and `empty-fixture` exercise discovery error/empty states. Stop this server before running Playwright, which owns the same ports. This test entry and all provider fixtures are absent from normal Vite servers and production bundles.
 
@@ -146,10 +146,15 @@ The same telemetry suite uses `cost-fixture` with identical OpenAI `gpt-4.1-mini
 
 ### Browser installation
 
-After installing dependencies, prepare all three engines and the disposable database:
+On a clean Ubuntu 24.04 host, install the browser binaries and their [system dependencies](https://playwright.dev/docs/browsers#install-system-dependencies) together, as in CI.
 
 ```text
-npm exec playwright -- install chromium firefox webkit
+npm exec playwright -- install --with-deps chromium firefox webkit
+```
+
+With the system dependencies already present, use `npm exec playwright -- install chromium firefox webkit`. On Windows, follow the [Linux browser server procedure](#windows-browser-server) for the full matrix. The server must be connected for the E2E command. After [local setup](../development.md#local-setup), run the checks sequentially.
+
+```text
 npm run infra:test:up
 npm run verify
 npm run test:e2e
@@ -238,7 +243,11 @@ Automated checks do not certify screen-reader behavior, physical devices or bran
 
 ### Account lifecycle acceptance
 
-The [Phase 3 milestone](../roadmap.md#phase-3--accounts-encrypted-credentials-and-history) uses the coverage below. Integration files are under `apps/api/test` unless otherwise noted; browser files are under `test/e2e` and run in all five E2E projects.
+Integration files are under `apps/api/test` unless otherwise noted. Browser files are under `test/e2e` and run in all five E2E projects. Run a focused file with `npm run test:integration -- <path>` or `npm run test:e2e -- <path>`. Keep the suites sequential.
+
+The browser [account harness](../../test/e2e/account-harness.ts) supplies isolated mailbox and OAuth routes, plus independent client identities for the database-backed rate limiter. After draining email, teardown removes only tracked account IDs and associated games, sessions, recovery and OAuth records and rate limits. Never identify teardown targets by submitted reset or sign-in email addresses.
+
+SMTP unit tests use a loopback server to cover rejected recipients and required STARTTLS. OAuth integration tests exercise real API and database flows with an injected provider transport, including PKCE, state replay and provider binding. Credential browser tests use a process-local encryption key and injected adapters. Live acceptance follows the [release checklist](../operations.md#release-checklist).
 
 For authenticated test preconditions, `createAccount(request)` in `test/e2e/account-helpers.ts` creates a unique verified account, signs in the supplied request context, and completes username onboarding. It returns the email, password, and username for subsequent browser actions. Keep registration, password recovery, and cross-tab onboarding acceptance journeys in the browser; account-race tests use API setup and retain the browser sign-in/sign-out and discovery actions that create each race.
 
@@ -260,4 +269,4 @@ The cross-device acceptance cases sign in through independent browser contexts, 
 
 For a fresh-install check, run `npm ci`, provision a new empty database in the disposable PostgreSQL test service, and point both `TEST_DATABASE_URL` and the migration command's `DATABASE_URL` at that database. Verify it is empty before running `npm run db:migrate` twice, then run `npm run db:check`, `npm run verify`, `npm run test:e2e` and `npm run smoke`. Do not repoint or reset a development/shared database. The `packages/database/test/historical-upgrade.integration.test.ts` scenario separately applies the committed SQL in an isolated schema, verifies retained rows and encrypted credentials through migration `0018`, and removes its own schema. Do not run integration and browser suites concurrently: both exercise the browser-server lifecycle on ports 3101, 5174 and 5175. See [CI workflows](#ci-workflows-and-evidence) for the checks split across independent runners.
 
-All default acceptance tests use real application/auth/database services with injected email, OAuth and inference transports; SMTP protocol tests use a loopback mailbox. They do not verify live consent screens, external inbox delivery, live provider availability or production infrastructure. Before deployment, configure and manually verify Google/GitHub clients and callback URLs, SMTP sender/TLS/deliverability, same-site HTTPS origins and proxy trust, stable auth/encryption secrets, and separate encryption-key backup/recovery. Follow the selected [hosting and rollout procedure](../operations.md); activate the [monitoring](../operations.md#operational-monitoring) and [backup/recovery](../recovery.md) procedures, including independent secret recovery and actual notification delivery. Credential rotation follows the [offline maintenance runbook](../credential-rotation.md); automatic purging of expired solo guest records remains a separate product decision. Physical-browser and operational release gates remain tracked in the [roadmap](../roadmap.md).
+Default acceptance tests use injected email, OAuth and inference transports. See [deployment acceptance](../operations.md#mvp-release-acceptance) for physical devices, live services, hosting, separate secret recovery and offline rotation.

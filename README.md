@@ -48,7 +48,7 @@ The development services are available at:
 
 `npm run infra:down` stops PostgreSQL but preserves its named data volume.
 
-The development sandbox is disabled by default. Set `SANDBOX_ENABLED=true` in your local `.env` and restart the API. See the [sandbox walkthrough](docs/reference/browser.md#sandbox-ui) for play, paused recovery, lifecycle controls, and private replay/export. Production cannot enable it.
+The development sandbox is disabled by default. Set `SANDBOX_ENABLED=true` in your local `.env` and restart both the API and Vite. For a built preview, rebuild the web bundle and restart the API. See the [sandbox walkthrough](docs/reference/browser.md#sandbox-ui) for play, paused recovery, lifecycle controls, and private replay/export. Production cannot enable it.
 
 ## Verification
 
@@ -59,7 +59,7 @@ npm run infra:test:up
 npm run verify
 ```
 
-Run browser acceptance separately. On Windows, first follow the [Linux browser-server instructions](docs/reference/testing.md#running-acceptance): native Windows WebKit does not cover the required keyboard journey. On Linux, install the browser system dependencies as described in that guide.
+Run browser acceptance separately. On Windows, first follow the [Linux browser-server instructions](docs/reference/testing.md#windows-browser-server): native Windows WebKit does not cover the required keyboard journey. On a clean Linux host, follow [browser installation](docs/reference/testing.md#browser-installation) to include OS dependencies. With system dependencies already installed, run the following commands.
 
 ```text
 npm exec playwright -- install chromium firefox webkit
@@ -77,9 +77,9 @@ npm run build
 
 After a successful build, `npm start` runs the compiled API and the Vite production preview. With PostgreSQL running, `npm run smoke` checks both built services.
 
-Use `npm run test:unit` for database-free checks. The separate test service uses disposable storage on port 5433; it does not share the development database volume.
+Use `npm run test:unit` for database-free checks. The [disposable test databases](docs/reference/testing.md#postgresql-integration-tests) use a primary instance on port 5433 by default and two shards on dynamically assigned loopback ports. They share no storage with the development database.
 
-The [browser suite](docs/reference/testing.md#browser-tests) starts isolated Fastify/Vite services on localhost ports 3101/5174. It covers desktop and mobile touch gameplay, promotion, keyboard navigation, responsive layouts, and automated accessibility. Browser traces are disabled to avoid recording guest cookie headers.
+The [browser suite](docs/reference/testing.md#browser-tests) starts isolated Fastify/Vite services on localhost ports 3101, 5174 and 5175. It covers desktop and mobile touch gameplay, promotion, keyboard navigation, responsive layouts, and automated accessibility. Browser traces are disabled to avoid recording guest cookie headers.
 
 ## Database workflow
 
@@ -94,7 +94,7 @@ npm run db:studio
 
 Review generated SQL before applying or committing it. Do not use `drizzle-kit push`, and never edit an already-applied migration; add a forward migration instead.
 
-See the [migration guide](docs/development.md#migrations) for upgrade ordering and compatibility requirements.
+See the [migration guide](docs/development.md#migrations) for the workflow and [migration reference](docs/reference/migrations.md) for compatibility requirements.
 
 ## Workspace boundaries
 

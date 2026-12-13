@@ -63,6 +63,7 @@ export function applicationSourceFiles(root = repository): string[] {
     "apps/web/vendor/stockfish/SOURCE-NOTICES.txt",
     "docs/licensing.md",
     "docs/development.md",
+    "docs/reference/migrations.md",
   );
   return [...new Set(files)].sort();
 }

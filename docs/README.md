@@ -4,20 +4,22 @@ Neurochess Arena's documentation separates product requirements, system contract
 
 ## Start with a task
 
-| Task                                       | Reading path                                                                                                                      |
-| ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
-| Run the project locally                    | [Quick start](../README.md#quick-start) → [environment and contributor guide](development.md)                                     |
-| Understand the product                     | [Product specification](product.md) → [design system](design-system.md)                                                           |
-| Understand the system                      | [Architecture overview](architecture.md) → the relevant subsystem contract below                                                  |
-| Integrate or change an endpoint            | [HTTP and WebSocket API](reference/http-api.md) → shared schemas in [packages/contracts](../packages/contracts/src/index.ts)      |
-| Add or change a model adapter              | [Provider reference](reference/providers.md) → [provider architecture](architecture/providers.md)                                 |
-| Change a browser flow                      | [Browser development](reference/browser.md) → [browser architecture](architecture/browser.md) → [design system](design-system.md) |
-| Run tests or prepare release evidence      | [Testing guide](reference/testing.md) → [release acceptance](operations.md#mvp-release-acceptance)                                |
-| Deploy or roll back a release              | [Production operations](operations.md)                                                                                            |
-| Restore data or replace a failed host      | [Backup and recovery](recovery.md)                                                                                                |
-| Rotate the saved-credential encryption key | [Credential rotation](credential-rotation.md)                                                                                     |
-| Publish sources or distribute a build      | [Licensing policy](licensing.md) → [third-party notices](../THIRD_PARTY_NOTICES.md)                                               |
-| Understand why a decision was made         | [ADR index](decisions/README.md)                                                                                                  |
+| Task                                       | Reading path                                                                                                                                                                           |
+| ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Run the project locally                    | [Quick start](../README.md#quick-start) → [environment and contributor guide](development.md)                                                                                          |
+| Understand the product                     | [Product specification](product.md) → [design system](design-system.md)                                                                                                                |
+| Understand the system                      | [Architecture overview](architecture.md) → the relevant subsystem contract below                                                                                                       |
+| Integrate or change an endpoint            | [HTTP and WebSocket API](reference/http-api.md) → shared schemas in [packages/contracts](../packages/contracts/src/index.ts)                                                           |
+| Add or change a model adapter              | [Provider reference](reference/providers.md) → [provider architecture](architecture/providers.md)                                                                                      |
+| Configure local email or OAuth             | [Account services](development.md#local-account-services) → [auth endpoints](reference/http-api.md#account-session-foundation)                                                         |
+| Change or upgrade the schema               | [Migration workflow](development.md#migrations) → [compatibility by migration](reference/migrations.md) → [upgrade tests](reference/testing.md#fresh-install-and-migration-acceptance) |
+| Change a browser flow                      | [Browser development](reference/browser.md) → [browser architecture](architecture/browser.md) → [design system](design-system.md)                                                      |
+| Run tests or prepare release evidence      | [Testing guide](reference/testing.md) → [release acceptance](operations.md#mvp-release-acceptance)                                                                                     |
+| Deploy or roll back a release              | [Production operations](operations.md)                                                                                                                                                 |
+| Restore data or replace a failed host      | [Backup and recovery](recovery.md)                                                                                                                                                     |
+| Rotate the saved-credential encryption key | [Credential rotation](credential-rotation.md)                                                                                                                                          |
+| Publish sources or distribute a build      | [Licensing policy](licensing.md) → [third-party notices](../THIRD_PARTY_NOTICES.md)                                                                                                    |
+| Understand why a decision was made         | [ADR index](decisions/README.md)                                                                                                                                                       |
 
 ## Subsystem contracts
 
@@ -32,8 +34,16 @@ The [architecture overview](architecture.md) owns component boundaries, the data
 
 ## Maintaining the documentation
 
-Update the document that owns the rule, then link to it from other guides. Product behavior belongs in the product specification; API payloads and usage belong in the reference; operational commands belong in the runbooks. Keep implementation progress in the roadmap and execution evidence in the change, CI, or private release record.
+Update the document that owns the rule, then link to it from other guides. Product behavior belongs in the product specification. API payloads and usage belong in the reference; operational commands belong in the runbooks. Keep implementation progress in the roadmap and execution evidence in the change, CI, or private release record. Use Git history for routine edit dates. Keep explicit dates for decisions, external observations and milestone evidence.
 
 Preserve accepted ADRs as historical decisions. A later decision can supersede or extend part of an earlier one; add a forward pointer so a reader can find the current contract. Routine dependency pins belong with their manifest and current reference, rather than in a rewritten historical decision.
 
-Use relative Markdown links to repository files and heading anchors. When moving a section, update inbound links and keep the destination discoverable from this index. Run `npm run docs:check` for local links, heading anchors, npm commands, environment coverage, and API examples; `npm run format:check` verifies formatting. These checks are included in the normal verification workflow. They do not verify external websites or replace a review of the documented behavior.
+Use relative Markdown links to repository files and heading anchors. When moving a section, update inbound links and keep the destination discoverable from this index. The normal verification workflow includes `npm run format:check` for formatting and `npm run docs:check` for the following checks.
+
+- Local links and heading anchors, root npm scripts, API environment table coverage and ADR index status.
+- Concrete test filenames and paths in current guides. Paths in prose and commands start at the repository root, including `./` paths. Paths starting with `../` and relative Markdown links resolve from the document's directory.
+- Windows Playwright image and server versions against `package-lock.json`, and the current Stockfish package and profile against the engine manifest.
+- Inline `GET`, `POST`, `PUT`, `PATCH` and `DELETE` method/path pairs in the API reference against literal and table-driven declarations in feature `routes.ts` files and the auth allowlist. The checker also validates references to probes and monitoring routes when present. Review the extractor when registration patterns change.
+- The required WebSocket subscription and any server message examples against shared schemas, plus named AI requests and the consistency of UUIDs and revisions across alternative walkthrough branches.
+
+These static checks do not contact external services or execute the documented game sequence. Review link destinations and behavior against the implementation and tests.

@@ -3,6 +3,8 @@
 **Status:** Accepted  
 **Date:** 2026-08-15
 
+**Scope update (2026-12-13):** Production and non-local development require HTTPS. The [environment contract](../development.md#environment-contract) permits HTTP only on `localhost` for local development. Use non-secret fixtures there and HTTPS for live keys. [ADR-0014](0014-encrypted-provider-credentials.md) and [ADR-0015](0015-saved-credential-dispatch-and-revocation.md) define saved-key storage and dispatch. The separate [offline maintenance procedure](../credential-rotation.md) authenticates and re-encrypts records with API writers stopped.
+
 ## Context
 
 Users provide their own API keys for AI providers. These keys can incur cost and grant access to provider accounts, so accidental persistence, logging, exposure to another player, or leakage through browser storage would be severe. The product must support convenient opt-in storage without making persistence the default.

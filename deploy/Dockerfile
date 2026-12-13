@@ -17,6 +17,7 @@ COPY apps apps
 COPY tsconfig.json ./
 COPY LICENSE README.md THIRD_PARTY_NOTICES.md .env.example .nvmrc ./
 COPY docs/licensing.md docs/development.md ./docs/
+COPY docs/reference/migrations.md ./docs/reference/
 ARG VITE_API_BASE_URL
 ENV VITE_API_BASE_URL=$VITE_API_BASE_URL
 ENV SANDBOX_ENABLED=false

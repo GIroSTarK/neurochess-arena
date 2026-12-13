@@ -9,6 +9,7 @@ import type { Rolldown } from "vite";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { buildWeb } from "./build";
+import { legalEn } from "./src/i18n/legal-en";
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -119,11 +120,12 @@ it.each(["development", "test"])(
     expect(licensing).toContain('href="LICENSE.txt"');
     expect(licensing).toContain('href="THIRD-PARTY-NOTICES.md"');
     expect(licensing).toContain('href="THIRD_PARTY_NOTICES.md"');
-    for (const [file, title] of [
-      ["privacy.html", "Privacy Policy"],
-      ["terms.html", "Terms of Service"],
+    for (const [file, title, updated] of [
+      ["privacy.html", "Privacy Policy", legalEn.privacy.updated],
+      ["terms.html", "Terms of Service", legalEn.terms.updated],
     ] as const) {
       const legal = asset(file).toString();
+      expect(legal).toContain(updated);
       expect(legal).toContain(`<title>${title} · Neurochess Arena</title>`);
       expect(legal).toContain('href="mailto:support@neurochess-arena.com"');
       expect(legal).toContain('href="/privacy.html"');
@@ -151,6 +153,7 @@ it.each(["development", "test"])(
     expect(names).toContain("package-lock.json");
     expect(names).toContain("apps/web/vendor/stockfish/build-package-lock.json");
     expect(names).toContain("docs/licensing.md");
+    expect(names).toContain("docs/reference/migrations.md");
     expect(names).not.toMatch(/(?:^|\/)(?:node_modules|dist|\.git|\.env)(?:\/|\r?$)/m);
     const source = execFileSync("tar", ["-xOzf", "-", "apps/web/src/shell/app-shell.tsx"], {
       input: archive,

@@ -3,6 +3,8 @@
 **Status:** Accepted  
 **Date:** 2026-08-15
 
+**Scope update (2026-12-13):** [ADR-0020](0020-single-host-production-deployment.md) selects the production host and topology left open below. The [operations runbook](../operations.md) owns the current deployment procedure.
+
 ## Context
 
 Neurochess Arena needs a browser application, an HTTP/WebSocket backend, shared runtime contracts, relational persistence, authentication, and portable deployment. The team intends to build the frontend with React, TypeScript, and Vite, and the backend with Fastify and TypeScript.

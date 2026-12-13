@@ -1,8 +1,10 @@
 # ADR-0009: AI turn reservations and explicit crash recovery
 
-**Status:** Superseded by [ADR-0010](0010-ai-failure-policy-and-invocations.md)
+**Status:** Accepted
 
 **Date:** 2026-09-14
+
+**Scope update (2026-12-13):** [ADR-0010](0010-ai-failure-policy-and-invocations.md) retains the reservation fence, command identity and explicit crash recovery. It replaces the single-dispatch and blocked-output policy below with durable attempts, retries and provider-error pauses. [ADR-0011](0011-ai-controller-presence-and-step.md) adds the controller lease and paused steps. Follow the [current AI turn contract](../architecture/games.md#ai-turns).
 
 ## Context
 

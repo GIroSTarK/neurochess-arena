@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
+import { dirname, join, posix, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
@@ -10,6 +10,14 @@ import {
   lifecycleCommandSchema,
   modelDiscoveryRequestSchema,
 } from "@neurochess/contracts";
+
+import { currentAnalysisProfile } from "../apps/api/src/analysis/profiles.js";
+
+import {
+  analysisReferenceErrors,
+  apiReferenceErrors,
+  playwrightReferenceErrors,
+} from "./docs-reference.js";
 
 const ignoredDirectories = new Set([
   ".git",
@@ -28,19 +36,25 @@ const ignoredDirectories = new Set([
   "vendor",
 ]);
 
-function markdownFiles(root: string): string[] {
+function documentationFiles(root: string) {
   const files: string[] = [];
+  const tests = new Set<string>();
+  const testNames = new Set<string>();
   function visit(directory: string): void {
     for (const entry of readdirSync(directory, { withFileTypes: true })) {
       const path = join(directory, entry.name);
       if (entry.isDirectory() && !ignoredDirectories.has(entry.name)) visit(path);
       else if (entry.isFile() && entry.name.endsWith(".md")) files.push(path);
+      else if (entry.isFile() && /\.(?:test|spec)\.tsx?$/.test(entry.name)) {
+        testNames.add(entry.name);
+        tests.add(relative(root, path).replaceAll("\\", "/"));
+      }
     }
   }
   visit(root);
   const rebuild = join(root, "apps/web/vendor/stockfish/REBUILD.md");
   if (existsSync(rebuild)) files.push(rebuild);
-  return files.sort();
+  return { files: files.sort(), tests, testNames };
 }
 
 function proseLines(markdown: string): string[] {
@@ -92,11 +106,12 @@ function headingAnchors(lines: string[]): Set<string> {
   return anchors;
 }
 
+const inlineLink = /\]\(\s*(?:<([^>]+)>|([^\s)]+))(?:\s+"[^"]*")?\s*\)/g;
+const referenceLink = /^ {0,3}\[[^\]]+\]:\s*(?:<([^>]+)>|(\S+))/;
+
 function linkTargets(line: string): string[] {
-  const inline = [...line.matchAll(/\]\(\s*(?:<([^>]+)>|([^\s)]+))(?:\s+"[^"]*")?\s*\)/g)].map(
-    (match) => match[1] ?? match[2] ?? "",
-  );
-  const reference = /^ {0,3}\[[^\]]+\]:\s*(?:<([^>]+)>|(\S+))/.exec(line);
+  const inline = [...line.matchAll(inlineLink)].map((match) => match[1] ?? match[2] ?? "");
+  const reference = referenceLink.exec(line);
   if (reference !== null) inline.push(reference[1] ?? reference[2] ?? "");
   return inline;
 }
@@ -131,20 +146,47 @@ function environmentErrors(root: string, developmentLines: string[]): string[] {
     );
 }
 
-export function checkDocumentation(root: string): { filesChecked: number; errors: string[] } {
-  const files = markdownFiles(root);
+export function checkDocumentation(
+  root: string,
+  analysisProfileId = currentAnalysisProfile.id,
+): { filesChecked: number; errors: string[] } {
+  const { files, tests, testNames } = documentationFiles(root);
   const errors: string[] = [];
-  const scripts: unknown = (
-    JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as { scripts?: unknown }
-  ).scripts;
+  const { scripts } = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as {
+    scripts?: unknown;
+  };
   if (typeof scripts !== "object" || scripts === null || Array.isArray(scripts)) {
     throw new Error("package.json must contain a scripts object");
   }
-  const documents = new Map(files.map((path) => [path, proseLines(readFileSync(path, "utf8"))]));
+  const sources = new Map(files.map((path) => [path, readFileSync(path, "utf8")]));
+  const documents = new Map([...sources].map(([path, source]) => [path, proseLines(source)]));
   const anchors = new Map([...documents].map(([path, lines]) => [path, headingAnchors(lines)]));
-  for (const path of files) {
+  const decisions = documents.get(join(root, "docs/decisions/README.md")) ?? [];
+  for (const [path, source] of sources) {
     const name = relative(root, path).replaceAll("\\", "/");
     const lines = documents.get(path) ?? [];
+    if (/^docs\/decisions\/\d{4}-.+\.md$/.test(name)) {
+      const file = name.slice("docs/decisions/".length);
+      const rows = decisions.filter(
+        (line) => line.split("|")[1]?.trim() === `[${file.slice(0, 4)}](${file})`,
+      );
+      const indexed = rows[0]?.split("|")[2]?.trim();
+      const status = /^\*\*Status:\*\*\s+(\w+)/m.exec(lines.join("\n"))?.[1];
+      if (!indexed) errors.push(`${name}: missing ADR index entry`);
+      else if (rows.length !== 1) errors.push(`${name}: duplicate ADR index entry`);
+      else if (indexed !== status) {
+        errors.push(`${name}: index status ${indexed} differs from ${status ?? "missing status"}`);
+      }
+    }
+    if (name === "docs/reference/http-api.md") {
+      errors.push(...apiReferenceErrors(root, lines, source));
+    }
+    if (name === "docs/reference/testing.md") {
+      errors.push(...playwrightReferenceErrors(root, source));
+    }
+    if (name === "docs/architecture/analysis.md") {
+      errors.push(...analysisReferenceErrors(root, lines, analysisProfileId));
+    }
     for (const [index, line] of lines.entries()) {
       for (const destination of linkTargets(line)) {
         if (/^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(destination)) continue;
@@ -176,7 +218,22 @@ export function checkDocumentation(root: string): { filesChecked: number; errors
       }
     }
     // Commands in fenced examples are executable instructions even though their Markdown is literal.
-    for (const [index, line] of readFileSync(path, "utf8").split(/\r?\n/).entries()) {
+    for (const [index, line] of source.split(/\r?\n/).entries()) {
+      if (name.startsWith("docs/") && !name.startsWith("docs/decisions/")) {
+        // Link targets already resolve against the document, including those starting with ./.
+        const text = lines[index] ? line.replace(inlineLink, "").replace(referenceLink, "") : line;
+        for (const [file] of text.matchAll(
+          /(?<![\w*./-])(?:\.\.?\/)*(?:[\w-]+\/)*[\w-]+(?:\.[\w-]+)*\.(?:test|spec)\.tsx?\b/g,
+        )) {
+          const base = file.startsWith("../") ? posix.dirname(name) : ".";
+          const found = file.includes("/")
+            ? tests.has(posix.join(base, file))
+            : testNames.has(file);
+          if (!found) {
+            errors.push(`${name}:${index + 1}: test file does not exist: ${file}`);
+          }
+        }
+      }
       for (const match of line.matchAll(/\bnpm[ \t]+run(?:-script)?[ \t]+([\w:-]+)/g)) {
         const commandTail = line.slice(match.index + match[0].length).split(/[`;&|]/, 1)[0] ?? "";
         if (
@@ -228,6 +285,48 @@ export function checkDocumentationExamples(examples: unknown): string[] {
         ...new Set(parsed.error.issues.map((issue) => issue.path.join(".") || "root")),
       ];
       errors.push(`${file}: invalid ${name} payload at ${paths.join(", ")}`);
+    }
+  }
+  if (errors.length === 0) {
+    const data = payloads as {
+      [K in keyof typeof exampleSchemas]: ReturnType<(typeof exampleSchemas)[K]["parse"]>;
+    };
+    const gameId = data.acquireController.gameId.toLowerCase();
+    const controllerId = data.acquireController.controllerId.toLowerCase();
+    const recovered = data.acquireRecoveredController.controllerId.toLowerCase();
+    const commandIds = new Set<string>();
+    const inconsistent = (name: string) =>
+      errors.push(`${file}: inconsistent ${name} in walkthrough`);
+    if (data.createAiGame.mode !== "ai_vs_ai") inconsistent("createAiGame");
+    if (data.createAiHumanGame.seats.white.type !== "human") inconsistent("createAiHumanGame");
+    // Resume, step and recovery all branch from the same paused revision.
+    for (const [name, action, revision, controller] of [
+      ["acquireController", "acquire", 0, controllerId],
+      ["heartbeat", "heartbeat", undefined, controllerId],
+      ["activeTurn", undefined, 0, controllerId],
+      ["pause", "pause", 1, controllerId],
+      ["resume", "resume", 2, controllerId],
+      ["pausedStep", undefined, 2, controllerId],
+      ["recoverPause", "pause", 2, undefined],
+      ["acquireRecoveredController", "acquire", 3, recovered],
+      ["resumeRecoveredGame", "resume", 3, recovered],
+      ["abort", "abort", 4, recovered],
+    ] as const) {
+      const command = data[name];
+      const id = "commandId" in command ? command.commandId.toLowerCase() : undefined;
+      if (
+        command.gameId.toLowerCase() !== gameId ||
+        ("action" in command ? command.action : undefined) !== action ||
+        ("expectedVersion" in command ? command.expectedVersion : undefined) !== revision ||
+        ("controllerId" in command ? command.controllerId?.toLowerCase() : undefined) !==
+          controller ||
+        (name === "acquireRecoveredController" && recovered === controllerId) ||
+        ("step" in command && command.step === true) !== (name === "pausedStep") ||
+        (id && commandIds.has(id))
+      ) {
+        inconsistent(name);
+      }
+      if (id) commandIds.add(id);
     }
   }
   return errors;

@@ -5,6 +5,8 @@
 
 **Profile update (2026-10-27):** The [current engine/profile contract](../architecture/analysis.md#engine-and-analysis-profile) uses Stockfish 19.0.1 with profile `sf19-lite-single-v2` and retains readable v1 samples. The 19.0.0 selection below records the original profile; the browser execution, bounded analysis, private samples and distribution policies remain binding.
 
+**Profile update (2026-12-13):** Stockfish 19.0.2 introduced profile `sf19-lite-single-v3`. Saved v1 and v2 samples remain readable. Follow the [engine and profile contract](../architecture/analysis.md#engine-and-analysis-profile) for the current pin.
+
 ## Context
 
 All three public modes require live evaluation and private post-game graphs. Browser analysis can finish after another move, identity change, or deletion; room participants can submit different evaluations. Engine output must remain outside chess authority and model prompts. The worker and persistence implementations need one policy before either ships.

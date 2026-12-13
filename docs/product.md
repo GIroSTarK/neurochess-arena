@@ -2,8 +2,6 @@
 
 **Scope:** Canonical MVP behavior and permissions; see the [roadmap](roadmap.md) for implementation status
 
-**Last updated:** 2026-10-27
-
 ## Vision
 
 Neurochess Arena is a public web application where people can configure different large language models, watch them play chess, and compare how they reason about the same position. The defining experience is not merely playing chess against a bot; it is observing AI-versus-AI competition with enough context to understand performance, behavior, speed, and cost.
@@ -93,7 +91,7 @@ Every authentication method uses the same username onboarding requirement before
 
 - Trim surrounding whitespace, then require 3–24 ASCII letters, digits, or underscores. Preserve the chosen letter case for display and store a lowercase normalized value with database-enforced uniqueness. Reject other characters instead of transliterating them.
 - Reserve the normalized names `admin`, `administrator`, `api`, `arena`, `auth`, `guest`, `help`, `login`, `logout`, `moderator`, `neurochess`, `root`, `security`, `support`, `system`, and `www`.
-- Users may change their username subject to the same validation and uniqueness rules. A successful atomic change releases the old name; a failed change preserves it. Ownership and human-seat authority use immutable account IDs, never usernames. No rename cooldown or old-name redirect is required in Phase 3.
+- Users may change their username subject to the same validation and uniqueness rules. A successful atomic change releases the old name; a failed change preserves it. Ownership and human-seat authority use immutable account IDs, never usernames. No rename cooldown or old-name redirect is required.
 - Use initials by default, or a validated HTTPS avatar URL supplied by the user's Google/GitHub authentication provider on an allowed provider host. Treat avatar metadata as untrusted. Users can remove an imported avatar; subsequent sign-ins must respect removal. Custom uploads, arbitrary user-supplied avatar URLs, and API-side image fetching are deferred.
 
 ### Private history and deletion
@@ -106,7 +104,7 @@ Game deletion and history clearing have separate explicit confirmations describi
 
 Account deletion has its own Cancel-first confirmation in Account, available before profile onboarding too. Password, Google and GitHub users must have signed in within the last five minutes; session renewal does not count as a new sign-in. Otherwise sign in again, return to Account and confirm explicitly. Deletion atomically removes the profile, saved credentials, all owned solo games and their dependent records, every device session, login methods and account recovery records. It fences new commands, controller renewal, provider retries and late outcomes through the account's write lock. Already-dispatched provider requests and charges cannot be undone. Separate guest games and other accounts' identities remain untouched; shared-game effects are defined below.
 
-The browser clears page-owned keys and private state when deletion starts, and confirms deletion only after a successful acknowledgement. A failed or lost acknowledgement shows an unconfirmed outcome and requires an explicit status check or retry; a missing session alone does not prove deletion. Old cookies cannot repeat deletion successfully or access deleted data. A new registration is a separate account, even with the same email: verification links are bound to their original account. External backup retention remains a deployment decision.
+The browser clears page-owned keys and private state when deletion starts, and confirms deletion only after a successful acknowledgement. A failed or lost acknowledgement shows an unconfirmed outcome and requires an explicit status check or retry; a missing session alone does not prove deletion. Old cookies cannot repeat deletion successfully or access deleted data. A new registration is a separate account, even with the same email: verification links are bound to their original account. The [backup and recovery policy](recovery.md#retention-and-ownership) governs copies retained after deletion.
 
 #### Shared-room retention
 
@@ -126,7 +124,7 @@ Deleting either account aborts a waiting or active room with result `*`, not a w
 
 If both accounts delete, the final deletion removes the shared record; concurrent deletion must have the same outcome. An owner deleting a waiting room leaves no opponent entitled to retention. If the only remaining participant is a guest, preserve the aborted/terminal record only while that guest identity remains valid. Lost cookies, sign-in, and newly bootstrapped guests do not transfer access.
 
-When the final account entitlement is removed from a terminal room with no guest participant binding, physically delete the game in that transaction. Guest-bound terminal records instead pass to cleanup after commit and on periodic/startup sweeps: preserve them while the guest remains valid, and delete once no account entitlement or valid guest remains. Cleanup synchronizes with guest renewal before checking expiry; expiry makes the record immediately eligible with no additional retention grace period. API downtime delays physical cleanup, never access denial. Guest expiry alone does not abort an unfinished game or release its slots: the owner can close it, or account deletion can abort it. This chooses shared-room cleanup eligibility, not a production retention period for unrelated solo guest games or external backups.
+When the final account entitlement is removed from a terminal room with no guest participant binding, physically delete the game in that transaction. Guest-bound terminal records instead pass to cleanup after commit and on periodic/startup sweeps: preserve them while the guest remains valid, and delete once no account entitlement or valid guest remains. Cleanup synchronizes with guest renewal before checking expiry; expiry makes the record immediately eligible with no additional retention grace period. API downtime delays physical cleanup, never access denial. Guest expiry alone does not abort an unfinished game or release its slots: the owner can close it, or account deletion can abort it.
 
 Clear-history must serialize with room completion by either player, not just the requester. A room becoming terminal before the clear's shared-room/account boundary loses only that account's access; a room finishing after it remains visible. [The lock protocol](architecture/rooms.md#shared-room-write-order) defines that boundary. Reads already in progress may finish with their consistent pre-deletion view; subsequent requests cannot regain removed access. Acknowledged deletion clears the requesting browser's cached views, and subscriptions must stop delivering protected data after access is lost. Downloaded PGNs and copies already delivered to another participant cannot be recalled.
 
@@ -218,9 +216,22 @@ Arena is the default page at `/`, with AI-versus-AI observation and AI-versus-hu
 
 The same private game path covers live play, recovery, and completed/aborted replay. A game UUID grants no access. Old `/?game=<uuid>` and `/sandbox?game=<uuid>` links intentionally show Page unavailable without redirects, guest bootstrap, or unfinished-game discovery, including empty or duplicate `game` values. A `game` query also invalidates a game path. Entry URLs without that parameter keep unfinished-game discovery. Opening a game through the wrong mode preserves the authorized explanation and explicit link; it does not automatically change modes.
 
-In-app links and Back/Forward keep the document open. Leaving a game stops its controller and clears page-owned keys immediately, including while the destination loads; canceling a departure requires explicit recovery. Successful Start preserves its controller and keys while changing to the canonical game path. AI games and Sandbox use paused recovery on reload or return; the human-room flow synchronizes without changing lifecycle.
+In-app links and Back/Forward keep the document open. Leaving a game stops its controller and clears page-owned keys immediately, including while the destination loads. Canceling a departure requires explicit recovery. Successful Start preserves its controller and keys while changing to the canonical game path.
 
 Production guest access uses a 24-hour sliding expiry. The [shared-room cleanup policy](#shared-room-retention) applies when guest participation ends; physical retention and automated purging of expired solo guest records remain separate decisions. The [recovery policy](recovery.md#retention-and-ownership) defines backup retention and its deletion limitations.
+
+### Recovery by mode
+
+Opening an authorized game URL first reads the accepted state. The same public URL can identify an AI game or a private room. Use the returned mode to choose the recovery flow. Discovery and sign-in alone never change play.
+
+| Unfinished game     | On reload or return                                                                          | How play continues                                                                                                    |
+| ------------------- | -------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| AI versus AI        | Pause explicitly, even when already paused, to revoke the old controller.                    | Choose credentials for both seats. Resume or Next move explicitly claims control.                                     |
+| AI versus human     | Apply the same controller recovery, including on the human turn.                             | Choose the AI seat's credential. Resume on either turn. Next move is available only on the AI turn.                   |
+| Private human room  | Synchronize the waiting or joined room over an authorized WebSocket. Preserve its lifecycle. | After synchronization, use the viewer's current permissions. No Pause, Resume, AI controller or provider key applies. |
+| Development Sandbox | Pause an active game. An already paused game needs no write.                                 | Resume explicitly with the original guest identity.                                                                   |
+
+For either AI mode, re-enter session-only keys or explicitly choose saved credentials after a reload. A normal pause in the same view retains available keys. Completed and aborted games open in [private replay](#post-game-experience) without a controller or credentials.
 
 ## Chess and AI behavior
 
@@ -312,6 +323,12 @@ The result page provides:
 
 Saved games are private in the MVP. There are no public game or live spectator links.
 
+### AI rematch
+
+After a completed or stopped AI game, **Set up a rematch** opens a one-use draft for the current identity in page memory. Carry over the mode, colors, providers, model IDs and advanced settings. Never copy keys, saved credential selections, discovery results, moves or commentary. **Start with different settings** opens a fresh setup.
+
+Choose a credential and reload the model catalog for each AI seat. A missing or unsupported model requires a new selection. If a setting is no longer supported or outside its valid range, require an explicit choice or correction before Start. Either setup path respects the [unfinished-game limit](#game-lifecycle). Only an explicit Start creates a new game at the standard initial position. The previous result stays private and unchanged.
+
 ### Stockfish analysis
 
 All three public modes show asynchronous Stockfish evaluation from the initial position and after every accepted move, including live human rooms. The displayed position takes priority; missing historical positions fill while the page is visible. Slow analysis, hidden tabs, unavailable engines, and upload failures do not delay play or change results. Returning to saved replay needs no provider credentials.
@@ -326,13 +343,14 @@ Analysis has its own availability and Retry control. Retrying analysis neither r
 
 The canonical game states are `configuring`, `active`, `paused`, `completed`, and `aborted`. AI games and Sandbox use these transitions:
 
-| From                 | To          | Trigger                                                                                   |
-| -------------------- | ----------- | ----------------------------------------------------------------------------------------- |
-| `configuring`        | `active`    | Start                                                                                     |
-| `active`             | `paused`    | Pause or recovery; AI games also pause on provider failure or controller loss             |
-| `paused`             | `active`    | Explicit Resume                                                                           |
-| `active` or `paused` | `completed` | A terminal chess move, human resignation, or model technical loss, where the mode permits |
-| `active` or `paused` | `aborted`   | Confirmed Stop/Abort                                                                      |
+| From                 | To          | Trigger                                                                                         |
+| -------------------- | ----------- | ----------------------------------------------------------------------------------------------- |
+| `configuring`        | `active`    | Start                                                                                           |
+| `active`             | `paused`    | Pause or recovery; AI games also pause on provider failure or controller loss                   |
+| `paused`             | `active`    | Explicit Resume                                                                                 |
+| `paused`             | `paused`    | AI recovery fences the previous controller. A nonterminal Next move advances the position once. |
+| `active` or `paused` | `completed` | A terminal chess move, human resignation, or model technical loss, where the mode permits       |
+| `active` or `paused` | `aborted`   | Confirmed Stop/Abort                                                                            |
 
 Next move executes one AI turn while paused and leaves the game paused unless that turn completes it. Terminal states have no outgoing transitions. Human rooms use the separate [room lifecycle](#room-lifecycle-and-permissions).
 
@@ -368,9 +386,3 @@ The [release acceptance checklist](operations.md#mvp-release-acceptance) maps th
 
 - Physical retention and automatic purging of expired solo guest records
 - Whether to extend the shared capability descriptor to express conditional parameter dependencies. Current discovery, capability annotations, and conservative parameter filtering follow the [provider boundary](architecture/providers.md#ai-provider-boundary); a universal fixed provider/model matrix is not required.
-
-The deployment platform and region are selected in [ADR-0020](decisions/0020-single-host-production-deployment.md); live provisioning and release verification remain separate gates.
-
-The repository uses GPL-3.0-only for original project material, selected in
-[ADR-0021](decisions/0021-project-license-and-source-distribution.md). The
-[licensing policy](licensing.md) covers third-party terms and public source access.

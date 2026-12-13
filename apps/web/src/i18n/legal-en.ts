@@ -5,19 +5,20 @@ export interface LegalSection {
 }
 
 export interface LegalDocument {
+  readonly updated: string;
   readonly description: string;
   readonly sections: readonly LegalSection[];
 }
 
 export const legalEn = {
   email: "support@neurochess-arena.com",
-  updated: "Last updated: October 19, 2026",
   introduction:
     "Neurochess Arena is operated by Illya Katynskyi. These documents apply to the service at neurochess-arena.com.",
   contact: "Questions or requests about your data or these terms:",
   contents: "On this page",
   home: "Return to Neurochess Arena",
   privacy: {
+    updated: "Last updated: December 13, 2026",
     description:
       "How Neurochess Arena handles account information, private chess games, provider credentials, and Google sign-in data.",
     sections: [
@@ -36,7 +37,7 @@ export const legalEn = {
           "For email registration, we store your email address, verification status, a password hash rather than your readable password, and account creation and update records. We also store the username you choose and, if applicable, a profile image URL and your avatar preferences.",
           "Google sign-in requests only openid, email, and profile permissions. Google supplies an account identifier, email address and verification status, and basic profile information, which may include a name and profile image. We retain the Google account identifier to recognize your sign-in, your local email and verification status, and an allowed profile image URL to initialize your optional avatar. We discard the supplied display name; you choose your own username. We do not request Gmail, Drive, Calendar, contacts, or other Google account content.",
           "GitHub sign-in similarly uses your GitHub account identifier, verified email address, and an optional profile image. It does not request access to your private repositories. OAuth access, refresh, and ID tokens are used only as needed to complete sign-in and are not retained in our account records. We never receive your Google or GitHub password.",
-          "You can remove an imported avatar in Account settings. When an avatar is displayed, your browser requests the image from Google or GitHub, which receives network information such as your IP address. In a private room, the other participant can see your username and avatar. Your email address and sign-in credentials are not shown to other players.",
+          "You can remove an imported avatar in Account settings. When an avatar is displayed, your browser requests the image from Google or GitHub, which receives network information such as your IP address. In a private room, the other participant can see your current username if you play with an account. Guests appear as Guest. The room does not share your avatar, email address or sign-in credentials with the other player.",
         ],
       },
       {
@@ -54,7 +55,7 @@ export const legalEn = {
         title: "4. Your provider API keys",
         paragraphs: [
           "Session-only keys stay in the current page's memory and the backend request scope needed to contact the provider. They are not saved in our database, browser localStorage, or sessionStorage, and are not written to application logs. Refreshing or closing the page clears the page-memory key; leaving the relevant game flow or changing identity also clears it.",
-          "If you are signed in and explicitly choose to save a key, our API encrypts it before database storage. The encryption key is kept separately from the database. We retain a provider identifier, your label, masked key metadata, and timestamps so you can manage saved credentials. The server decrypts a saved key only for an authorized provider operation, including model discovery and chess inference, and sends it to that provider for authentication.",
+          "If you are signed in and explicitly choose to save a key, our API encrypts it before database storage. The encryption key is kept separately from the database. We retain a provider identifier, your label, masked key metadata, and timestamps so you can manage saved credentials. During play and model discovery, the server decrypts your saved key for the provider operation you authorize and sends it to that provider for authentication. During offline encryption-key maintenance, a separate tool decrypts saved keys in memory to verify and re-encrypt them without contacting providers.",
           "You can revoke one saved credential or clear saved credentials in Account settings. This stops future use by Neurochess Arena, but does not revoke the key at the provider or undo a request already sent. You can also revoke or rotate a key in the provider's dashboard.",
         ],
       },
@@ -107,6 +108,7 @@ export const legalEn = {
     ],
   } satisfies LegalDocument,
   terms: {
+    updated: "Last updated: October 19, 2026",
     description:
       "Terms for using Neurochess Arena, including private chess games, bring-your-own-key AI access, provider charges, and account responsibilities.",
     sections: [

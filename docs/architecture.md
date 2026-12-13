@@ -2,8 +2,6 @@
 
 **Status:** Current architecture contract
 
-**Last updated:** 2026-10-27
-
 The production system uses a static React application, one Fastify HTTP/WebSocket process, and PostgreSQL. A deterministic chess aggregate owns every accepted position and result. AI providers choose from server-supplied legal moves; browser Stockfish analysis supplies private display data only. Implementation status belongs in the [roadmap](roadmap.md).
 
 ## Architectural drivers
@@ -173,7 +171,7 @@ External provider calls, SMTP delivery, and socket publication stay outside thes
 
 HTTP routes own validated auth/profile/credential operations, provider discovery, game creation/commands/reads, private history/deletion, analysis, and room admission/administration. WebSockets at `/rooms/realtime` deliver private human-room snapshots, committed changes, and presence; AI execution and telemetry remain HTTP. Native browser sockets authenticate with cookies plus a versioned identity-expectation subscription before private delivery.
 
-Shared runtime schemas live in `packages/contracts`; Fastify validates requests and serializes explicit responses. The [development API reference](reference/http-api.md#sandbox-api) supplies concrete routes and usage. OpenAPI document generation from these schemas is **deferred** and tracked in [post-MVP candidates](roadmap.md#post-mvp-candidates); schema convertibility is tested, but no generated specification or documentation endpoint is currently provided. WebSocket payloads already use versioned shared runtime schemas.
+Shared runtime schemas live in `packages/contracts`; Fastify validates requests and serializes explicit responses. The [HTTP and WebSocket reference](reference/http-api.md) supplies concrete routes and usage. OpenAPI document generation from these schemas is **deferred** and tracked in [post-MVP candidates](roadmap.md#post-mvp-candidates); schema convertibility is tested, but no generated specification or documentation endpoint is currently provided. WebSocket payloads already use versioned shared runtime schemas.
 
 ## Verification strategy
 
@@ -185,7 +183,7 @@ Shared runtime schemas live in `packages/contracts`; Fastify validates requests 
 
 The foundational Sandbox regression suite must additionally verify:
 
-- one guest completes a game through human commands, replays it, and exports PGN without loading a provider adapter; another guest cannot read or mutate any of these resources;
+- one guest completes a game through human commands, replays it, and exports PGN without calling a provider. Another guest cannot read or mutate any of these resources;
 - sandbox creation/control paths are unavailable when disabled, production cannot enable them, and ordinary games never inherit authority over both seats;
 - concurrent game creation respects the active/paused limit, completion or abortion releases the slot, and duplicate move submissions append only one move;
 - refresh recovers an unfinished game paused, and resume preserves the full move history;

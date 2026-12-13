@@ -39,6 +39,283 @@ afterEach(() => {
 });
 
 describe("documentation drift checks", () => {
+  it("matches documented methods and paths to direct and table-driven registrations", () => {
+    const root = repository({
+      "apps/api/src/games/routes.ts": [
+        'routes.get("/games/:gameId", requestHandler);',
+        'routes.post("/games", create);',
+        'for (const [path, body] of [["/profile", schema]] as const) {',
+        "  routes.post(path, {schema: {body}}, update);",
+        "}",
+        'throw new Error("The API must never start");',
+      ].join("\n"),
+      "docs/reference/http-api.md": [
+        "`GET /games/:gameId` and `POST /profile`",
+        "`GET /games`",
+      ].join("\n"),
+    });
+    expect(checkDocumentation(root).errors).toEqual([
+      "docs/reference/http-api.md:2: unknown route GET /games",
+      "docs/reference/http-api.md: missing route POST /games",
+    ]);
+  });
+
+  it("checks PUT, PATCH and DELETE in both directions for direct and table-driven routes", () => {
+    const root = repository({
+      "apps/api/src/games/routes.ts": [
+        'routes.put("/games/:id", update);',
+        'app.delete("/games/:id", remove);',
+        'for (const [path, body] of [["/profile", schema], ["/settings", schema]] as const) {',
+        "  routes.patch(path, {schema: {body}}, update);",
+        "}",
+      ].join("\n"),
+      "docs/reference/http-api.md": [
+        "`PUT /games/:id` and `PATCH /profile`",
+        "`DELETE /games`",
+      ].join("\n"),
+    });
+    expect(checkDocumentation(root).errors).toEqual([
+      "docs/reference/http-api.md:2: unknown route DELETE /games",
+      "docs/reference/http-api.md: missing route DELETE /games/:id",
+      "docs/reference/http-api.md: missing route PATCH /settings",
+    ]);
+  });
+
+  it("recognizes optional references to declared probes and monitoring routes", () => {
+    const root = repository({
+      "apps/api/src/app.ts": 'routes.get("/health", live);\nroutes.get("/ready", ready);',
+      "apps/api/src/monitoring/http.ts":
+        'app.withTypeProvider<ZodTypeProvider>().get("/internal/operations", read);',
+      "docs/reference/http-api.md": "`GET /health` and `GET /internal/operations`\n`POST /ready`",
+    });
+    expect(checkDocumentation(root).errors).toEqual([
+      "docs/reference/http-api.md:2: unknown route POST /ready",
+    ]);
+  });
+
+  it("distinguishes the auth allowlist from the wildcard bridge", () => {
+    const root = repository({
+      "apps/api/src/auth/routes.ts": [
+        'const emailRequests = { "/reset-password": reset };',
+        'const allowed = request.method === "GET" && path === "/get-session";',
+        'if (path.startsWith("/callback/")) callback();',
+      ].join("\n"),
+      "docs/reference/http-api.md": [
+        "`POST /api/auth/reset-password` and `GET /api/auth/get-session`",
+        "`GET /api/auth/callback/google` and `GET /api/auth/callback/github`",
+        "`POST /api/auth/delete-user`",
+      ].join("\n"),
+    });
+    expect(checkDocumentation(root).errors).toEqual([
+      "docs/reference/http-api.md:3: unknown route POST /api/auth/delete-user",
+    ]);
+  });
+
+  it("reports missing and mismatched decision entries, preserving dated scope notes", () => {
+    const root = repository({
+      "docs/decisions/README.md": "| [0001](0001-engine.md) | Superseded | Engine |",
+      "docs/decisions/0001-engine.md":
+        "**Status:** Accepted\n\n**Scope update:** Partially replaced.",
+      "docs/decisions/0002-web.md": "**Status:** Accepted",
+    });
+    expect(checkDocumentation(root).errors).toEqual([
+      "docs/decisions/0001-engine.md: index status Superseded differs from Accepted",
+      "docs/decisions/0002-web.md: missing ADR index entry",
+    ]);
+  });
+
+  it("checks concrete test paths and short names in commands and prose", () => {
+    const root = repository({
+      "apps/api/test/games.integration.test.ts": "",
+      "docs/reference/testing.md": [
+        "See `games.integration.test.ts` and `lost.spec.ts`.",
+        "```text",
+        "npm run test:unit -- packages/chess/games.integration.test.ts",
+        "```",
+        "Use `*.test.ts` with `.test.tsx`.",
+      ].join("\n"),
+    });
+    expect(checkDocumentation(root).errors).toEqual([
+      "docs/reference/testing.md:1: test file does not exist: lost.spec.ts",
+      "docs/reference/testing.md:3: test file does not exist: packages/chess/games.integration.test.ts",
+    ]);
+  });
+
+  it("checks ./ from the repository and ../ from the guide without falling back to basenames", () => {
+    const root = repository({
+      "test/e2e/room.spec.ts": "",
+      "docs/reference/local.test.ts": "",
+      "docs/reference/testing.md": [
+        "Run `./test/e2e/room.spec.ts` or see `../../test/e2e/room.spec.ts`.",
+        "Run `./test/e2e/deleted.spec.ts` and `./room.spec.ts`.",
+        "```text",
+        "npm run test:unit -- ../test/e2e/room.spec.ts",
+        "```",
+        "[Local test](./local.test.ts)",
+        "[Broken link](../../test/e2e/deleted.spec.ts)",
+      ].join("\n"),
+    });
+    expect(checkDocumentation(root).errors).toEqual([
+      "docs/reference/testing.md:7: local link target does not exist: ../../test/e2e/deleted.spec.ts",
+      "docs/reference/testing.md:2: test file does not exist: ./test/e2e/deleted.spec.ts",
+      "docs/reference/testing.md:2: test file does not exist: ./room.spec.ts",
+      "docs/reference/testing.md:4: test file does not exist: ../test/e2e/room.spec.ts",
+    ]);
+  });
+
+  it("checks Playwright image and server pins independently against the locked client version", () => {
+    const root = repository({
+      "package.json": JSON.stringify({
+        scripts: {},
+        devDependencies: { "@playwright/test": "^1.2.0" },
+      }),
+      "package-lock.json": JSON.stringify({
+        packages: { "node_modules/@playwright/test": { version: "1.2.3" } },
+      }),
+      "docs/reference/testing.md": [
+        "docker pull mcr.microsoft.com/playwright:v1.2.3-noble",
+        "npx -y playwright@1.2.3 run-server",
+        "docker run mcr.microsoft.com/playwright:v1.2.1-noble npx -y playwright@1.2.3 run-server",
+        "npx -y playwright@1.2.2 run-server",
+        "docker run mcr.microsoft.com/playwright:v1.2.3-noble npx -y playwright@1.2.0 run-server",
+        "npx playwright run-server",
+      ].join("\n"),
+      "docs/reference/browser.md": "Reference host, Playwright 1.0.0",
+    });
+    expect(checkDocumentation(root).errors).toEqual([
+      "docs/reference/testing.md:3: Playwright image must match @playwright/test 1.2.3",
+      "docs/reference/testing.md:4: Playwright server must match @playwright/test 1.2.3",
+      "docs/reference/testing.md:5: Playwright server must match @playwright/test 1.2.3",
+      "docs/reference/testing.md:6: Playwright server must match @playwright/test 1.2.3",
+    ]);
+  });
+
+  it("reports an unavailable Playwright pin instead of trusting an unverifiable command", () => {
+    const root = repository({
+      "docs/reference/testing.md": "npx -y playwright@1.2.3 run-server",
+    });
+    expect(checkDocumentation(root).errors).toEqual([
+      "package-lock.json: missing or invalid @playwright/test version",
+    ]);
+  });
+
+  describe("analysis references", () => {
+    const manifest = "apps/web/vendor/stockfish/manifest.json";
+    const web = "apps/web/package.json";
+    const guide = "docs/architecture/analysis.md";
+    const files = {
+      [web]: JSON.stringify({ dependencies: { stockfish: "19.0.2" } }),
+      [manifest]: JSON.stringify({ profileId: "fixture-profile", package: { version: "19.0.2" } }),
+      [guide]: "Use `stockfish@19.0.2`.\nCurrent profile: `fixture-profile`.",
+    };
+
+    it("compares the manifest with the supplied API profile independently of the checkout", () => {
+      const root = repository(files);
+      expect(checkDocumentation(root, "fixture-profile").errors).toEqual([]);
+      expect(checkDocumentation(root, "other-profile").errors).toEqual([
+        "apps/web/vendor/stockfish/manifest.json: engine or current API profile mismatch",
+      ]);
+    });
+
+    it("reports only the stale guide when the package and manifest agree", () => {
+      const root = repository({
+        ...files,
+        [guide]: "Use `stockfish@19.0.1`.\nCurrent profile: `previous-profile`.",
+      });
+      expect(checkDocumentation(root, "fixture-profile").errors).toEqual([
+        "docs/architecture/analysis.md: expected stockfish@19.0.2 and current profile fixture-profile",
+      ]);
+    });
+
+    it("rejects a manifest for a different engine version", () => {
+      const root = repository({
+        ...files,
+        [manifest]: JSON.stringify({
+          profileId: "fixture-profile",
+          package: { version: "19.0.1" },
+        }),
+      });
+      expect(checkDocumentation(root, "fixture-profile").errors).toEqual([
+        "apps/web/vendor/stockfish/manifest.json: engine or current API profile mismatch",
+      ]);
+    });
+
+    it.each([
+      ["missing", {}],
+      ["malformed", { [manifest]: "{private-canary", [web]: "[" }],
+      [
+        "incomplete",
+        { [manifest]: '{"profileId":"fixture-profile"}', [web]: '{"dependencies":{}}' },
+      ],
+    ] as const)("reports %s inputs without exposing their contents", (_, inputs) => {
+      const root = repository({ [guide]: files[guide], ...inputs });
+      expect(checkDocumentation(root, "fixture-profile").errors).toEqual([
+        "apps/web/vendor/stockfish/manifest.json: missing or invalid profileId or package.version",
+        "apps/web/package.json: missing or invalid dependencies.stockfish",
+      ]);
+    });
+  });
+
+  it("validates documented socket subscriptions without printing the payload", () => {
+    const root = repository({
+      "docs/reference/http-api.md": [
+        "### Private room WebSocket protocol",
+        "```json",
+        JSON.stringify({ protocol: 2, type: "subscribe", gameId: "private-canary" }),
+        "```",
+      ].join("\n"),
+    });
+    expect(checkDocumentation(root).errors).toEqual([
+      "docs/reference/http-api.md:2: invalid room subscription example",
+    ]);
+  });
+
+  it("accepts both directions of room messages and rejects invalid server frames safely", () => {
+    const gameId = "22222222-2222-4222-8222-222222222222";
+    const presence = {
+      protocol: 1,
+      type: "presence",
+      gameId,
+      sequence: 1,
+      online: { white: true, black: false },
+    };
+    const root = repository({
+      "apps/api/src/realtime/routes.ts": 'app.get("/rooms/realtime", upgrade);',
+      "docs/reference/http-api.md": [
+        "### Private room WebSocket protocol",
+        "`GET /rooms/realtime`",
+        "```json",
+        JSON.stringify({ protocol: 1, type: "subscribe", gameId, expectedIdentity: "guest" }),
+        "```",
+        "```json",
+        JSON.stringify(presence),
+        "```",
+        "```json",
+        JSON.stringify({ ...presence, sequence: "private-canary" }),
+        "```",
+      ].join("\n"),
+    });
+    expect(checkDocumentation(root).errors).toEqual([
+      "docs/reference/http-api.md:9: invalid room message example",
+    ]);
+  });
+
+  it("still requires a valid subscription when the section only shows server messages", () => {
+    const root = repository({
+      "apps/api/src/realtime/routes.ts": 'app.get("/rooms/realtime", upgrade);',
+      "docs/reference/http-api.md": [
+        "### Private room WebSocket protocol",
+        "`GET /rooms/realtime`",
+        "```json",
+        '{"protocol":1,"type":"access_lost"}',
+        "```",
+      ].join("\n"),
+    });
+    expect(checkDocumentation(root).errors).toEqual([
+      "docs/reference/http-api.md: missing room subscription example",
+    ]);
+  });
+
   it("reports missing local files with the referring file and line", () => {
     const root = repository({ "README.md": "# Project\n\n[Missing](docs/missing.md)\n" });
 
@@ -171,8 +448,52 @@ describe("documentation drift checks", () => {
 });
 
 describe("documented request examples", () => {
+  it.each([
+    ["activeTurn", { gameId: examples.pause.commandId }],
+    ["resume", { expectedVersion: 3 }],
+    ["pausedStep", { step: false }],
+    ["recoverPause", { controllerId: examples.pause.controllerId }],
+    ["acquireRecoveredController", { controllerId: examples.pause.controllerId }],
+    ["resumeRecoveredGame", { controllerId: examples.pause.controllerId }],
+    ["abort", { commandId: examples.pause.commandId }],
+    ["abort", { action: "pause" }],
+  ] as const)("rejects schema-valid inconsistent walkthrough data for %s", (name, values) => {
+    const result = checkDocumentationExamples({
+      ...examples,
+      [name]: { ...examples[name], ...values },
+    });
+    expect(result).toContain(
+      "docs/examples/ai-lifecycle.json: inconsistent " + name + " in walkthrough",
+    );
+  });
+
   it("accepts the checked-in lifecycle walkthrough payloads", () => {
     expect(checkDocumentationExamples(examples)).toEqual([]);
+  });
+
+  it("compares game and controller UUIDs case-insensitively across recovery", () => {
+    const data = structuredClone(examples);
+    const game = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    const original = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+    const recovered = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+    for (const request of Object.values(data)) {
+      if ("gameId" in request) request.gameId = game;
+      if ("controllerId" in request) {
+        request.controllerId =
+          request.controllerId === examples.acquireController.controllerId ? original : recovered;
+      }
+    }
+    data.acquireController.gameId = game.toUpperCase();
+    data.heartbeat.controllerId = original.toUpperCase();
+    data.acquireRecoveredController.controllerId = recovered.toUpperCase();
+    expect(checkDocumentationExamples(data)).toEqual([]);
+
+    data.acquireRecoveredController.controllerId = original.toUpperCase();
+    data.resumeRecoveredGame.controllerId = original;
+    data.abort.controllerId = original;
+    expect(checkDocumentationExamples(data)).toEqual([
+      "docs/examples/ai-lifecycle.json: inconsistent acquireRecoveredController in walkthrough",
+    ]);
   });
 
   it("rejects a lifecycle payload that no longer follows the public transport schema", () => {

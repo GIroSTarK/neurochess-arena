@@ -4,8 +4,6 @@
 
 **Scope:** MVP presentation and interaction contracts; see the [roadmap](roadmap.md) for implementation status
 
-**Last updated:** 2026-10-29
-
 ## Purpose and authority
 
 An arena for understanding LLM chess decisions: the board is the focal point, the two competitors receive equal treatment, and commentary and measurements make their choices understandable. AI versus AI leads; AI versus human and private human games use the same system.
@@ -99,7 +97,7 @@ The semantic `arena-wide` container query determines the arena columns and its s
 
 Align the compact match header, player strip and board on shared edges without viewport-dependent board indentation. Keep primary controls at least 44px high; the board retains all 64 usable squares. Never hide essential actions to keep a screen within one viewport. Allow normal vertical scrolling. Layout changes retain the board, its keyboard handle, orientation and pending promotion, as well as mounted detail state and open identity dialogs. The optional near-board notice slot precedes the board in reading order and does not replace it.
 
-The shell contains the wordmark, Arena, and authentication/account access. Registered users also have History. Guest views show “Guest session” and “Sign in”. Both player summaries have equal space and always include color, provider/model or human identity, and applicable activity.
+The shell contains the wordmark, Arena, Private rooms, History and authentication/account access. Guests see “Guest session” and “Sign in”. History explains how to sign in when the viewer is a guest. A private game highlights Arena for AI or Private rooms for human play. Both player summaries have equal space and always include color, provider/model or human identity, and applicable activity.
 
 Player names use at most two lines in the compact strip. Activating a name opens a seat-labeled dialog containing the complete human name or provider/model identity as text. The trigger includes the seat and full name in its accessible label; it supports pointer, touch and keyboard activation. Focus stays inside the dialog, and Escape or Close returns focus to the trigger. Text enlargement grows the strip and its controls rather than clipping them to a fixed height; long identifiers may wrap within words. Human seats omit AI-only metadata.
 
@@ -202,7 +200,7 @@ Replay opens at the final ply. Board position, last-move markers, selected SAN, 
 
 In private AI replay, place the primary **Set up a rematch** and secondary **Start with different settings** beside the result. After a confirmed Stop or resignation removes the focused control, reveal and focus the result heading if focus fell to the document body. Passive completion preserves the viewer’s focus.
 
-Set up a rematch focuses the setup heading and carries the previous mode, colors, providers, model IDs and advanced settings in a one-use draft scoped to the current identity and navigation. Each AI seat needs a fresh credential choice and catalog discovery. If a model has retired or a previous setting is no longer valid, the player must choose a model or correct the setting before Start. The usual unfinished-game check applies to both setup actions.
+Follow the [AI rematch contract](product.md#ai-rematch). Focus the setup heading, show the previous model pending fresh discovery, and explain any required model or setting correction before Start.
 
 Use an accessible [grid interaction pattern](https://www.w3.org/WAI/ARIA/apg/patterns/grid/) with one square in the page tab order. Arrows move by the board's visible orientation; square labels always announce the actual algebraic coordinate, piece/color, and applicable selection/check state. Enter or Space selects a movable piece and confirms a legal destination; Escape cancels the selection. Home/End move within a row; Ctrl+Home/End move to the first/last visual square. Keyboard navigation scrolls its destination into view; restoring focus after the promotion dialog closes preserves the scroll position. Tab leaves the board.
 
@@ -253,7 +251,7 @@ Group invitation explanation, selectable link/code, Copy feedback and fallback, 
 
 Self-resignation and owner closure sit below the board, before compact evaluation, and have separate Cancel-first confirmations. Resignation awards the opponent a win; **Close room** stops the game as aborted, preserves eligible history, and frees both slots (only the creator's while waiting). Stale destructive commands require synchronization and a fresh decision. Do not automatically repeat them after reconnect. Human room details remain Moves / Analysis only.
 
-For shared terminal games, deletion copy must say **Remove this game from your history and access. Your opponent can keep their copy.** Clear-history explains the same per-participant effect for shared games and the existing permanent removal of solo games. Account deletion must explain that unfinished shared games stop and anonymized shared records may remain for the opponent, including temporary guest access. Do not promise to erase another participant's record or downloaded PGN. Keep Cancel initially focused, prevent duplicate submissions, and distinguish confirmed from uncertain outcomes.
+For shared terminal games, deletion copy must explain that the requester loses history, replay and PGN access, the opponent can retain access, and the living account's username remains visible to them. Clear-history explains the same per-participant effect for shared games and the existing permanent removal of solo games. Account deletion must explain that unfinished shared games stop and anonymized shared records may remain for the opponent, including temporary guest access. Do not promise to erase another participant's record or downloaded PGN. Keep Cancel initially focused, prevent duplicate submissions, and distinguish confirmed from uncertain outcomes.
 
 All reference copy uses the localization layer. Invitation secrets remain only in the active entry/issuance lifetime described by the [product invitation policy](product.md#invitations-and-entry); never recover them from browser storage or auth return URLs. Copy success and failure have accessible feedback and a selectable fallback. On desktop/mobile, preserve keyboard/touch moves and promotion, visible focus, reduced motion, and longer text. Announce waiting, join, connection, and result changes without moving focus on ordinary updates or revalidation.
 
@@ -292,37 +290,15 @@ Do not add ratings, public games/spectators, clocks, chat, payments, custom mode
 
 Route strings through the localization layer from the first component implementation. Domain/transport code supplies codes and data, not display prose. Translate complete messages with named placeholders; format dates, numbers, and currency through locale-aware formatters. Preserve chess/provider identifiers rather than translating them.
 
-| Suggested key                                          | English reference                                                                     |
-| ------------------------------------------------------ | ------------------------------------------------------------------------------------- |
-| `arena.mode.aiVsAi`                                    | AI vs AI                                                                              |
-| `arena.seat.white` / `arena.seat.black`                | White / Black                                                                         |
-| `arena.activity.choosingMove`                          | {color} is choosing a move…                                                           |
-| `arena.state.paused`                                   | Game paused                                                                           |
-| `arena.recovery.title`                                 | Re-enter your API keys                                                                |
-| `arena.recovery.description`                           | Your game was restored after a refresh. Session-only keys were cleared.               |
-| `credentials.sessionOnly`                              | Use for this tab                                                                      |
-| `credentials.sessionOnlyHint`                          | Cleared when you refresh or close this tab.                                           |
-| `credentials.saveOptIn`                                | Save this key to my account                                                           |
-| `models.loading`                                       | Loading models…                                                                       |
-| `models.noMatches`                                     | No matching models. Try another search.                                               |
-| `models.empty`                                         | No models are available for this provider.                                            |
-| `models.discoveryError`                                | Models could not be loaded. Try again.                                                |
-| `models.unsupported`                                   | This model does not support the required capabilities.                                |
-| `arena.promotion.title`                                | Choose a piece for {color} on {square}                                                |
-| `provider.authError`                                   | This key was rejected. Update it and retry.                                           |
-| `provider.quotaError`                                  | The provider reported a quota or rate limit. Check your provider account, then retry. |
-| `provider.timeoutError`                                | The provider took too long to respond. Your game is paused.                           |
-| `provider.unavailableError`                            | The provider is unavailable. Your game is paused.                                     |
-| `arena.retry.invalidResponse`                          | Invalid response. Retrying ({retry} of 2)…                                            |
-| `arena.result.technicalLoss`                           | {color} loses: three invalid responses.                                               |
-| `arena.commentary.title` / `arena.commentary.missing`  | Commentary / No commentary provided                                                   |
-| `arena.analysis.title`                                 | Stockfish evaluation                                                                  |
-| `telemetry.estimatedCost` / `telemetry.unavailable`    | Estimated cost / Unavailable                                                          |
-| `arena.controls.pause` / `arena.controls.resume`       | Pause / Resume                                                                        |
-| `arena.controls.nextMove` / `arena.controls.retryMove` | Next move / Retry move                                                                |
-| `arena.controls.stop`                                  | Stop                                                                                  |
-| `arena.singleGameConflict`                             | You already have a game in progress.                                                  |
-| `arena.singleGameAction`                               | Return to game                                                                        |
+Use the [English resource catalog](../apps/web/src/i18n/en.ts) for current keys and wording. The [API catalog](../apps/api/src/locales/en.ts) owns server messages. Keep protected data and credentials out of diagnostic copy.
+
+| Situation                          | What the reader needs                                                                                                               |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Model discovery                    | Distinguish an empty catalog, no search matches, an unsupported model and a failed request.                                         |
+| Missing commentary or measurements | Name what is unavailable. Keep a reported zero distinct from missing data.                                                          |
+| Invalid AI output                  | Show the observed retry number out of two. For a technical loss, identify the losing color and explain the three invalid responses. |
+| Provider interruption              | Explain the safe cause and available next action. Distinguish credential replacement from retrying a paused turn.                   |
+| Existing game                      | Offer a way back to the authorized game and explain why another game cannot start.                                                  |
 
 Copy should identify the condition and the useful next action. Avoid technical error dumps, claims of model understanding, or promises about provider response time. Allow at least 50% text expansion in review fixtures and complete wrap for long model identifiers.
 
@@ -356,7 +332,7 @@ Record actual commands, results, the tested revision/environment, and retained e
 
 - DOM semantics, focus tests and automated accessibility checks do not establish actual screen-reader speech or full accessibility conformance. Use the [physical browser release matrix](reference/testing.md#physical-browser-release-matrix) for reader checks through authentication, setup/recovery, board/promotion, rooms, dialogs, graph/table selection, history and export.
 - Bundled engines, touch emulation, keyboard scrolling and root-text enlargement do not establish branded-browser or physical Safari/iOS/Android behavior, browser/OS zoom, on-screen keyboards or native swipe/scroll chaining. These require the physical release matrix for the candidate being accepted.
-- Automated keyboard acceptance uses the Ubuntu 24.04 browser baseline. The pinned Windows WebKit port skips links during native Tab traversal, so Windows runs use the [matching Linux browser server](reference/testing.md#running-acceptance). Real Safari keyboard preferences and platform behavior require physical checks.
+- Automated keyboard acceptance uses the Ubuntu 24.04 browser baseline. The pinned Windows WebKit port skips links during native Tab traversal, so Windows runs use the [matching Linux browser server](reference/testing.md#windows-browser-server). Real Safari keyboard preferences and platform behavior require physical checks.
 - The [production lab budgets](reference/browser.md#responsive-layouts-and-performance-budgets) cover Chromium desktop/touch emulation, bundle/engine loading, sampled worker resources, 200-ply replay and injected lifecycle events. They do not establish device-wide memory use, low-memory phone behavior, OS background throttling, safe-area hardware or field-performance baselines.
 - Token contrast alone does not establish rendered contrast. Bundled-engine checks sample actual piece/square colors, board state and focus keylines, graph marks/text, control focus and disabled labels alongside axe and visual inspection. System color overrides and assistive display settings remain outside this coverage.
 

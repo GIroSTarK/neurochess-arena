@@ -2,8 +2,6 @@
 
 **Status:** Phases 0–5 completed; MVP release accepted by the deployment owner.
 
-**Last updated:** 2026-10-29
-
 The MVP contains all three game modes. The phases below are completed implementation checkpoints, not separate product editions. Their acceptance summaries describe evidence at phase closure; the current [release checklist](operations.md#mvp-release-acceptance) governs each new release candidate.
 
 ## Phase 0 — Repository foundation
@@ -137,11 +135,11 @@ Exit condition: registered and guest lifecycle rules match the product specifica
 
 **Status:** Complete
 
-- [x] Step 0: align Arena profile-access cleanup and Sandbox request privacy, and validate the secure API origin at startup. See the [controller access policy](architecture/games.md#ai-controller-presence-and-recovery), [Sandbox transport](architecture/browser.md#sandbox-web-client), and [environment contract](development.md#environment-contract).
+- [x] Step 0: align Arena profile-access cleanup and Sandbox request privacy, and validate the secure API origin at startup. See the [controller access policy](architecture/browser.md#ai-match-controller), [Sandbox transport](architecture/browser.md#sandbox-web-client), and [environment contract](development.md#environment-contract).
 - [x] Step 1: share HTTP transport, request identity, and game-response validation across clients; separate the Sandbox client behind the shared game-command interface and preserve its build boundary. See the [client transport architecture](architecture/browser.md#sandbox-web-client).
 - [x] Step 2: extract the shared gameplay helpers, archive controller, failure classification, and PGN delivery; rename the Sandbox feature and its adapters, share result formatting, and enforce the gameplay/feature boundary. See the [gameplay architecture](architecture/browser.md#sandbox-web-client).
-- [x] Step 3: split the Arena controller into a facade, typed store, session coordinator, and collaborators for leases, AI turns, commands, telemetry, and credentials; publish command availability in subscribed state and cover the collaborators without a DOM. See the [Arena controller architecture](architecture/games.md#ai-controller-presence-and-recovery).
-- [x] Step 4: thin `MatchScreen` with a pure, Node-tested presentation projection and feature-owned header, board, and details adapters; move `AiControls` into the match feature and give shared labels neutral localization keys. See the [Arena presentation architecture](architecture/games.md#ai-controller-presence-and-recovery).
+- [x] Step 3: split the Arena controller into a facade, typed store, session coordinator, and collaborators for leases, AI turns, commands, telemetry, and credentials; publish command availability in subscribed state and cover the collaborators without a DOM. See the [Arena controller architecture](architecture/browser.md#ai-match-controller).
+- [x] Step 4: thin `MatchScreen` with a pure, Node-tested presentation projection and feature-owned header, board, and details adapters; move `AiControls` into the match feature and give shared labels neutral localization keys. See the [Arena presentation architecture](architecture/browser.md#ai-match-controller).
 - [x] Step 5: share route-data validation, action scopes, result fences, and revalidation helpers; split Auth and Account actions, move routes and profile UI to their owning features, and enforce declared cross-feature imports. See the [routing architecture](architecture/browser.md#browser-routing).
 - [x] Step 6: read Sandbox navigation availability from route context; share text links, secret-input visibility/reset handling, Cancel-first confirmations, allowlisted return URLs, and resignation copy while preserving feature-owned lifetimes and command guards.
 - [x] Step 7: separate application composition, routing services, and shell presentation; normalize web filenames to kebab-case, give auth entry parsing and navigation types explicit owners, and update source paths and architecture guards. See the [routing architecture](architecture/browser.md#browser-routing) and [filename convention](development.md#dependency-direction).

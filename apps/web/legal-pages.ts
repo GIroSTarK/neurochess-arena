@@ -29,7 +29,7 @@ export function legalPage(page: "privacy" | "terms") {
         </header>
         <main id="main" tabindex="-1" class="mx-auto max-w-3xl py-8 md:py-12">
           <h1 class="font-display text-display font-medium max-sm:text-title">${escapeHtml(en.legal[page])}</h1>
-          <p class="mt-4 text-label text-text-muted">${escapeHtml(legalEn.updated)}</p>
+          <p class="mt-4 text-label text-text-muted">${escapeHtml(document.updated)}</p>
           <p class="mt-6 text-body leading-relaxed text-text-secondary">${escapeHtml(legalEn.introduction)}</p>
           <nav class="mt-8 rounded-panel border border-divider bg-surface p-4 md:p-6" aria-label="${escapeHtml(legalEn.contents)}">
             <p class="text-section font-semibold">${escapeHtml(legalEn.contents)}</p>
