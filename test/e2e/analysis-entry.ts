@@ -3,6 +3,8 @@ import { createGame } from "@neurochess/chess";
 import { historyDigest, PROFILE_ID } from "../../apps/web/src/analysis/protocol";
 import { AnalysisWorkerClient } from "../../apps/web/src/analysis/worker-client";
 
+if (!import.meta.env.PROD) throw new Error("Expected a production analysis build");
+
 const client = new AnalysisWorkerClient();
 
 export async function analyze(moves: string[]) {

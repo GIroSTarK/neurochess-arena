@@ -139,6 +139,8 @@ After [promoting a recovered volume](recovery.md#promote-the-recovered-volume), 
 docker compose --env-file /etc/neurochess/deploy.env -f deploy/compose.yml config --quiet
 ```
 
+For an existing host with the daily timer or the combined `BackupFailure` alarm, [upgrade backup monitoring](#upgrade-backup-monitoring) before switching the collector to this release.
+
 **2. For an existing installation, drain the API and protect the current database.** For a first installation with no existing data or API, skip only this stage. A missing container on an existing deployment needs investigation.
 
 ```sh
@@ -161,7 +163,7 @@ docker compose --env-file /etc/neurochess/deploy.env -f deploy/compose.yml up -d
 docker compose --env-file /etc/neurochess/deploy.env -f deploy/compose.yml run --rm migrate
 ```
 
-**4. Before starting the API on first installation**, [configure and run backups](recovery.md#configure-and-run-backups) against the migrated database. Require a successful initial encrypted upload and readback, [identify the verified backup](recovery.md#identify-a-verified-backup), record its matching secret versions and confirm the daily timer is active. Stop here on any missing evidence.
+**4. Before starting the API on first installation**, [configure and run backups](recovery.md#configure-and-run-backups) against the migrated database. Require a successful initial encrypted upload and readback, [identify the verified backup](recovery.md#identify-a-verified-backup), record its matching secret versions and confirm both daily timer events are scheduled. Stop here on any missing evidence.
 
 **5. Start the API and Caddy.** On first installation recheck the restricted source list before running these commands. Caddy immediately serves the application and proxies requests to the API.
 
@@ -247,7 +249,7 @@ The suites below provide repeatable evidence, not an automatic sign-off. Paths a
 - [ ] Complete every row of the [physical browser release matrix](reference/testing.md#physical-browser-release-matrix) and the [accessibility checklist](design-system.md#accessibility-and-acceptance). Record exact device/OS/browser/reader versions and observed speech through authentication, setup/key recovery, board/promotion, rooms, dialogs, graph/table selection, history and export. Exercise real zoom, mobile-keyboard viewport changes, rotation/safe areas, swipe/scroll and background/restore. Record unavailable systems as pending, never as emulation passes.
 - [ ] On the selected live host, verify public certificate trust, same-site Secure/HttpOnly cookies, proxy identity/limits, private response policy, Google and GitHub consent/callbacks, SMTP verification/reset inbox delivery, public worker/WASM loading and private WebSocket reconnect after a controlled API restart. Check with dedicated test identities in an approved maintenance window. Confirm the configured client, audience, scopes and exact redirects at `/auth/sign-in`. Include private GitHub email, cancellation, expired consent state, same-email conflicts, session lookup and sign-out. Fixtures and self-signed local TLS cannot establish this gate.
 - [ ] Obtain explicit authorization, credentials, selected model IDs, discovery and inference request caps, and a maximum spend for each live provider. Follow the [single-turn procedure](#single-turn-provider-check) and record only the provider, model, date, legality and normalized usage or error classification. Never retain keys, headers, cookies, raw payloads or credential-bearing artifacts.
-- [ ] Activate [private monitoring](#operational-monitoring) and verify OCI ingestion, owner notification delivery, firing/recovery and collector-absence alerts. Verify live backup bucket IAM/readback, daily scheduling, seven-day expiry, retrieval from the independent secret store, deletion/revocation reconciliation, and an isolated restore of representative data within the agreed 24-hour RPO/two-hour RTO. Confirm a successful backup after promotion. A local storage fixture or generated alarm definition does not close these gates.
+- [ ] Activate [private monitoring](#operational-monitoring) and verify OCI ingestion, owner notification delivery, firing/recovery and collector-absence alerts. Verify live backup bucket IAM/readback, twice-daily scheduling, seven-day expiry, room for 16 copies of the latest encrypted backup under the 8 GiB cap, retrieval from the independent secret store, deletion/revocation reconciliation, and an isolated restore of representative data within the agreed 24-hour RPO/two-hour RTO. Confirm a successful backup after promotion. A local storage fixture or generated alarm definition does not close these gates.
 - [ ] Rehearse the reviewed [offline credential-key rotation procedure](credential-rotation.md) on an isolated populated copy: writer stop, authenticated re-encryption, interruption/failure recovery, complete verification and a compatible application restart. Verify both pre-rotation and post-rotation backups using their independently retained key versions. Record the owner-approved procedure and evidence; routine backup restoration does not establish rotation readiness.
 - [ ] Review every criterion and unresolved defect with the release owner. Record outstanding checks and blockers against this candidate. Approve the candidate only after all required evidence passes. Keep the historical Phase 5 acceptance intact.
 
@@ -284,7 +286,7 @@ The private dashboard and `status.json` retain only the latest snapshot in `/var
 | Provider failures                 | At least 3 timeouts/unavailable outcomes per collection for 2 minutes                                     | Check provider status/egress; leave user-directed paused retry intact.                                    |
 | Room recovery failures            | At least 5 failures/timeouts or 30 disconnects per collection for 2 minutes                               | Check database/API availability, proxy upgrades and connection pressure; clients resynchronize.           |
 | Analysis failures / slow requests | At least 5 analysis 5xx for 2 minutes / 10 non-provider requests over 2 seconds for 5 minutes             | Inspect database waits and resource pressure; preserve independent chess/retry behavior.                  |
-| Backup failed / unknown           | Failed/stale evidence / missing, malformed, future-dated evidence or missing agreed cadence               | Inspect the backup job/destination or complete the backup setup; preserve the last good copy.             |
+| Backup failed / stale / unknown   | Failed job / successful snapshot older than 24 hours / missing or invalid evidence or missing cadence     | Inspect the backup job/destination or complete the backup setup; preserve the last good copy.             |
 | Monitoring absent                 | Cloud receives no heartbeat for 5 minutes                                                                 | Check VM, collector, IAM/OCI ingestion and notification delivery independently of application health.     |
 
 The local evaluator requires consecutive observations, emits one firing/resolved transition and preserves an already-firing incident across a sampling gap. OCI applies an additional one-minute trigger delay to local alert gauges, repeats firing notifications hourly and sends recovery notifications. The absence query uses the maximum 72-hour detection period; an OCI `RESET` after that period is **not recovery**. Confirm a fresh heartbeat and service probes before closing an incident. [OCI absence semantics](https://docs.oracle.com/en-us/iaas/Content/Monitoring/Tasks/create-alarm-absence.htm).
@@ -308,8 +310,27 @@ systemctl enable --now neurochess-monitor
 journalctl --namespace=neurochess-monitor -u neurochess-monitor --since '10 minutes ago'
 ```
 
-The configure command writes eleven fixed alarm JSON files beside the dashboard, without contacting OCI. Review them and create each once with the operator's OCI identity, for example `oci monitoring alarm create --from-json file:///var/lib/neurochess-monitor/ApiUnavailable.json`. Record the returned alarm IDs in protected deployment configuration and use `oci monitoring alarm update --alarm-id ... --from-json ... --force` for later policy updates, omitting create-only compartment fields; do not create duplicate alarms. Never use the VM identity to administer notifications.
+The configure command writes twelve fixed alarm JSON files beside the dashboard, without contacting OCI. Review them and create each once with the operator's OCI identity, for example `oci monitoring alarm create --from-json file:///var/lib/neurochess-monitor/ApiUnavailable.json`. Record the returned alarm IDs in protected deployment configuration and use `oci monitoring alarm update --alarm-id ... --from-json ... --force` for later policy updates, omitting create-only compartment fields; do not create duplicate alarms. Never use the VM identity to administer notifications.
 
-For cloud history, configure a private OCI Console dashboard in Frankfurt with namespace `neurochess_ops`, dimension `service=arena`, one-minute refresh and a one-hour range. Use Monitoring widgets for availability (`apiAvailable`, `edgeAvailable`, `databaseReady`, `Heartbeat`, minimum), failures (`serverFailures`, `providerFailures`, `roomFailures`, `analysisFailures`, maximum), resources (`rssBytes`, `eventLoopUtilization`, `poolWaiting`, `diskUsedPercent`, maximum), and backup evidence (`backupFailure`, `backupUnknown`, maximum). Add separate widgets for the desired metrics; each name comes from the tested collector. No log/search widget is needed. [OCI widget setup](https://docs.oracle.com/en-us/iaas/Content/Dashboards/Tasks/widgetmanagement.htm).
+For cloud history, configure a private OCI Console dashboard in Frankfurt with namespace `neurochess_ops`, dimension `service=arena`, one-minute refresh and a one-hour range. Use Monitoring widgets for availability (`apiAvailable`, `edgeAvailable`, `databaseReady`, `Heartbeat`, minimum), failures (`serverFailures`, `providerFailures`, `roomFailures`, `analysisFailures`, maximum), resources (`rssBytes`, `eventLoopUtilization`, `poolWaiting`, `diskUsedPercent`, maximum), and backup evidence (`backupFailure`, `backupStale`, `backupUnknown`, maximum). Add separate widgets for the desired metrics; each name comes from the tested collector. No log/search widget is needed. [OCI widget setup](https://docs.oracle.com/en-us/iaas/Content/Dashboards/Tasks/widgetmanagement.htm).
 
 Before release, verify ingestion, dashboard visibility and actual firing/recovery delivery to the owner's subscription. Stop the collector long enough to trigger the absence alarm, then restart and confirm a new heartbeat; check mail delivery as well as OCI alarm state. Repeat API/database interruption and recovery in isolation, never against live games without a maintenance window. Unit/integration drills cover all alert conditions, backup evidence, redaction and export failures; the production rehearsal exercises compiled provider deadlines, real PostgreSQL stop/recovery and API restart with three browser engines. Local policy clocks are accelerated for those assertions; no local fixture proves OCI delivery, live host monitoring or backup restoration.
+
+### Upgrade backup monitoring
+
+The new collector reports overdue snapshots only through `BackupStale`. Keep the previous collector running until the new alarm is enabled.
+
+1. From the staged release checkout, run `node scripts/monitoring/run.ts configure /etc/neurochess/monitor.json`. Follow the [alarm setup](#install-and-activate-monitoring) with the operator identity. Create `BackupStale` from `BackupStale.json` if missing, record its ID and verify its topic and enabled state. Preserve the existing alarm IDs, including `BackupFailure` and `BackupUnknown`.
+2. Check [capacity for twice-daily backups](recovery.md#configure-and-run-backups) and let any running job finish. Put the reviewed checkout at `/opt/neurochess`, then run the following from that directory.
+
+```sh
+install -m 0644 deploy/recovery/neurochess-backup.timer /etc/systemd/system/
+systemctl daemon-reload
+systemctl restart neurochess-backup.timer
+systemctl restart neurochess-monitor
+systemctl is-enabled neurochess-backup.timer
+systemctl cat neurochess-backup.timer
+systemctl list-timers neurochess-backup.timer
+```
+
+3. Confirm the timer is enabled for 02:00 and 14:00 UTC and check the next run. With valid success evidence, verify a fresh heartbeat and the `BackupFailure` and `BackupStale` metrics in OCI. Confirm separate alarm delivery and recovery in isolation before proceeding.

@@ -152,7 +152,8 @@ describe("backup publication", () => {
         startedAt: "2026-10-14T11:59:59Z",
       },
     });
-    expect(signals.backupFailure).toBe(1);
+    expect(signals.backupStale).toBe(1);
+    expect(signals.backupFailure).toBe(0);
   });
   it.each([
     "string-retention",

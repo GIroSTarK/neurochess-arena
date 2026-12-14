@@ -147,6 +147,15 @@ jobs:
         id: performance-tests
         run: npm run test:performance -- --project=${{ matrix.project }} --workers=1 --output="$RUNNER_TEMP/neurochess-performance-${{ matrix.project }}"
 
+      - name: Require each performance measurement
+        run: |
+          for file in measurements.json long-replay.json wasm-memory.json lifetimes.json; do
+            test -n "$(find "$RUNNER_TEMP/neurochess-performance-${{ matrix.project }}" -type f -name "$file" -size +0c -print -quit)" || {
+              echo "Missing $file"
+              exit 1
+            }
+          done
+
       - name: Upload performance measurements
         if: ${{ !cancelled() && steps.performance-tests.outcome != 'skipped' }}
         uses: actions/upload-artifact@v7

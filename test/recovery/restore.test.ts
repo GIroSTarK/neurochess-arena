@@ -153,7 +153,7 @@ it("recovers a private populated database and separate secrets, then reconciles 
         now: Date.now() + 86_401_000,
         backup: status,
         backupMaxAgeSeconds: 86400,
-      }).backupFailure,
+      }).backupStale,
     ).toBe(1);
     expect((await readFile(archiveFile)).includes(Buffer.from(fixture.providerKey))).toBe(false);
     // These requests deliberately postdate the recovery point and must be reapplied to the restored copy.

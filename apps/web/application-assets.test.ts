@@ -1,10 +1,47 @@
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
-import { expect, it } from "vitest";
+import { createServer } from "vite";
+import { expect, it, vi } from "vitest";
 
-import { applicationSourceFiles } from "./application-assets";
+import { applicationDistribution, applicationSourceFiles } from "./application-assets";
+
+vi.mock("node:child_process", { spy: true });
+
+it("serves development notices without building the source archive", async () => {
+  const server = await createServer({
+    configFile: false,
+    envDir: false,
+    base: "/arena/",
+    plugins: [applicationDistribution()],
+    server: { host: "127.0.0.1", port: 0, hmr: false },
+    optimizeDeps: { noDiscovery: true },
+  });
+  try {
+    await server.listen();
+    const base = server.resolvedUrls!.local[0]!;
+    for (const [file, text] of [
+      ["licensing.html", "neurochess-arena-source.tar.gz"],
+      ["LICENSE.txt", "GNU GENERAL PUBLIC LICENSE"],
+      ["THIRD_PARTY_NOTICES.md", "Upstream JavaScript sources"],
+    ] as const) {
+      const response = await fetch(new URL(file, base));
+      expect(await response.text()).toContain(text);
+    }
+    const tarCalls = () =>
+      vi.mocked(execFileSync).mock.calls.filter(([program]) => program === "tar");
+    expect(tarCalls()).toHaveLength(0);
+    const archive = await fetch(new URL("neurochess-arena-source.tar.gz", base));
+    expect(new Uint8Array(await archive.arrayBuffer()).slice(0, 2)).toEqual(
+      new Uint8Array([31, 139]),
+    );
+    expect(tarCalls()).toHaveLength(1);
+  } finally {
+    await server.close();
+  }
+});
 
 it("packages build sources without local secrets, dependency trees or test fixtures", () => {
   const root = mkdtempSync(join(tmpdir(), "neurochess-licensing-test-"));

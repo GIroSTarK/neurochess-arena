@@ -15,14 +15,17 @@ async function main() {
   const config = parseConfig(await readJson(path));
   if (mode === "configure") {
     await mkdir(config.directory, { recursive: true, mode: 0o700 });
-    for (const { query, ...alarm } of ociAlarms(config.compartmentId, config.topicId)) {
+    const alarms = ociAlarms(config.compartmentId, config.topicId);
+    for (const { query, ...alarm } of alarms) {
       await writeFile(
         join(config.directory, alarm.displayName + ".json"),
         JSON.stringify({ ...alarm, queryText: query }, null, 2) + "\n",
         { mode: 0o600 },
       );
     }
-    process.stdout.write("Prepared eleven OCI alarm definitions; no cloud resources changed.\n");
+    process.stdout.write(
+      `Prepared ${alarms.length} OCI alarm definitions; no cloud resources changed.\n`,
+    );
     return;
   }
   const collector = createCollector(config, {

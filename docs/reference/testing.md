@@ -36,6 +36,14 @@ DOM-independent frontend tests; it does not load the web DOM setup. The `web`
 project uses jsdom and `apps/web/src/test/setup.ts` for the remaining frontend tests,
 including components, hooks, navigation, and page-memory credentials.
 
+Vitest imports are explicit. The Node project incrementally builds shared packages
+before the initial run and watch reruns so nested Vite builds and CLI subprocesses
+can resolve production exports even on a fresh install. This build uses `--noCheck`
+and stops the run if compilation fails. Run `npm run typecheck` for type diagnostics.
+Root `test/*.test.ts` files join the Node project automatically. During static checks,
+`npm run test:discovery` compares the unit, integration and recovery file lists
+against the source tree.
+
 Keep `webNodeTestFiles` as the shared inclusion/exclusion allowlist. When splitting
 a listed test such as `apps/web/src/sandbox/controller.commands.test.ts`, audit each resulting file's imports
 and exercised browser APIs before adding its exact path; unlisted frontend tests
@@ -231,7 +239,7 @@ Both workflows share the job definition in `.github/workflows/browser-e2e.yml`. 
 
 To reproduce an E2E shard, run `npm run test:e2e -- --project=firefox-desktop --shard=1/3 --workers=1`, substituting the project and shard as needed. Keep local shard, performance, and integration runs sequential because they share the test server ports.
 
-Each E2E matrix job uses its own runner-temporary output directory including the project and shard. Completed browser runs upload `e2e-durations-<project>-shard-<shard>`; failed runs also upload `e2e-failures-<project>-shard-<shard>` with only failure PNGs and the duration report. Performance jobs retain `performance-<project>` with `measurements.json`, `long-replay.json`, `wasm-memory.json`, and `lifetimes.json`. All artifacts expire after seven days. Raw logs, failure-context files, downloads and authentication state are excluded from uploads.
+Each E2E matrix job uses its own runner-temporary output directory including the project and shard. Completed browser runs upload `e2e-durations-<project>-shard-<shard>`; failed runs also upload `e2e-failures-<project>-shard-<shard>` with only failure PNGs and the duration report. Both Playwright configurations reject `.only` in CI. Each successful performance job requires all four nonempty reports and retains `performance-<project>` with `measurements.json`, `long-replay.json`, `wasm-memory.json`, and `lifetimes.json`. All artifacts expire after seven days. Raw logs, failure-context files, downloads and authentication state are excluded from uploads.
 
 Automated checks do not certify screen-reader behavior, physical devices or branded Safari/Edge installations. Consult the [current validation limits](../design-system.md#validation-limits) for remaining coverage gaps. Report each run in the change summary, PR, or CI; update that section only when a gap changes.
 

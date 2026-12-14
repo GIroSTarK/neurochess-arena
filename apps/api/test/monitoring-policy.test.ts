@@ -45,6 +45,7 @@ describe("private operational alert policy", () => {
     { alert: "AnalysisFailures", changed: { analysisFailures: 5 }, seconds: 120 },
     { alert: "SlowRequests", changed: { slowRequests: 10 }, seconds: 300 },
     { alert: "BackupFailure", changed: { backupFailure: 1 }, seconds: 0 },
+    { alert: "BackupStale", changed: { backupStale: 1 }, seconds: 0 },
     { alert: "BackupUnknown", changed: { backupUnknown: 1 }, seconds: 0 },
   ])("generates and resolves $alert from a controlled fault", ({ alert, changed, seconds }) => {
     const evaluate = createAlertEvaluator();
@@ -117,7 +118,7 @@ describe("private operational alert policy", () => {
         backup,
         backupMaxAgeSeconds: 3600,
         now: at + 3_601_000,
-      }).backupFailure,
+      }).backupStale,
     ).toBe(1);
     expect(
       deriveSignals(healthy(), null, {
@@ -126,6 +127,35 @@ describe("private operational alert policy", () => {
         now: at,
       }).backupFailure,
     ).toBe(1);
+  });
+  it("measures staleness from snapshot start separately from a failed job", () => {
+    const evaluate = createAlertEvaluator();
+    const observe = (ageSeconds: number, status: unknown) => {
+      const now = at + ageSeconds * 1000;
+      const result = deriveSignals(healthy(), healthy(), {
+        now,
+        backup: status && {
+          status,
+          startedAt: backup.completedAt,
+          completedAt: new Date(at + 240_000).toISOString(),
+        },
+        backupMaxAgeSeconds: 86400,
+        diskUsedPercent: 30,
+        edgeAvailable: true,
+      });
+      return evaluate(result, now).active;
+    };
+    expect(observe(43_440, "success")).toMatchObject({ BackupStale: false, BackupFailure: false });
+    expect(observe(86_400, "success").BackupStale).toBe(false);
+    expect(observe(86_401, "success")).toMatchObject({ BackupStale: true, BackupFailure: false });
+    expect(observe(86_461, undefined).BackupStale).toBe(true);
+    expect(observe(86_521, ["success"])).toMatchObject({ BackupStale: true, BackupUnknown: true });
+    expect(observe(86_581, "failure")).toMatchObject({ BackupStale: true, BackupFailure: true });
+    expect(observe(86_641, ["failure"])).toMatchObject({
+      BackupStale: true,
+      BackupFailure: true,
+      BackupUnknown: true,
+    });
   });
   it("keeps a backup failure open when its status becomes unreadable", () => {
     const evaluate = createAlertEvaluator();

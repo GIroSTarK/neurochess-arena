@@ -8,7 +8,7 @@
     "noEmit": true,
     "tsBuildInfoFile": "node_modules/.tmp/tsconfig.tests.tsbuildinfo",
     "allowImportingTsExtensions": true,
-    "types": ["node", "vite/client", "vitest/globals", "@testing-library/jest-dom"]
+    "types": ["node", "vite/client"]
   },
   "include": [
     "scripts/check-docs.ts",

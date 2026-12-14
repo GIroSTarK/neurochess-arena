@@ -73,7 +73,7 @@ The web entrypoint validates `VITE_API_BASE_URL` before creating the router or A
 
 The API's `BETTER_AUTH_URL` and `WEB_ORIGIN` accept HTTPS, or HTTP `localhost` outside production. Credentials, paths, trailing slashes, wildcards, queries, and fragments are rejected. Production enforces HTTPS and same-site browser/API origins, including private public-suffix entries; use `localhost` consistently during development. Production database URLs require exactly one `sslmode=verify-full`, optionally with a mounted `sslrootcert`, and reject ambiguous TLS overrides. `NODE_TLS_REJECT_UNAUTHORIZED=0` is rejected in production. Trusted auth origins and credentialed CORS use the exact `WEB_ORIGIN`, never a request-supplied Host or forwarded header. Production requires `TRUSTED_PROXY_IP`; Compose supplies Caddy's fixed address. Leave it unset for direct local requests. The [proxy trust contract](operations.md#host-and-network) defines forwarded client-IP validation and the shared identity used by auth, HTTP limits and socket admission.
 
-Vite explicitly exposes only `SANDBOX_ENABLED` in addition to the public `VITE_` variables. Both applications read the same root `.env`; no second Sandbox flag is needed. Restart development services after changing it, or rebuild the web bundle and restart the API when using `npm start`. The web value is fixed at Vite startup/build time; API checks still apply if the configurations differ.
+Vite explicitly exposes only `SANDBOX_ENABLED` in addition to the public `VITE_` variables. For this flag both applications use the process environment first, then the root `.env`, with a default of `false`. Vite-specific `.env.local` and mode files can override `VITE_` variables but cannot set Sandbox. Restart development services after changing it, or rebuild the web bundle and restart the API when using `npm start`. The web value is fixed at Vite startup/build time; API checks still apply if the configurations differ.
 
 ## Local account services
 
@@ -107,6 +107,7 @@ Start sign-in at `/auth/sign-in`. See the [OAuth API](reference/http-api.md#goog
 | `npm run typecheck`             | Type-check project references and tests                                                                     |
 | `npm test`                      | Run unit, PostgreSQL integration, and dependency-boundary checks                                            |
 | `npm run test:unit`             | Run database-free unit tests                                                                                |
+| `npm run test:discovery`        | Check that every Vitest file belongs to exactly one project                                                 |
 | `npm run test:watch -- <path>`  | Watch a unit test file or directory                                                                         |
 | `npm run test:changed`          | Run unit tests affected by local changes                                                                    |
 | `npm run test:integration`      | Run required PostgreSQL-backed tests; fail if unavailable                                                   |
@@ -178,7 +179,7 @@ npm run build
 
 ## Migrations
 
-Edit the [Drizzle schema](../packages/database/src/schema), generate the forward migration and review both the SQL and journal metadata before applying or committing them. Never edit an applied migration, run schema push or create a second migration history. The API does not migrate on startup.
+Edit the [Drizzle schema](../packages/database/src/schema), generate the forward migration and review both the SQL and journal metadata before applying or committing them. Never edit an applied migration, run schema push or create a second migration history. The API does not migrate on startup. The database unit suite checks for pending SQL against the latest snapshot, including whitespace changes to CHECK expressions.
 
 ```text
 npm run db:generate -- --name <migration-name>
@@ -186,7 +187,7 @@ npm run db:check
 npm run db:migrate
 ```
 
-For Better Auth changes, first run `npm run auth:generate`. It uses the generation-only config without connecting to a database. Review `packages/database/src/schema/auth.ts` and preserve the Arena-specific `account_provider_subject_unique` index before generating SQL. Do not run the auth library's migrate command.
+For Better Auth changes, first run `npm run auth:generate`. It uses the generation-only config without connecting to a database. The generator includes the Arena-specific `account_provider_subject_unique` index and formats `packages/database/src/schema/auth.ts`. Review the diff before generating SQL. Do not run the auth library's migrate command.
 
 Review upgrades to [Better Auth](../apps/api/package.json), its [Drizzle adapter](../packages/database/package.json) and the [auth generator](../package.json) together. Check the OAuth policy plugin's provider methods and server-controlled state against the versions in the [lockfile](../package-lock.json).
 

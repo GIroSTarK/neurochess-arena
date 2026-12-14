@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -28,12 +28,17 @@ describe("monitoring process boundaries", () => {
           configPath,
           JSON.stringify({ ...config, compartmentId, directory: alarms }),
         );
-        await command(process.execPath, [
+        const output = await command(process.execPath, [
           join(process.cwd(), "scripts/monitoring/run.ts"),
           "configure",
           configPath,
         ]);
-        for (const name of ["BackupFailure", "BackupUnknown", "MonitoringAbsent"]) {
+        const files = await readdir(alarms);
+        expect(output).toBe(
+          `Prepared ${files.length} OCI alarm definitions; no cloud resources changed.\n`,
+        );
+        expect(files).toHaveLength(12);
+        for (const name of ["BackupFailure", "BackupStale", "BackupUnknown", "MonitoringAbsent"]) {
           const alarm = JSON.parse(await readFile(join(alarms, `${name}.json`), "utf8")) as unknown;
           expect(alarm).toMatchObject({
             compartmentId,

@@ -93,16 +93,18 @@ export function deriveSignals(current: unknown, previous: unknown, context: Cont
         ? Date.parse(backup.startedAt)
         : NaN;
   const validBackup =
-    ["success", "failure"].includes(String(backup.status)) &&
+    (backup.status === "success" || backup.status === "failure") &&
     Number.isFinite(completed) &&
     Number.isFinite(started) &&
     started <= completed &&
     completed <= context.now;
   const cadence = finite(context.backupMaxAgeSeconds) && context.backupMaxAgeSeconds > 0;
-  const backupFailure =
+  const backupFailure = validBackup && backup.status === "failure";
+  const backupStale =
     validBackup &&
-    (backup.status === "failure" ||
-      (cadence && context.now - started > (context.backupMaxAgeSeconds ?? 0) * 1000));
+    backup.status === "success" &&
+    cadence &&
+    context.now - started > (context.backupMaxAgeSeconds ?? 0) * 1000;
   return {
     apiAvailable: Number(Boolean(sample)),
     counterWindowAvailable: Number(counterWindowAvailable),
@@ -137,6 +139,7 @@ export function deriveSignals(current: unknown, previous: unknown, context: Cont
         ? context.diskUsedPercent
         : 100,
     backupFailure: Number(backupFailure),
+    backupStale: Number(backupStale),
     backupUnknown: Number(!validBackup || (!cadence && backup.status !== "failure")),
     restarted: Number(restarted),
   };
@@ -222,6 +225,14 @@ export const alertRules = [
       "Inspect the backup job exit status and destination capacity/access. Preserve the last good copy; follow the approved recovery runbook.",
   },
   {
+    id: "BackupStale",
+    seconds: 0,
+    severity: "CRITICAL",
+    test: (s: Signals) => Boolean(s.backupStale),
+    action:
+      "Verify the timer and latest confirmed recovery point. Check for a stalled job before starting another backup.",
+  },
+  {
     id: "BackupUnknown",
     seconds: 0,
     severity: "WARNING",
@@ -234,6 +245,7 @@ export type AlertId = (typeof alertRules)[number]["id"];
 export type ActiveAlerts = Record<AlertId, boolean>;
 function observationAvailable(alert: AlertId, signals: Signals) {
   if (alert === "BackupFailure") return Boolean(!signals.backupUnknown || signals.backupFailure);
+  if (alert === "BackupStale") return !signals.backupUnknown && !signals.backupFailure;
   if (alert === "DatabaseUnavailable") return Boolean(signals.apiAvailable);
   if (alert === "ResourcePressure") {
     return Boolean(signals.apiAvailable || signals.diskUsedPercent >= 85);
@@ -306,7 +318,8 @@ const labels: Record<keyof Signals, string> = {
   eventLoopUtilization: "Event-loop utilization",
   poolWaiting: "Database pool waiters",
   diskUsedPercent: "Host disk used (%)",
-  backupFailure: "Backup failed or stale",
+  backupFailure: "Backup job failed",
+  backupStale: "Verified backup exceeds age limit",
   backupUnknown: "Backup evidence unknown",
   restarted: "API restarted",
 };
@@ -337,6 +350,7 @@ const apiGauges: readonly (keyof Signals)[] = [
   "roomConnections",
 ];
 function measurementAvailable(name: keyof Signals, signals: Signals) {
+  if (name === "backupStale") return observationAvailable("BackupStale", signals);
   return (
     (!counterSignals.includes(name) || Boolean(signals.counterWindowAvailable)) &&
     (!apiGauges.includes(name) || Boolean(signals.apiAvailable))

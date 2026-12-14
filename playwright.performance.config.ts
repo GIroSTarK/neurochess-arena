@@ -7,6 +7,7 @@ import { WEB_ORIGIN } from "./test/e2e/environment";
 
 export default defineConfig({
   testDir: "./test/performance",
+  forbidOnly: Boolean(process.env.CI),
   fullyParallel: false,
   workers: 1,
   retries: 0,

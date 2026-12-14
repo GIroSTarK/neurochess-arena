@@ -3,10 +3,13 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { expect, test } from "@playwright/test";
-import { build, preview, type PreviewServer } from "vite";
+import { expect, type Page, test } from "@playwright/test";
+import { preview, type PreviewServer } from "vite";
+
+import { buildWeb } from "../../apps/web/build";
 
 import type * as Probe from "./analysis-entry";
+import { API_ORIGIN } from "./environment";
 
 let server: PreviewServer | undefined;
 let origin: string;
@@ -27,13 +30,16 @@ test.beforeAll(async () => {
     root: fileURLToPath(new URL("../../apps/web", import.meta.url)),
     configFile: fileURLToPath(new URL("../../apps/web/vite.config.ts", import.meta.url)),
     base,
+    define: {
+      "import.meta.env.VITE_API_BASE_URL": JSON.stringify(API_ORIGIN),
+      "import.meta.env.SANDBOX_ENABLED": '"false"',
+    },
     logLevel: "silent" as const,
     build: {
       outDir: join(directory, "site"),
       rolldownOptions: {
         preserveEntrySignatures: "strict" as const,
         input: {
-          app: fileURLToPath(new URL("../../apps/web/index.html", import.meta.url)),
           "analysis-probe": fileURLToPath(new URL("./analysis-entry.ts", import.meta.url)),
         },
         output: { entryFileNames: "[name].js" },
@@ -44,7 +50,7 @@ test.beforeAll(async () => {
   // on independent preview servers, and focused runs without this spec never build.
   if (await mkdir(join(directory, "owner"), { recursive: true })) {
     try {
-      await build(config);
+      await buildWeb(config);
       await mkdir(join(directory, "ready"));
     } catch (error) {
       await mkdir(join(directory, "failed"));
@@ -75,7 +81,19 @@ test.afterAll(async () => {
   }
 });
 
-test("production deep links load the real engine lazily with correct MIME types and notices", async ({
+// This preview uses a random origin outside the API allowlist. The performance suite
+// opens an authorized private game on the production build at the real test origin.
+async function openProbeHost(page: Page) {
+  await page.goto(`${origin}${base}privacy.html`);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Privacy Policy");
+  await expect(page.getByRole("link", { name: "Return to Neurochess Arena" })).toHaveAttribute(
+    "href",
+    base,
+  );
+}
+
+// Root-route lazy loading is measured by the performance suite on the application shell.
+test("a production subpath loads the real engine with correct MIME types and notices", async ({
   page,
   request,
 }) => {
@@ -83,8 +101,7 @@ test("production deep links load the real engine lazily with correct MIME types 
   page.on("request", (event) => {
     if (event.url().includes(enginePath)) engineRequests.push(event.url());
   });
-  await page.goto(`${origin}${base}games/f0cfe67b-38a0-4e83-aec4-96c81ef479b7`);
-  expect(engineRequests).toEqual([]);
+  await openProbeHost(page);
   const result = await page.evaluate(async (path) => {
     const probe = (await import(path)) as typeof Probe;
     try {
@@ -117,7 +134,7 @@ test("production deep links load the real engine lazily with correct MIME types 
 test("real no-move completion reports verified checkmate without inventing a score from a result", async ({
   page,
 }) => {
-  await page.goto(`${origin}${base}`);
+  await openProbeHost(page);
   const result = await page.evaluate(async (path) => {
     const probe = (await import(path)) as typeof Probe;
     try {
@@ -143,7 +160,7 @@ for (const extension of ["js", "wasm"]) {
       loads++;
       return route.abort();
     });
-    await page.goto(`${origin}${base}games/f0cfe67b-38a0-4e83-aec4-96c81ef479b7`);
+    await openProbeHost(page);
     const result = await page.evaluate(async (path) => {
       const probe = (await import(path)) as typeof Probe;
       return [await probe.analyze([]), await probe.analyze([])];

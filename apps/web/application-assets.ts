@@ -68,13 +68,16 @@ export function applicationSourceFiles(root = repository): string[] {
   return [...new Set(files)].sort();
 }
 
-function applicationAssets(bundled: boolean) {
-  const archive = execFileSync("tar", ["-czf", "-", "--null", "-T", "-"], {
+function sourceArchive() {
+  return execFileSync("tar", ["-czf", "-", "--null", "-T", "-"], {
     cwd: repository,
     input: applicationSourceFiles().join("\0") + "\0",
     maxBuffer: 32 * 1024 * 1024,
     windowsHide: true,
   });
+}
+
+function applicationAssets(bundled: boolean) {
   const copy = en.licensing;
   const html = `<!doctype html>
 <html lang="en">
@@ -96,13 +99,13 @@ ${bundled ? `<li><a href="THIRD-PARTY-NOTICES.md">${copy.dependencies}</a></li>`
 </html>
 `;
   return [
-    { fileName: "LICENSE.txt", source: readFileSync(join(repository, "LICENSE")) },
+    { fileName: "LICENSE.txt", read: () => readFileSync(join(repository, "LICENSE")) },
     {
       fileName: "THIRD_PARTY_NOTICES.md",
-      source: readFileSync(join(repository, "THIRD_PARTY_NOTICES.md")),
+      read: () => readFileSync(join(repository, "THIRD_PARTY_NOTICES.md")),
     },
-    { fileName: "licensing.html", source: Buffer.from(html) },
-    { fileName: "neurochess-arena-source.tar.gz", source: archive },
+    { fileName: "licensing.html", read: () => Buffer.from(html) },
+    { fileName: "neurochess-arena-source.tar.gz", read: sourceArchive },
   ];
 }
 
@@ -112,7 +115,9 @@ export function applicationDistribution(): Plugin {
     generateBundle: {
       order: "post",
       handler(_options, bundle) {
-        for (const asset of applicationAssets(true)) this.emitFile({ type: "asset", ...asset });
+        for (const { fileName, read } of applicationAssets(true)) {
+          this.emitFile({ type: "asset", fileName, source: read() });
+        }
         const notices = bundle["THIRD-PARTY-NOTICES.md"];
         if (notices?.type !== "asset") throw new Error("Missing bundled dependency notices");
         let text = Buffer.from(notices.source).toString();
@@ -129,33 +134,23 @@ export function applicationDistribution(): Plugin {
       },
     },
     configureServer(server) {
+      const assets = applicationAssets(false);
       server.middlewares.use((request, response, next) => {
-        const name = (request.url ?? "").split("?")[0]?.slice(server.config.base.length);
-        if (
-          ![
-            "LICENSE.txt",
-            "THIRD_PARTY_NOTICES.md",
-            "licensing.html",
-            "neurochess-arena-source.tar.gz",
-          ].includes(name ?? "")
-        ) {
-          next();
-          return;
-        }
-        const asset = applicationAssets(false).find((item) => item.fileName === name);
+        const path = request.url?.split("?")[0];
+        const asset = assets.find(({ fileName }) => path === server.config.base + fileName);
         if (!asset) {
           next();
           return;
         }
         response.setHeader(
           "Content-Type",
-          name === "licensing.html"
+          asset.fileName === "licensing.html"
             ? "text/html; charset=utf-8"
-            : name?.endsWith(".gz")
+            : asset.fileName.endsWith(".gz")
               ? "application/gzip"
               : "text/plain; charset=utf-8",
         );
-        response.end(asset.source);
+        response.end(asset.read());
       });
     },
   };

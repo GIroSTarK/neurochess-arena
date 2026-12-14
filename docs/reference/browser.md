@@ -150,10 +150,12 @@ the [licensing policy](../licensing.md) covers rebuilds and public source/notice
 Run `npm run test:unit -- apps/web/src/analysis apps/web/stockfish-assets.test.ts`
 for protocol, scheduler, lifetime and distribution checks. Run
 `npm run test:e2e -- test/e2e/analysis.spec.ts --workers=1` for the real engine in an
-isolated production build, including a non-root application base, private deep
-links, JS/WASM failures, explicit Retry, and verified no-move checkmate. The test
-entry is added only to that temporary build. These are correctness checks, not
-device performance measurements. WASM load rejection may surface only through
+isolated production build, including a non-root asset base, JS/WASM failures,
+explicit Retry, and verified no-move checkmate. A static policy page hosts the
+test-only entry on a temporary origin. The performance suite opens an authorized
+private game directly at its canonical path on the API-allowed origin and verifies
+the board position. Production application routes use the domain root.
+WASM load rejection may surface only through
 the bounded initialization timeout in the upstream loader.
 
 ### Responsive layouts and performance budgets
@@ -203,7 +205,7 @@ environment and repeated measurements before changing a budget.
 
 Reports are printed to the command output and written under the configured Playwright
 performance output directory (by default the OS temporary directory). Gzip sizes are
-computed comparisons; the local preview transfer is uncompressed. Resource Timing
+computed comparisons. Preview can negotiate compression with the browser. Resource Timing
 records the WASM transfer separately. A separate memory-only test wraps WASM
 instantiation to read exported memory sizes, because the CDP JavaScript heap excludes
 WASM linear memory. Timing and CPU runs use untouched engine assets. These memory

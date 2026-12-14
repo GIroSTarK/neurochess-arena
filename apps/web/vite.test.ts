@@ -1,7 +1,32 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { build } from "vite";
 import { describe, expect, it, vi } from "vitest";
+
+import { readSandboxFlag } from "./vite.config";
+
+it("uses only the API's root .env and process override for Sandbox", () => {
+  const directory = mkdtempSync(join(tmpdir(), "neurochess-env-"));
+  try {
+    vi.stubEnv("SANDBOX_ENABLED", undefined);
+    writeFileSync(join(directory, ".env.local"), "SANDBOX_ENABLED=true");
+    writeFileSync(join(directory, ".env.production"), "SANDBOX_ENABLED=true");
+    expect(readSandboxFlag(directory)).toBe("false");
+    writeFileSync(join(directory, ".env"), "SANDBOX_ENABLED=false");
+    expect(readSandboxFlag(directory)).toBe("false");
+    writeFileSync(join(directory, ".env"), "SANDBOX_ENABLED=true");
+    expect(readSandboxFlag(directory)).toBe("true");
+    vi.stubEnv("SANDBOX_ENABLED", "false");
+    expect(readSandboxFlag(directory)).toBe("false");
+    vi.stubEnv("SANDBOX_ENABLED", "invalid");
+    expect(() => readSandboxFlag(directory)).toThrow("INVALID_WEB_ENVIRONMENT");
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
 
 async function productionChunks(sandboxEnabled: boolean, nodeEnv: "production" | "development") {
   vi.stubEnv("NODE_ENV", nodeEnv);

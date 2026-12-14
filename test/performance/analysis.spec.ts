@@ -334,6 +334,7 @@ test("200-ply private replay remains responsive while real analysis backfills", 
   await page.goto(`/games/${gameId}`);
   await expect(page.getByRole("grid")).toHaveAttribute("data-fen", snapshot.fen);
   const openReplayMs = performance.now() - opened;
+  await expect(page).toHaveURL(`${WEB_ORIGIN}/games/${gameId}`);
   await expect(page.getByTestId("evaluation-score")).toBeVisible({ timeout: 20_000 });
   await expect(page.getByRole("tab", { name: "Moves", exact: true })).toHaveAttribute(
     "aria-selected",

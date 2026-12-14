@@ -18,6 +18,7 @@ it.each(["development", "test"])(
   async (environment) => {
     vi.stubEnv("NODE_ENV", environment);
     vi.stubEnv("SANDBOX_ENABLED", "false");
+    const base = environment === "test" ? "/analysis-smoke/" : "/";
     const secret = "build-private-environment-canary";
     for (const name of [
       "BETTER_AUTH_SECRET",
@@ -30,6 +31,7 @@ it.each(["development", "test"])(
       vi.stubEnv(name, secret);
     }
     const output = (await buildWeb({
+      base,
       root: fileURLToPath(new URL(".", import.meta.url)),
       configFile: fileURLToPath(new URL("./vite.config.ts", import.meta.url)),
       mode: "production",
@@ -49,6 +51,7 @@ it.each(["development", "test"])(
       const content = item.type === "chunk" ? item.code : Buffer.from(item.source).toString();
       expect(content).not.toContain(secret);
       if (item.type === "chunk") {
+        expect(item.code).toContain(`third-party notices: ${base}licensing.html */`);
         expect(Object.keys(item.modules).join("\n")).not.toMatch(
           /\/src\/sandbox\/|\/test\/|setup-providers/,
         );
@@ -128,18 +131,22 @@ it.each(["development", "test"])(
       expect(legal).toContain(updated);
       expect(legal).toContain(`<title>${title} · Neurochess Arena</title>`);
       expect(legal).toContain('href="mailto:support@neurochess-arena.com"');
-      expect(legal).toContain('href="/privacy.html"');
-      expect(legal).toContain('href="/terms.html"');
+      expect(legal).toContain(`href="${base}"`);
+      for (const path of ["privacy.html", "terms.html", "licensing.html"]) {
+        expect(legal).toContain(`href="${base}${path}"`);
+      }
       expect(legal).toMatch(/<h1[^>]*>/);
       expect(legal).toMatch(/<h2[^>]*>/);
-      expect(legal).toMatch(/<link[^>]*href="\/assets\/[^"]+\.css"/);
+      expect(legal).toContain(`href="${base}assets/`);
+      expect(legal).toMatch(/<link[^>]*href="[^"]+\.css"/);
       expect(legal).not.toMatch(/<script|%NC_|id="root"/);
     }
     expect(asset("privacy.html").toString()).toContain("Google sign-in");
     expect(asset("terms.html").toString()).toContain("Provider charges");
     const home = asset("index.html").toString();
-    expect(home).toContain('href="/privacy.html"');
-    expect(home).toContain('href="/terms.html"');
+    for (const path of ["privacy.html", "terms.html", "licensing.html"]) {
+      expect(home).toContain(`href="${base}${path}"`);
+    }
     expect(home).not.toContain("%NC_");
     const archive = asset("neurochess-arena-source.tar.gz");
     const names = execFileSync("tar", ["-tzf", "-"], { input: archive, encoding: "utf8" });
