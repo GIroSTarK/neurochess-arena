@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 import {
   authAcceptedResponseSchema,
   authDeleteAccountRequestSchema,
@@ -42,6 +44,21 @@ const signInResponseSchema = z.object({
   user: z.object({ id: z.uuid() }),
 });
 const libraryErrorSchema = z.object({ code: z.string() });
+const librarySessionSchema = z
+  .object({
+    user: authSessionResponseSchema.unwrap().shape.user,
+    session: z
+      .object({ id: z.uuid(), expiresAt: z.iso.datetime() })
+      .transform(({ id, expiresAt }) => ({
+        expiresAt,
+        // The random session UUID survives renewal. Only its purpose-specific digest leaves the API.
+        generation: createHash("sha256")
+          .update(`neurochess:session-generation:${id}`)
+          .digest("hex"),
+      })),
+  })
+  .nullable()
+  .pipe(authSessionResponseSchema);
 
 function emailRequest(path: string) {
   return Object.hasOwn(emailRequests, path)
@@ -255,7 +272,7 @@ export async function registerAuthRoutes(
             throw new Error("Invalid OAuth authorization destination");
           }
           projected = result;
-        } else if (path === "/get-session") projected = authSessionResponseSchema.parse(payload);
+        } else if (path === "/get-session") projected = librarySessionSchema.parse(payload);
         else if (path === "/sign-out" || path === "/delete-account") {
           projected = authSignOutResponseSchema.parse(payload);
         } else if (path === "/sign-in/email") {

@@ -84,6 +84,7 @@ describe("auth HTTP bridge", () => {
             image: "untrusted-image",
           },
           session: {
+            id: "4b3cab40-f0f8-429d-976d-a976d07fea30",
             token: "session-token-canary",
             ipAddress: "private-ip",
             expiresAt: "2026-10-21T00:00:00.000Z",
@@ -100,7 +101,10 @@ describe("auth HTTP bridge", () => {
         email: "fixture@example.com",
         emailVerified: true,
       },
-      session: { expiresAt: "2026-10-21T00:00:00.000Z" },
+      session: {
+        expiresAt: "2026-10-21T00:00:00.000Z",
+        generation: expect.stringMatching(/^[a-f0-9]{64}$/) as unknown,
+      },
     });
     expect(response.headers["set-cookie"]).toEqual(cookies);
     expect(response.headers["cache-control"]).toBe("no-store");

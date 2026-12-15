@@ -15,7 +15,7 @@ const saved = {
 };
 const session = {
   user: { id: GAME_ID, email: "private@example.com", emailVerified: true },
-  session: { expiresAt: "2027-10-01T00:00:00.000Z" },
+  session: { expiresAt: "2027-10-01T00:00:00.000Z", generation: "a".repeat(64) },
 };
 const profile = {
   username: "Player",

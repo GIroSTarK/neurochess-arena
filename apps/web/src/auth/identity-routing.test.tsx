@@ -19,7 +19,7 @@ import { consumeAuthEntry } from "./auth-entry";
 const options = { apiBaseUrl: "http://localhost:3001", sandboxEnabled: false };
 const session = {
   user: { id: OTHER_GAME_ID, email: "private@example.com", emailVerified: true },
-  session: { expiresAt: "2027-10-01T00:00:00.000Z" },
+  session: { expiresAt: "2027-10-01T00:00:00.000Z", generation: "a".repeat(64) },
 };
 const profile = {
   username: "Player",

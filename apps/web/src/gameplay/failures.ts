@@ -1,6 +1,6 @@
 import type { GameErrorCode } from "@neurochess/contracts";
 
-import { ApiFailure } from "../api/failures";
+import { ApiFailure, RoomFailure } from "../api/failures";
 
 /** Codes that end the current identity's access to the loaded game. */
 const accessCodes = [
@@ -26,15 +26,20 @@ export function isAccessCode(code: unknown): code is AccessCode {
   return accessCodes.some((candidate) => candidate === code);
 }
 
-export function isAccessFailure(error: unknown): error is ApiFailure & { code: AccessCode } {
-  return error instanceof ApiFailure && isAccessCode(error.code);
+export function isAccessFailure(
+  error: unknown,
+): error is
+  (ApiFailure & { code: AccessCode }) | (RoomFailure & { code: "ROOM_ACCOUNT_UNVERIFIED" }) {
+  return (
+    (error instanceof ApiFailure && isAccessCode(error.code)) ||
+    (error instanceof RoomFailure && error.code === "ROOM_ACCOUNT_UNVERIFIED")
+  );
 }
 
 export function isRejectionCode(code: unknown): code is RejectionCode {
   return rejectionCodes.some((candidate) => candidate === code);
 }
 
-/** Only `ApiFailure` crosses the transport boundary; anything else counts as a network failure. */
 export function safeFailure(error: unknown): ApiFailure {
   return error instanceof ApiFailure ? error : new ApiFailure("network");
 }

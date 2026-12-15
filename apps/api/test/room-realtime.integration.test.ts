@@ -88,7 +88,7 @@ describe("room transport resource boundaries", () => {
         } else {
           expect(
             (
-              await harness.post(api, owner.cookie, `/games/${room.snapshot.gameId}/delete`, {
+              await harness.postAsAccount(api, owner, `/games/${room.snapshot.gameId}/delete`, {
                 gameId: room.snapshot.gameId,
                 confirm: true,
               })
@@ -286,7 +286,7 @@ describe("room transport resource boundaries", () => {
       await entered.promise;
       expect(
         (
-          await harness.post(api, owner.cookie, `/games/${room.snapshot.gameId}/delete`, {
+          await harness.postAsAccount(api, owner, `/games/${room.snapshot.gameId}/delete`, {
             gameId: room.snapshot.gameId,
             confirm: true,
           })
@@ -763,9 +763,9 @@ describe("private room realtime delivery", () => {
       });
       expect(
         (
-          await harness.post(
+          await harness.postAsAccount(
             api,
-            opponent.cookie,
+            opponent,
             action === "delete" ? `/games/${room.snapshot.gameId}/delete` : "/games/history/clear",
             action === "delete"
               ? { gameId: room.snapshot.gameId, confirm: true }

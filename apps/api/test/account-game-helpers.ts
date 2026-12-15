@@ -14,6 +14,11 @@ import type { Principal } from "../src/identity/principal.js";
 import { aiMatch } from "./ai-turn-helpers.js";
 import { ApiHarness, type TestApi, WEB_ORIGIN } from "./helpers.js";
 
+export interface TestSession {
+  readonly cookie: string;
+  readonly principal: Principal;
+}
+
 export const authEnvironment = {
   BETTER_AUTH_URL: "http://localhost:3001",
   BETTER_AUTH_SECRET: "account-game-test-only-secret-for-real-auth-fixtures",
@@ -92,15 +97,20 @@ export class AccountGameHarness extends ApiHarness {
     return gameDetailsSchema.parse(response.json());
   }
 
-  async deleteAccount(
+  deleteAccount(api: TestApi, account: TestSession, payload: object = { confirm: true }) {
+    return this.postAsAccount(api, account, "/api/auth/delete-account", payload);
+  }
+
+  async postAsAccount(
     api: TestApi,
-    { cookie, principal }: { cookie: string; principal: Principal },
-    payload: object = { confirm: true },
+    { cookie, principal }: TestSession,
+    url: string,
+    payload: object,
   ) {
     if (principal.kind !== "account") throw new Error("Expected account");
     return api.app.inject({
       method: "POST",
-      url: "/api/auth/delete-account",
+      url,
       payload,
       remoteAddress: this.ip,
       headers: { origin: WEB_ORIGIN, cookie, "x-neurochess-expected-account": principal.userId },

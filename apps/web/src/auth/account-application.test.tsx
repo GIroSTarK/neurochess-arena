@@ -8,7 +8,7 @@ import { renderApp } from "../test/render-app";
 
 const session = {
   user: { id: GAME_ID, email: "private@example.com", emailVerified: true },
-  session: { expiresAt: "2027-10-01T00:00:00.000Z" },
+  session: { expiresAt: "2027-10-01T00:00:00.000Z", generation: "a".repeat(64) },
 };
 const profile = {
   username: "Player",
@@ -423,6 +423,32 @@ describe("account presentation", () => {
     expect(http.fetch.mock.calls.some(([url]) => requestPath(url).startsWith("/games"))).toBe(
       false,
     );
+    http.assertNoUnexpectedRequests();
+  });
+  it("keeps Arena keys on renewal and clears them on another sign-in to the same account", async () => {
+    let current = session;
+    const http = createHttpMock({
+      "GET /api/auth/get-session": () => jsonResponse(current),
+      "GET /profile": () => jsonResponse(profile),
+      "GET /games/unfinished": () => jsonResponse({ game: null }),
+      "GET /credentials": () => jsonResponse({ credentials: [] }),
+    });
+    vi.stubGlobal("fetch", http.fetch);
+    renderApp(
+      { apiBaseUrl: "http://localhost:3001", sandboxEnabled: false },
+      { initialEntries: ["/"] },
+    );
+    const key = (await screen.findAllByLabelText("API key", { exact: true }))[0]!;
+    await userEvent.type(key, "page-only-canary");
+    current = {
+      ...session,
+      session: { ...session.session, expiresAt: "2027-10-02T00:00:00.000Z" },
+    };
+    await act(async () => fireEvent(window, new Event("focus")));
+    expect(screen.getAllByLabelText("API key", { exact: true })[0]).toHaveValue("page-only-canary");
+    current = { ...session, session: { ...current.session, generation: "b".repeat(64) } };
+    await act(async () => fireEvent(window, new Event("focus")));
+    expect((await screen.findAllByLabelText("API key", { exact: true }))[0]).toHaveValue("");
     http.assertNoUnexpectedRequests();
   });
   it("removes account UI and keys after another tab changes the session, fencing a delayed discovery", async () => {

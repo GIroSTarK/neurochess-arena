@@ -45,12 +45,12 @@ describe("encrypted account credential management", () => {
         label: "Caller",
         apiKey: "caller-fixture-key-B456",
       });
-      const original = await harness.post(api, owner.cookie, "/credentials", ownerInput);
+      const original = await harness.postAsAccount(api, owner, "/credentials", ownerInput);
       expect(original.statusCode).toBe(201);
       const ownerMetadata = credentialMetadataSchema.parse(original.json());
-      const control = await harness.post(api, caller.cookie, "/credentials", input());
+      const control = await harness.postAsAccount(api, caller, "/credentials", input());
       expect(control.statusCode).toBe(201);
-      const shared = await harness.post(api, caller.cookie, "/credentials", callerInput);
+      const shared = await harness.postAsAccount(api, caller, "/credentials", callerInput);
       expect(shared.statusCode, shared.body).toBe(201);
       expect(credentialMetadataSchema.parse(shared.json())).toMatchObject({
         credentialId: ownerInput.credentialId,
@@ -58,7 +58,7 @@ describe("encrypted account credential management", () => {
         label: "Caller",
         maskedSuffix: "B456",
       });
-      const duplicate = await harness.post(api, caller.cookie, "/credentials", {
+      const duplicate = await harness.postAsAccount(api, caller, "/credentials", {
         ...callerInput,
         credentialId: ownerInput.credentialId,
         provider: "anthropic",
@@ -104,7 +104,7 @@ describe("encrypted account credential management", () => {
       const deleteInput =
         deletion === "revoke" ? { credentialId: callerInput.credentialId } : { confirm: true };
       expect(
-        (await harness.post(api, caller.cookie, `/credentials/${deletion}`, deleteInput))
+        (await harness.postAsAccount(api, caller, `/credentials/${deletion}`, deleteInput))
           .statusCode,
       ).toBe(200);
       expect(
@@ -113,26 +113,26 @@ describe("encrypted account credential management", () => {
         ),
       ).toEqual({ credentials: [ownerMetadata] });
       // The caller's outcome is identical whether the foreign record exists or has been revoked.
-      expect((await harness.post(api, caller.cookie, "/credentials", callerInput)).statusCode).toBe(
-        201,
-      );
+      expect(
+        (await harness.postAsAccount(api, caller, "/credentials", callerInput)).statusCode,
+      ).toBe(201);
       expect(
         (
-          await harness.post(api, caller.cookie, "/credentials/revoke", {
+          await harness.postAsAccount(api, caller, "/credentials/revoke", {
             credentialId: callerInput.credentialId,
           })
         ).statusCode,
       ).toBe(200);
       expect(
         (
-          await harness.post(api, owner.cookie, "/credentials/revoke", {
+          await harness.postAsAccount(api, owner, "/credentials/revoke", {
             credentialId: ownerInput.credentialId,
           })
         ).statusCode,
       ).toBe(200);
-      expect((await harness.post(api, caller.cookie, "/credentials", callerInput)).statusCode).toBe(
-        201,
-      );
+      expect(
+        (await harness.postAsAccount(api, caller, "/credentials", callerInput)).statusCode,
+      ).toBe(201);
     },
   );
 
@@ -141,8 +141,8 @@ describe("encrypted account credential management", () => {
     const account = await harness.account(api);
     const other = await harness.account(api);
     const body = input();
-    expect((await harness.post(api, account.cookie, "/credentials", body)).statusCode).toBe(201);
-    expect((await harness.post(api, other.cookie, "/credentials", input())).statusCode).toBe(201);
+    expect((await harness.postAsAccount(api, account, "/credentials", body)).statusCode).toBe(201);
+    expect((await harness.postAsAccount(api, other, "/credentials", input())).statusCode).toBe(201);
     const [stored] = await api.database.db
       .select()
       .from(providerCredentials)
@@ -194,7 +194,7 @@ describe("encrypted account credential management", () => {
     const api = await harness.createAuthenticatedApi();
     const account = await harness.account(api);
     const body = input();
-    expect((await harness.post(api, account.cookie, "/credentials", body)).statusCode).toBe(201);
+    expect((await harness.postAsAccount(api, account, "/credentials", body)).statusCode).toBe(201);
     await api.database.db
       .update(providerCredentials)
       .set({ ciphertext: "aa", keyId: "lost-key" })
@@ -202,7 +202,7 @@ describe("encrypted account credential management", () => {
     const disabled = await harness.createAuthenticatedApi({
       credentials: (database) => createCredentialService(createCredentialRepository(database)),
     });
-    const failed = await harness.post(disabled, account.cookie, "/credentials", input());
+    const failed = await harness.postAsAccount(disabled, account, "/credentials", input());
     expect(failed.statusCode).toBe(503);
     expect(failed.body).not.toContain("canary");
     const list = await disabled.app.inject({
@@ -213,13 +213,13 @@ describe("encrypted account credential management", () => {
     expect(credentialListResponseSchema.parse(list.json()).credentials).toHaveLength(1);
     expect(
       (
-        await harness.post(disabled, account.cookie, "/credentials/revoke", {
+        await harness.postAsAccount(disabled, account, "/credentials/revoke", {
           credentialId: body.credentialId,
         })
       ).statusCode,
     ).toBe(200);
     expect(
-      (await harness.post(disabled, account.cookie, "/credentials/clear", { confirm: true }))
+      (await harness.postAsAccount(disabled, account, "/credentials/clear", { confirm: true }))
         .statusCode,
     ).toBe(200);
     expect(
@@ -235,7 +235,7 @@ describe("encrypted account credential management", () => {
     const account = await harness.account(api);
     const otherSession = await account.anotherSession();
     const body = input();
-    expect((await harness.post(api, account.cookie, "/credentials", body)).statusCode).toBe(201);
+    expect((await harness.postAsAccount(api, account, "/credentials", body)).statusCode).toBe(201);
     const [stored] = await api.database.db
       .select()
       .from(providerCredentials)
@@ -244,8 +244,8 @@ describe("encrypted account credential management", () => {
       .insert(providerCredentials)
       .values(Array.from({ length: 98 }, () => ({ ...stored!, id: randomUUID() })));
     const results = await Promise.all([
-      harness.post(api, account.cookie, "/credentials", input()),
-      harness.post(api, otherSession.cookie, "/credentials", input()),
+      harness.postAsAccount(api, account, "/credentials", input()),
+      harness.postAsAccount(api, otherSession, "/credentials", input()),
     ]);
     expect(results.map((r) => r.statusCode).sort()).toEqual([201, 409]);
     expect(results.find((r) => r.statusCode === 409)!.json()).toMatchObject({
@@ -269,7 +269,7 @@ describe("encrypted account credential management", () => {
     const account = await harness.account(api);
     const second = await account.anotherSession();
     const body = input();
-    expect((await harness.post(api, account.cookie, "/credentials", body)).statusCode).toBe(201);
+    expect((await harness.postAsAccount(api, account, "/credentials", body)).statusCode).toBe(201);
     const repository = createCredentialRepository(api.database);
     let queued: ReturnType<typeof repository.clear> | undefined;
     async function waitForBlocker(
@@ -332,7 +332,7 @@ describe("encrypted account credential management", () => {
     const account = await harness.account(api, false);
     const second = await account.anotherSession();
     const body = input();
-    const saved = await harness.post(api, account.cookie, "/credentials", body);
+    const saved = await harness.postAsAccount(api, account, "/credentials", body);
     expect(saved.statusCode, saved.body).toBe(201);
     const metadata = credentialMetadataSchema.parse(saved.json());
     expect(metadata).toMatchObject({
@@ -356,9 +356,9 @@ describe("encrypted account credential management", () => {
       );
     }
     for (const apiKey of ["a", "1234", "12345678", "fixture-key-<x/>"]) {
-      const response = await harness.post(
+      const response = await harness.postAsAccount(
         api,
-        account.cookie,
+        account,
         "/credentials",
         input({ apiKey, label: "Work" }),
       );
@@ -373,7 +373,7 @@ describe("encrypted account credential management", () => {
     const b = await harness.account(api);
     const guest = await harness.guest(api);
     const body = input();
-    expect((await harness.post(api, a.cookie, "/credentials", body)).statusCode).toBe(201);
+    expect((await harness.postAsAccount(api, a, "/credentials", body)).statusCode).toBe(201);
     for (const cookie of ["", guest.cookie, "__Secure-neurochess.session_token=forged-canary"]) {
       expect((await api.app.inject({ url: "/credentials", headers: { cookie } })).statusCode).toBe(
         401,
@@ -383,7 +383,9 @@ describe("encrypted account credential management", () => {
         ["/credentials/revoke", { credentialId: body.credentialId }],
         ["/credentials/clear", { confirm: true }],
       ] as const) {
-        expect((await harness.post(api, cookie, url, payload)).statusCode).toBe(401);
+        expect((await harness.postAsAccount(api, { ...a, cookie }, url, payload)).statusCode).toBe(
+          401,
+        );
       }
     }
     expect(
@@ -391,13 +393,13 @@ describe("encrypted account credential management", () => {
     ).toEqual({ credentials: [] });
     expect(
       (
-        await harness.post(api, b.cookie, "/credentials/revoke", {
+        await harness.postAsAccount(api, b, "/credentials/revoke", {
           credentialId: body.credentialId,
         })
       ).statusCode,
     ).toBe(200);
     expect(
-      (await harness.post(api, b.cookie, "/credentials/clear", { confirm: true })).statusCode,
+      (await harness.postAsAccount(api, b, "/credentials/clear", { confirm: true })).statusCode,
     ).toBe(200);
     for (const method of ["GET", "POST"] as const) {
       const response = await api.app.inject({
@@ -422,7 +424,9 @@ describe("encrypted account credential management", () => {
     expect((await api.app.inject({ url: "/credentials", headers: { cookie } })).statusCode).toBe(
       401,
     );
-    expect((await harness.post(api, cookie, "/credentials", input())).statusCode).toBe(401);
+    expect(
+      (await harness.postAsAccount(api, { ...a, cookie }, "/credentials", input())).statusCode,
+    ).toBe(401);
   });
 
   it("rejects duplicate saves without overwriting and makes revoke/clear repeatable and scoped", async () => {
@@ -431,13 +435,13 @@ describe("encrypted account credential management", () => {
     const other = await harness.account(api);
     const body = input();
     const results = await Promise.all([
-      harness.post(api, account.cookie, "/credentials", body),
-      harness.post(api, account.cookie, "/credentials", body),
+      harness.postAsAccount(api, account, "/credentials", body),
+      harness.postAsAccount(api, account, "/credentials", body),
     ]);
     expect(results.map((r) => r.statusCode).sort()).toEqual([201, 409]);
     expect(
       (
-        await harness.post(api, account.cookie, "/credentials", {
+        await harness.postAsAccount(api, account, "/credentials", {
           ...body,
           apiKey: "replacement-canary-5678",
         })
@@ -448,12 +452,14 @@ describe("encrypted account credential management", () => {
     );
     expect(list.credentials).toHaveLength(1);
     expect(list.credentials[0]?.maskedSuffix).toBe("1234");
-    expect((await harness.post(api, account.cookie, "/credentials", input())).statusCode).toBe(201);
-    expect((await harness.post(api, other.cookie, "/credentials", input())).statusCode).toBe(201);
+    expect((await harness.postAsAccount(api, account, "/credentials", input())).statusCode).toBe(
+      201,
+    );
+    expect((await harness.postAsAccount(api, other, "/credentials", input())).statusCode).toBe(201);
     for (let i = 0; i < 2; i++) {
       expect(
         (
-          await harness.post(api, account.cookie, "/credentials/revoke", {
+          await harness.postAsAccount(api, account, "/credentials/revoke", {
             credentialId: body.credentialId,
           })
         ).json(),
@@ -461,7 +467,7 @@ describe("encrypted account credential management", () => {
     }
     for (let i = 0; i < 2; i++) {
       expect(
-        (await harness.post(api, account.cookie, "/credentials/clear", { confirm: true })).json(),
+        (await harness.postAsAccount(api, account, "/credentials/clear", { confirm: true })).json(),
       ).toEqual({ status: "deleted" });
     }
     expect(
@@ -481,9 +487,9 @@ describe("encrypted account credential management", () => {
     const second = await account.anotherSession();
     for (const saveFirst of [true, false]) {
       const body = input();
-      const save = () => harness.post(otherApi, second.cookie, "/credentials", body);
+      const save = () => harness.postAsAccount(otherApi, second, "/credentials", body);
       const clear = () =>
-        harness.post(api, account.cookie, "/credentials/clear", { confirm: true });
+        harness.postAsAccount(api, account, "/credentials/clear", { confirm: true });
       const operations: ReturnType<typeof save>[] = [];
       await api.database.db.transaction(async (tx) => {
         const result = await tx.execute<{ pid: number }>(sql`select pg_backend_pid() as pid`);
@@ -551,16 +557,16 @@ describe("encrypted account credential management", () => {
       { label: "fixture-secret-canary-1234" },
       { apiKey: "oversized-canary".repeat(3000) },
     ]) {
-      const response = await harness.post(api, account.cookie, "/credentials", input(changes));
+      const response = await harness.postAsAccount(api, account, "/credentials", input(changes));
       expect(response.statusCode).toBe(400);
       expect(response.body).not.toContain("canary");
     }
-    expect((await harness.post(api, account.cookie, "/credentials/clear", {})).statusCode).toBe(
+    expect((await harness.postAsAccount(api, account, "/credentials/clear", {})).statusCode).toBe(
       400,
     );
     expect(
       (
-        await harness.post(api, account.cookie, "/credentials/revoke", {
+        await harness.postAsAccount(api, account, "/credentials/revoke", {
           credentialId: "key-canary",
         })
       ).statusCode,

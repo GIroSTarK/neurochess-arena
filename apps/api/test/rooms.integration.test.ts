@@ -189,8 +189,12 @@ describe("private room HTTP admission", () => {
       invitation: null,
     });
     expect(
-      (await harness.post(api, owner.cookie, `/games/${gameId}/delete`, { gameId, confirm: true }))
-        .statusCode,
+      (
+        await harness.postAsAccount(api, owner, `/games/${gameId}/delete`, {
+          gameId,
+          confirm: true,
+        })
+      ).statusCode,
     ).toBe(200);
     expect(await api.repository.read((reader) => reader.getGame(gameId))).toBeUndefined();
     const retry = await harness.post(api, owner.cookie, "/rooms", payload);
@@ -331,7 +335,7 @@ describe("private room HTTP admission", () => {
       if (kind === "account") {
         expect(
           (
-            await harness.post(api, opponent.cookie, `/games/${gameId}/delete`, {
+            await harness.postAsAccount(api, opponent, `/games/${gameId}/delete`, {
               gameId,
               confirm: true,
             })

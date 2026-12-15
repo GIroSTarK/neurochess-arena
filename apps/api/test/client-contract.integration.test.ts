@@ -20,6 +20,8 @@ import {
   roomErrorResponseSchema,
   roomViewSchema,
 } from "@neurochess/contracts";
+import { gameSlots } from "@neurochess/database";
+import { eq } from "drizzle-orm";
 import type { LightMyRequestResponse } from "fastify";
 import { afterEach, describe, expect, it } from "vitest";
 import type { z } from "zod";
@@ -36,6 +38,7 @@ import {
 import { aiMatch, control, output, turnCommand } from "./ai-turn-helpers.js";
 import { analysisSample } from "./analysis-helpers.js";
 import { command, WEB_ORIGIN } from "./helpers.js";
+import { terminalGame } from "./history-deletion-helpers.js";
 import { createScriptedAdapter } from "./providers/scripted-adapter.js";
 import { turnCatalog } from "./providers/turn-catalog.js";
 import { RoomSocketHarness } from "./room-socket-helpers.js";
@@ -68,14 +71,108 @@ function failure(
 }
 
 describe("current browser HTTP and WebSocket contracts", () => {
+  it("requires the observed account before changing history or saved credentials", async () => {
+    const api = await harness.createAuthenticatedApi();
+    const original = await harness.account(api);
+    const replacement = await harness.account(api);
+    const { gameId } = await terminalGame(harness, api, replacement);
+    const credential = {
+      credentialId: randomUUID(),
+      label: "Retained",
+      provider: "openai",
+      apiKey: "fixture-only-1234",
+      save: true,
+    };
+    const post = (url: string, payload: object, expected?: string) =>
+      api.app.inject({
+        method: "POST",
+        url,
+        payload,
+        headers: {
+          origin: WEB_ORIGIN,
+          cookie: replacement.cookie,
+          ...(expected === undefined ? {} : { "x-neurochess-expected-account": expected }),
+        },
+      });
+    const saved = body(
+      await post("/credentials", credential, replacement.principal.userId),
+      201,
+      credentialMetadataSchema,
+    );
+    for (const [url, payload] of [
+      ["/games/history/clear", { confirm: true }],
+      [`/games/${gameId}/delete`, { gameId, confirm: true }],
+      ["/credentials", { ...credential, credentialId: randomUUID() }],
+      ["/credentials/revoke", { credentialId: credential.credentialId }],
+      ["/credentials/clear", { confirm: true }],
+    ] as const) {
+      const credentials = url.startsWith("/credentials");
+      const schema = credentials ? credentialErrorResponseSchema : gameErrorResponseSchema;
+      for (const expected of [undefined, "guest", "invalid"]) {
+        const response = await post(url, payload, expected);
+        expect(response.statusCode, url).toBe(400);
+        expect(schema.parse(response.json()).code).toBe(
+          credentials ? "CREDENTIAL_INVALID_REQUEST" : "INVALID_REQUEST",
+        );
+      }
+      const stale = await post(url, payload, original.principal.userId);
+      expect(stale.statusCode, url).toBe(401);
+      expect(schema.parse(stale.json()).code).toBe(
+        credentials ? "CREDENTIAL_UNAUTHORIZED" : "UNAUTHORIZED",
+      );
+    }
+    expect(
+      body(
+        await harness.get(api, replacement.cookie, "/credentials"),
+        200,
+        credentialListResponseSchema,
+      ),
+    ).toEqual({ credentials: [saved] });
+    expect(
+      body(
+        await harness.get(api, replacement.cookie, "/games/history"),
+        200,
+        gameHistoryResponseSchema,
+      ).games,
+    ).toMatchObject([{ gameId }]);
+  });
+
+  it("separates sign-ins to one account and never accepts a generation as authority", async () => {
+    const api = await harness.createAuthenticatedApi();
+    const account = await harness.account(api);
+    const other = await account.anotherSession();
+    const read = async (cookie: string) =>
+      body(await harness.get(api, cookie, "/api/auth/get-session"), 200, authSessionResponseSchema);
+    const first = await read(account.cookie);
+    const second = await read(other.cookie);
+    expect(first?.session.generation).toBeTruthy();
+    expect(second?.session.generation).not.toBe(first?.session.generation);
+    expect((await harness.post(api, account.cookie, "/api/auth/sign-out", {})).statusCode).toBe(
+      200,
+    );
+    expect(await read(account.cookie)).toBeNull();
+    const forged = `${account.cookie.split("=")[0]!}=${second!.session.generation}`;
+    for (const cookie of [account.cookie, forged]) {
+      const denied = await harness.postAsAccount(
+        api,
+        { ...account, cookie },
+        "/games/history/clear",
+        { confirm: true },
+      );
+      expect(denied.statusCode).toBe(401);
+    }
+    expect(await read(other.cookie)).toEqual(second);
+  });
+
   it("projects the signed-in identity and saved key metadata and fences a stale tab", async () => {
     const api = await harness.createAuthenticatedApi();
     const { cookie, email, principal } = await harness.account(api);
     const session = "/api/auth/get-session";
     expect(body(await harness.get(api, "", session), 200, authSessionResponseSchema)).toBeNull();
-    expect(body(await harness.get(api, cookie, session), 200, authSessionResponseSchema)).toEqual({
+    const signedIn = body(await harness.get(api, cookie, session), 200, authSessionResponseSchema);
+    expect(signedIn).toEqual({
       user: { id: principal.userId, email, emailVerified: true },
-      session: { expiresAt: anyString },
+      session: { expiresAt: anyString, generation: anyString },
     });
     const stale = await api.app.inject({
       method: "POST",
@@ -87,7 +184,7 @@ describe("current browser HTTP and WebSocket contracts", () => {
 
     const credentialId = randomUUID();
     const saved = body(
-      await harness.post(api, cookie, "/credentials", {
+      await harness.postAsAccount(api, { cookie, principal }, "/credentials", {
         credentialId,
         label: "Fixture",
         provider: "openai",
@@ -309,6 +406,44 @@ describe("current browser HTTP and WebSocket contracts", () => {
       gameSnapshotSchema,
     );
     expect(moved).toMatchObject({ version: 1, turn: "black", moves: [{ uci: "e2e4" }] });
+  });
+
+  it("denies a mixed invalid session before seating the guest and admits the same guest once resolved", async () => {
+    const { api, room, invitation } = await harness.room();
+    const { gameId } = room.snapshot;
+    const guest = await harness.guest(api);
+    const commandId = randomUUID();
+    const headers = {
+      origin: WEB_ORIGIN,
+      "x-neurochess-identity": "guest",
+      "x-neurochess-expected-account": "guest",
+    };
+    const join = (cookie: string) =>
+      api.app.inject({
+        method: "POST",
+        url: "/rooms/join",
+        headers: { ...headers, cookie },
+        payload: { invitation, commandId },
+      });
+    for (const name of ["neurochess.session_token", "__Secure-neurochess.session_token"]) {
+      const cookie = `${name}=invalid; ${guest.cookie}`;
+      const denied = await join(cookie);
+      failure(denied, 401, failures.unauthorized, roomErrorResponseSchema);
+      expect(denied.headers["set-cookie"]).toBeUndefined();
+      expect(await harness.rejectedUpgrade(api, cookie)).toBe(401);
+    }
+    expect(await api.database.db.$count(gameSlots, eq(gameSlots.guestSessionId, guest.id))).toBe(0);
+    const resolution = await harness.post(api, "", "/rooms/invitations/resolve", { invitation });
+    expect(resolution.json()).toEqual({ status: "joinable" });
+    const joined = body(await join(guest.cookie), 200, roomViewSchema);
+    const socket = await harness.connect(api, guest.cookie);
+    socket.subscribe(gameId, "guest");
+    expect((await socket.next("snapshot")).room).toEqual(joined);
+    const stale = await api.app.inject({
+      url: `/rooms/${gameId}`,
+      headers: { ...headers, cookie: `neurochess.session_token=invalid; ${guest.cookie}` },
+    });
+    failure(stale, 401, failures.unauthorized, roomErrorResponseSchema);
   });
 
   it("matches the guest's private room frame to HTTP and denies a third identity", async () => {

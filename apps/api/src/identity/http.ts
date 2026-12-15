@@ -10,19 +10,41 @@ import { enforcePrincipalLimit } from "../limits/http.js";
 
 import type { Principal } from "./principal.js";
 
+export async function requestAccount(
+  auth: AccountAuth | undefined,
+  request: FastifyRequest,
+  allowStaleCookie = false,
+) {
+  const account = await auth?.resolve(
+    new Headers(request.headers.cookie ? { cookie: request.headers.cookie } : {}),
+  );
+  if (
+    !account &&
+    !allowStaleCookie &&
+    (Object.hasOwn(request.cookies, `__Secure-${AUTH_COOKIE_PREFIX}.session_token`) ||
+      Object.hasOwn(request.cookies, `${AUTH_COOKIE_PREFIX}.session_token`))
+  ) {
+    throw new GameRequestError("UNAUTHORIZED");
+  }
+  return account;
+}
+
 export async function publicPrincipalFor(
   options: { auth?: AccountAuth; guests: GuestService },
   request: FastifyRequest,
   reply: FastifyReply,
-  accountOnly = false,
+  access: "public" | "account" | "room" = "public",
 ): Promise<Principal> {
   const intent = gameIdentityIntentSchema.safeParse(request.headers["x-neurochess-identity"]);
   const expected = expectedAccountSchema.safeParse(
     request.headers["x-neurochess-expected-account"],
   );
   if (!intent.success || !expected.success) throw new GameRequestError("INVALID_REQUEST");
-  const account = await options.auth?.resolve(
-    new Headers(request.headers.cookie ? { cookie: request.headers.cookie } : {}),
+  // A room admission must also pass the cookie-only WebSocket handshake.
+  const account = await requestAccount(
+    options.auth,
+    request,
+    access === "public" && intent.data === "guest",
   );
   // This assertion can only deny authority derived from the cookie, never grant it.
   if (expected.data !== undefined && expected.data !== (account?.userId ?? "guest")) {
@@ -32,13 +54,7 @@ export async function publicPrincipalFor(
     enforcePrincipalLimit(request, account);
     return account;
   }
-  if (accountOnly) throw new GameRequestError("UNAUTHORIZED");
-  const hasAccountCookie = Object.keys(request.cookies).some(
-    (name) =>
-      name === `__Secure-${AUTH_COOKIE_PREFIX}.session_token` ||
-      name === `${AUTH_COOKIE_PREFIX}.session_token`,
-  );
-  if (intent.data === "account" || (hasAccountCookie && intent.data !== "guest")) {
+  if (access === "account" || intent.data === "account") {
     throw new GameRequestError("UNAUTHORIZED");
   }
   return authenticateGuestRequest(options.guests, request, reply);

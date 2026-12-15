@@ -88,7 +88,7 @@ it("reconciles deletions and superseded passwords while preserving the surviving
     const credentialId = randomUUID();
     expect(
       (
-        await harness.post(api, peer.cookie, "/credentials", {
+        await harness.postAsAccount(api, peer, "/credentials", {
           credentialId,
           provider: "openai",
           label: "Fixture",

@@ -1,9 +1,7 @@
 import {
   createRoomRequestSchema,
-  type GameErrorCode,
   guestSessionResponseSchema,
   roomCreationOperationSchema,
-  type RoomErrorCode,
   roomErrorResponseSchema,
   roomIssuedResponseSchema,
   roomJoinRequestSchema,
@@ -14,20 +12,12 @@ import {
 } from "@neurochess/contracts";
 import type { z } from "zod";
 
-import type { ApiFailureKind } from "./failures";
+import { RoomFailure } from "./failures";
 import { snapshotFor } from "./game-validation";
 import { apiOrigin, createHttpRequest, validated as validate } from "./http";
 import type { PublicIdentity } from "./identity";
 
-export class RoomFailure extends Error {
-  constructor(
-    readonly kind: ApiFailureKind,
-    readonly code?: GameErrorCode | RoomErrorCode,
-  ) {
-    super(kind);
-    this.name = "RoomFailure";
-  }
-}
+export { RoomFailure } from "./failures";
 
 function validated<T>(schema: z.ZodType<T>, value: unknown) {
   return validate(schema, value, () => new RoomFailure("malformed"));

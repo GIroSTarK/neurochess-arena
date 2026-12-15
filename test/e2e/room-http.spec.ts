@@ -134,18 +134,36 @@ test("two browser identities complete a private HTTP room with a Black owner and
   expect((await guestContext.cookies()).some((cookie) => cookie.name.includes("guest"))).toBe(
     false,
   );
-  expect((await post(guest, "/guest-session", {})).status).toBe(200);
+  const headers = {
+    origin: WEB_ORIGIN,
+    "x-neurochess-identity": "guest",
+    "x-neurochess-expected-account": "guest",
+  };
+  const stale = "neurochess.session_token";
+  await guestContext.addCookies([
+    { name: stale, value: "invalid", url: API_ORIGIN, httpOnly: true, secure: true },
+  ]);
+  expect(
+    (await guest.request.post(API_ORIGIN + "/guest-session", { headers, data: {} })).status(),
+  ).toBe(200);
   const join = { invitation, commandId: randomUUID() };
-  const admitted = await post(guest, "/rooms/join", join);
-  expect(admitted.status).toBe(200);
-  let snapshot = roomViewSchema.parse(admitted.body).snapshot;
+  const tryJoin = () => guest.request.post(API_ORIGIN + "/rooms/join", { headers, data: join });
+  expect((await tryJoin()).status()).toBe(401);
+  expect((await post(guest, "/rooms/invitations/resolve", { invitation })).body).toEqual({
+    status: "joinable",
+  });
+  await guestContext.clearCookies({ name: stale });
+  const response = await tryJoin();
+  expect(response.status()).toBe(200);
+  const admitted = roomViewSchema.parse(await response.json());
+  let snapshot = admitted.snapshot;
   const guestSocket = await subscribe(guest, gameId);
   expect((await socketRoom(ownerSocket, 1)).viewer).toEqual({ color: "black", isOwner: true });
   expect((await socketRoom(guestSocket, 1)).capabilities).toMatchObject({
     canMove: true,
     canClose: false,
   });
-  expect((await post(guest, "/rooms/join", join)).body).toEqual(admitted.body);
+  expect((await post(guest, "/rooms/join", join)).body).toEqual(admitted);
   expect(
     roomIssuedResponseSchema.parse((await post(page, "/rooms", creation)).body).invitation,
   ).toBeNull();

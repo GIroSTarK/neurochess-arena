@@ -1,4 +1,5 @@
 import {
+  gameErrorCodeSchema,
   gameErrorResponseSchema,
   gameParamsSchema,
   gamePgnResponseSchema,
@@ -6,6 +7,7 @@ import {
   gameSnapshotSchema,
   lifecycleCommandSchema,
   moveCommandSchema,
+  roomErrorResponseSchema,
   roomInvitationRequestSchema,
   roomIssuedResponseSchema,
   type RoomView,
@@ -13,7 +15,7 @@ import {
 } from "@neurochess/contracts";
 import type { z } from "zod";
 
-import { ApiFailure } from "./failures";
+import { ApiFailure, RoomFailure } from "./failures";
 import type { GameCommandApi } from "./game-command-api";
 import { pgnFor, replayFor, snapshotFor } from "./game-validation";
 import { apiOrigin, createHttpRequest, validated } from "./http";
@@ -39,38 +41,47 @@ export function createRoomGameApi(
 ): RoomGameApi {
   const input = <T>(schema: z.ZodType<T>, value: unknown) =>
     validated(schema, value, () => new ApiFailure("malformed"));
-  const request = createHttpRequest({
-    baseUrl: apiOrigin(baseUrl, () => new ApiFailure("malformed")),
-    ...(fetcher ? { fetch: fetcher } : {}),
-    signal: identity.signal,
-    headers: {
-      "x-neurochess-identity": identity.intent,
-      ...(identity.expectedAccount
-        ? { "x-neurochess-expected-account": identity.expectedAccount }
-        : {}),
-    },
-    beforeRequest: () => identity.verify(),
-    afterResponse: () => identity.verify(),
-    errors: {
-      schema: gameErrorResponseSchema,
-      failure: (kind) => new ApiFailure(kind),
-      isFailure: (error): error is ApiFailure => error instanceof ApiFailure,
-      fromResponse(error, gameId: string | undefined) {
-        if (error.code === "UNAUTHORIZED" || error.code === "PROFILE_REQUIRED") identity.lost?.();
-        return new ApiFailure(
-          "api",
-          error.code,
-          error.code === "GAME_CONFLICT" ? snapshotFor(error.currentSnapshot, gameId) : undefined,
-        );
+  const base = apiOrigin(baseUrl, () => new ApiFailure("malformed"));
+  const requestFor = (schema: z.ZodType<z.infer<typeof roomErrorResponseSchema>>) =>
+    createHttpRequest({
+      baseUrl: base,
+      ...(fetcher ? { fetch: fetcher } : {}),
+      signal: identity.signal,
+      headers: {
+        "x-neurochess-identity": identity.intent,
+        ...(identity.expectedAccount
+          ? { "x-neurochess-expected-account": identity.expectedAccount }
+          : {}),
       },
-    },
-  });
+      beforeRequest: () => identity.verify(),
+      afterResponse: () => identity.verify(),
+      errors: {
+        schema,
+        failure: (kind) => new ApiFailure(kind),
+        isFailure: (error): error is ApiFailure | RoomFailure =>
+          error instanceof ApiFailure || error instanceof RoomFailure,
+        fromResponse(error, gameId: string | undefined) {
+          const code = gameErrorCodeSchema.safeParse(error.code);
+          if (!code.success) return new RoomFailure("api", error.code);
+          if (error.code === "UNAUTHORIZED" || error.code === "PROFILE_REQUIRED") identity.lost?.();
+          return new ApiFailure(
+            "api",
+            code.data,
+            error.code === "GAME_CONFLICT" ? snapshotFor(error.currentSnapshot, gameId) : undefined,
+          );
+        },
+      },
+    });
+  const request = requestFor(gameErrorResponseSchema);
+  const roomRequest = requestFor(roomErrorResponseSchema);
   const id = (gameId: string) => input(gameParamsSchema, { gameId }).gameId.toLowerCase();
   return {
     async read(gameId, signal) {
       const key = id(gameId);
       return roomViewFor(
-        await request(`/rooms/${key}`, roomViewSchema, signal, undefined, { errorContext: key }),
+        await roomRequest(`/rooms/${key}`, roomViewSchema, signal, undefined, {
+          errorContext: key,
+        }),
         key,
       );
     },
@@ -105,7 +116,7 @@ export function createRoomGameApi(
     },
     async invitation(command, signal) {
       const key = id(command.gameId);
-      const issued = await request(
+      const issued = await roomRequest(
         `/rooms/${key}/invitation`,
         roomIssuedResponseSchema,
         signal,

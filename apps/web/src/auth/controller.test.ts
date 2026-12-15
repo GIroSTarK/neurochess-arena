@@ -7,7 +7,7 @@ import { AccountController } from "./controller";
 
 const session = (id = "00000000-0000-4000-8000-000000000001"): AuthSessionResponse => ({
   user: { id, email: "private@example.com", emailVerified: true },
-  session: { expiresAt: "2027-10-01T00:00:00.000Z" },
+  session: { expiresAt: "2027-10-01T00:00:00.000Z", generation: "a".repeat(64) },
 });
 const profile: ProfileResponse = {
   username: "Player",
@@ -230,13 +230,28 @@ describe("page account identity", () => {
     await first;
     expect(controller.getSnapshot().profile?.username).toBe("NewPlayer");
   });
-  it("invalidates even another session for the same account and requires onboarding equally", async () => {
+  it("keeps the game lifetime and latest expiry when renewal overlaps profile confirmation", async () => {
+    const { api, controller } = fixture();
+    await controller.refresh();
+    const identity = controller.identity();
+    const { revision } = controller.getSnapshot();
+    const renewed = {
+      ...session()!,
+      session: { ...session()!.session, expiresAt: "2027-10-02T00:00:00.000Z" },
+    };
+    vi.mocked(api.session).mockResolvedValueOnce(session()).mockResolvedValue(renewed);
+    await controller.refresh();
+    expect(controller.getSnapshot()).toMatchObject({ session: renewed, revision });
+    expect(identity.signal.aborted).toBe(false);
+    await expect(identity.verify()).resolves.toBeUndefined();
+  });
+  it("invalidates a new session for the same account even with identical expiry", async () => {
     const { api, controller } = fixture();
     await controller.refresh();
     const identity = controller.identity();
     vi.mocked(api.session).mockResolvedValue({
       ...session()!,
-      session: { expiresAt: "2027-10-02T00:00:00.000Z" },
+      session: { ...session()!.session, generation: "b".repeat(64) },
     });
     vi.mocked(api.profile).mockResolvedValue({
       username: null,

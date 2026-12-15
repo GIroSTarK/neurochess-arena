@@ -10,7 +10,7 @@ export const roomSession = {
     email: "room@example.com",
     emailVerified: true,
   },
-  session: { expiresAt: "2027-10-01T00:00:00.000Z" },
+  session: { expiresAt: "2027-10-01T00:00:00.000Z", generation: "a".repeat(64) },
 };
 export const roomProfile = {
   username: "RoomPlayer",

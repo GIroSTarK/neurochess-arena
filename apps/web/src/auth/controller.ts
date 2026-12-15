@@ -39,7 +39,7 @@ function rememberIntent(account: boolean) {
   }
 }
 const sessionKey = (session: AuthSessionResponse) =>
-  session ? `${session.user.id}:${session.session.expiresAt}` : "guest";
+  session ? `${session.user.id}:${session.session.generation}` : "guest";
 
 export class AccountController {
   private state: AccountState = {
@@ -203,7 +203,7 @@ export class AccountController {
           continue;
         }
         this.resolvedKey = key;
-        this.publish({ phase: "account", session, profile, issue: null });
+        this.publish({ phase: "account", session: confirmation, profile, issue: null });
         return;
       } catch (error) {
         if (cancelled()) return;

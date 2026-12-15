@@ -5,7 +5,7 @@ import { and, eq } from "drizzle-orm";
 
 import { integrationDatabase } from "../database";
 
-import { createAccount } from "./account-helpers";
+import { accountWriteHeaders, createAccount } from "./account-helpers";
 import { configureCredential, saveCredential, startCredentialGame } from "./credential-helpers";
 import { observeCredentialPrivacy } from "./credential-privacy";
 import { expectDialogPlacement } from "./dialog-layout";
@@ -393,7 +393,7 @@ for (const failure of ["deleted", "undecryptable", "rejected"] as const) {
       expect(
         (
           await page.request.post(API_ORIGIN + "/credentials/revoke", {
-            headers: { origin: WEB_ORIGIN },
+            headers: await accountWriteHeaders(page.request),
             data: { credentialId: saved.credentialId },
           })
         ).ok(),

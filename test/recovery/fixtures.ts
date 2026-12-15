@@ -23,7 +23,7 @@ export async function fixtures(harness: RoomSocketHarness, api: TestApi) {
   const providerKey = `synthetic-recovery-${randomUUID()}`;
   expect(
     (
-      await harness.post(api, owner.cookie, "/credentials", {
+      await harness.postAsAccount(api, owner, "/credentials", {
         credentialId,
         provider: "openai",
         label: "Restore fixture",
@@ -109,7 +109,7 @@ export async function fixtures(harness: RoomSocketHarness, api: TestApi) {
   }
   expect(
     (
-      await harness.post(api, owner.cookie, `/games/${shared.gameId}/delete`, {
+      await harness.postAsAccount(api, owner, `/games/${shared.gameId}/delete`, {
         gameId: shared.gameId,
         confirm: true,
       })

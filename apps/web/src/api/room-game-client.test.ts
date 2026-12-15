@@ -14,6 +14,29 @@ import { INVITATION, joinedRoom, roomSession, waitingRoom } from "../test/rooms"
 import { createRoomGameApi } from "./room-game-client";
 
 describe("room gameplay HTTP boundary", () => {
+  it("recognizes unverified accounts only on room reads and invitation writes", async () => {
+    const api = createRoomGameApi(
+      "https://api.example.test",
+      {
+        intent: "account",
+        expectedAccount: roomSession.user.id,
+        signal: new AbortController().signal,
+        verify: async () => undefined,
+      },
+      async () => errorResponse("ROOM_ACCOUNT_UNVERIFIED", 403),
+    );
+    const signal = new AbortController().signal;
+    const command = { gameId: GAME_ID, commandId: OTHER_GAME_ID, expectedVersion: 0 };
+    const denied = { kind: "api", code: "ROOM_ACCOUNT_UNVERIFIED" };
+    await expect(api.read(GAME_ID, signal)).rejects.toMatchObject(denied);
+    await expect(api.invitation({ ...command, action: "replace" }, signal)).rejects.toMatchObject(
+      denied,
+    );
+    await expect(api.lifecycle({ ...command, action: "abort" }, signal)).rejects.toMatchObject({
+      kind: "malformed",
+    });
+  });
+
   it("uses the versioned abort command for owner closure and validates its room identity", async () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse(waitingRoom().snapshot));
     const api = createRoomGameApi(

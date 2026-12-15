@@ -1,4 +1,5 @@
 import {
+  accountWriteHeadersSchema,
   credentialClearRequestSchema,
   credentialDeletedResponseSchema,
   type CredentialErrorCode,
@@ -102,6 +103,7 @@ export async function registerCredentialRoutes(
       bodyLimit: 16384,
       schema: {
         querystring: emptyQuerySchema,
+        headers: accountWriteHeadersSchema,
         body: credentialSaveRequestSchema,
         response: { 201: credentialMetadataSchema, ...errors },
       },
@@ -118,6 +120,7 @@ export async function registerCredentialRoutes(
       {
         bodyLimit: 1024,
         schema: {
+          headers: accountWriteHeadersSchema,
           querystring: emptyQuerySchema,
           body,
           response: { 200: credentialDeletedResponseSchema, ...errors },

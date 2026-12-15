@@ -97,8 +97,8 @@ it.each([
         action === "account"
           ? harness.deleteAccount(api, owner)
           : action === "clear"
-            ? harness.post(api, owner.cookie, "/games/history/clear", { confirm: true })
-            : harness.post(api, owner.cookie, `/games/${snapshot.gameId}/delete`, {
+            ? harness.postAsAccount(api, owner, "/games/history/clear", { confirm: true })
+            : harness.postAsAccount(api, owner, `/games/${snapshot.gameId}/delete`, {
                 gameId: snapshot.gameId,
                 confirm: true,
               });
@@ -139,7 +139,7 @@ it("deletion erases an upload that commits first without taking the peer account
         samples: [analysisSample(snapshot)],
       });
       await blocked(api, pid);
-      deleting = harness.post(api, owner.cookie, `/games/${snapshot.gameId}/delete`, {
+      deleting = harness.postAsAccount(api, owner, `/games/${snapshot.gameId}/delete`, {
         gameId: snapshot.gameId,
         confirm: true,
       });
@@ -260,7 +260,7 @@ it("allows an in-flight consistent read but denies new reads after deletion comm
   try {
     expect(
       (
-        await harness.post(api, owner.cookie, `/games/${snapshot.gameId}/delete`, {
+        await harness.postAsAccount(api, owner, `/games/${snapshot.gameId}/delete`, {
           gameId: snapshot.gameId,
           confirm: true,
         })

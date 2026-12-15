@@ -159,16 +159,16 @@ it("recovers a private populated database and separate secrets, then reconciles 
     // These requests deliberately postdate the recovery point and must be reapplied to the restored copy.
     expect(
       (
-        await sourceHarness.post(source, fixture.owner.cookie, "/credentials/revoke", {
+        await sourceHarness.postAsAccount(source, fixture.owner, "/credentials/revoke", {
           credentialId: fixture.credentialId,
         })
       ).statusCode,
     ).toBe(200);
     expect(
       (
-        await sourceHarness.post(
+        await sourceHarness.postAsAccount(
           source,
-          fixture.owner.cookie,
+          fixture.owner,
           `/games/${fixture.solo.gameId}/delete`,
           { gameId: fixture.solo.gameId, confirm: true },
         )
@@ -321,7 +321,7 @@ it("recovers a private populated database and separate secrets, then reconciles 
     }
     expect(
       (
-        await targetHarness.post(restored, fixture.owner.cookie, "/credentials/revoke", {
+        await targetHarness.postAsAccount(restored, fixture.owner, "/credentials/revoke", {
           credentialId: fixture.credentialId,
         })
       ).statusCode,
@@ -329,9 +329,9 @@ it("recovers a private populated database and separate secrets, then reconciles 
     expect(await restored.database.db.$count(providerCredentials)).toBe(0);
     expect(
       (
-        await targetHarness.post(
+        await targetHarness.postAsAccount(
           restored,
-          fixture.owner.cookie,
+          fixture.owner,
           `/games/${fixture.solo.gameId}/delete`,
           { gameId: fixture.solo.gameId, confirm: true },
         )

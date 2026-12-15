@@ -165,7 +165,7 @@ it.each([true, false])(
         );
       };
       const clear = () => {
-        clearing = harness.post(api, owner.cookie, "/games/history/clear", { confirm: true });
+        clearing = harness.postAsAccount(api, owner, "/games/history/clear", { confirm: true });
       };
       (mateFirst ? mate : clear)();
       await blocked(api, pid);

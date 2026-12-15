@@ -307,7 +307,7 @@ describe("Data router integration", () => {
       "GET /api/auth/get-session": () =>
         jsonResponse({
           user: { id: OTHER_GAME_ID, email: "player@example.com", emailVerified: true },
-          session: { expiresAt: "2027-10-01T00:00:00.000Z" },
+          session: { expiresAt: "2027-10-01T00:00:00.000Z", generation: "a".repeat(64) },
         }),
       "GET /profile": () =>
         jsonResponse({
@@ -369,7 +369,7 @@ describe("Data router integration", () => {
     let signedIn = false;
     const session = {
       user: { id: OTHER_GAME_ID, email: "player@example.com", emailVerified: true },
-      session: { expiresAt: "2027-10-01T00:00:00.000Z" },
+      session: { expiresAt: "2027-10-01T00:00:00.000Z", generation: "a".repeat(64) },
     };
     http = createHttpMock({
       "GET /api/auth/get-session": () => jsonResponse(signedIn ? session : null),

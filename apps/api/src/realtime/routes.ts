@@ -2,10 +2,10 @@ import websocket from "@fastify/websocket";
 import { emptyQuerySchema } from "@neurochess/contracts";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 
-import { AUTH_COOKIE_PREFIX } from "../auth/constants.js";
 import type { AccountAuth } from "../auth/service.js";
 import { GameRequestError } from "../games/errors.js";
 import { GUEST_COOKIE_NAME, type GuestService } from "../guests/service.js";
+import { requestAccount } from "../identity/http.js";
 import type { Principal } from "../identity/principal.js";
 import { enforcePrincipalLimit, handleRateLimitError, sendRateLimit } from "../limits/http.js";
 import { clientIp, ipBudgetKey } from "../limits/proxy.js";
@@ -81,15 +81,7 @@ export async function registerRoomRealtime(app: FastifyInstance, options: RoomRe
       },
       preValidation: async (request, reply) => {
         try {
-          const account = await options.auth?.resolve(
-            new Headers(request.headers.cookie ? { cookie: request.headers.cookie } : {}),
-          );
-          const hasAccountCookie = Object.keys(request.cookies).some(
-            (name) =>
-              name === `${AUTH_COOKIE_PREFIX}.session_token` ||
-              name === `__Secure-${AUTH_COOKIE_PREFIX}.session_token`,
-          );
-          if (!account && hasAccountCookie) throw new GameRequestError("UNAUTHORIZED");
+          const account = await requestAccount(options.auth, request);
           const principal =
             account ??
             (await options.guests.authenticate(request.cookies[GUEST_COOKIE_NAME])).principal;

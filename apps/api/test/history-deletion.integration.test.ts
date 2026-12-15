@@ -32,7 +32,12 @@ describe("scoped terminal history deletion", () => {
       expect(Object.values(before).every((rows) => rows.length > 0)).toBe(true);
       const id = operation === "individual" ? stopped.gameId : undefined;
       for (let attempt = 0; attempt < 2; attempt++) {
-        const response = await harness.post(api, owner.cookie, deletionPath(id), deletionBody(id));
+        const response = await harness.postAsAccount(
+          api,
+          owner,
+          deletionPath(id),
+          deletionBody(id),
+        );
         expect(response.statusCode, response.body).toBe(200);
         expect(response.json()).toEqual({ status: "deleted" });
         expect(response.headers["cache-control"]).toBe("no-store");
@@ -84,7 +89,7 @@ describe("scoped terminal history deletion", () => {
       control(sandbox, "abort", sandbox.gameId),
     );
     const { snapshot: unfinished } = await harness.createGame(api, owner.cookie);
-    const credential = await harness.post(api, owner.cookie, "/credentials", {
+    const credential = await harness.postAsAccount(api, owner, "/credentials", {
       credentialId: randomUUID(),
       provider: "openai",
       label: "Preserved",
@@ -111,9 +116,9 @@ describe("scoped terminal history deletion", () => {
     );
     const second = await owner.anotherSession();
     for (const id of [foreign.gameId, guestGame.gameId, sandbox.gameId, randomUUID()]) {
-      const response = await harness.post(
+      const response = await harness.postAsAccount(
         api,
-        `${second.cookie}; ${guest.cookie}`,
+        { ...second, cookie: `${second.cookie}; ${guest.cookie}` },
         deletionPath(id),
         deletionBody(id),
       );
@@ -121,7 +126,7 @@ describe("scoped terminal history deletion", () => {
       expect(response.json()).toEqual({ status: "deleted" });
       expect(response.headers["set-cookie"]).toBeUndefined();
     }
-    const clear = await harness.post(api, second.cookie, deletionPath(), deletionBody());
+    const clear = await harness.postAsAccount(api, second, deletionPath(), deletionBody());
     expect(clear.statusCode, clear.body).toBe(200);
     expect(
       await Promise.all(
@@ -165,9 +170,9 @@ describe("scoped terminal history deletion", () => {
         });
       }
       const before = await gameRecords(api, snapshot.gameId);
-      const response = await harness.post(
+      const response = await harness.postAsAccount(
         api,
-        owner.cookie,
+        owner,
         deletionPath(snapshot.gameId),
         deletionBody(snapshot.gameId),
       );
@@ -187,9 +192,11 @@ describe("scoped terminal history deletion", () => {
       const url = deletionPath(id);
       const payload = deletionBody(id);
       for (const cookie of ["", guest.cookie]) {
-        expect((await harness.post(api, cookie, url, payload)).statusCode).toBe(401);
+        expect(
+          (await harness.postAsAccount(api, { ...owner, cookie }, url, payload)).statusCode,
+        ).toBe(401);
       }
-      expect((await harness.post(api, incomplete.cookie, url, payload)).statusCode).toBe(403);
+      expect((await harness.postAsAccount(api, incomplete, url, payload)).statusCode).toBe(403);
       for (const origin of [undefined, "https://foreign.example"]) {
         expect(
           (
@@ -223,22 +230,23 @@ describe("scoped terminal history deletion", () => {
         { gameIds: [snapshot.gameId] },
       ]) {
         expect(
-          (await harness.post(api, owner.cookie, url, { ...payload, ...extra })).statusCode,
+          (await harness.postAsAccount(api, owner, url, { ...payload, ...extra })).statusCode,
         ).toBe(400);
       }
-      expect((await harness.post(api, owner.cookie, url, {})).statusCode).toBe(400);
-      expect((await harness.post(api, owner.cookie, url + "?all=true", payload)).statusCode).toBe(
+      expect((await harness.postAsAccount(api, owner, url, {})).statusCode).toBe(400);
+      expect((await harness.postAsAccount(api, owner, url + "?all=true", payload)).statusCode).toBe(
         400,
       );
     }
     expect(
-      (await harness.post(api, owner.cookie, deletionPath("all"), deletionBody("all"))).statusCode,
+      (await harness.postAsAccount(api, owner, deletionPath("all"), deletionBody("all")))
+        .statusCode,
     ).toBe(400);
     expect(
       (
-        await harness.post(
+        await harness.postAsAccount(
           api,
-          owner.cookie,
+          owner,
           deletionPath(snapshot.gameId),
           deletionBody(randomUUID()),
         )
@@ -251,9 +259,9 @@ describe("scoped terminal history deletion", () => {
     for (const id of [snapshot.gameId, undefined]) {
       expect(
         (
-          await harness.post(
+          await harness.postAsAccount(
             api,
-            `${owner.cookie}; ${guest.cookie}`,
+            { ...owner, cookie: `${owner.cookie}; ${guest.cookie}` },
             deletionPath(id),
             deletionBody(id),
           )

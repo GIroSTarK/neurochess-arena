@@ -58,7 +58,7 @@ export async function registerAnalysisRoutes(
     },
     async (request, reply) =>
       options.analysis.read(
-        await publicPrincipalFor(options, request, reply, true),
+        await publicPrincipalFor(options, request, reply, "account"),
         request.params.gameId,
         request.query,
       ),
@@ -80,7 +80,7 @@ export async function registerAnalysisRoutes(
     },
     async (request, reply) =>
       options.analysis.write(
-        await publicPrincipalFor(options, request, reply, true),
+        await publicPrincipalFor(options, request, reply, "account"),
         request.params.gameId,
         request.body,
       ),

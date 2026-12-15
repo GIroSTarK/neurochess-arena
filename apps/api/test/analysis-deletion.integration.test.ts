@@ -26,7 +26,7 @@ it.each(["single", "clear"])(
     const path = action === "single" ? `/games/${snapshot.gameId}/delete` : "/games/history/clear";
     const payload =
       action === "single" ? { gameId: snapshot.gameId, confirm: true } : { confirm: true };
-    expect((await harness.post(api, owner.cookie, path, payload)).statusCode).toBe(200);
+    expect((await harness.postAsAccount(api, owner, path, payload)).statusCode).toBe(200);
     const rows = await api.database.db
       .select()
       .from(gameAnalysisSamples)
@@ -44,7 +44,7 @@ it.each(["single", "clear"])(
     expect(await api.repository.read((reader) => reader.getGame(snapshot.gameId))).toEqual(before);
     expect(
       (
-        await harness.post(api, opponent.cookie, `/games/${snapshot.gameId}/delete`, {
+        await harness.postAsAccount(api, opponent, `/games/${snapshot.gameId}/delete`, {
           gameId: snapshot.gameId,
           confirm: true,
         })
@@ -105,7 +105,7 @@ it("cascades solo game and account deletion without retaining analysis identitie
   ).toBe(200);
   expect(
     (
-      await harness.post(api, owner.cookie, `/games/${snapshot.gameId}/delete`, {
+      await harness.postAsAccount(api, owner, `/games/${snapshot.gameId}/delete`, {
         gameId: snapshot.gameId,
         confirm: true,
       })
@@ -171,7 +171,7 @@ it("removes account samples at last account access while a valid guest delays ph
   ).toBe(200);
   expect(
     (
-      await harness.post(api, owner.cookie, `/games/${snapshot.gameId}/delete`, {
+      await harness.postAsAccount(api, owner, `/games/${snapshot.gameId}/delete`, {
         gameId: snapshot.gameId,
         confirm: true,
       })

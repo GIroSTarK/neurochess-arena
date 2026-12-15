@@ -17,14 +17,14 @@ Use this reference for cookie authority, requests, responses and recovery. For s
 
 Browser clients use `credentials: "include"`, validated JSON and page-memory request state. Mutating POSTs require `Content-Type: application/json` and an `Origin` exactly matching `WEB_ORIGIN`, including command-line clients. Use HTTPS for live credentials. The [local development exception](../development.md#environment-contract) permits HTTP on `localhost` with fixtures. Private responses are `Cache-Control: no-store`; callers must not persist credentials, session tokens or private game state in browser storage. Each endpoint's strict shared schema defines allowed fields; reject unknown fields rather than forwarding them.
 
-The web clients for protected game, room, provider and analysis routes send both identity headers on every read and command. Invitation resolution is anonymous and does not require them. These headers are assertions about the observed identity. Cookies remain the sole source of authority. Other clients may omit the assertions on these routes, but sending both guards against stale tabs and implicit guest fallback. [Account deletion](#account-deletion) requires the expected account UUID from every client.
+The web clients for protected game, room, provider and analysis routes send both identity headers on every read and command. Invitation resolution is anonymous. Cookies remain the sole source of authority. Every client must send the expected account UUID for [history deletion and clearing](#private-game-history), [saved credential writes](#saved-credential-api) and [account deletion](#account-deletion). On other routes these assertions are optional and guard against stale tabs and implicit guest fallback.
 
 | Header                          | Account client        | Guest client | Purpose                                                                                                                                  |
 | ------------------------------- | --------------------- | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
 | `X-Neurochess-Identity`         | `account`             | `guest`      | Account intent requires sign-in even if the browser has removed an expired cookie. Guest intent cannot override a valid account session. |
 | `X-Neurochess-Expected-Account` | Observed account UUID | `guest`      | Rejects a cookie-derived identity different from the one the page observed, preventing a stale tab from acting on a replacement account. |
 
-Malformed header values return `400`. An identity mismatch returns `401 UNAUTHORIZED` without acting on the replacement identity. A valid account takes precedence over a guest cookie. Without explicit guest intent, an invalid account cookie fails closed. Neither header creates a guest or chooses an arbitrary account. Account profile and credential clients also send the expected-account header. Sign-out and account deletion use the `AUTH_*` error family. Auth entry flows do not inherit an existing account's authority. See the [identity architecture](../architecture/identity-and-credentials.md#authentication-and-guest-sessions) and the endpoint-specific profile requirements below.
+Missing a required UUID or sending a malformed value (including `guest` where a UUID is required) returns `400`. An identity mismatch returns `401` without acting on the replacement identity. Use the account observed when the user chose the action. A valid account takes precedence over a guest cookie. An invalid account cookie fails closed without explicit guest intent and always fails on [protected room routes](#private-room-http-api). Neither header creates a guest or chooses an arbitrary account. Sign-out and account deletion use the `AUTH_*` error family. Auth entry flows do not inherit an existing account's authority. See the [identity architecture](../architecture/identity-and-credentials.md#authentication-and-guest-sessions) and the endpoint-specific profile requirements below.
 
 Sandbox creation/discovery and shared routes targeting a stored Sandbox game use its original guest cookie and ignore these identity assertions. Browser WebSockets use the [subscription expectation](#private-room-websocket-protocol) because they cannot carry these custom HTTP headers.
 
@@ -54,7 +54,9 @@ A `401` during guest discovery indicates an absent or expired session. Never boo
 
 ## Account session foundation
 
-`GET /api/auth/get-session` accepts no query fields and returns `{ user: { id, email, emailVerified }, session: { expiresAt } }`, or `null` for a missing, forged, expired, or revoked session. The response excludes session tokens and provider/profile metadata.
+`GET /api/auth/get-session` accepts no query fields and returns `{ user: { id, email, emailVerified }, session: { expiresAt, generation } }`, or `null` for a missing, forged, expired, or revoked session. The response excludes internal session IDs, tokens and provider/profile metadata.
+
+Compare `user.id` and the opaque `session.generation` in page memory. Renewal updates `expiresAt` while preserving the generation, controller and page keys. A new sign-in changes the generation even for the same account. On a change or session loss, cancel old work and clear private state. The marker grants no authority. Never persist it or send it as a credential.
 
 `POST /api/auth/sign-out` requires JSON `{}`, the exact `WEB_ORIGIN` and no query fields. It invalidates the session identified by the cookie and clears auth cookies. Without an expected-account assertion, sign-out is idempotent and returns `200 { success: true }` even if the cookie is absent. The web client sends `X-Neurochess-Expected-Account` with the displayed account UUID. A missing session or mismatch then returns `401 AUTH_UNAUTHORIZED` without revoking or clearing a replacement session. [Account deletion](#account-deletion) always requires a valid session.
 
@@ -146,13 +148,13 @@ Use the [shared game routes](#shared-game-routes) to open an authorized replay o
 | `POST /games/:gameId/delete` | `{ gameId, confirm: true }` | `{ status: "deleted" }` |
 | `POST /games/history/clear`  | `{ confirm: true }`         | `{ status: "deleted" }` |
 
-Both routes require a valid account session and completed profile, exact `WEB_ORIGIN`, and strict body/query validation. Send the same identity assertions as history reads. An individual path/body UUID mismatch is invalid. Missing, foreign, guest-owned and Sandbox IDs produce the same successful no-op. An owned or joined active/paused game returns `409 INVALID_GAME_STATE`.
+Both routes require a valid account session and completed profile, exact `WEB_ORIGIN`, the observed UUID in `X-Neurochess-Expected-Account` and strict body/query validation. Missing or malformed assertions return `400 INVALID_REQUEST`. Mismatches return `401 UNAUTHORIZED`. An individual path/body UUID mismatch is invalid. Missing, foreign, guest-owned and Sandbox IDs produce the same successful no-op. An owned or joined active/paused game returns `409 INVALID_GAME_STATE`.
 
 Responses contain no counts or private records. Repeating an individual deletion is safe. Each explicit clear takes a new [serialized history boundary](../product.md#private-history-and-deletion). Never automatically retry either write. After removal, subsequent private reads by that account return `404 NOT_FOUND`. The other room participant may retain access.
 
 ## Saved credential API
 
-These account-only endpoints use a valid Better Auth cookie, no-store responses and strict shared contracts. POST requires the exact `WEB_ORIGIN`; unknown body/query fields are rejected. Clients send `X-Neurochess-Expected-Account` with the account ID they resolved so a stale tab cannot manage a different cookie account. Guests never gain access, including when both cookies exist. Profile onboarding is not required for key management.
+These account-only endpoints use a valid Better Auth cookie, no-store responses and strict shared contracts. Every POST requires the exact `WEB_ORIGIN` and the observed account UUID in `X-Neurochess-Expected-Account`. Missing or malformed assertions return `400 CREDENTIAL_INVALID_REQUEST`. Mismatches return `401 CREDENTIAL_UNAUTHORIZED`. The assertion is optional for listing. Unknown body/query fields are rejected. Guests never gain access, including when both cookies exist. Profile onboarding is not required for key management.
 
 | Route                      | Body                                                    | Success                     |
 | -------------------------- | ------------------------------------------------------- | --------------------------- |
@@ -225,6 +227,8 @@ Remove-Item -LiteralPath $guestCookieJar
 Use [Private rooms](browser.md#arena-entry-data) for browser entry. Both participants use `/games/:gameId` for waiting, play and authorized replay. Reconnection preserves the game lifecycle.
 
 Room routes use the same cookie-derived account precedence and identity expectation headers as AI game routes. Every POST requires the exact `WEB_ORIGIN`; all responses are `no-store` with `no-referrer`. Creation requires a verified account and completed profile. Joining accepts that account or an already-bootstrapped guest; `POST /guest-session` remains a separate explicit user action. Resolution is read-only and needs neither account nor guest bootstrap.
+
+Guest bootstrap establishes only the guest cookie. Protected `/rooms` requests and the WebSocket upgrade return `401` if an invalid account cookie remains, even alongside a valid guest cookie and explicit guest intent. This rejection precedes invitation consumption and slot reservation. Re-establish the intended identity before retrying. A `403 ROOM_ACCOUNT_UNVERIFIED` on a room read or invitation change ends access to the private view.
 
 | Endpoint                          | Request                                                                 | Success (`200`)                           |
 | --------------------------------- | ----------------------------------------------------------------------- | ----------------------------------------- |

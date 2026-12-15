@@ -2,6 +2,9 @@ import { z } from "zod";
 
 export const gameIdentityIntentSchema = z.enum(["account", "guest"]).optional();
 export const expectedAccountIdSchema = z.uuid();
+export const accountWriteHeadersSchema = z.looseObject({
+  "x-neurochess-expected-account": expectedAccountIdSchema,
+});
 export const expectedAccountSchema = z
   .union([expectedAccountIdSchema, z.literal("guest")])
   .optional();
@@ -55,7 +58,7 @@ export const authSessionResponseSchema = z
       email: z.email(),
       emailVerified: z.boolean(),
     }),
-    session: z.object({ expiresAt: z.iso.datetime() }),
+    session: z.object({ expiresAt: z.iso.datetime(), generation: z.hash("sha256") }),
   })
   .nullable();
 

@@ -2,8 +2,8 @@ import AxeBuilder from "@axe-core/playwright";
 import { analysisReadResponseSchema } from "@neurochess/contracts";
 import type { Locator, Page, TestInfo } from "@playwright/test";
 
-import { createAccount } from "./account-helpers";
-import { API_ORIGIN, WEB_ORIGIN } from "./environment";
+import { accountWriteHeaders, createAccount } from "./account-helpers";
+import { API_ORIGIN } from "./environment";
 import { expect, playMove, readSnapshot, submitGame, test } from "./fixtures";
 import { confirm, createRoom, joinRoom, playRoomLine } from "./room-helpers";
 import { captureIllustration } from "./screenshots";
@@ -249,7 +249,7 @@ test("independent room accounts keep private samples through socket play, refres
   ).toBeVisible();
   await page.goto("/history");
   const deleted = await page.request.post(`${API_ORIGIN}/games/${gameId}/delete`, {
-    headers: { origin: WEB_ORIGIN },
+    headers: await accountWriteHeaders(page.request),
     data: { gameId, confirm: true },
   });
   expect(deleted.status()).toBe(200);

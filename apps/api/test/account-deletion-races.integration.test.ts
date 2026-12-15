@@ -73,7 +73,7 @@ it.each(["account", "game", "credential"])(
     const id = crypto.randomUUID();
     expect(
       (
-        await harness.post(api, owner.cookie, "/credentials", {
+        await harness.postAsAccount(api, owner, "/credentials", {
           credentialId: id,
           provider: "openai",
           label: "Retain on rollback",

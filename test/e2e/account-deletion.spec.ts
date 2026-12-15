@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import AxeBuilder from "@axe-core/playwright";
 import { gameDetailsSchema } from "@neurochess/contracts";
 
-import { createAccount } from "./account-helpers";
+import { accountWriteHeaders, createAccount } from "./account-helpers";
 import { observeCredentialPrivacy } from "./credential-privacy";
 import { API_ORIGIN, WEB_ORIGIN } from "./environment";
 import { expect, test } from "./fixtures";
@@ -18,7 +18,7 @@ test("account deletion confirms full scope, clears another tab and rejects old p
   expect(
     (
       await page.request.post(API_ORIGIN + "/credentials", {
-        headers,
+        headers: await accountWriteHeaders(page.request),
         data: {
           credentialId,
           provider: "openai",

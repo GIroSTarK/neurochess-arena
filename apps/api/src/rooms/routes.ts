@@ -53,8 +53,11 @@ const errors = {
 
 export async function registerRoomRoutes(app: FastifyInstance, options: RoomApiOptions) {
   const routes = app.withTypeProvider<ZodTypeProvider>();
-  const principal = (request: FastifyRequest, reply: FastifyReply, accountOnly = false) =>
-    publicPrincipalFor(options, request, reply, accountOnly);
+  const principal = (
+    request: FastifyRequest,
+    reply: FastifyReply,
+    access: "room" | "account" = "room",
+  ) => publicPrincipalFor(options, request, reply, access);
   app.addHook("onRequest", async (request, reply) => {
     reply.header("Cache-Control", "no-store").header("Referrer-Policy", "no-referrer");
     if (request.method === "POST" && request.headers.origin !== options.webOrigin) {
@@ -84,7 +87,7 @@ export async function registerRoomRoutes(app: FastifyInstance, options: RoomApiO
       },
     },
     async (request, reply) =>
-      options.rooms.issueCreationOperation(await principal(request, reply, true)),
+      options.rooms.issueCreationOperation(await principal(request, reply, "account")),
   );
 
   routes.post(
@@ -98,7 +101,7 @@ export async function registerRoomRoutes(app: FastifyInstance, options: RoomApiO
       },
     },
     async (request, reply) =>
-      options.rooms.create(await principal(request, reply, true), request.body),
+      options.rooms.create(await principal(request, reply, "account"), request.body),
   );
 
   routes.post(

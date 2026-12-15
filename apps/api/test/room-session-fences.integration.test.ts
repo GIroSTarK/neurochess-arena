@@ -182,8 +182,8 @@ describe("idle room session fences", () => {
       const response = await (kind === "account_delete"
         ? harness.deleteAccount(api, owner)
         : kind === "history_clear"
-          ? harness.post(api, owner.cookie, "/games/history/clear", { confirm: true })
-          : harness.post(api, owner.cookie, `/games/${room.snapshot.gameId}/delete`, {
+          ? harness.postAsAccount(api, owner, "/games/history/clear", { confirm: true })
+          : harness.postAsAccount(api, owner, `/games/${room.snapshot.gameId}/delete`, {
               gameId: room.snapshot.gameId,
               confirm: true,
             }));

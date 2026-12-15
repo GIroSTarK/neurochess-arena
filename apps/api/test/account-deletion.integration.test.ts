@@ -82,7 +82,7 @@ describe("account deletion", () => {
     const credentialId = randomUUID();
     expect(
       (
-        await harness.post(api, owner.cookie, "/credentials", {
+        await harness.postAsAccount(api, owner, "/credentials", {
           credentialId,
           provider: "openai",
           label: "Deleted",

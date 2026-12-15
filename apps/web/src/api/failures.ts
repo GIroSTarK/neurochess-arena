@@ -1,4 +1,4 @@
-import type { GameErrorCode, GameSnapshot } from "@neurochess/contracts";
+import type { GameErrorCode, GameSnapshot, RoomErrorCode } from "@neurochess/contracts";
 
 export type ApiFailureKind =
   "api" | "network" | "timeout" | "malformed" | "cancelled" | "rate_limited";
@@ -12,6 +12,16 @@ export class ApiFailure extends Error {
   ) {
     super(kind);
     this.name = "ApiFailure";
+  }
+}
+
+export class RoomFailure extends Error {
+  constructor(
+    readonly kind: ApiFailureKind,
+    readonly code?: GameErrorCode | RoomErrorCode,
+  ) {
+    super(kind);
+    this.name = "RoomFailure";
   }
 }
 

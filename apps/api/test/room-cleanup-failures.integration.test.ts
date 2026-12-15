@@ -29,8 +29,8 @@ it.each(["account", "delete", "clear"] as const)(
     const response = await (action === "account"
       ? harness.deleteAccount(api, owner)
       : action === "clear"
-        ? harness.post(api, owner.cookie, "/games/history/clear", { confirm: true })
-        : harness.post(api, owner.cookie, `/games/${snapshot.gameId}/delete`, {
+        ? harness.postAsAccount(api, owner, "/games/history/clear", { confirm: true })
+        : harness.postAsAccount(api, owner, `/games/${snapshot.gameId}/delete`, {
             gameId: snapshot.gameId,
             confirm: true,
           }));

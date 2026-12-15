@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { authSessionResponseSchema, roomServerMessageSchema } from "@neurochess/contracts";
 import type { Page } from "@playwright/test";
 
-import { createAccount } from "./account-helpers";
+import { accountWriteHeaders, createAccount } from "./account-helpers";
 import { observeCredentialPrivacy } from "./credential-privacy";
 import { API_ORIGIN, WEB_ORIGIN } from "./environment";
 import { expect, playMove, readSnapshot, startSandbox, test } from "./fixtures";
@@ -189,7 +189,7 @@ for (const action of ["individual", "clear"] as const) {
     expect(
       (
         await page.request.post(API_ORIGIN + "/credentials", {
-          headers,
+          headers: await accountWriteHeaders(page.request),
           data: {
             credentialId,
             provider: "openai",

@@ -226,6 +226,8 @@ describe("PostgreSQL Better Auth foundation", () => {
         .from(authAccounts)
         .where(eq(authAccounts.userId, account.user.id));
       expect(storedAccount?.password).not.toBe("test-password-canary-only");
+      const initial = authSessionResponseSchema.parse((await session(account.cookie)).json());
+      expect(initial?.session.generation).toMatch(/^[a-f0-9]{64}$/);
       await database.db
         .update(authSessions)
         .set({ expiresAt: new Date(Date.now() + 86_400_000) })
@@ -236,7 +238,9 @@ describe("PostgreSQL Better Auth foundation", () => {
       expect(projected?.user.id).toBe(account.user.id);
       expect(Object.keys(response.json())).toEqual(["user", "session"]);
       expect(response.body).not.toContain(account.token);
-      expect(Object.keys(response.json<{ session: object }>().session)).toEqual(["expiresAt"]);
+      expect(response.body).not.toContain(account.sessionId);
+      expect(projected?.session.generation).toBe(initial?.session.generation);
+      expect(response.json()).toEqual(projected);
       const renewedCookies = response.cookies;
       expect(renewedCookies.length).toBeGreaterThan(0);
       for (const cookie of renewedCookies) {
@@ -262,6 +266,7 @@ describe("PostgreSQL Better Auth foundation", () => {
       expect((await session(account.cookie)).json()).toBeNull();
       expect(logs.join("")).not.toContain(account.token);
       expect(logs.join("")).not.toContain(account.cookie);
+      expect(logs.join("")).not.toContain(initial!.session.generation);
     } finally {
       await otherDatabase.close();
     }

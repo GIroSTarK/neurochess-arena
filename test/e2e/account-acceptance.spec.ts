@@ -1,6 +1,6 @@
 import { text as streamText } from "node:stream/consumers";
 
-import { gamePgnResponseSchema } from "@neurochess/contracts";
+import { authSessionResponseSchema, gamePgnResponseSchema } from "@neurochess/contracts";
 import { authSessions } from "@neurochess/database";
 import type { Page } from "@playwright/test";
 import { and, eq } from "drizzle-orm";
@@ -21,6 +21,44 @@ async function signIn(page: Page, account: { email: string; password: string }) 
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page).toHaveURL(WEB_ORIGIN + "/");
 }
+
+test("AI versus AI keeps control and both page keys through session renewal", async ({ page }) => {
+  await createAccount(page.request);
+  await page.goto("/");
+  await configureCredential(page, "White", { apiKey: "renewal-white-fixture" });
+  await configureCredential(page, "Black", { apiKey: "renewal-black-fixture" }, "anthropic");
+  const { snapshot } = await startCredentialGame(page);
+  await page.getByRole("button", { name: "Pause", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Game paused", exact: true })).toBeVisible();
+  const paused = await readSnapshot(page, snapshot.gameId);
+  const url = API_ORIGIN + "/api/auth/get-session";
+  const before = authSessionResponseSchema.parse(await (await page.request.get(url)).json());
+  if (!before) throw new Error("Missing account session");
+  const database = integrationDatabase();
+  try {
+    await database.db
+      .update(authSessions)
+      .set({ expiresAt: new Date(Date.now() + 86_400_000) })
+      .where(eq(authSessions.userId, before.user.id));
+  } finally {
+    await database.close();
+  }
+  const renewed = page.waitForResponse(url);
+  const profile = page.waitForResponse(API_ORIGIN + "/profile");
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  const after = authSessionResponseSchema.parse(await (await renewed).json());
+  expect(after?.session.generation).toBe(before.session.generation);
+  expect(after?.session.expiresAt).not.toBe(before.session.expiresAt);
+  await profile;
+  const step = page.getByRole("button", { name: "Next move", exact: true });
+  for (const count of [1, 2]) {
+    await expect(step).toHaveAttribute("aria-disabled", "false");
+    await step.click();
+    await expect
+      .poll(async () => (await readSnapshot(page, snapshot.gameId)).moves.length)
+      .toBe(paused.moves.length + count);
+  }
+});
 
 for (const mode of ["ai_vs_ai", "ai_vs_human"] as const) {
   test(`${mode} survives originating-session expiry and completes through explicit recovery on another device`, async ({

@@ -14,7 +14,7 @@ import { eq } from "drizzle-orm";
 
 import { integrationDatabase } from "../database";
 
-import { createAccount } from "./account-helpers";
+import { accountWriteHeaders, createAccount } from "./account-helpers";
 import { isArenaWide } from "./arena-layout";
 import { API_ORIGIN, WEB_ORIGIN } from "./environment";
 import { expect, test } from "./fixtures";
@@ -508,7 +508,7 @@ test("individual deletion retries an uncertain acknowledgement and removes priva
   expect(pause.ok()).toBe(true);
   const paused = gameSnapshotSchema.parse(await pause.json());
   const saved = await page.request.post(API_ORIGIN + "/credentials", {
-    headers,
+    headers: await accountWriteHeaders(page.request),
     data: {
       credentialId: randomUUID(),
       provider: "openai",

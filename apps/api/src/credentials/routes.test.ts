@@ -7,6 +7,7 @@ import { createLoggerOptions } from "../logger.js";
 
 it("contains repository and crypto exceptions and masks unknown credential paths", async () => {
   const logs: string[] = [];
+  const userId = randomUUID();
   const fail = async (): Promise<never> => {
     throw new Error("input-key-canary decrypted-key-canary database-secret-canary");
   };
@@ -20,12 +21,16 @@ it("contains repository and crypto exceptions and masks unknown credential paths
     auth: {
       baseURL: "http://localhost:3001",
       handle: async () => new Response(),
-      resolve: async () => ({ kind: "account", userId: randomUUID(), sessionId: randomUUID() }),
+      resolve: async () => ({ kind: "account", userId, sessionId: randomUUID() }),
     },
     credentials: { save: fail, list: fail, revoke: fail, clear: fail },
   });
   try {
-    const headers = { origin: "http://localhost:5173", cookie: "session-token-canary" };
+    const headers = {
+      origin: "http://localhost:5173",
+      cookie: "session-token-canary",
+      "x-neurochess-expected-account": userId,
+    };
     for (const [url, payload] of [
       [
         "/credentials",

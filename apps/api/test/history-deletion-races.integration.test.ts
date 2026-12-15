@@ -86,9 +86,9 @@ describe("history deletion transactions and concurrency", () => {
         }),
       });
       const id = operation === "individual" ? snapshots[0]!.gameId : undefined;
-      const response = await harness.post(
+      const response = await harness.postAsAccount(
         failing,
-        owner.cookie,
+        owner,
         deletionPath(id),
         deletionBody(id),
       );
@@ -207,16 +207,16 @@ describe("history deletion transactions and concurrency", () => {
     const snapshot = await terminalGame(harness, api, owner);
     const second = await owner.anotherSession();
     const responses = await Promise.all([
-      harness.post(api, owner.cookie, deletionPath(), deletionBody()),
-      harness.post(
+      harness.postAsAccount(api, owner, deletionPath(), deletionBody()),
+      harness.postAsAccount(
         otherApi,
-        second.cookie,
+        second,
         deletionPath(snapshot.gameId),
         deletionBody(snapshot.gameId),
       ),
-      harness.post(
+      harness.postAsAccount(
         api,
-        owner.cookie,
+        owner,
         deletionPath(snapshot.gameId.toUpperCase()),
         deletionBody(snapshot.gameId),
       ),
@@ -258,7 +258,7 @@ describe("history deletion transactions and concurrency", () => {
     await entered.promise;
     try {
       expect(
-        (await harness.post(api, owner.cookie, deletionPath(), deletionBody())).statusCode,
+        (await harness.postAsAccount(api, owner, deletionPath(), deletionBody())).statusCode,
       ).toBe(200);
     } finally {
       release.resolve();

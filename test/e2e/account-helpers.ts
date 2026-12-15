@@ -1,8 +1,16 @@
 import { randomUUID } from "node:crypto";
 
+import { authSessionResponseSchema } from "@neurochess/contracts";
 import { type APIRequestContext, expect } from "@playwright/test";
 
 import { API_ORIGIN, WEB_ORIGIN } from "./environment";
+
+export async function accountWriteHeaders(request: APIRequestContext) {
+  const response = await request.get(API_ORIGIN + "/api/auth/get-session");
+  const session = authSessionResponseSchema.parse(await response.json());
+  if (!session) throw new Error("Expected a signed-in account");
+  return { origin: WEB_ORIGIN, "x-neurochess-expected-account": session.user.id };
+}
 
 export async function createAccount(
   request: APIRequestContext,

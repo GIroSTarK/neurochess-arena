@@ -1,4 +1,5 @@
 import {
+  accountWriteHeadersSchema,
   aiControllerRequestSchema,
   aiErrorResponseSchema,
   aiGameConfigurationSchema,
@@ -98,15 +99,19 @@ export async function registerGameRoutes(
   async function principalFor(
     request: FastifyRequest,
     reply: FastifyReply,
-    accountOnly = false,
+    access: "public" | "account" = "public",
   ): Promise<Principal> {
     const params = gameParamsSchema.safeParse(request.params);
     // The immutable server-owned marker selects Sandbox authority on shared routes.
     // It never permits guest fallback for an ordinary public game.
-    if (!accountOnly && params.success && (await options.games.isSandboxGame(params.data.gameId))) {
+    if (
+      access === "public" &&
+      params.success &&
+      (await options.games.isSandboxGame(params.data.gameId))
+    ) {
       return authenticateGuestRequest(options.guests, request, reply);
     }
-    return publicPrincipalFor(options, request, reply, accountOnly);
+    return publicPrincipalFor(options, request, reply, access);
   }
 
   const aiErrors = {
@@ -121,6 +126,7 @@ export async function registerGameRoutes(
       bodyLimit: 1024,
       schema: {
         params: gameParamsSchema,
+        headers: accountWriteHeadersSchema,
         body: gameDeleteRequestSchema,
         querystring: emptyQuerySchema,
         response: { 200: gameHistoryDeletedResponseSchema, ...gameErrorResponses },
@@ -130,8 +136,10 @@ export async function registerGameRoutes(
       if (request.params.gameId.toLowerCase() !== request.body.gameId.toLowerCase()) {
         throw new GameRequestError("INVALID_REQUEST");
       }
-      return options.games.deleteGame(await principalFor(request, reply, true), request.body, () =>
-        request.log.error("Shared room cleanup failed"),
+      return options.games.deleteGame(
+        await principalFor(request, reply, "account"),
+        request.body,
+        () => request.log.error("Shared room cleanup failed"),
       );
     },
   );
@@ -141,13 +149,14 @@ export async function registerGameRoutes(
     {
       bodyLimit: 1024,
       schema: {
+        headers: accountWriteHeadersSchema,
         body: gameHistoryClearRequestSchema,
         querystring: emptyQuerySchema,
         response: { 200: gameHistoryDeletedResponseSchema, ...gameErrorResponses },
       },
     },
     async (request, reply) =>
-      options.games.clearHistory(await principalFor(request, reply, true), request.body, () =>
+      options.games.clearHistory(await principalFor(request, reply, "account"), request.body, () =>
         request.log.error("Shared room cleanup failed"),
       ),
   );
@@ -161,7 +170,7 @@ export async function registerGameRoutes(
       },
     },
     async (request, reply) =>
-      options.games.history(await principalFor(request, reply, true), request.query),
+      options.games.history(await principalFor(request, reply, "account"), request.query),
   );
 
   routes.post(

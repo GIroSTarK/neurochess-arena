@@ -142,6 +142,7 @@ export {
 } from "./ai-http.js";
 export {
   gameIdentityIntentSchema,
+  accountWriteHeadersSchema,
   expectedAccountIdSchema,
   expectedAccountSchema,
   authPasswordSchema,

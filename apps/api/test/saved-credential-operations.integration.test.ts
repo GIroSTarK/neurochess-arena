@@ -18,7 +18,7 @@ import { createLoggerOptions } from "../src/logger.js";
 import { createOperations } from "../src/monitoring/operations.js";
 import { createProviderModelService } from "../src/providers/model-service.js";
 
-import { AccountGameHarness, authEnvironment } from "./account-game-helpers.js";
+import { AccountGameHarness, authEnvironment, type TestSession } from "./account-game-helpers.js";
 import { control, turnCommand } from "./ai-turn-helpers.js";
 import { type TestApi, WEB_ORIGIN } from "./helpers.js";
 import { type AdapterContractFixture, PROVIDER_KEY } from "./providers/adapter-contract.js";
@@ -32,9 +32,14 @@ const fixtures = [openAiFixture, anthropicFixture, googleFixture, openRouterFixt
 const harness = new AccountGameHarness();
 afterEach(() => harness.dispose());
 
-async function save(api: TestApi, cookie: string, provider: AiProvider, changes: object = {}) {
+async function save(
+  api: TestApi,
+  account: TestSession,
+  provider: AiProvider,
+  changes: object = {},
+) {
   const credentialId = randomUUID();
-  const response = await harness.post(api, cookie, "/credentials", {
+  const response = await harness.postAsAccount(api, account, "/credentials", {
     credentialId,
     provider,
     apiKey: PROVIDER_KEY,
@@ -96,7 +101,7 @@ describe("saved credentials in authorized provider operations", () => {
         failure === "guest expiry" ? await harness.guest(api) : await harness.account(api);
       const credential =
         failure === "saved-key sign-out"
-          ? { credentialId: await save(api, owner.cookie, "openai") }
+          ? { credentialId: await save(api, owner, "openai") }
           : { apiKey: PROVIDER_KEY };
       const snapshot = await createControlledGame(api, owner.cookie);
       const requestMove = adapter.requestMove.bind(adapter);
@@ -263,7 +268,7 @@ describe("saved credentials in authorized provider operations", () => {
         aiAdapters: { openai: openAiFixture.createAdapter(http.transport) },
       });
       const account = await harness.account(api);
-      const credentialId = await save(api, account.cookie, "openai");
+      const credentialId = await save(api, account, "openai");
       const snapshot = await createControlledGame(api, account.cookie);
       const pending = harness.post(
         api,
@@ -307,7 +312,7 @@ describe("saved credentials in authorized provider operations", () => {
         },
       });
       const account = await harness.account(api);
-      const credentialId = await save(api, account.cookie, fixture.provider);
+      const credentialId = await save(api, account, fixture.provider);
       const discovery = await harness.post(api, account.cookie, "/providers/models", {
         provider: fixture.provider,
         credentialId,
@@ -381,7 +386,7 @@ describe("saved credentials in authorized provider operations", () => {
       const credentialId =
         kind === "missing"
           ? randomUUID()
-          : await save(api, other.cookie, kind === "provider" ? "google" : "openai");
+          : await save(api, other, kind === "provider" ? "google" : "openai");
       if (kind === "tampered" || kind === "key-id") {
         await api.database.db
           .update(providerCredentials)
@@ -436,7 +441,7 @@ describe("saved credentials in authorized provider operations", () => {
       });
       const otherApi = await harness.createAuthenticatedApi();
       const account = await harness.account(api);
-      const credentialId = await save(api, account.cookie, "openai");
+      const credentialId = await save(api, account, "openai");
       const snapshot = await createControlledGame(api, account.cookie);
       const body = { ...turnCommand(snapshot, snapshot.gameId), credentialId };
       const pending = harness.post(api, account.cookie, `/games/${snapshot.gameId}/ai-turn`, body);
@@ -450,7 +455,7 @@ describe("saved credentials in authorized provider operations", () => {
         );
         expect(duplicate.statusCode).toBe(409);
         expect(
-          (await harness.post(otherApi, account.cookie, "/credentials/revoke", { credentialId }))
+          (await harness.postAsAccount(otherApi, account, "/credentials/revoke", { credentialId }))
             .statusCode,
         ).toBe(200);
       } finally {
@@ -496,7 +501,7 @@ describe("saved credentials in authorized provider operations", () => {
       aiAdapters: { openai: openAiFixture.createAdapter(http.transport) },
     });
     const account = await harness.account(api);
-    const credentialId = await save(api, account.cookie, "openai");
+    const credentialId = await save(api, account, "openai");
     const snapshot = await createControlledGame(api, account.cookie);
     const pending = harness.post(api, account.cookie, `/games/${snapshot.gameId}/ai-turn`, {
       ...turnCommand(snapshot, snapshot.gameId),
@@ -536,7 +541,7 @@ describe("saved credentials in authorized provider operations", () => {
         aiAdapters: { [fixture.provider]: fixture.createAdapter(http.transport) },
       });
       const account = await harness.account(api);
-      const credentialId = await save(api, account.cookie, fixture.provider);
+      const credentialId = await save(api, account, fixture.provider);
       const snapshot = await createControlledGame(api, account.cookie, fixture);
       const pausedResponse = await harness.post(
         api,
@@ -594,7 +599,7 @@ describe("saved credentials in authorized provider operations", () => {
       const account = await harness.account(api);
       const credential =
         source === "saved"
-          ? { credentialId: await save(api, account.cookie, fixture.provider) }
+          ? { credentialId: await save(api, account, fixture.provider) }
           : { apiKey: PROVIDER_KEY };
       const pending = harness.post(api, account.cookie, "/providers/models", {
         provider: fixture.provider,
@@ -604,7 +609,7 @@ describe("saved credentials in authorized provider operations", () => {
       try {
         const revoked =
           source === "saved"
-            ? await harness.post(api, account.cookie, "/credentials/clear", { confirm: true })
+            ? await harness.postAsAccount(api, account, "/credentials/clear", { confirm: true })
             : await harness.post(api, account.cookie, "/api/auth/sign-out", {});
         expect(revoked.statusCode).toBe(200);
       } finally {
@@ -635,8 +640,8 @@ describe("saved credentials in authorized provider operations", () => {
     });
     const first = await harness.account(api);
     const second = await harness.account(api);
-    const credentialId = await save(api, first.cookie, "openai");
-    await save(api, second.cookie, "openai", { credentialId, apiKey: "second-account-key" });
+    const credentialId = await save(api, first, "openai");
+    await save(api, second, "openai", { credentialId, apiKey: "second-account-key" });
     for (const account of [first, second]) {
       expect(
         (
@@ -656,7 +661,7 @@ describe("saved credentials in authorized provider operations", () => {
     async (kind) => {
       const savingApi = await harness.createAuthenticatedApi();
       const account = await harness.account(savingApi);
-      const credentialId = await save(savingApi, account.cookie, "openai");
+      const credentialId = await save(savingApi, account, "openai");
       const http = mockHttp(openAiFixture.catalog([openAiFixture.modelId]));
       const api = await harness.createAuthenticatedApi({
         credentialCipher:
@@ -704,7 +709,7 @@ describe("saved credentials in authorized provider operations", () => {
     const other = await harness.account(api);
     const incomplete = await harness.account(api, false);
     const guest = await harness.guest(api);
-    const credentialId = await save(api, account.cookie, "openai");
+    const credentialId = await save(api, account, "openai");
     const snapshot = await createControlledGame(api, account.cookie);
     for (const [cookie, changes, status] of [
       [other.cookie, {}, 404],

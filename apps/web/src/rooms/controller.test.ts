@@ -5,11 +5,11 @@ import {
 } from "@neurochess/contracts";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { ApiFailure, RequestRateLimitFailure } from "../api/failures";
+import { ApiFailure, RequestRateLimitFailure, RoomFailure } from "../api/failures";
 import type { RoomGameApi } from "../api/room-game-client";
 import type { RoomRealtime } from "../api/room-realtime-client";
 import { FOOLS_MATE, GAME_ID, snapshot } from "../test/fixtures";
-import { joinedRoom } from "../test/rooms";
+import { joinedRoom, waitingRoom } from "../test/rooms";
 
 import { RoomController } from "./controller";
 
@@ -58,6 +58,19 @@ function harness(room = joinedRoom()) {
 afterEach(() => vi.useRealTimers());
 
 describe("room controller", () => {
+  it("retires the private view when invitation management loses account verification", async () => {
+    const h = harness(waitingRoom());
+    h.sync();
+    h.api.invitation.mockRejectedValueOnce(new RoomFailure("api", "ROOM_ACCOUNT_UNVERIFIED"));
+    await h.controller.invitation("replace", 0);
+    expect(h.controller.getSnapshot()).toMatchObject({
+      connection: "access",
+      room: null,
+      invitation: null,
+    });
+    expect(h.sessions).toHaveLength(1);
+  });
+
   it("keeps an uncertain move frozen when a reconnect snapshot cannot yet prove its outcome", async () => {
     const h = harness();
     h.sync();
