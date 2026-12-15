@@ -11,16 +11,95 @@ import {
   createControlledAiGame,
   createTestGameService,
   gatedAdapter,
+  humanMatch,
   output,
   turnCommand,
 } from "./ai-turn-helpers.js";
-import { ApiHarness, createSandbox, FOOLS_MATE } from "./helpers.js";
+import { ApiHarness, claimController, createSandbox, FOOLS_MATE, WEB_ORIGIN } from "./helpers.js";
 import { createScriptedAdapter } from "./providers/scripted-adapter.js";
 
 const harness = new ApiHarness();
 afterEach(() => harness.dispose());
 
 describe("database-backed AI controllers and paused single steps", () => {
+  it.each([
+    ["in_flight", "AI_TURN_IN_PROGRESS"],
+    ["blocked", "AI_TURN_RECOVERY_REQUIRED"],
+  ] as const)("rejects Resume until explicit step recovery (state: %s)", async (state, code) => {
+    const api = await harness.createApi();
+    const owner = await harness.guest(api);
+    const { principal } = owner;
+    const gate = gatedAdapter();
+    const service = createTestGameService(api, { openai: gate.adapter });
+    const { details, controllerId } = await createControlledAiGame(
+      service,
+      principal,
+      aiMatch,
+      randomUUID(),
+    );
+    const paused = await service.lifecycle(
+      principal,
+      control(details.snapshot, "pause", controllerId),
+    );
+    const { gameId } = paused;
+    const step = { ...turnCommand(paused, controllerId), step: true };
+    const pending = service.aiTurn(principal, step, access());
+    await gate.entered;
+    if (state === "blocked") {
+      await api.database.db
+        .update(aiTurnReservations)
+        .set({ state })
+        .where(eq(aiTurnReservations.gameId, gameId));
+    }
+    const reservation = () => api.repository.write((tx) => tx.getAiTurnReservation(gameId));
+    const before = await reservation();
+    const response = await api.app.inject({
+      method: "POST",
+      url: `/games/${gameId}/lifecycle`,
+      headers: { origin: WEB_ORIGIN, cookie: owner.cookie },
+      payload: control(paused, "resume", controllerId),
+    });
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toMatchObject({ code });
+    await expect(
+      service.lifecycle(principal, {
+        ...control(paused, "resume", controllerId),
+        commandId: step.commandId,
+      }),
+    ).rejects.toMatchObject({ code });
+    expect(await reservation()).toEqual(before);
+    expect(await service.snapshot(principal, gameId)).toEqual(paused);
+    await expect(
+      service.aiTurn(principal, { ...step, commandId: randomUUID() }, access()),
+    ).rejects.toMatchObject({ code });
+    expect(gate.adapter.moveCalls).toBe(1);
+
+    const recovered = await service.lifecycle(principal, {
+      gameId,
+      expectedVersion: paused.version,
+      action: "pause",
+      commandId: randomUUID(),
+    });
+    await expect(
+      service.lifecycle(principal, control(recovered, "resume", controllerId)),
+    ).rejects.toMatchObject({ code: "AI_CONTROLLER_LOST" });
+    const nextId = randomUUID();
+    await claimController(api, owner, recovered, nextId);
+    const resumed = await service.lifecycle(principal, control(recovered, "resume", nextId));
+    expect(resumed).toMatchObject({ state: "active", version: 3 });
+    const next = createScriptedAdapter({ provider: "openai", moves: [output("d2d4")] });
+    const moved = await createTestGameService(api, { openai: next }).aiTurn(
+      principal,
+      turnCommand(resumed, nextId),
+      access(),
+    );
+    gate.resolve(output("e2e4"));
+    await expect(pending).rejects.toMatchObject({ code: "GAME_CONFLICT" });
+    expect(await service.snapshot(principal, gameId)).toEqual(moved);
+    expect(moved.moves).toMatchObject([{ uci: "d2d4" }]);
+    expect(gate.adapter.moveCalls + next.moveCalls).toBe(2);
+  });
+
   it("requires a live claim before inference or resume and keeps controller operations private", async () => {
     const api = await harness.createApi();
     const owner = await harness.guest(api);
@@ -390,7 +469,7 @@ describe("database-backed AI controllers and paused single steps", () => {
     expect((await gamesService.replay(principal, snapshot.gameId)).snapshot).toEqual(snapshot);
   });
 
-  it.each(["pause", "abort"] as const)(
+  it.each(["pause", "abort", "resign"] as const)(
     "keeps %s available during a paused step and discards a late result",
     async (action) => {
       const api = await harness.createApi();
@@ -401,7 +480,12 @@ describe("database-backed AI controllers and paused single steps", () => {
       const {
         details: { snapshot: initial },
         controllerId,
-      } = await createControlledAiGame(gamesService, principal, aiMatch, randomUUID());
+      } = await createControlledAiGame(
+        gamesService,
+        principal,
+        action === "resign" ? humanMatch : aiMatch,
+        randomUUID(),
+      );
       const paused = await gamesService.lifecycle(
         principal,
         control(initial, "pause", controllerId),
@@ -414,7 +498,18 @@ describe("database-backed AI controllers and paused single steps", () => {
       await expect(gamesService.aiTurn(principal, command, access())).rejects.toMatchObject({
         code: "AI_TURN_IN_PROGRESS",
       });
-      const final = await gamesService.lifecycle(principal, control(paused, action, controllerId));
+      const final = await gamesService.lifecycle(
+        principal,
+        action === "resign"
+          ? {
+              action,
+              gameId: paused.gameId,
+              expectedVersion: paused.version,
+              commandId: randomUUID(),
+              losingColor: "black",
+            }
+          : control(paused, action, controllerId),
+      );
       gate.resolve(output("e2e4"));
       await rejected;
       expect(await gamesService.snapshot(principal, paused.gameId)).toEqual(final);

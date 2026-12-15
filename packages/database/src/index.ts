@@ -36,6 +36,8 @@ export {
 } from "./schema/index.js";
 export {
   createGameRepository,
+  type AiControllerCursor,
+  type ExpiredAiController,
   type GameRepository,
   type GameReader,
   type GameTransaction,

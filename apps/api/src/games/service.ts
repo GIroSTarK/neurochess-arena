@@ -31,11 +31,16 @@ import type { Operations } from "../monitoring/operations.js";
 import type { RoomEvents } from "../realtime/room-events.js";
 
 import { type AiAdapters, createAiTurnExecutor } from "./ai-turn.js";
+import { requireNoAiReservation } from "./ai-turn-reservation.js";
 import { authorizeGameControl, authorizeHumanSeat } from "./authorization.js";
 import { persistCommand, positionOf, transportSnapshot } from "./command-persistence.js";
 import { prepareGameCommand } from "./command-preparation.js";
 import { participantsFor } from "./configuration.js";
-import { CONTROLLER_LEASE_MS, requireController } from "./controller-presence.js";
+import {
+  CONTROLLER_LEASE_MS,
+  requireAiWriteAuthority,
+  requireController,
+} from "./controller-presence.js";
 import { createControllerService } from "./controller-service.js";
 import { GameConflictError, GameIntegrityError, GameRequestError } from "./errors.js";
 import { createHistoryReader } from "./history.js";
@@ -134,13 +139,12 @@ export function createGameService(
       });
       const { stored } = restored;
       const commandId = command.commandId.toLowerCase();
-      if (
-        isAiGameMode(stored.mode) &&
-        (await tx.getAiTurnReservation(stored.id))?.commandId === commandId
-      ) {
-        throw new GameConflictError(restored.snapshot);
-      }
       const isMove = "move" in command;
+      if (isAiGameMode(stored.mode)) {
+        const pending = await tx.getAiTurnReservation(stored.id);
+        if (!isMove && command.action === "resume") requireNoAiReservation(pending);
+        if (pending?.commandId === commandId) throw new GameConflictError(restored.snapshot);
+      }
       if (stored.mode === "human_vs_human" && !isMove) {
         if (command.action === "pause" || command.action === "resume") {
           throw new GameRequestError("FORBIDDEN");
@@ -169,9 +173,11 @@ export function createGameService(
       } else {
         authorizeGameControl(principal, stored);
       }
+      let resumeControllerId: string | undefined;
       if (!isMove && isAiGameMode(stored.mode) && command.action !== "resign") {
         if (command.action === "resume") {
           await requireController(tx, stored.id, command.controllerId);
+          resumeControllerId = command.controllerId;
         } else if (command.action === "pause" && !command.controllerId) {
           await tx.clearAiController(stored.id);
         }
@@ -198,7 +204,14 @@ export function createGameService(
         isMove ? "move" : command.action,
         accepted.value,
       );
-      await requireActivePrincipal(tx, principal);
+      if (resumeControllerId) {
+        await requireAiWriteAuthority(tx, principal, {
+          gameId: stored.id,
+          controllerId: resumeControllerId,
+        });
+      } else {
+        await requireActivePrincipal(tx, principal);
+      }
       return { snapshot, roomChanged: stored.mode === "human_vs_human" };
     });
     if (result.roomChanged) options.roomEvents?.publish(result.snapshot.gameId);
@@ -255,7 +268,11 @@ export function createGameService(
     history: createHistoryReader(repository),
     isSandboxGame: (gameId) =>
       repository.read(async (reader) => (await reader.getGame(gameId))?.isSandbox === true),
-    ...createControllerService(repository, { sandboxEnabled, controllerLeaseMs: leaseMs }),
+    ...createControllerService(repository, {
+      sandboxEnabled,
+      controllerLeaseMs: leaseMs,
+      operations: options.operations,
+    }),
     sandboxEnabled,
     async createSandbox(principal) {
       return (await createOwnedGame(principal, null)).snapshot;

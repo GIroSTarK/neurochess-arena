@@ -55,8 +55,8 @@ export async function registerGameRoutes(
   const sweep = () => {
     sweeping ??= options.games
       .expireControllers()
-      .catch((error: unknown) => {
-        app.log.error({ err: error }, "Controller presence cleanup failed");
+      .catch(() => {
+        app.log.error("Controller presence cleanup failed");
       })
       .finally(() => {
         sweeping = undefined;

@@ -20,27 +20,30 @@ export interface IdentityTransaction extends IdentityReader {
 
 type Executor = Pick<DatabaseConnection["db"], "select">;
 
+export function activeGuestSession(id: string) {
+  return and(eq(guestSessions.id, id), gt(guestSessions.expiresAt, sql`clock_timestamp()`));
+}
+
+export function activeAccountSession(userId: string, sessionId: string) {
+  return and(
+    eq(session.id, sessionId),
+    eq(session.userId, userId),
+    // Better Auth stores UTC in timestamp-without-time-zone columns.
+    gt(session.expiresAt, sql`clock_timestamp() at time zone 'UTC'`),
+  );
+}
+
 export function identityReaderFor(db: Executor): IdentityReader {
   return {
     async getGuest(id) {
-      const [guest] = await db
-        .select()
-        .from(guestSessions)
-        .where(and(eq(guestSessions.id, id), gt(guestSessions.expiresAt, sql`clock_timestamp()`)));
+      const [guest] = await db.select().from(guestSessions).where(activeGuestSession(id));
       return guest;
     },
     async hasAccountSession(userId, sessionId) {
       const [active] = await db
         .select({ id: session.id })
         .from(session)
-        .where(
-          and(
-            eq(session.id, sessionId),
-            eq(session.userId, userId),
-            // Better Auth stores UTC in timestamp-without-time-zone columns.
-            gt(session.expiresAt, sql`clock_timestamp() at time zone 'UTC'`),
-          ),
-        );
+        .where(activeAccountSession(userId, sessionId));
       return active !== undefined;
     },
     async getAccountUsername(userId) {

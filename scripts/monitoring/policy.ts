@@ -29,7 +29,7 @@ const gauges = [
 ] as const;
 export interface Snapshot {
   protocol: 1;
-  counters: Record<(typeof counters)[number], number>;
+  counters: Record<(typeof counters)[number], number> & { controllerSweepFailures?: number };
   gauges: Record<(typeof gauges)[number], number>;
 }
 function record(value: unknown): Record<string, unknown> {
@@ -57,7 +57,12 @@ export function parseSnapshot(value: unknown): Snapshot | null {
   // Reconstruct only fixed numeric fields, discarding all other input before retention/export.
   return {
     protocol: 1,
-    counters: Object.fromEntries(counters.map((key) => [key, c[key]])) as Snapshot["counters"],
+    counters: {
+      ...Object.fromEntries(counters.map((key) => [key, c[key]])),
+      ...(finite(c.controllerSweepFailures)
+        ? { controllerSweepFailures: c.controllerSweepFailures }
+        : {}),
+    } as Snapshot["counters"],
     gauges: Object.fromEntries(gauges.map((key) => [key, g[key]])) as Snapshot["gauges"],
   };
 }
@@ -118,6 +123,16 @@ export function deriveSignals(current: unknown, previous: unknown, context: Cont
       ? delta("httpDurationMs") / delta("httpResponses")
       : 0,
     analysisFailures: delta("analysisFailures"),
+    controllerSweepFailures:
+      counterWindowAvailable &&
+      sample?.counters.controllerSweepFailures !== undefined &&
+      before?.counters.controllerSweepFailures !== undefined
+        ? Math.max(
+            0,
+            sample.counters.controllerSweepFailures -
+              (restarted ? 0 : before.counters.controllerSweepFailures),
+          )
+        : undefined,
     providerFailures: delta("providerTimeouts") + delta("providerUnavailable"),
     providerTimeouts: delta("providerTimeouts"),
     providerAuth: delta("providerAuth"),
@@ -303,6 +318,7 @@ const labels: Record<keyof Signals, string> = {
   limitedRequests: "Rate limited requests",
   meanHttpLatencyMs: "Mean HTTP latency (ms)",
   analysisFailures: "Analysis persistence failures",
+  controllerSweepFailures: "Failed AI controller sweeps",
   providerFailures: "Provider infrastructure failures",
   providerTimeouts: "Provider timeouts",
   providerAuth: "Provider authentication failures",
@@ -350,6 +366,7 @@ const apiGauges: readonly (keyof Signals)[] = [
   "roomConnections",
 ];
 function measurementAvailable(name: keyof Signals, signals: Signals) {
+  if (signals[name] === undefined) return false;
   if (name === "backupStale") return observationAvailable("BackupStale", signals);
   return (
     (!counterSignals.includes(name) || Boolean(signals.counterWindowAvailable)) &&
@@ -363,10 +380,10 @@ export function renderDashboard(
   exportAvailable = true,
 ) {
   const rows = (Object.keys(labels) as (keyof Signals)[])
-    .map(
-      (key) =>
-        `<tr><th>${labels[key]}</th><td>${measurementAvailable(key, signals) ? signals[key].toFixed(2) : "unavailable"}</td></tr>`,
-    )
+    .map((key) => {
+      const value = measurementAvailable(key, signals) ? signals[key] : undefined;
+      return `<tr><th>${labels[key]}</th><td>${value?.toFixed(2) ?? "unavailable"}</td></tr>`;
+    })
     .join("");
   const states = alertRules
     .map(

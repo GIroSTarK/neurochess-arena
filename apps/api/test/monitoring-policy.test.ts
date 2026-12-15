@@ -31,6 +31,26 @@ const signals = () =>
   });
 
 describe("private operational alert policy", () => {
+  it("reports failed controller sweeps only over intervals with a baseline", () => {
+    const before = healthy();
+    const current = structuredClone(before);
+    before.counters.controllerSweepFailures = 3;
+    current.counters.controllerSweepFailures = 5;
+    const collect = (previous: unknown) => {
+      const result = deriveSignals(current, previous, { now: at });
+      const { active } = createAlertEvaluator()(result, at);
+      return ociMetrics("fixture", result, active, at).find(
+        (metric) => metric.name === "controllerSweepFailures",
+      );
+    };
+    expect(collect(before)?.datapoints).toMatchObject([{ value: 2 }]);
+    expect(collect(null)).toBeUndefined();
+    const legacy = structuredClone(before);
+    Reflect.deleteProperty(legacy.counters, "controllerSweepFailures");
+    expect(deriveSignals(legacy, before, { now: at }).apiAvailable).toBe(1);
+    expect(collect(legacy)).toBeUndefined();
+  });
+
   it.each([
     { alert: "ApiUnavailable", changed: { edgeAvailable: 0 }, seconds: 120 },
     { alert: "DatabaseUnavailable", changed: { databaseReady: 0 }, seconds: 120 },

@@ -5,7 +5,7 @@ import {
   type GameSnapshot,
   type NormalizedMoveResponse,
 } from "@neurochess/contracts";
-import type { AiExecutionTransaction, GameRepository } from "@neurochess/database";
+import type { AiExecutionTransaction, GameRepository, GameTransaction } from "@neurochess/database";
 
 import {
   credentialFailure,
@@ -30,6 +30,7 @@ import {
 } from "./ai-turn-reservation.js";
 import { persistCommand } from "./command-persistence.js";
 import type { CommandPreparationTransaction } from "./command-preparation.js";
+import { requireAiWriteAuthority } from "./controller-presence.js";
 import { AiTurnError, GameIntegrityError, GameRequestError } from "./errors.js";
 export { AiTurnError } from "./errors.js";
 
@@ -56,8 +57,15 @@ export function createAiTurnExecutor(options: {
       ...parsed.data,
       gameId: parsed.data.gameId.toLowerCase(),
       commandId: parsed.data.commandId.toLowerCase(),
+      controllerId: parsed.data.controllerId.toLowerCase(),
     };
-    const reserved = await repository.write((tx) =>
+    const writePreparation = <T>(write: (tx: GameTransaction) => Promise<T>) =>
+      repository.write(async (tx) => {
+        const result = await write(tx);
+        await requireAiWriteAuthority(tx, principal, command);
+        return result;
+      });
+    const reserved = await writePreparation((tx) =>
       reserveAiExecution(tx, principal, command, {
         prepareCommand,
         adapters,
@@ -92,7 +100,7 @@ export function createAiTurnExecutor(options: {
           )
         : {};
       if (parameters === null) {
-        await repository.write(async (tx) => {
+        await writePreparation(async (tx) => {
           const { stored, executionGame } = await recheck(tx);
           const paused = executionGame.pause();
           if (!paused.ok) throw new GameIntegrityError();
@@ -107,7 +115,7 @@ export function createAiTurnExecutor(options: {
       };
       attemptState = {
         kind: "inFlight",
-        attempt: await repository.write(async (tx) => {
+        attempt: await writePreparation(async (tx) => {
           await recheck(tx);
           return tx.beginModelInvocation(invocation);
         }),
@@ -147,20 +155,29 @@ export function createAiTurnExecutor(options: {
             )) ?? { ...credentialFailure, durationMs: 0, usage: null, providerRequestId: null });
         attemptState = { kind: "received", attempt: attemptState.attempt, response };
         const received = attemptState;
-        const outcome = await repository.write(async (tx) =>
-          commitAiAttempt(tx, {
-            execution: await recheck(tx),
+        const outcome = await repository.write(async (tx) => {
+          const execution = await recheck(tx);
+          const result = await commitAiAttempt(tx, {
+            execution,
             command,
             reserved,
             received,
             signal: access.signal,
             operations: options.operations,
-          }),
-        );
+          });
+          await requireAiWriteAuthority(
+            tx,
+            principal,
+            result.kind !== "retry" && result.snapshot.state === "completed"
+              ? { terminalExpiry: execution.leaseExpiry }
+              : command,
+          );
+          return result;
+        });
         if (outcome.kind !== "retry") return outcome.snapshot;
         // The committed response cannot finalize an attempt prepared for the next dispatch.
         attemptState = { kind: "none" };
-        const next = await repository.write(async (tx) => {
+        const next = await writePreparation(async (tx) => {
           const { stored, executionGame } = await recheck(tx);
           if (access.signal.aborted) {
             const paused = executionGame.pause();

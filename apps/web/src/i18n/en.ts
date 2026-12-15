@@ -545,6 +545,8 @@ export const en = {
     confirmStop: "Stop game",
     uncertain:
       "The last operation could not be confirmed. No new moves will be requested until you synchronize and pause.",
+    conflict:
+      "The game changed. Review the latest position. Synchronize and pause before continuing play.",
     recover: "Synchronize and pause",
     retryControl: "Retry control",
     rateLimited:

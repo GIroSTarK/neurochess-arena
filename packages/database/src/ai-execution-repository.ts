@@ -1,7 +1,16 @@
-import { and, asc, eq, gt, inArray, lt, sql } from "drizzle-orm";
+import { and, asc, eq, exists, gt, inArray, lt, sql } from "drizzle-orm";
 
 import type { DatabaseConnection } from "./client.js";
-import { aiControllers, aiTurnReservations, aiTurns, modelInvocations } from "./schema/index.js";
+import { activeAccountSession, activeGuestSession } from "./identity-repository.js";
+import { session } from "./schema/auth.js";
+import {
+  aiControllers,
+  aiTurnReservations,
+  aiTurns,
+  guestSessions,
+  modelInvocations,
+} from "./schema/index.js";
+import { profiles } from "./schema/profiles.js";
 
 export type StoredAiTurnReservation = typeof aiTurnReservations.$inferSelect;
 export type StoredAiTurn = typeof aiTurns.$inferSelect;
@@ -47,9 +56,15 @@ export interface AiExecutionReader {
 }
 
 export interface AiExecutionTransaction extends AiExecutionReader {
+  getAiWriteAuthority(
+    identity: { userId: string; sessionId: string } | { guestSessionId: string },
+    lease:
+      | { gameId: string; controllerId: string; previousExpiry?: string | undefined }
+      | { terminalExpiry: string },
+  ): Promise<{ controllerValid: boolean; username: string | null } | undefined>;
   getAiController(
     gameId: string,
-  ): Promise<{ controllerId: string | null; expired: boolean } | undefined>;
+  ): Promise<{ controllerId: string | null; expiresAt: string; expired: boolean } | undefined>;
   setAiController(gameId: string, controllerId: string | null, leaseMs: number): Promise<void>;
   renewAiController(gameId: string, controllerId: string, leaseMs: number): Promise<boolean>;
   clearAiController(gameId: string): Promise<void>;
@@ -93,10 +108,48 @@ export function aiExecutionReaderFor(db: Pick<Executor, "select">): AiExecutionR
 export function aiExecutionTransactionFor(tx: Executor): AiExecutionTransaction {
   return {
     ...aiExecutionReaderFor(tx),
+    async getAiWriteAuthority(identity, lease) {
+      // A terminal write already deleted its lease under the game lock. A renewal
+      // must satisfy the original deadline as well as the newly written one.
+      const controllerValid =
+        "terminalExpiry" in lease
+          ? sql<boolean>`clock_timestamp() < ${lease.terminalExpiry}::timestamptz`
+          : exists(
+              tx
+                .select({ gameId: aiControllers.gameId })
+                .from(aiControllers)
+                .where(
+                  and(
+                    eq(aiControllers.gameId, lease.gameId),
+                    eq(aiControllers.controllerId, lease.controllerId),
+                    gt(aiControllers.expiresAt, sql`clock_timestamp()`),
+                    lease.previousExpiry
+                      ? sql`clock_timestamp() < ${lease.previousExpiry}::timestamptz`
+                      : undefined,
+                  ),
+                ),
+            );
+      if ("guestSessionId" in identity) {
+        const [guest] = await tx
+          .select({ controllerValid })
+          .from(guestSessions)
+          .where(activeGuestSession(identity.guestSessionId));
+        return guest && { controllerValid: guest.controllerValid === true, username: null };
+      }
+      const [account] = await tx
+        .select({ controllerValid, username: profiles.username })
+        .from(session)
+        .leftJoin(profiles, eq(profiles.userId, session.userId))
+        .where(activeAccountSession(identity.userId, identity.sessionId));
+      return (
+        account && { controllerValid: account.controllerValid === true, username: account.username }
+      );
+    },
     async getAiController(gameId) {
       const [lease] = await tx
         .select({
           controllerId: aiControllers.controllerId,
+          expiresAt: sql<string>`${aiControllers.expiresAt}::text`,
           expired: sql<boolean>`${aiControllers.expiresAt} <= clock_timestamp()`,
         })
         .from(aiControllers)

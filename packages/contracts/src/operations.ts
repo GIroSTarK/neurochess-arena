@@ -10,6 +10,7 @@ export const operationCounterNames = [
   "analysisReads",
   "analysisWrites",
   "analysisFailures",
+  "controllerSweepFailures",
   "providerCalls",
   "providerTimeouts",
   "providerUnavailable",

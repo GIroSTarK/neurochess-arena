@@ -73,12 +73,18 @@ export interface GameTransaction
     AiExecutionTransaction,
     RoomTransaction,
     AnalysisTransaction {}
+export interface AiControllerCursor {
+  readonly updatedAt: string;
+  readonly gameId: string;
+}
+export interface ExpiredAiController extends AiControllerCursor {
+  readonly ownerGuestSessionId: string | null;
+  readonly ownerUserId: string | null;
+}
 export interface GameRepository {
   hasCurrentRoomAccess(gameId: string, identity: RoomAccessIdentity): Promise<boolean>;
   cleanupSharedRooms(): Promise<void>;
-  expiredAiControllers(): Promise<
-    { gameId: string; ownerGuestSessionId: string | null; ownerUserId: string | null }[]
-  >;
+  expiredAiControllers(after?: AiControllerCursor): Promise<ExpiredAiController[]>;
   createGuest(tokenHash: string, ttlSeconds: number): Promise<StoredGuestSession>;
   renewGuest(tokenHash: string, ttlSeconds: number): Promise<StoredGuestSession | undefined>;
   read<T>(action: (reader: GameReader) => Promise<T>): Promise<T>;
@@ -103,10 +109,12 @@ export function createGameRepository(connection: DatabaseConnection): GameReposi
   return {
     cleanupSharedRooms: () => cleanupSharedRooms(connection),
     hasCurrentRoomAccess: (gameId, identity) => hasCurrentRoomAccess(connection, gameId, identity),
-    expiredAiControllers: () =>
+    expiredAiControllers: (after) =>
       db
         .select({
           gameId: games.id,
+          // Preserve PostgreSQL microseconds across batches, including tied timestamps.
+          updatedAt: sql<string>`${games.updatedAt}::text`,
           ownerGuestSessionId: games.ownerGuestSessionId,
           ownerUserId: games.ownerUserId,
         })
@@ -115,13 +123,16 @@ export function createGameRepository(connection: DatabaseConnection): GameReposi
         .where(
           and(
             inArray(games.mode, ["ai_vs_ai", "ai_vs_human"]),
+            after
+              ? sql`(${games.updatedAt}, ${games.id}) > (${after.updatedAt}::timestamptz, ${after.gameId}::uuid)`
+              : undefined,
             or(
               lte(aiControllers.expiresAt, sql`clock_timestamp()`),
               and(eq(games.state, "active"), isNull(aiControllers.gameId)),
             ),
           ),
         )
-        .orderBy(asc(games.updatedAt))
+        .orderBy(asc(games.updatedAt), asc(games.id))
         .limit(100),
     async createGuest(tokenHash, ttlSeconds) {
       const [guest] = await db

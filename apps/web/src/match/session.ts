@@ -203,7 +203,12 @@ export class MatchSession {
         ? ({ kind: "request", code: error.code } as const)
         : ({
             kind: "notice",
-            code: error instanceof RequestRateLimitFailure ? "rateLimited" : phase,
+            code:
+              error instanceof RequestRateLimitFailure
+                ? "rateLimited"
+                : error instanceof ApiFailure && error.currentSnapshot
+                  ? "conflict"
+                  : phase,
           } as const);
     this.store.setFlow(
       flow.details && phase === "uncertain"

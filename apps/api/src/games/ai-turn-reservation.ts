@@ -7,7 +7,7 @@ import type {
   AiProvider,
   GameCommandIdentity,
 } from "@neurochess/contracts";
-import type { AiExecutionTransaction } from "@neurochess/database";
+import type { AiExecutionTransaction, StoredAiTurnReservation } from "@neurochess/database";
 
 import type { Principal } from "../identity/principal.js";
 import type { AiProviderAdapter } from "../providers/adapter.js";
@@ -51,6 +51,14 @@ function prepareExecutionGame(restoredGame: ChessGame, step = false): ChessGame 
   return restoredGame;
 }
 
+export function requireNoAiReservation(pending: StoredAiTurnReservation | undefined) {
+  if (pending) {
+    throw new AiTurnError(
+      pending.state === "in_flight" ? "AI_TURN_IN_PROGRESS" : "AI_TURN_RECOVERY_REQUIRED",
+    );
+  }
+}
+
 export async function reserveAiExecution(
   tx: AiExecutionRecheckTransaction &
     Pick<AiExecutionTransaction, "reserveAiTurn" | "getOrCreateAiTurn">,
@@ -67,12 +75,7 @@ export async function reserveAiExecution(
   const selected = requireAiSeat(principal, restored, command.step);
   const executionGame = prepareExecutionGame(restored.game, command.step);
   await requireController(tx, command.gameId, command.controllerId);
-  const pending = await tx.getAiTurnReservation(command.gameId);
-  if (pending) {
-    throw new AiTurnError(
-      pending.state === "in_flight" ? "AI_TURN_IN_PROGRESS" : "AI_TURN_RECOVERY_REQUIRED",
-    );
-  }
+  requireNoAiReservation(await tx.getAiTurnReservation(command.gameId));
   const adapter = options.adapters[selected.seat.provider];
   if (adapter?.provider !== selected.seat.provider) {
     throw new AiTurnError("AI_ADAPTER_UNAVAILABLE");
@@ -134,7 +137,7 @@ export async function recheckAiExecution(
   const { stored, snapshot: persistedSnapshot } = restored;
   const selected = requireAiSeat(principal, restored, command.step);
   const executionGame = prepareExecutionGame(restored.game, command.step);
-  await requireController(tx, command.gameId, command.controllerId);
+  const leaseExpiry = await requireController(tx, command.gameId, command.controllerId);
   const pending = await tx.getAiTurnReservation(command.gameId);
   if (
     pending?.reservationId !== reserved.reservationId ||
@@ -145,7 +148,7 @@ export async function recheckAiExecution(
   ) {
     throw new GameConflictError(persistedSnapshot);
   }
-  return { stored, persistedSnapshot, executionGame };
+  return { stored, persistedSnapshot, executionGame, leaseExpiry };
 }
 
 export type RecheckedAiExecution = Awaited<ReturnType<typeof recheckAiExecution>>;

@@ -185,7 +185,7 @@ The [identity rules](#common-http-conventions) apply according to the stored gam
 | `GET /games/:gameId/replay`     | UUID parameter, no query fields                                                        | `200 { snapshot, initialFen }`, terminal only |
 | `GET /games/:gameId/pgn`        | UUID parameter, no query fields                                                        | `200 { gameId, version, pgn }`, terminal only |
 
-- `pause`, `resume` and `abort` accept an optional `controllerId` in the shared schema. AI Resume requires a live controller. A normal AI Pause sends its controller ID. A recovery Pause omits it to revoke control. See the [controller contract](#arena-controller-api).
+- `pause`, `resume` and `abort` accept an optional `controllerId` in the shared schema. AI Resume requires a live controller and no outstanding step. A pending step returns `409 AI_TURN_IN_PROGRESS` and a blocked step returns `409 AI_TURN_RECOVERY_REQUIRED`, preserving the revision and reservation. A normal AI Pause sends its controller ID. A recovery Pause omits it to revoke control. See the [controller contract](#arena-controller-api).
 - `resign` requires `losingColor` (`white` or `black`) and rejects `controllerId`. Only the authorized human seat may resign, including off-turn. Enabled Sandbox grants both human seats to the owner.
 - Human rooms reject Pause and Resume with `403 FORBIDDEN`. Only the owner may abort. Resignation requires a joined game. See [room permissions](../product.md#room-lifecycle-and-permissions).
 

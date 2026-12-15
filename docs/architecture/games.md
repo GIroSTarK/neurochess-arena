@@ -79,7 +79,11 @@ Uncertain execution is different: if the outcome transaction rolls back or execu
 
 ### AI controller presence and recovery
 
+The exact session, required profile and controller must remain valid through the final database check after all writes, immediately before returning from the transaction. This applies to controller claims and renewals, Resume, AI reservations, attempt preparation and outcomes. PostgreSQL checks the original deadline on renewal and the newly stored lease. A terminal outcome deletes the lease, so its final check uses the deadline read under the game lock in that transaction. Expiry rolls back the write. A received result rejected for expiry follows [late-result recovery](#ai-failure-policy-and-invocation-records).
+
 As specified in [ADR-0011](../decisions/0011-ai-controller-presence-and-step.md), the owning guest or account claims a database controller lease with a page-memory UUID. Three-second heartbeats renew a 15-second lease; expired or replaced controllers cannot dispatch or accept provider outcomes. Every API instance sweeps expired presence at startup and every two seconds, committing an authoritative pause under the existing lock/receipt machinery. Initial unclaimed games also expire. During total API/database downtime the pause is deferred until service returns, while the persisted expiry still fences acceptance.
+
+Each sweep processes at most 100 candidates in update-time and game-ID order. A failed integrity check rolls back only that game. The next pass starts after the last failure and wraps back to the oldest records after a clean pass. Database failures end the pass until the next scheduled sweep.
 
 On re-entry to an unfinished **AI game** at `/games/<uuid>`, the committed browser view sends a versioned Pause without `controllerId` after the authorized read. This advances the revision even if already paused and revokes any competing controller and outstanding execution. The lease enforces absence even when unload delivery fails. Apply [explicit recovery](../product.md#recovery-by-mode) under the [browser's lifetime rules](browser.md#browser-routing).
 

@@ -676,6 +676,47 @@ for (const during of ["inference", "delay"] as const) {
 }
 
 test(
+  "Stop requires fresh confirmation after recovery in another tab",
+  { tag: "@controller-protocol" },
+  async ({ page, context }) => {
+    const game = await start(page, "quota-fixture");
+    await expect(page.getByRole("heading", { name: "Game paused", exact: true })).toBeVisible();
+    const before = await read(page, game.gameId);
+    const release = Promise.withResolvers<void>();
+    const versions: number[] = [];
+    await page.route("**/lifecycle", async (route) => {
+      const command = route.request().postDataJSON() as { action: string; expectedVersion: number };
+      if (command.action === "abort") {
+        versions.push(command.expectedVersion);
+        await release.promise;
+      }
+      await route.continue();
+    });
+    await page.getByRole("button", { name: "Stop", exact: true }).click();
+    await page.getByRole("button", { name: "Stop game", exact: true }).click();
+    await expect.poll(() => versions).toEqual([before.version]);
+    const other = await context.newPage();
+    const conflict = page.waitForResponse((response) => response.url().endsWith("/lifecycle"));
+    try {
+      await other.goto(page.url());
+      await expect
+        .poll(async () => (await read(other, game.gameId)).version)
+        .toBe(before.version + 1);
+    } finally {
+      release.resolve();
+      await other.close();
+    }
+    expect((await conflict).status()).toBe(409);
+    await expect(page.getByRole("button", { name: "Synchronize and pause" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Retry control" })).toHaveCount(0);
+    expect(versions).toEqual([before.version]);
+    expect((await read(page, game.gameId)).state).toBe("paused");
+    await stop(page);
+    expect(versions).toEqual([before.version, before.version + 1]);
+  },
+);
+
+test(
   "a competing tab fences the old controller and an absent tab pauses between calls",
   { tag: "@controller-protocol" },
   async ({ page, context }) => {
@@ -767,7 +808,20 @@ test("closing the controlling tab during inference pauses without accepting its 
   expect((await state()).moves).toEqual([]);
 });
 
-test("Stop remains usable during inference and late acknowledgements cannot revive the game", async ({
+test("Stop can still interrupt an uncommitted AI move", async ({ page }) => {
+  const game = await start(page, "slow-fixture");
+  await expect
+    .poll(async () => {
+      const records = await page.request.get(`${API_ORIGIN}/games/${game.gameId}/invocations`);
+      const payload = (await records.json()) as { turns: { attempts: { outcome: string }[] }[] };
+      return payload.turns[0]?.attempts[0]?.outcome;
+    })
+    .toBe("in_flight");
+  await stop(page);
+  expect(await read(page, game.gameId)).toMatchObject({ state: "aborted", version: 1, moves: [] });
+});
+
+test("Stop needs fresh confirmation after a committed AI move with a delayed acknowledgement", async ({
   page,
 }) => {
   const released = Promise.withResolvers<void>();
@@ -790,6 +844,14 @@ test("Stop remains usable during inference and late acknowledgements cannot revi
     await page.getByLabel("Delay between moves").selectOption("500");
     const request = await entered.promise;
     expect(turnRequests).toBe(1);
+    const committed = await read(page, game.gameId);
+    expect(committed.moves).toHaveLength(1);
+    await page.getByRole("button", { name: "Stop", exact: true }).click();
+    await page.getByRole("button", { name: "Stop game", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Synchronize and pause" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Retry control" })).toHaveCount(0);
+    await expect(page.getByRole("grid")).toHaveAttribute("data-fen", committed.fen);
+    expect(await read(page, game.gameId)).toEqual(committed);
     await stop(page);
     released.resolve();
     await page.unrouteAll({ behavior: "wait" });

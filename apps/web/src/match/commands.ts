@@ -21,17 +21,14 @@ export class MatchCommands {
   ) {}
 
   async resume(signal: AbortSignal) {
-    const { api, store, live, adopt } = this.context;
+    const { store } = this.context;
     const command: LifecycleCommand = {
       ...matchCommand(store),
       action: "resume",
       controllerId: this.services.lease.id,
     };
     store.setActivity({ ...store.getActivity(), control: command });
-    const snapshot = await api.lifecycle(command, signal);
-    if (!live(signal)) return;
-    adopt(snapshot);
-    store.setActivity({ ...store.getActivity(), control: null });
+    await this.sendUserControl(command, signal);
   }
   async move(move: string) {
     const { store } = this.context;
@@ -65,6 +62,11 @@ export class MatchCommands {
       store.setActivity({ ...store.getActivity(), humanCommand: null });
     } catch (error) {
       if (!live(signal) || store.getActivity().humanCommand !== command) return;
+      if (error instanceof ApiFailure && error.currentSnapshot) {
+        store.setActivity({ ...store.getActivity(), humanCommand: null });
+        fail(error);
+        return;
+      }
       fail(error);
       if (!live(signal)) return;
       try {
@@ -100,7 +102,9 @@ export class MatchCommands {
         : {
             ...matchCommand(store),
             action: action === "abort" ? "abort" : "pause",
-            ...(store.getActivity().lease ? { controllerId: this.services.lease.id } : {}),
+            ...(action === "pause" || store.getActivity().lease
+              ? { controllerId: this.services.lease.id }
+              : {}),
           };
     store.setActivity({ ...store.getActivity(), control });
     await this.sendControl(false);
@@ -123,13 +127,15 @@ export class MatchCommands {
         this.services.runner.cancel();
         return;
       }
-      // An uncertain pause is retried verbatim. A conflict proves its old revision cannot commit.
+      // Only a pause on the same revision can still be unresolved.
       const control = store.getActivity().control;
       store.setActivity({
         ...store.getActivity(),
         busy: false,
         control:
-          control?.action === "pause" ? control : { ...matchCommand(store), action: "pause" },
+          control?.action === "pause" && control.expectedVersion === store.snapshot().version
+            ? control
+            : { ...matchCommand(store), action: "pause" },
       });
       await this.sendControl(true);
     } catch (error) {
@@ -147,44 +153,55 @@ export class MatchCommands {
     const { store } = this.context;
     store.setActivity({ ...store.getActivity(), control: null, humanCommand: null });
   }
+  private async sendUserControl(command: LifecycleCommand, signal: AbortSignal) {
+    const { api, store, live, adopt } = this.context;
+    try {
+      const snapshot = await api.lifecycle(command, signal);
+      if (!live(signal)) return;
+      adopt(snapshot);
+    } catch (error) {
+      if (live(signal) && error instanceof ApiFailure && error.currentSnapshot) {
+        store.setActivity({ ...store.getActivity(), control: null });
+        this.services.runner.cancel();
+      }
+      throw error;
+    }
+    store.setActivity({ ...store.getActivity(), control: null });
+  }
+  private async sendRecoveryPause(signal: AbortSignal) {
+    const { api, store, live, adopt } = this.context;
+    for (let tries = 0; tries < 3; tries++) {
+      const command = store.getActivity().control;
+      if (command?.action !== "pause") return;
+      try {
+        const snapshot = await api.lifecycle(command, signal);
+        if (!live(signal)) return;
+        adopt(snapshot);
+        // An acknowledged ordinary Pause still needs a controller-free pause to revoke control.
+        if (!command.controllerId) return;
+      } catch (error) {
+        if (!live(signal)) return;
+        if (!(error instanceof ApiFailure) || !error.currentSnapshot) throw error;
+        adopt(error.currentSnapshot);
+      }
+      if (isTerminal(store.snapshot())) return;
+      store.setActivity({
+        ...store.getActivity(),
+        control: { ...matchCommand(store), action: "pause" },
+      });
+    }
+    throw new ApiFailure("network");
+  }
   private async sendControl(recovery: boolean) {
-    const { api, store, live, adopt, fail } = this.context;
+    const { store, live, fail } = this.context;
     const signal = this.context.signal();
-    if (!signal) return;
+    const command = store.getActivity().control;
+    if (!signal || !command) return;
     store.setActivity({ ...store.getActivity(), busy: true });
     try {
-      for (let tries = 0; tries < 3; tries++) {
-        const command = store.getActivity().control;
-        if (!command) break;
-        let control: LifecycleCommand | null;
-        try {
-          const snapshot = await api.lifecycle(command, signal);
-          if (!live(signal)) return;
-          adopt(snapshot);
-          control =
-            recovery && "controllerId" in command && !isTerminal(snapshot)
-              ? { ...matchCommand(store), action: "pause" }
-              : null;
-        } catch (error) {
-          if (!live(signal)) return;
-          if (!(error instanceof ApiFailure) || !error.currentSnapshot) throw error;
-          adopt(error.currentSnapshot);
-          if (command.action === "resign") {
-            store.setActivity({ ...store.getActivity(), control: null });
-            fail(error);
-            return;
-          }
-          control =
-            isTerminal(error.currentSnapshot) ||
-            (error.currentSnapshot.state === "paused" && !recovery && command.action === "pause")
-              ? null
-              : recovery
-                ? { ...matchCommand(store), action: "pause" }
-                : { ...command, ...matchCommand(store) };
-        }
-        store.setActivity({ ...store.getActivity(), control });
-      }
-      if (store.getActivity().control) throw new ApiFailure("network");
+      if (recovery) await this.sendRecoveryPause(signal);
+      else await this.sendUserControl(command, signal);
+      if (!live(signal)) return;
       this.services.runner.cancel();
       this.clear();
       if (recovery) this.services.lease.renewIdentity();
