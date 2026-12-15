@@ -171,7 +171,7 @@ External provider calls, SMTP delivery, and socket publication stay outside thes
 
 HTTP routes own validated auth/profile/credential operations, provider discovery, game creation/commands/reads, private history/deletion, analysis, and room admission/administration. WebSockets at `/rooms/realtime` deliver private human-room snapshots, committed changes, and presence; AI execution and telemetry remain HTTP. Native browser sockets authenticate with cookies plus a versioned identity-expectation subscription before private delivery.
 
-Shared runtime schemas live in `packages/contracts`; Fastify validates requests and serializes explicit responses. The [HTTP and WebSocket reference](reference/http-api.md) supplies concrete routes and usage. OpenAPI document generation from these schemas is **deferred** and tracked in [post-MVP candidates](roadmap.md#post-mvp-candidates); schema convertibility is tested, but no generated specification or documentation endpoint is currently provided. WebSocket payloads already use versioned shared runtime schemas.
+Shared runtime schemas live in `packages/contracts`; Fastify validates requests and serializes explicit responses. The [HTTP and WebSocket reference](reference/http-api.md) supplies concrete routes and usage. OpenAPI document generation is **deferred beyond the MVP**. Tests cover schema conversion. The API provides no generated specification or documentation endpoint. WebSocket payloads already use versioned shared runtime schemas.
 
 ## Verification strategy
 
