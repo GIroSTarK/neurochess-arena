@@ -50,7 +50,7 @@ export class RecoveryController {
     );
     try {
       if (target.kind === "invalid" || (target.kind === "game" && !gameId)) {
-        throw new ApiFailure("api", "NOT_FOUND");
+        throw new ApiFailure("local", "NOT_FOUND");
       }
       // Seeded entries also yield so a discarded mount cannot begin recovery writes.
       const snapshot = await (entrySnapshot !== undefined

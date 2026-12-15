@@ -82,7 +82,7 @@ export async function buildApp(options: BuildAppOptions) {
   app.setSerializerCompiler(serializerCompiler);
 
   registerSecurityHeaders(app);
-  registerProxyBoundary(app, options.trustedProxyIp);
+  registerProxyBoundary(app, options.webOrigin, options.trustedProxyIp);
   const operations = options.operations ?? createOperations();
   const checkReadiness = registerOperations(app, operations, options.readiness);
 

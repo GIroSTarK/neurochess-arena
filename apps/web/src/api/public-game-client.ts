@@ -110,7 +110,7 @@ export function createPublicGameApi(
       return game ? detailsFor(game) : null;
     },
     async history(query, signal) {
-      if (options.identity?.intent !== "account") throw new ApiFailure("api", "UNAUTHORIZED");
+      if (options.identity?.intent !== "account") throw new ApiFailure("local", "UNAUTHORIZED");
       const input = validated(gameHistoryQuerySchema, query);
       const search = new URLSearchParams({
         limit: String(input.limit),
@@ -119,7 +119,7 @@ export function createPublicGameApi(
       return request("/games/history?" + search.toString(), gameHistoryResponseSchema, signal);
     },
     async deleteGame(gameId, signal) {
-      if (options.identity?.intent !== "account") throw new ApiFailure("api", "UNAUTHORIZED");
+      if (options.identity?.intent !== "account") throw new ApiFailure("local", "UNAUTHORIZED");
       return request(
         gamePath(gameId) + "/delete",
         gameHistoryDeletedResponseSchema,
@@ -128,7 +128,7 @@ export function createPublicGameApi(
       );
     },
     async clearHistory(signal) {
-      if (options.identity?.intent !== "account") throw new ApiFailure("api", "UNAUTHORIZED");
+      if (options.identity?.intent !== "account") throw new ApiFailure("local", "UNAUTHORIZED");
       return request(
         "/games/history/clear",
         gameHistoryDeletedResponseSchema,

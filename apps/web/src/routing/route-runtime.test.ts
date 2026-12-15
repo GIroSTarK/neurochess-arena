@@ -42,7 +42,7 @@ describe("public identity runtime", () => {
     const first = runtime.resolvePublicIdentity(abort.signal);
     const second = runtime.resolvePublicIdentity(new AbortController().signal);
     abort.abort();
-    await expect(first).rejects.toMatchObject({ code: "cancelled" });
+    await expect(first).rejects.toMatchObject({ code: "cancelled", kind: "cancelled" });
     expect(http.fetch).toHaveBeenCalledOnce();
     pending.resolve();
     const resolved = await second;

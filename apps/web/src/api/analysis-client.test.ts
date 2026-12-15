@@ -68,6 +68,7 @@ describe("private analysis transport", () => {
       fetcher,
     );
     await expect(api.read(gameId, undefined, new AbortController().signal)).rejects.toMatchObject({
+      kind: "local",
       code: "UNAUTHORIZED",
     });
     expect(fetcher).not.toHaveBeenCalled();

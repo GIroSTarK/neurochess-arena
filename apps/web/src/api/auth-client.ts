@@ -24,12 +24,12 @@ import type { z } from "zod";
 import { RequestFailure, RequestRateLimitFailure, type ResponseMetadata } from "./failures";
 import { createHttpRequest, type HttpFailureKind, validated } from "./http";
 
-export type AccountErrorCode = AuthErrorCode | ProfileErrorCode | "cancelled";
+export type AccountErrorCode = AuthErrorCode | ProfileErrorCode | "INVALID_REQUEST" | "cancelled";
 
 export class AccountFailure extends RequestFailure {
   constructor(
     readonly code: AccountErrorCode,
-    kind: HttpFailureKind | "api" = "api",
+    kind: HttpFailureKind | "api" | "local" = code === "cancelled" ? "cancelled" : "local",
     metadata?: ResponseMetadata,
   ) {
     super(kind, code, metadata);
@@ -133,7 +133,7 @@ export function createAuthApi(apiBaseUrl: string, options: { fetch?: typeof fetc
           ? "https://accounts.google.com/o/oauth2/v2/auth"
           : "https://github.com/login/oauth/authorize";
       if (url.origin + url.pathname !== endpoint || url.username || url.password || url.hash) {
-        throw new AccountFailure("AUTH_UNAVAILABLE");
+        throw new AccountFailure("AUTH_UNAVAILABLE", "malformed");
       }
       return result.url;
     },

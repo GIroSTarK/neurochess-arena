@@ -280,6 +280,7 @@ export const en = {
       "This key is unavailable or was rejected. Choose another saved key, enter a replacement for this tab, or manage your saved keys. Continue when ready.",
     errors: {
       cancelled: "This operation was cancelled. Try again when ready.",
+      INVALID_REQUEST: "The service rejected the request. Try again later.",
       CREDENTIAL_INVALID_REQUEST:
         "Choose a provider, a valid label and an API key without spaces. Keep the key out of the label.",
       CREDENTIAL_UNAUTHORIZED: "Your account session changed. Sign in again to manage keys.",
@@ -370,6 +371,7 @@ export const en = {
     footer: "Private account · Session-only keys stay in this page’s memory",
     errors: {
       cancelled: "This action was cancelled. Try again.",
+      INVALID_REQUEST: "The service rejected the request. Try again later.",
       AUTH_INVALID_REQUEST: "Check the fields and try again.",
       AUTH_UNAUTHORIZED: "Sign in again to continue.",
       AUTH_REAUTH_REQUIRED:

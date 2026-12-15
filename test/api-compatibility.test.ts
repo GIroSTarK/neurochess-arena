@@ -1,7 +1,10 @@
 import {
   gameDetailsSchema,
   gameInvocationsSchema,
+  gameReplayResponseSchema,
+  gameSnapshotSchema,
   httpRouteErrors,
+  matchesHttpError,
   roomServerMessageSchema,
 } from "@neurochess/contracts";
 import { expect, it } from "vitest";
@@ -10,12 +13,49 @@ import { z } from "zod";
 import { routeInventory } from "../scripts/docs-reference.js";
 
 import { previousReader, supportedSchemas } from "./api-compatibility.js";
-import { guestFrame, pausedGame, quotaTelemetry } from "./api-responses.js";
+import { guestFrame, initialGame, pausedGame, quotaTelemetry } from "./api-responses.js";
 import baseline from "./api-v1.json" with { type: "json" };
 
 it("assigns an error contract to every registered endpoint", () => {
   const { routes, operational } = routeInventory(process.cwd());
   expect(new Set(Object.keys(httpRouteErrors))).toEqual(new Set([...routes, ...operational]));
+  for (const route of Object.keys(httpRouteErrors)) {
+    const [method, path] = route.split(" ");
+    expect(matchesHttpError(method!, path!, 400, "INVALID_REQUEST"), route).toBe(true);
+    expect(matchesHttpError(method!, path!, 401, "INVALID_REQUEST"), route).toBe(false);
+  }
+});
+
+it.each([
+  ["playable moves while paused", gameSnapshotSchema, { ...pausedGame, legalMoves: ["e2e4"] }],
+  [
+    "an active replay",
+    gameReplayResponseSchema,
+    { snapshot: initialGame, initialFen: initialGame.fen },
+  ],
+  [
+    "a missing provider error",
+    gameInvocationsSchema,
+    {
+      ...quotaTelemetry,
+      turns: [
+        {
+          ...quotaTelemetry.turns[0],
+          attempts: [{ ...quotaTelemetry.turns[0]!.attempts[0], error: null }],
+        },
+      ],
+    },
+  ],
+  [
+    "a paused room with playable moves",
+    roomServerMessageSchema,
+    {
+      ...guestFrame,
+      room: { ...guestFrame.room, snapshot: { ...pausedGame, legalMoves: ["e2e4"] } },
+    },
+  ],
+] as const)("preserves the v1 rejection of %s", (_, schema, input) => {
+  expect(previousReader(schema).safeParse(input).success).toBe(false);
 });
 
 it("preserves the HTTP and WebSocket formats consumed by open v1 tabs", () => {

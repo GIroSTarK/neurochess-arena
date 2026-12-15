@@ -13,7 +13,9 @@ describe("page-memory credentials", () => {
       keys.setSaved("white", "openai", credentialId);
       expect(keys.require("white", "openai")).toEqual({ credentialId });
       expect(keys.require("black", "google")).toEqual({ apiKey: "black-key" });
-      expect(() => keys.require("white", "google")).toThrow("AI_KEY_REQUIRED");
+      expect(() => keys.require("white", "google")).toThrow(
+        expect.objectContaining({ kind: "local", code: "AI_KEY_REQUIRED" }),
+      );
       expect(JSON.stringify(keys)).not.toContain(credentialId);
       expect(() => keys.setSaved("white", "openai", "invalid")).toThrow();
       window.dispatchEvent(new Event("pagehide"));

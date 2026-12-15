@@ -43,7 +43,7 @@ export function createAnalysisApi(
         !identity.expectedAccount ||
         identity.expectedAccount === "guest"
       ) {
-        throw new ApiFailure("api", "UNAUTHORIZED");
+        throw new ApiFailure("local", "UNAUTHORIZED");
       }
       await identity.verify();
     },

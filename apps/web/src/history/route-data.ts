@@ -45,7 +45,11 @@ const intentSchema = z.discriminatedUnion("intent", [
 export type HistoryIntent = z.infer<typeof intentSchema>;
 
 function deletionError(error: unknown): HistoryOutcome {
-  if (!(error instanceof ApiFailure) || error.kind !== "api" || !error.code) {
+  if (
+    !(error instanceof ApiFailure) ||
+    (error.kind !== "api" && error.kind !== "local") ||
+    !error.code
+  ) {
     return { error: "unconfirmed" };
   }
   if (error.code === "INVALID_GAME_STATE") return { error: "unfinished" };

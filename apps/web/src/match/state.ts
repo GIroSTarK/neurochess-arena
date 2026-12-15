@@ -33,7 +33,12 @@ export interface MatchActivity {
   readonly busy: boolean;
   readonly turn:
     | { readonly phase: "idle"; readonly command: null }
-    | { readonly phase: "thinking" | "uncertain"; readonly command: AiControlledTurnCommand };
+    | { readonly phase: "thinking"; readonly command: AiControlledTurnCommand }
+    | {
+        readonly phase: "uncertain";
+        readonly command: AiControlledTurnCommand;
+        readonly parameterPauseVersion?: number;
+      };
   readonly control: LifecycleCommand | null;
   readonly humanCommand: MoveCommand | null;
 }

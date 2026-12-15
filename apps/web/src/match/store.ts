@@ -25,13 +25,34 @@ import {
 
 function currentIssue(flow: MatchFlow, records: InvocationReport | null): MatchState["issue"] {
   const { issue, activity } = flow;
+  const { turn } = activity;
   const snapshot = flow.details?.snapshot;
+  if (!snapshot || activity.busy) return issue;
   if (
+    flow.phase === "uncertain" &&
+    turn.phase === "uncertain" &&
+    issue?.kind === "notice" &&
+    issue.code === "uncertain"
+  ) {
+    if (turn.command.gameId !== snapshot.gameId) return issue;
+    if (
+      turn.parameterPauseVersion !== undefined &&
+      (snapshot.version === turn.command.expectedVersion ||
+        (snapshot.version === turn.parameterPauseVersion && snapshot.state === "paused"))
+    ) {
+      return { kind: "request", code: "AI_PARAMETERS_INVALID" };
+    }
+    // A failed step can leave the prior pause visible until a newer revision arrives.
+    if (snapshot.version <= turn.command.expectedVersion) return issue;
+  } else if (
     flow.phase !== "ready" ||
-    activity.busy ||
-    activity.turn.phase !== "idle" ||
-    (issue && !(issue.kind === "notice" && issue.code === "recovered")) ||
-    snapshot?.state !== "paused" ||
+    turn.phase !== "idle" ||
+    (issue && !(issue.kind === "notice" && issue.code === "recovered"))
+  ) {
+    return issue;
+  }
+  if (
+    snapshot.state !== "paused" ||
     records?.gameId !== snapshot.gameId ||
     records.version !== snapshot.version
   ) {

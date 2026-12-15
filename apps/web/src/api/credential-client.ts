@@ -17,8 +17,8 @@ import type { PublicIdentity } from "./identity";
 
 export class CredentialFailure extends RequestFailure {
   constructor(
-    readonly code: CredentialErrorCode | "cancelled" | "RATE_LIMITED",
-    kind: HttpFailureKind | "api" = "api",
+    readonly code: CredentialErrorCode | "cancelled" | "RATE_LIMITED" | "INVALID_REQUEST",
+    kind: HttpFailureKind | "api" | "local" = code === "cancelled" ? "cancelled" : "local",
     metadata?: ResponseMetadata,
   ) {
     super(kind, code, metadata);

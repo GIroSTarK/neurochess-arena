@@ -1,5 +1,6 @@
 import { isIP } from "node:net";
 
+import { httpErrorStatus, invalidRequestResponseSchema } from "@neurochess/contracts";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 
 export function normalizedIp(value: string): string {
@@ -40,17 +41,30 @@ export function proxyTrust(proxyIp?: string) {
     expected !== undefined && hop === 0 && normalizedIp(address) === expected;
 }
 
-export function registerProxyBoundary(app: FastifyInstance, proxyIp?: string) {
+export function registerProxyBoundary(app: FastifyInstance, webOrigin: string, proxyIp?: string) {
   const trusted = proxyTrust(proxyIp);
   app.addHook("onRequest", async (request, reply) => {
     if (!trusted(request.raw.socket.remoteAddress ?? "", 0)) return;
     const forwarded = request.headers["x-forwarded-for"];
     if (typeof forwarded !== "string" || forwarded.includes("%") || !isIP(forwarded)) {
-      return reply.code(400).header("Cache-Control", "no-store").serializer(JSON.stringify).send({
-        code: "INVALID_REQUEST",
-        message: "The request could not be accepted.",
-        requestId: request.id,
-      });
+      // The proxy check runs before CORS, including for preflights.
+      if (request.headers.origin === webOrigin) {
+        reply.headers({
+          "Access-Control-Allow-Origin": webOrigin,
+          "Access-Control-Allow-Credentials": "true",
+          Vary: "Origin",
+        });
+      }
+      return reply
+        .code(httpErrorStatus.INVALID_REQUEST)
+        .serializer(JSON.stringify)
+        .send(
+          invalidRequestResponseSchema.parse({
+            code: "INVALID_REQUEST",
+            message: "The request could not be accepted.",
+            requestId: request.id,
+          }),
+        );
     }
   });
 }

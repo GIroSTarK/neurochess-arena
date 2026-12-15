@@ -1,6 +1,7 @@
 import type { AiControlledTurnCommand, GameInvocations, GameSnapshot } from "@neurochess/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { AiRequestFailure } from "../api/ai-client";
 import { ApiFailure, RequestRateLimitFailure } from "../api/failures";
 import {
   estimatedCost,
@@ -18,6 +19,72 @@ afterEach(() => {
 });
 
 describe("InvocationFeed", () => {
+  it("shows a lost 422 on a newer pause without authorizing another step", async () => {
+    const h = matchHarness(matchDetails("black"));
+    await h.enter();
+    h.seats.setKey("white", "white-fixture");
+    const { gameId, version } = h.store.snapshot();
+    const turn = invocationRecords().turns[0]!;
+    const turns = [{ ...turn, acceptedMovePly: null, attempts: turn.attempts.slice(0, 2) }];
+    h.api.invocations.mockResolvedValue({ gameId, version, turns, pauseReason: "provider_error" });
+    await h.invocations.load();
+    expect(h.store.get().issue?.kind).toBe("provider");
+
+    h.api.turn.mockRejectedValueOnce(new ApiFailure("network"));
+    await h.runner.step();
+    expect(h.store.get().issue).toEqual({ kind: "notice", code: "uncertain" });
+    h.seed(snapshot([], { version: version + 1, state: "paused", legalMoves: [] }));
+    h.api.invocations.mockResolvedValue({
+      gameId,
+      version: version + 1,
+      turns,
+      pauseReason: "invalid_parameters",
+    });
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(h.store.get()).toMatchObject({
+      phase: "uncertain",
+      issue: { kind: "request", code: "AI_PARAMETERS_INVALID" },
+    });
+    await h.runner.step();
+    await h.runner.resume();
+    expect(h.api.turn).toHaveBeenCalledTimes(1);
+    expect(h.api.lifecycle).toHaveBeenCalledTimes(1);
+  });
+
+  it("limits a received 422 to its committed revision across another tab's changes", async () => {
+    const details = matchDetails();
+    const h = matchHarness(details);
+    h.keys();
+    h.api.turn.mockRejectedValueOnce(new AiRequestFailure("AI_PARAMETERS_INVALID"));
+    await h.session.created(details);
+    const diagnosis = { kind: "request", code: "AI_PARAMETERS_INVALID" };
+    expect(h.store.get().issue).toEqual(diagnosis);
+    const { gameId } = details.snapshot;
+    const paused = { state: "paused" as const, legalMoves: [] };
+    h.seed(snapshot([], { ...paused, version: 1 }));
+    h.api.invocations.mockResolvedValue({ gameId, version: 1, turns: [] });
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(h.store.get().issue).toEqual(diagnosis);
+
+    h.seed(snapshot([], { version: 3 }));
+    h.api.invocations.mockResolvedValue({ gameId, version: 3, turns: [] });
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(h.store.get()).toMatchObject({
+      phase: "uncertain",
+      details: { snapshot: { state: "active" } },
+      issue: { kind: "notice", code: "uncertain" },
+    });
+    h.seed(snapshot([], { ...paused, version: 4 }));
+    h.api.invocations.mockResolvedValue({ gameId, version: 4, turns: [], pauseReason: "manual" });
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(h.store.get()).toMatchObject({
+      phase: "uncertain",
+      invocations: { version: 4, pauseReason: "manual" },
+      issue: { kind: "notice", code: "uncertain" },
+    });
+    expect(h.api.turn).toHaveBeenCalledTimes(1);
+  });
+
   it.each([
     ["manual", null],
     ["step", null],

@@ -42,7 +42,7 @@ export class AiRequestFailure extends RequestFailure {
     readonly code: AiRequestErrorCode | "AI_KEY_REQUIRED",
     metadata?: ResponseMetadata,
   ) {
-    super("api", code, metadata);
+    super(code === "AI_KEY_REQUIRED" ? "local" : "api", code, metadata);
     this.name = "AiRequestFailure";
   }
 }

@@ -65,7 +65,7 @@ export function createRoomApi(
   });
   function requireIdentity(account = false) {
     if (!identity || (account && identity.intent !== "account")) {
-      throw new RoomFailure("api", "UNAUTHORIZED");
+      throw new RoomFailure("local", "UNAUTHORIZED");
     }
   }
 

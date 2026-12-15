@@ -93,11 +93,10 @@ describe("public game HTTP client", () => {
     expect(new Headers(fetch.mock.calls[0]?.[1]?.headers).get("x-neurochess-identity")).toBe(
       "guest",
     );
-    await expect(api.history({ limit: 20 }, signal())).rejects.toMatchObject({
-      code: "UNAUTHORIZED",
-    });
-    await expect(api.deleteGame(GAME_ID, signal())).rejects.toMatchObject({ code: "UNAUTHORIZED" });
-    await expect(api.clearHistory(signal())).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+    const denied = { kind: "local", code: "UNAUTHORIZED" };
+    await expect(api.history({ limit: 20 }, signal())).rejects.toMatchObject(denied);
+    await expect(api.deleteGame(GAME_ID, signal())).rejects.toMatchObject(denied);
+    await expect(api.clearHistory(signal())).rejects.toMatchObject(denied);
     expect(fetch).toHaveBeenCalledOnce();
   });
 

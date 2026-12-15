@@ -1,7 +1,7 @@
 import type { GameErrorCode, GameSnapshot, RoomErrorCode } from "@neurochess/contracts";
 
 export type ApiFailureKind =
-  "api" | "network" | "timeout" | "malformed" | "cancelled" | "rate_limited";
+  "api" | "local" | "network" | "timeout" | "malformed" | "cancelled" | "rate_limited";
 
 export interface ResponseMetadata {
   readonly status: number;

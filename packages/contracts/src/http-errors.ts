@@ -125,7 +125,7 @@ const sandbox = [
   "INTERNAL_SERVER_ERROR",
 ] as const;
 
-// RATE_LIMITED can precede every handler, including the WebSocket upgrade.
+// The proxy and rate limiter can reject requests before any handler, including upgrades.
 export const httpRouteErrors = {
   "GET /health": [],
   "GET /ready": [],
@@ -201,7 +201,7 @@ export function matchesHttpError(
   code: HttpErrorResponse["code"],
 ) {
   if (!matchesHttpErrorStatus(code, status)) return false;
-  if (code === "RATE_LIMITED") return true;
+  if (code === "RATE_LIMITED" || code === "INVALID_REQUEST") return true;
   const path = pathname.replace(/^\/(games|rooms)\/[0-9a-f-]{36}(?=\/|$)/i, "/$1/:gameId");
   const route = `${method} ${path}`;
   return (

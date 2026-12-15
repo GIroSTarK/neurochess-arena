@@ -1,3 +1,4 @@
+import { invalidRequestResponseSchema, matchesHttpError } from "@neurochess/contracts";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { buildApp } from "../app.js";
@@ -55,9 +56,33 @@ describe("verified proxy boundary", () => {
         headers: forwarded === undefined ? {} : { "x-forwarded-for": forwarded },
       });
       expect(response.statusCode).toBe(400);
+      const error = invalidRequestResponseSchema.parse(response.json());
+      expect(
+        matchesHttpError("GET", "/api/auth/get-session", response.statusCode, error.code),
+      ).toBe(true);
       expect(handle).not.toHaveBeenCalled();
     },
   );
+
+  it("exposes an early rejection only to the configured web origin", async () => {
+    const { app } = await setup();
+    const read = (origin: string) =>
+      app.inject({
+        url: "/health",
+        remoteAddress: "172.30.0.2",
+        headers: { origin, "x-forwarded-for": "invalid" },
+      });
+    const allowed = await read("https://arena.example.com");
+    expect(allowed.statusCode).toBe(400);
+    expect(allowed.json()).toMatchObject({ code: "INVALID_REQUEST" });
+    expect(allowed.headers).toMatchObject({
+      "access-control-allow-origin": "https://arena.example.com",
+      "access-control-allow-credentials": "true",
+      "cache-control": "no-store",
+    });
+    const other = await read("https://other.example.com");
+    expect(other.headers["access-control-allow-origin"]).toBeUndefined();
+  });
 
   it("ignores all forwarding assertions from an untrusted peer", async () => {
     const { app, handle } = await setup();

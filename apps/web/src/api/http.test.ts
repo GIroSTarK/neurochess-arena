@@ -26,6 +26,93 @@ const signal = () => new AbortController().signal;
 afterEach(() => vi.useRealTimers());
 
 describe("shared HTTP transport", () => {
+  it.each([25, 190_000])(
+    "keeps 429 and cancels a stalled body with a %i ms deadline",
+    async (timeoutMs) => {
+      vi.useFakeTimers();
+      const cancel = vi.fn();
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          // Even a parseable prefix can be followed by untrusted trailing data.
+          controller.enqueue(
+            new TextEncoder().encode(
+              JSON.stringify({
+                code: "RATE_LIMITED",
+                message: "Wait",
+                requestId: "req-1",
+              }),
+            ),
+          );
+        },
+        cancel,
+      });
+      const fetch = vi.fn<typeof globalThis.fetch>(
+        async () => new Response(body, { status: 429, headers: { "Retry-After": "7" } }),
+      );
+      const request = createHttpRequest({
+        baseUrl: "https://api.example.test",
+        fetch,
+        errors,
+        timeoutMs,
+      });
+      const expected = {
+        kind: "rate_limited",
+        status: 429,
+        retryAfterSeconds: 7,
+        requestId: undefined,
+      };
+      const result = request("/example", schema, signal()).catch((error: unknown) => error);
+      await vi.advanceTimersByTimeAsync(500);
+      expect(await Promise.race([result, Promise.resolve("still pending")])).toMatchObject(
+        expected,
+      );
+      expect(cancel).toHaveBeenCalledOnce();
+      await expect(request("/example", schema, signal())).rejects.toMatchObject(expected);
+      expect(fetch).toHaveBeenCalledOnce();
+      expect(vi.getTimerCount()).toBe(0);
+    },
+  );
+
+  it("honors caller cancellation while reading optional 429 diagnostics", async () => {
+    vi.useFakeTimers();
+    const caller = new AbortController();
+    const cancel = vi.fn();
+    const body = new ReadableStream<Uint8Array>({ cancel });
+    const request = createHttpRequest({
+      baseUrl: "https://api.example.test",
+      errors,
+      fetch: async () => new Response(body, { status: 429 }),
+    });
+    const pending = request("/example", schema, caller.signal);
+    await vi.advanceTimersByTimeAsync(0);
+    caller.abort();
+    await expect(pending).rejects.toMatchObject({ code: "cancelled" });
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("discards oversized 429 diagnostics without losing the cooldown", async () => {
+    const request = createHttpRequest({
+      baseUrl: "https://api.example.test",
+      errors,
+      fetch: async () =>
+        Response.json(
+          {
+            code: "RATE_LIMITED",
+            message: "x".repeat(5000),
+            requestId: "req-1",
+          },
+          { status: 429, headers: { "Retry-After": "17" } },
+        ),
+    });
+    await expect(request("/example", schema, signal())).rejects.toMatchObject({
+      kind: "rate_limited",
+      status: 429,
+      retryAfterSeconds: 17,
+      requestId: undefined,
+    });
+  });
+
   it("does not install a cooldown from an obsolete response after request cancellation", async () => {
     const late = Promise.withResolvers<Response>();
     const fetch = vi

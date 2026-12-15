@@ -41,7 +41,10 @@ type Pending =
 
 function issueFor(error: unknown): RoomIssue {
   if (error instanceof RequestRateLimitFailure) return "limited";
-  if (!(error instanceof RoomFailure || error instanceof ApiFailure) || error.kind !== "api") {
+  if (
+    !(error instanceof RoomFailure || error instanceof ApiFailure) ||
+    (error.kind !== "api" && error.kind !== "local")
+  ) {
     return "uncertain";
   }
   switch (error.code) {

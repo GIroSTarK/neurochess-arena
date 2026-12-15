@@ -5,6 +5,27 @@ import { jsonResponse } from "../test/fixtures";
 import { createAuthApi } from "./auth-client";
 
 describe("account transport", () => {
+  it("accepts a proxy rejection on a profile read", async () => {
+    const api = createAuthApi("http://localhost:3001", {
+      fetch: async () =>
+        jsonResponse({ code: "INVALID_REQUEST", message: "Rejected", requestId: "req-a" }, 400),
+    });
+    await expect(api.profile(new AbortController().signal)).rejects.toMatchObject({
+      kind: "api",
+      status: 400,
+      code: "INVALID_REQUEST",
+      requestId: "req-a",
+    });
+  });
+
+  it("distinguishes local email validation from an API rejection", () => {
+    const fetch = vi.fn<typeof globalThis.fetch>();
+    const api = createAuthApi("http://localhost:3001", { fetch });
+    expect(() => api.forgot("invalid", new AbortController().signal)).toThrow(
+      expect.objectContaining({ kind: "local", code: "AUTH_INVALID_REQUEST", status: undefined }),
+    );
+    expect(fetch).not.toHaveBeenCalled();
+  });
   it("sends the observed account assertion on sign-out", async () => {
     const fetch = vi.fn<typeof globalThis.fetch>(async () => jsonResponse({ success: true }));
     const api = createAuthApi("http://localhost:3001", { fetch });
@@ -27,6 +48,8 @@ describe("account transport", () => {
         new AbortController().signal,
       ),
     ).rejects.toMatchObject({
+      kind: "api",
+      status: 401,
       code: "AUTH_INVALID_CREDENTIALS",
       message: "AUTH_INVALID_CREDENTIALS",
     });
@@ -43,6 +66,7 @@ describe("account transport", () => {
     );
     const api = createAuthApi("http://localhost:3001", { fetch });
     await expect(api.social("google", new AbortController().signal)).rejects.toMatchObject({
+      kind: "malformed",
       code: "AUTH_UNAVAILABLE",
     });
     fetch.mockResolvedValue(

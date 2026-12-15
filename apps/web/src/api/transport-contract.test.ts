@@ -75,6 +75,27 @@ const clients = [
 afterEach(() => vi.useRealTimers());
 
 describe.each(clients)("$name transport error contract", (client) => {
+  it("recognizes a strict 400 INVALID_REQUEST before route admission", async () => {
+    const payload = { code: "INVALID_REQUEST", message: "private-canary", requestId: "req-1" };
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(jsonResponse(payload, 400))
+      .mockResolvedValueOnce(jsonResponse(payload, 401))
+      .mockResolvedValueOnce(jsonResponse({ ...payload, unknown: true }, 400));
+    const read = () => client.request(fetch, new AbortController().signal);
+    const error: unknown = await read().catch((error: unknown) => error);
+    expect(error).toBeInstanceOf(client.failure);
+    expect(error).toMatchObject({
+      kind: "api",
+      status: 400,
+      code: "INVALID_REQUEST",
+      requestId: "req-1",
+    });
+    expect(JSON.stringify(error)).not.toContain("private-canary");
+    await expect(read()).rejects.toMatchObject(client.malformed);
+    await expect(read()).rejects.toMatchObject(client.malformed);
+  });
+
   it.each([
     {
       name: "network exception",

@@ -21,6 +21,14 @@ const metadata = {
 };
 
 describe("credential HTTP boundary", () => {
+  it("rejects invalid credential identifiers locally", () => {
+    const fetch = vi.fn<typeof globalThis.fetch>();
+    const api = createCredentialApi("https://api.example.test", identity(), fetch);
+    expect(() => api.revoke("invalid", signal())).toThrow(
+      expect.objectContaining({ kind: "local", code: "CREDENTIAL_INVALID_REQUEST" }),
+    );
+    expect(fetch).not.toHaveBeenCalled();
+  });
   it.each([
     { credentials: [{ ...metadata, apiKey: "private-canary" }] },
     { credentials: [{ ...metadata, ciphertext: "private-canary" }] },
@@ -107,7 +115,7 @@ describe("credential HTTP boundary", () => {
         { ...identity(), intent: "guest" },
         fetch,
       ).list(signal()),
-    ).rejects.toMatchObject({ code: "CREDENTIAL_UNAUTHORIZED" });
+    ).rejects.toMatchObject({ kind: "local", code: "CREDENTIAL_UNAUTHORIZED" });
     expect(fetch).not.toHaveBeenCalled();
     const owner = new AbortController();
     const api = createCredentialApi(
@@ -137,6 +145,7 @@ describe("credential HTTP boundary", () => {
     );
     const error: unknown = await api.list(signal()).catch((error: unknown) => error);
     expect(lost).toHaveBeenCalledOnce();
+    expect(error).toMatchObject({ kind: "api", code: "CREDENTIAL_UNAUTHORIZED", status: 401 });
     expect(String(error)).not.toContain("private-canary");
   });
 });

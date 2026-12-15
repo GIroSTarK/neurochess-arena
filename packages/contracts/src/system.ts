@@ -15,6 +15,9 @@ export const safeErrorResponseSchema = z.strictObject({
 });
 
 export type HealthResponse = z.infer<typeof healthResponseSchema>;
+export const invalidRequestResponseSchema = safeErrorResponseSchema.extend({
+  code: z.literal("INVALID_REQUEST"),
+});
 export const rateLimitResponseSchema = safeErrorResponseSchema.extend({
   code: z.literal("RATE_LIMITED"),
 });

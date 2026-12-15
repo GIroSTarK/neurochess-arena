@@ -1,6 +1,7 @@
 import {
   authErrorResponseSchema,
   type HttpErrorResponse,
+  invalidRequestResponseSchema,
   matchesHttpError,
   rateLimitResponseSchema,
 } from "@neurochess/contracts";
@@ -14,7 +15,11 @@ interface HttpErrorAdapter<Payload, Context> {
   readonly schema: z.ZodType<Payload>;
   failure(kind: HttpFailureKind): Error;
   isFailure(error: unknown): error is Error;
-  fromResponse(payload: Payload, context: Context | undefined, metadata: ResponseMetadata): Error;
+  fromResponse(
+    payload: Payload | z.infer<typeof invalidRequestResponseSchema>,
+    context: Context | undefined,
+    metadata: ResponseMetadata,
+  ): Error;
 }
 
 interface HttpOptions<Payload, Context> {
@@ -39,6 +44,51 @@ interface RequestOptions<Context> {
 
 const cooldownScopes = new WeakMap<object, Map<string, number>>();
 const limitedResponse = rateLimitResponseSchema.or(authErrorResponseSchema);
+
+// Only the diagnostic ID is optional. Never wait out an AI turn deadline for a proxy body.
+async function rateLimitRequestId(
+  response: Response,
+  signal: AbortSignal,
+  method: string,
+  path: string,
+) {
+  if (!response.body || response.body.locked || signal.aborted) return undefined;
+  const reader = response.body.getReader();
+  const deadline = new AbortController();
+  const reading = AbortSignal.any([signal, deadline.signal]);
+  const cancel = () => {
+    void reader.cancel().catch(() => undefined);
+  };
+  const timer = setTimeout(() => deadline.abort(), 200);
+  reading.addEventListener("abort", cancel, { once: true });
+  try {
+    const bytes = new Uint8Array(4096);
+    let length = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (reading.aborted) return undefined;
+      if (done) break;
+      if (length + value.length > bytes.length) {
+        cancel();
+        return undefined;
+      }
+      bytes.set(value, length);
+      length += value.length;
+    }
+    const parsed = limitedResponse.safeParse(
+      JSON.parse(new TextDecoder().decode(bytes.subarray(0, length))),
+    );
+    return parsed.success && matchesHttpError(method, path, 429, parsed.data.code)
+      ? parsed.data.requestId
+      : undefined;
+  } catch {
+    return undefined;
+  } finally {
+    clearTimeout(timer);
+    reading.removeEventListener("abort", cancel);
+    reader.releaseLock();
+  }
+}
 
 export function validated<T>(schema: z.ZodType<T>, value: unknown, failure: () => Error): T {
   const result = schema.safeParse(value);
@@ -69,6 +119,7 @@ export function createHttpRequest<Payload extends HttpErrorResponse, Context = n
 ) {
   const fetcher = options.fetch ?? globalThis.fetch.bind(globalThis);
   const { errors } = options;
+  const errorSchema = errors.schema.or(invalidRequestResponseSchema);
   // Route actions recreate clients. Cooldowns belong to their identity lifetime,
   // or to the page's fetch implementation for anonymous/public requests.
   const scope = options.signal ?? options.fetch ?? globalThis.fetch;
@@ -144,14 +195,13 @@ export function createHttpRequest<Payload extends HttpErrorResponse, Context = n
         const oldest = waits.keys().next().value;
         if (waits.size >= 64 && oldest !== undefined) waits.delete(oldest);
         waits.set(cooldownKey, Date.now() + retryAfter * 1000);
-        // Even an empty or non-JSON proxy rejection must respect the cooldown.
-        const limited = limitedResponse.safeParse(await response.json().catch(() => null));
-        throw new RequestRateLimitFailure(
-          retryAfter,
-          limited.success && matchesHttpError(method, endpoint.pathname, 429, limited.data.code)
-            ? limited.data.requestId
-            : undefined,
+        const requestId = await rateLimitRequestId(
+          response,
+          abort.signal,
+          method,
+          endpoint.pathname,
         );
+        throw new RequestRateLimitFailure(retryAfter, requestId);
       }
       let payload: unknown;
       try {
@@ -161,7 +211,7 @@ export function createHttpRequest<Payload extends HttpErrorResponse, Context = n
       }
       if (aborted()) throw errors.failure("timeout");
       if (!response.ok && response.status !== requestOptions.acceptStatus) {
-        const error = validated(errors.schema, payload, () => errors.failure("malformed"));
+        const error = validated(errorSchema, payload, () => errors.failure("malformed"));
         if (!matchesHttpError(method, endpoint.pathname, response.status, error.code)) {
           throw errors.failure("malformed");
         }
@@ -177,8 +227,9 @@ export function createHttpRequest<Payload extends HttpErrorResponse, Context = n
       return result;
     } catch (error: unknown) {
       if (cancelled()) throw errors.failure("cancelled");
+      if (error instanceof RequestRateLimitFailure) throw error;
       if (aborted()) throw errors.failure("timeout");
-      if (error instanceof RequestRateLimitFailure || errors.isFailure(error)) throw error;
+      if (errors.isFailure(error)) throw error;
       // Retain neither exception text nor unvalidated server data at the transport boundary.
       throw errors.failure("network");
     } finally {

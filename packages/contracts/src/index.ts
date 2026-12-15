@@ -191,7 +191,7 @@ export {
   type ProfileErrorCode,
 } from "./profile.js";
 export * from "./credential.js";
-export { rateLimitResponseSchema } from "./system.js";
+export { invalidRequestResponseSchema, rateLimitResponseSchema } from "./system.js";
 export * from "./pricing.js";
 export * from "./operations.js";
 export {

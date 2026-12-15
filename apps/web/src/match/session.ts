@@ -198,6 +198,26 @@ export class MatchSession {
       }
     }
     const flow = this.store.getFlow();
+    const turn = flow.activity.turn;
+    // A 422 commits one pause but does not carry the resulting snapshot.
+    if (
+      phase === "uncertain" &&
+      flow.details &&
+      turn.phase === "uncertain" &&
+      error instanceof AiRequestFailure &&
+      error.code === "AI_PARAMETERS_INVALID"
+    ) {
+      this.store.setFlow({
+        ...flow,
+        phase,
+        activity: {
+          ...flow.activity,
+          turn: { ...turn, parameterPauseVersion: turn.command.expectedVersion + 1 },
+        },
+        issue: { kind: "notice", code: "uncertain" },
+      });
+      return;
+    }
     const issue =
       error instanceof AiRequestFailure
         ? ({ kind: "request", code: error.code } as const)

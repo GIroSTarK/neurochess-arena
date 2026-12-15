@@ -81,6 +81,6 @@ describe("room HTTP client", () => {
     await expect(join).rejects.toMatchObject({ kind: "cancelled" });
     await expect(
       createRoomApi("https://api.example.test", { fetch }).join(command, signal()),
-    ).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+    ).rejects.toMatchObject({ kind: "local", code: "UNAUTHORIZED" });
   });
 });
