@@ -1,4 +1,10 @@
 export {
+  type HttpErrorResponse,
+  httpErrorStatus,
+  httpRouteErrors,
+  matchesHttpError,
+} from "./http-errors.js";
+export {
   gameDeleteRequestSchema,
   gameHistoryClearRequestSchema,
   gameHistoryDeletedResponseSchema,
@@ -16,6 +22,10 @@ export {
   modelInvocationSchema,
   aiTurnRecordSchema,
   gameInvocationsSchema,
+  pauseReasonHeader,
+  pauseReasonSchema,
+  type PauseReason,
+  type InvocationReport,
   type ModelInvocation,
   type AiTurnRecord,
   type GameInvocations,

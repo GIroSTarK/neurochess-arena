@@ -280,7 +280,10 @@ describe("sandbox transport boundary", () => {
       fetch: vi.fn().mockResolvedValue(errorResponse("GAME_CONFLICT", 409, current)),
     });
     const error: unknown = await api
-      .snapshot(GAME_ID, new AbortController().signal)
+      .move(
+        { gameId: GAME_ID, commandId: OTHER_GAME_ID, expectedVersion: 0, move: "d2d4" },
+        new AbortController().signal,
+      )
       .catch((error: unknown) => error);
     expect(error).toBeInstanceOf(ApiFailure);
     expect(error).toMatchObject({ code: "GAME_CONFLICT", currentSnapshot: current });
@@ -300,7 +303,12 @@ describe("sandbox transport boundary", () => {
           conflict ? errorResponse("GAME_CONFLICT", 409, foreign) : jsonResponse(foreign),
         ),
     });
-    await expect(api.snapshot(GAME_ID, new AbortController().signal)).rejects.toMatchObject({
+    await expect(
+      api.move(
+        { gameId: GAME_ID, commandId: OTHER_GAME_ID, expectedVersion: 0, move: "d2d4" },
+        new AbortController().signal,
+      ),
+    ).rejects.toMatchObject({
       kind: "malformed",
     });
   });

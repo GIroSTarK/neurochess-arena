@@ -1,6 +1,12 @@
+import {
+  authErrorResponseSchema,
+  type HttpErrorResponse,
+  matchesHttpError,
+  rateLimitResponseSchema,
+} from "@neurochess/contracts";
 import type { z } from "zod";
 
-import { RequestRateLimitFailure } from "./failures";
+import { RequestRateLimitFailure, type ResponseMetadata } from "./failures";
 
 export type HttpFailureKind = "network" | "timeout" | "malformed" | "cancelled";
 
@@ -8,7 +14,7 @@ interface HttpErrorAdapter<Payload, Context> {
   readonly schema: z.ZodType<Payload>;
   failure(kind: HttpFailureKind): Error;
   isFailure(error: unknown): error is Error;
-  fromResponse(payload: Payload, context: Context | undefined): Error;
+  fromResponse(payload: Payload, context: Context | undefined, metadata: ResponseMetadata): Error;
 }
 
 interface HttpOptions<Payload, Context> {
@@ -28,9 +34,11 @@ interface RequestOptions<Context> {
   readonly errorContext?: Context | undefined;
   readonly expectedAccount?: string | undefined;
   readonly acceptStatus?: number;
+  readonly onHeaders?: (headers: Headers) => void;
 }
 
 const cooldownScopes = new WeakMap<object, Map<string, number>>();
+const limitedResponse = rateLimitResponseSchema.or(authErrorResponseSchema);
 
 export function validated<T>(schema: z.ZodType<T>, value: unknown, failure: () => Error): T {
   const result = schema.safeParse(value);
@@ -56,7 +64,7 @@ export function apiOrigin(value: string, failure: () => Error): URL {
   return new URL(value);
 }
 
-export function createHttpRequest<Payload, Context = never>(
+export function createHttpRequest<Payload extends HttpErrorResponse, Context = never>(
   options: HttpOptions<Payload, Context>,
 ) {
   const fetcher = options.fetch ?? globalThis.fetch.bind(globalThis);
@@ -91,12 +99,8 @@ export function createHttpRequest<Payload, Context = never>(
     }
     const expectation =
       requestOptions.expectedAccount ?? options.headers?.["x-neurochess-expected-account"] ?? "";
-    const cooldownKey = JSON.stringify([
-      endpoint.origin,
-      body === undefined ? "GET" : "POST",
-      endpoint.pathname,
-      expectation,
-    ]);
+    const method = body === undefined ? "GET" : "POST";
+    const cooldownKey = JSON.stringify([endpoint.origin, method, endpoint.pathname, expectation]);
     const until = waits.get(cooldownKey);
     if (until !== undefined) {
       throw new RequestRateLimitFailure(Math.max(1, Math.ceil((until - Date.now()) / 1000)));
@@ -115,7 +119,7 @@ export function createHttpRequest<Payload, Context = never>(
       // Credential verification has its own deadlines; its transport budget starts afterwards.
       if (options.timeoutAfterPreparation) timer = startTimeout();
       const response = await fetcher(endpoint, {
-        method: body === undefined ? "GET" : "POST",
+        method,
         credentials: "include",
         cache: "no-store",
         redirect: "error",
@@ -140,8 +144,14 @@ export function createHttpRequest<Payload, Context = never>(
         const oldest = waits.keys().next().value;
         if (waits.size >= 64 && oldest !== undefined) waits.delete(oldest);
         waits.set(cooldownKey, Date.now() + retryAfter * 1000);
-        await response.body?.cancel();
-        throw new RequestRateLimitFailure(retryAfter);
+        // Even an empty or non-JSON proxy rejection must respect the cooldown.
+        const limited = limitedResponse.safeParse(await response.json().catch(() => null));
+        throw new RequestRateLimitFailure(
+          retryAfter,
+          limited.success && matchesHttpError(method, endpoint.pathname, 429, limited.data.code)
+            ? limited.data.requestId
+            : undefined,
+        );
       }
       let payload: unknown;
       try {
@@ -151,14 +161,20 @@ export function createHttpRequest<Payload, Context = never>(
       }
       if (aborted()) throw errors.failure("timeout");
       if (!response.ok && response.status !== requestOptions.acceptStatus) {
-        throw errors.fromResponse(
-          validated(errors.schema, payload, () => errors.failure("malformed")),
-          requestOptions.errorContext,
-        );
+        const error = validated(errors.schema, payload, () => errors.failure("malformed"));
+        if (!matchesHttpError(method, endpoint.pathname, response.status, error.code)) {
+          throw errors.failure("malformed");
+        }
+        throw errors.fromResponse(error, requestOptions.errorContext, {
+          status: response.status,
+          requestId: error.requestId,
+        });
       }
       if (options.afterResponse) await options.afterResponse();
       if (cancelled()) throw errors.failure("cancelled");
-      return validated(schema, payload, () => errors.failure("malformed"));
+      const result = validated(schema, payload, () => errors.failure("malformed"));
+      requestOptions.onHeaders?.(response.headers);
+      return result;
     } catch (error: unknown) {
       if (cancelled()) throw errors.failure("cancelled");
       if (aborted()) throw errors.failure("timeout");

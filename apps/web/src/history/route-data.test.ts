@@ -240,22 +240,22 @@ describe("History route data", () => {
   );
 
   it.each([
-    ["INVALID_GAME_STATE", "unfinished"],
-    ["FORBIDDEN", "rejected"],
-    ["NOT_FOUND", "rejected"],
-    ["INTERNAL_SERVER_ERROR", "unconfirmed"],
-    ["network", "unconfirmed"],
-    ["malformed", "unconfirmed"],
-  ])(
+    ["INVALID_GAME_STATE", "unfinished", 409],
+    ["FORBIDDEN", "rejected", 403],
+    ["NOT_FOUND", "rejected", 404],
+    ["INTERNAL_SERVER_ERROR", "unconfirmed", 500],
+    ["network", "unconfirmed", undefined],
+    ["malformed", "unconfirmed", undefined],
+  ] as const)(
     "classifies %s without clearing rows, inferring success or retrying",
-    async (failure, error) => {
+    async (failure, error, status) => {
       const { read, submit, http } = harness({
         ["POST /games/" + OTHER_GAME_ID + "/delete"]: () => {
           if (failure === "network") throw new TypeError("private diagnostic");
           if (failure === "malformed") return jsonResponse({});
           return jsonResponse(
             { code: failure, message: "private diagnostic", requestId: "test" },
-            400,
+            status,
           );
         },
       });

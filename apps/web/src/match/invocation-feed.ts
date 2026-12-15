@@ -53,22 +53,6 @@ export class InvocationFeed {
       }
       // Totals describe the history at this read, even while the next revision is loading.
       store.setInvocations({ phase: "idle", records, moveCount: snapshot.moves.length });
-      const turn = records.turns.at(-1);
-      const attempt = turn?.attempts.at(-1);
-      const error = attempt?.error;
-      const flow = store.getFlow();
-      if (
-        snapshot.state === "paused" &&
-        flow.phase === "ready" &&
-        !flow.activity.busy &&
-        flow.activity.turn.phase !== "thinking" &&
-        turn?.ply === snapshot.moves.length + 1 &&
-        attempt?.outcome === "provider_error" &&
-        error &&
-        error.code !== "model_invalid"
-      ) {
-        store.setFlow({ ...flow, issue: { kind: "provider", color: turn.color, error } });
-      }
     } catch (error) {
       if (error instanceof RequestRateLimitFailure) {
         nextPollMs = Math.max(nextPollMs, error.retryAfterSeconds * 1000);

@@ -10,13 +10,14 @@ import {
 } from "@neurochess/contracts";
 import { z } from "zod";
 
-import { ApiFailure } from "./failures";
+import { ApiFailure, RequestFailure, type ResponseMetadata } from "./failures";
 import { apiOrigin, createHttpRequest, validated } from "./http";
 import type { PublicIdentity } from "./identity";
 
-export class AnalysisProfileObsolete extends Error {
-  constructor() {
-    super("profile_obsolete");
+export class AnalysisProfileObsolete extends RequestFailure {
+  readonly code = "profile_obsolete";
+  constructor(metadata?: ResponseMetadata) {
+    super("api", "profile_obsolete", metadata);
   }
 }
 
@@ -52,10 +53,10 @@ export function createAnalysisApi(
       failure: (kind) => new ApiFailure(kind),
       isFailure: (error): error is Error =>
         error instanceof ApiFailure || error instanceof AnalysisProfileObsolete,
-      fromResponse(error) {
-        if (error.code === "profile_obsolete") return new AnalysisProfileObsolete();
+      fromResponse(error, _, metadata) {
+        if (error.code === "profile_obsolete") return new AnalysisProfileObsolete(metadata);
         if (error.code === "UNAUTHORIZED" || error.code === "PROFILE_REQUIRED") identity.lost?.();
-        return new ApiFailure("api", error.code);
+        return new ApiFailure("api", error.code, undefined, metadata);
       },
     },
   });

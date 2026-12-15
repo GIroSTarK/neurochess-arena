@@ -459,6 +459,7 @@ describe("page-owned Arena orchestration", () => {
     records.turns[0]!.attempts.pop();
     h.api.invocations.mockImplementation(async () => ({
       ...records,
+      pauseReason: "provider_error" as const,
       version: h.controller.getSnapshot().details!.snapshot.version,
     }));
     await h.enter();

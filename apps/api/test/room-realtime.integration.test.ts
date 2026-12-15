@@ -242,6 +242,9 @@ describe("room transport resource boundaries", () => {
       type: "update",
       room: { invitationAvailable: false, snapshot: { version: 1, moves: [] } },
     });
+    expect(
+      await api.repository.read((reader) => reader.getPauseReason(room.snapshot.gameId, 1)),
+    ).toBeNull();
     expect(JSON.stringify(client.messages)).not.toContain(invitation);
   });
 

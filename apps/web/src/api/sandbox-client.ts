@@ -39,11 +39,12 @@ export function createSandboxApi(
       schema: gameErrorResponseSchema,
       failure: (kind) => new ApiFailure(kind),
       isFailure: (error): error is ApiFailure => error instanceof ApiFailure,
-      fromResponse: (error, gameId: string | undefined) =>
+      fromResponse: (error, gameId: string | undefined, metadata) =>
         new ApiFailure(
           "api",
           error.code,
           error.code === "GAME_CONFLICT" ? snapshotFor(error.currentSnapshot, gameId) : undefined,
+          metadata,
         ),
     },
   });

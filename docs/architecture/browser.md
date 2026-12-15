@@ -55,7 +55,7 @@ New pages extend this route tree and its feature-owned loader/action modules; th
 
 ## HTTP transport
 
-The shared `api/http.ts` transport validates JSON, sends credentialed no-store requests with `referrerPolicy: "no-referrer"` and ties cancellation to the caller and applicable identity lifetime. Only safe error codes and validated conflict snapshots survive the boundary. Server message fields and exception text never enter the UI.
+The shared `api/http.ts` transport validates JSON, sends credentialed no-store requests with `referrerPolicy: "no-referrer"` and ties cancellation to the caller and applicable identity lifetime. Its [failure policy](../reference/http-api.md#failure-handling) distinguishes transport uncertainty, API rejections and provider results. The browser retains only validated codes, status, process-local request IDs, cooldowns and authorized conflict snapshots. Server message fields and exception text never enter the UI.
 
 Sandbox and account requests use ten seconds. Credential transport starts its ten-second budget after identity verification. AI discovery uses 35 seconds and turns 190 seconds, allowing for the [server deadlines](games.md#ai-turns) and outcome persistence. An uncertain AI request requires explicit recovery. Clients never automatically retry failed AI turns.
 

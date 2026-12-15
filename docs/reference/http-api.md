@@ -13,6 +13,16 @@ Use this reference for cookie authority, requests, responses and recovery. For s
 | Exercise local chess commands                   | [Sandbox API](#sandbox-api)                                                                                                                                                      |
 | Save evaluations or interpret errors            | [Private analysis](#private-analysis-api), [logging and errors](#logging-and-errors)                                                                                             |
 
+## Compatibility and rollout
+
+The route tables below and the [v1 schema inventory](../../test/api-v1.json) describe the unversioned HTTP surface and room protocol 1. The room subscription selects `protocol: 1` for every frame on that socket. A game's `version` advances with accepted commands. Neither that revision nor a presence sequence selects a wire format.
+
+Treat a change as breaking if a supported request stops working or an existing reader can reject or misinterpret a response. This includes new required inputs, changed defaults, status or error codes, removed fields, nullability changes, new enum members, extra fields in strict objects at **any** depth, changes to authorization, revision or retry semantics, and changes to socket ordering or close behavior. Keep command validation strict. An independent route or optional response header is compatible when existing readers can ignore it without losing correctness.
+
+1. Deploy backward-compatible database changes and the API first, following the [stop-first rollout](../operations.md#artifacts-and-rollout). Preserve the current paths, JSON shapes and socket protocol for already loaded tabs. Verify the [previous readers and behavior scenarios](testing.md#local-iteration) before publishing web assets.
+2. For an incompatible change, offer a parallel explicit HTTP version or opt-in projection and a separately negotiated room protocol where needed. Release a client that can reconnect and can fall back safely during rollback. Never probe support by repeating a write or paid inference.
+3. Keep both formats for at least the following web release and its rollback window. Retire the older one only after old tabs have a tested refresh path, pending commands can be reconciled, and rollback no longer requires it. Otherwise extend the overlap. Roll back the web first and retain API support for tabs already running the newer client.
+
 ## Common HTTP conventions
 
 Browser clients use `credentials: "include"`, validated JSON and page-memory request state. Mutating POSTs require `Content-Type: application/json` and an `Origin` exactly matching `WEB_ORIGIN`, including command-line clients. Use HTTPS for live credentials. The [local development exception](../development.md#environment-contract) permits HTTP on `localhost` with fixtures. Private responses are `Cache-Control: no-store`; callers must not persist credentials, session tokens or private game state in browser storage. Each endpoint's strict shared schema defines allowed fields; reject unknown fields rather than forwarding them.
@@ -329,6 +339,21 @@ Discovery and turn requests require exactly one `apiKey` or `credentialId`. Both
 
 See the [AI turn transport policy](../architecture/games.md#ai-turns) for cancellation, deadlines, and uncertain outcomes, and the [provider boundary](../architecture/providers.md#ai-provider-boundary) for capability filtering.
 
+### Pause reason
+
+For a paused game, `GET /games/:gameId/invocations` returns the CORS-exposed `X-Neurochess-Pause-Reason` header alongside the unchanged JSON body. Apply the [validated value](../../packages/contracts/src/invocation.ts) only to a paused snapshot matching both `gameId` and `version` in that response. Discard it when the revision changes. Active and terminal games omit the header. On an older server or a missing header, treat the cause of a paused game as unknown.
+
+| Value                   | Meaning                                                                                                                                           |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `manual`                | Explicit Pause with the AI controller ID, or a Sandbox pause.                                                                                     |
+| `step`                  | A requested single move completed and left the game paused.                                                                                       |
+| `provider_error`        | Provider or dispatch failure. Only here may the latest failed attempt on the current ply explain the pause.                                       |
+| `invalid_parameters`    | Settings failed validation before inference. Equivalent to the committed pause behind `422 AI_PARAMETERS_INVALID`, even if the response was lost. |
+| `controller_expired`    | The server paused the game after losing controller presence.                                                                                      |
+| `recovery`              | A controller-free pause recovered an active game without pending work. Recovery of a paused game preserves the existing cause.                    |
+| `execution_interrupted` | Recovery fenced outstanding work or cancellation stopped an invalid-output retry. Never automatically redispatch.                                 |
+| `unknown`               | No recorded cause for this revision. Do not infer one from previous attempts.                                                                     |
+
 ### Arena controller API
 
 `POST /games/:gameId/controller` requires the owner's cookie and exact Origin. The body game UUID must match the path. Claims and heartbeats carry no provider keys and return `200` with the authorized snapshot. Neither advances the revision.
@@ -381,6 +406,21 @@ Use the [common HTTP conventions](#common-http-conventions), including applicati
 Review the [engine profile](../architecture/analysis.md#engine-and-analysis-profile) and [migration compatibility](migrations.md) before changing analysis persistence or wire limits.
 
 ## Logging and errors
+
+### Failure handling
+
+Use the [route and status tables](../../packages/contracts/src/http-errors.ts) for each method and path. `httpRouteErrors` lists accepted JSON codes by route and `httpErrorStatus` maps each code to its status. `matchesHttpError` checks both, including the auth bridge's preserved 4xx/5xx fallbacks and 400 or 401 for invalid tokens. The reader also accepts a 503 OAuth start failure and a 404 on deletion for compatibility. Deleting an absent game still succeeds. OAuth callback redirects, [WebSocket upgrades and frames](#private-room-websocket-protocol), probe statuses and private monitoring responses have their own formats. A malformed trusted-proxy address can reject any request with `400 INVALID_REQUEST` before routing.
+
+| Outcome                                                   | Client behavior                                                                                                                                                                                               |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Network failure, timeout, cancellation or malformed reply | No confirmed outcome. Reconcile a write by reading authorized state. Never automatically repeat inference.                                                                                                    |
+| Validated HTTP rejection                                  | Read `code` and `requestId`. Use localized copy by code. Discard server `message` and unrecognized identifiers. AI-specific errors and `profile_obsolete` omit `message`.                                     |
+| 409                                                       | Only `GAME_CONFLICT` includes `currentSnapshot`. Validate the game ID for targeted commands. Other codes carry no snapshot. `profile_obsolete` supplies `currentProfileId`.                                   |
+| 429 on any route                                          | `RATE_LIMITED` or the auth bridge's `AUTH_RATE_LIMITED`. Honor `Retry-After` even with an unreadable body. The browser accepts 1–3600 whole seconds and otherwise waits 60. Retry writes only on user action. |
+| Provider failure                                          | Discovery returns a typed failure with HTTP 200. A failed turn normally returns a paused snapshot with HTTP 200. Read the private attempt separately. Provider quota never sets an application cooldown.      |
+| 422                                                       | `ILLEGAL_MOVE` leaves the position unchanged. `AI_PARAMETERS_INVALID` commits a pause before rejection. Read the new revision before continuing.                                                              |
+
+### Diagnostics
 
 Automatic API request logs are disabled. Structured diagnostics use fixed events and process-local request IDs; the logger redacts private fields/game paths, strips URL credentials/queries and masks unknown auth paths that may contain protocol tokens. Raw exceptions retain only allowlisted diagnostic names/codes; all other values use a generic fallback. Better Auth's console logger and telemetry are disabled; auth errors emit fixed application diagnostics without raw library errors. The [operational monitoring contract](../operations.md#operational-monitoring) defines bounded counters, private scraping, dashboards, alerting and retention separately from private game telemetry.
 

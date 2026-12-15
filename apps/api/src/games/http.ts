@@ -2,6 +2,7 @@ import {
   aiErrorResponseSchema,
   type GameErrorCode,
   gameErrorResponseSchema,
+  httpErrorStatus,
 } from "@neurochess/contracts";
 import type { FastifyReply, FastifyRequest } from "fastify";
 
@@ -9,19 +10,6 @@ import { handleRateLimitError } from "../limits/http.js";
 import { gameErrorMessages } from "../locales/en.js";
 
 import { AiTurnError, GameConflictError, GameRequestError } from "./errors.js";
-
-const errorStatuses = {
-  INVALID_REQUEST: 400,
-  INVALID_UCI: 400,
-  UNAUTHORIZED: 401,
-  FORBIDDEN: 403,
-  PROFILE_REQUIRED: 403,
-  NOT_FOUND: 404,
-  GAME_CONFLICT: 409,
-  INVALID_GAME_STATE: 409,
-  ILLEGAL_MOVE: 422,
-  INTERNAL_SERVER_ERROR: 500,
-} as const satisfies Record<GameErrorCode, number>;
 
 export const gameErrorResponses = {
   400: gameErrorResponseSchema,
@@ -37,7 +25,7 @@ export function handleGameError(error: unknown, request: FastifyRequest, reply: 
   if (handleRateLimitError(error, request, reply)) return;
   if (error instanceof AiTurnError) {
     return reply
-      .code(error.code === "AI_PARAMETERS_INVALID" ? 422 : 409)
+      .code(httpErrorStatus[error.code])
       .send(aiErrorResponseSchema.parse({ code: error.code, requestId: request.id }));
   }
   const code: GameErrorCode =
@@ -53,7 +41,7 @@ export function handleGameError(error: unknown, request: FastifyRequest, reply: 
     requestId: request.id,
     ...(error instanceof GameConflictError ? { currentSnapshot: error.currentSnapshot } : {}),
   });
-  return reply.code(errorStatuses[code]).send(response);
+  return reply.code(httpErrorStatus[code]).send(response);
 }
 
 function isClientError(error: unknown): boolean {

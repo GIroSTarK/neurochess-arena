@@ -24,6 +24,12 @@ export const historicalMigrations = [
   "0016_participant_game_slots",
   "0017_backfill_participant_game_slots",
   "0018_shared_room_history",
+  "0019_room_http_commands",
+  "0020_private_analysis_samples",
+  "0021_invocation_cost_estimates",
+  "0022_model_alias_prefix",
+  "0023_command_pause_reason",
+  "0024_recover_step_pause",
 ] as const;
 
 export type HistoricalMigration = (typeof historicalMigrations)[number];

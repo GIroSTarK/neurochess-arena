@@ -17,6 +17,20 @@ const controllerId = "55555555-5555-4555-8555-555555555555";
 const signal = new AbortController().signal;
 
 describe("current API responses in the browser", () => {
+  it("validates pause metadata separately from the v1 JSON shape", async () => {
+    const read = (reason: string) =>
+      createAiApi(origin, {
+        fetch: async () =>
+          Response.json(quotaTelemetry, {
+            headers: { "X-Neurochess-Pause-Reason": reason },
+          }),
+      }).invocations(gameId, signal);
+    await expect(read("invalid_parameters")).resolves.toEqual({
+      ...quotaTelemetry,
+      pauseReason: "invalid_parameters",
+    });
+    await expect(read("private-canary")).rejects.toMatchObject({ kind: "malformed" });
+  });
   it("separates transport failure, application throttling and provider quota without retrying", async () => {
     const discover = async (fetch: typeof globalThis.fetch) =>
       createAiApi(origin, { fetch }).discover({ provider: "openai", apiKey: "fixture" }, signal);
@@ -32,6 +46,9 @@ describe("current API responses in the browser", () => {
     );
     await expect(discover(limited)).rejects.toMatchObject({
       kind: "rate_limited",
+      status: 429,
+      code: "RATE_LIMITED",
+      requestId: "req-1",
       retryAfterSeconds: 17,
     });
     expect(limited).toHaveBeenCalledOnce();
@@ -58,8 +75,41 @@ describe("current API responses in the browser", () => {
   });
 
   it.each([
-    [409, failures.conflict, { kind: "api", code: "GAME_CONFLICT", currentSnapshot: pausedGame }],
-    [409, failures.controller, { name: "AiRequestFailure", code: "AI_CONTROLLER_LOST" }],
+    [
+      409,
+      failures.conflict,
+      {
+        kind: "api",
+        status: 409,
+        code: "GAME_CONFLICT",
+        requestId: "req-1",
+        currentSnapshot: pausedGame,
+      },
+    ],
+    [
+      409,
+      failures.controller,
+      {
+        kind: "api",
+        status: 409,
+        name: "AiRequestFailure",
+        code: "AI_CONTROLLER_LOST",
+        requestId: "req-1",
+      },
+    ],
+    [
+      409,
+      { ...failures.missing, code: "INVALID_GAME_STATE" },
+      { kind: "api", code: "INVALID_GAME_STATE", currentSnapshot: undefined },
+    ],
+    [
+      422,
+      { code: "AI_PARAMETERS_INVALID", requestId: "req-2" },
+      { kind: "api", status: 422, code: "AI_PARAMETERS_INVALID", requestId: "req-2" },
+    ],
+    [409, { code: "AI_PARAMETERS_INVALID", requestId: "req-2" }, { kind: "malformed" }],
+    [422, failures.conflict, { kind: "malformed" }],
+    [409, failures.missing, { kind: "malformed" }],
     [404, failures.missing, { kind: "api", code: "NOT_FOUND", currentSnapshot: undefined }],
     [404, { ...failures.missing, currentSnapshot: pausedGame }, { kind: "malformed" }],
     [409, { ...failures.conflict, currentSnapshot: undefined }, { kind: "malformed" }],
@@ -71,17 +121,26 @@ describe("current API responses in the browser", () => {
         .mockResolvedValue(jsonResponse(example, status));
       const api = createAiApi(origin, { fetch });
       await expect(
-        api.controller(
+        api.turn(
           {
             gameId,
             controllerId,
-            action: "acquire",
+            commandId: "44444444-4444-4444-8444-444444444444",
             expectedVersion: 0,
           },
+          { apiKey: "fixture" },
           signal,
         ),
       ).rejects.toMatchObject(expected);
       expect(fetch).toHaveBeenCalledOnce();
     },
   );
+
+  it("rejects even a valid conflict body on a read that cannot return a snapshot conflict", async () => {
+    const api = createAiApi(origin, { fetch: async () => jsonResponse(failures.conflict, 409) });
+    await expect(api.details(gameId, signal)).rejects.toMatchObject({
+      kind: "malformed",
+      currentSnapshot: undefined,
+    });
+  });
 });

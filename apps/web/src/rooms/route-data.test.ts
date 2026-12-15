@@ -337,14 +337,14 @@ describe("room entry route data", () => {
   });
 
   it.each([
-    ["ROOM_SELF_JOIN", "self"],
-    ["ROOM_ACCOUNT_UNVERIFIED", "unverified"],
-    ["RATE_LIMITED", "limited"],
-    ["UNAUTHORIZED", "access"],
-    ["GAME_CONFLICT", "occupied"],
-  ])(
+    ["ROOM_SELF_JOIN", "self", 409],
+    ["ROOM_ACCOUNT_UNVERIFIED", "unverified", 403],
+    ["RATE_LIMITED", "limited", 429],
+    ["UNAUTHORIZED", "access", 401],
+    ["GAME_CONFLICT", "occupied", 409],
+  ] as const)(
     "shows bounded %s admission feedback without exposing another game's snapshot",
-    async (code, issue) => {
+    async (code, issue, status) => {
       const { router, feature, submit } = setup(
         `/rooms/join#invite=${INVITATION}`,
         {
@@ -357,7 +357,7 @@ describe("room entry route data", () => {
                 requestId: "test",
                 ...(code === "GAME_CONFLICT" ? { currentSnapshot: waitingRoom().snapshot } : {}),
               },
-              409,
+              status,
             ),
         },
         false,

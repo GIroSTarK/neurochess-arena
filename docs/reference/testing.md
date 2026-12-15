@@ -25,7 +25,9 @@ npm exec -- vitest related --run apps/web/src/rooms/controller.ts
 
 Changed and related runs use Vitest's dependency graph. Select the affected suites explicitly for SQL, dynamic imports, build settings or browser-only behavior. For a room change, run `npm run test:integration -- apps/api/test/room-realtime.integration.test.ts` and then `npm run test:e2e -- test/e2e/room-recovery.spec.ts --project=chromium-desktop --workers=1`. Follow the [Windows server instructions](#windows-browser-server) for the complete browser matrix.
 
-The [HTTP and WebSocket response examples](../../test/api-responses.ts) are independent of the serializers. Check changes with `npm run test:unit -- client-responses` and `npm run test:integration -- client-contract`. Review differences against the [API reference](http-api.md) before changing those examples.
+The [HTTP and WebSocket response examples](../../test/api-responses.ts) are independent of the serializers. Run `npm run test:unit -- api-compatibility client-responses` and `npm run test:integration -- client-contract`. CI compares supported schemas against the [frozen browser inventory](../../test/api-v1.json) from `0555437` and parses server responses with readers rebuilt from that inventory. JSON Schema does not capture every Zod refinement, authorization check or command effect. Maintain the scenario tests for these semantics.
+
+Keep the previous inventory unchanged throughout the [compatibility window](http-api.md#compatibility-and-rollout). For a new format, capture a separate inventory from the released contracts using the ordered export names and conversion options in the [comparison test](../../test/api-compatibility.test.ts). Review differences against the API reference, including strict nested objects, nullable configuration, prices, error codes and room frames.
 
 Finish with the [full verification baseline](../development.md#verification). Use `npm run verify` to include formatting and documentation checks. Run the applicable browser, performance and recovery suites separately.
 

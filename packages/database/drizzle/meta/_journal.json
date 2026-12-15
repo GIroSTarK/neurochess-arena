@@ -162,6 +162,20 @@
       "when": 1792210355684,
       "tag": "0022_model_alias_prefix",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1797367020080,
+      "tag": "0023_command_pause_reason",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797367239208,
+      "tag": "0024_recover_step_pause",
+      "breakpoints": true
     }
   ]
 }

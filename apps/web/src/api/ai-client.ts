@@ -9,7 +9,6 @@ import {
   aiTurnRequestSchema,
   type GameDetails,
   gameDetailsSchema,
-  type GameInvocations,
   gameInvocationsSchema,
   gameParamsSchema,
   gamePgnResponseSchema,
@@ -17,26 +16,33 @@ import {
   type GameSnapshot,
   gameSnapshotSchema,
   guestSessionResponseSchema,
+  type InvocationReport,
   lifecycleCommandSchema,
   type ModelDiscoveryRequest,
   modelDiscoveryRequestSchema,
   type ModelDiscoveryResult,
   modelDiscoveryResultSchema,
   moveCommandSchema,
+  type PauseReason,
+  pauseReasonHeader,
+  pauseReasonSchema,
   type ProviderCredentialSource,
 } from "@neurochess/contracts";
 import type { z } from "zod";
 
-import { ApiFailure } from "./failures";
+import { ApiFailure, RequestFailure, type ResponseMetadata } from "./failures";
 import type { GameCommandApi } from "./game-command-api";
 import { detailsFor, pgnFor, replayFor, snapshotFor } from "./game-validation";
 import { apiOrigin, createHttpRequest, validated as validate } from "./http";
 import type { PublicIdentity } from "./identity";
 import { createPublicGameApi, type PublicGameApi } from "./public-game-client";
 
-export class AiRequestFailure extends Error {
-  constructor(readonly code: AiRequestErrorCode | "AI_KEY_REQUIRED") {
-    super(code);
+export class AiRequestFailure extends RequestFailure {
+  constructor(
+    readonly code: AiRequestErrorCode | "AI_KEY_REQUIRED",
+    metadata?: ResponseMetadata,
+  ) {
+    super("api", code, metadata);
     this.name = "AiRequestFailure";
   }
 }
@@ -44,7 +50,7 @@ export class AiRequestFailure extends Error {
 export interface AiApi extends GameCommandApi, Pick<PublicGameApi, "details" | "unfinished"> {
   discover(input: ModelDiscoveryRequest, signal: AbortSignal): Promise<ModelDiscoveryResult>;
   create(configuration: AiGameConfiguration, signal: AbortSignal): Promise<GameDetails>;
-  invocations(gameId: string, signal: AbortSignal): Promise<GameInvocations>;
+  invocations(gameId: string, signal: AbortSignal): Promise<InvocationReport>;
   controller(command: AiControllerRequest, signal: AbortSignal): Promise<GameSnapshot>;
   turn(
     command: AiControlledTurnCommand,
@@ -84,15 +90,16 @@ export function createAiApi(
       failure: (kind) => new ApiFailure(kind),
       isFailure: (error): error is ApiFailure | AiRequestFailure =>
         error instanceof ApiFailure || error instanceof AiRequestFailure,
-      fromResponse(error, gameId: string | undefined) {
+      fromResponse(error, gameId: string | undefined, metadata) {
         if (error.code === "UNAUTHORIZED" || error.code === "PROFILE_REQUIRED") identity?.lost?.();
-        if (!("message" in error)) return new AiRequestFailure(error.code);
+        if (!("message" in error)) return new AiRequestFailure(error.code, metadata);
         return new ApiFailure(
           "api",
           error.code,
           error.code === "GAME_CONFLICT"
             ? snapshotFor(error.currentSnapshot, gameId?.toLowerCase())
             : undefined,
+          metadata,
         );
       },
     },
@@ -196,15 +203,22 @@ export function createAiApi(
       );
     },
     async invocations(gameId, signal) {
+      let pauseReason: PauseReason | undefined;
       const result = await request(
         gamePath(gameId) + "/invocations",
         gameInvocationsSchema,
         signal,
         undefined,
-        { errorContext: gameId },
+        {
+          errorContext: gameId,
+          onHeaders(headers) {
+            const value = headers.get(pauseReasonHeader);
+            if (value !== null) pauseReason = validated(pauseReasonSchema, value);
+          },
+        },
       );
       if (result.gameId !== gameId.toLowerCase()) throw new ApiFailure("malformed");
-      return result;
+      return pauseReason ? { ...result, pauseReason } : result;
     },
     async turn(command, credential, signal) {
       const body = validated(aiTurnRequestSchema, { ...command, ...credential });

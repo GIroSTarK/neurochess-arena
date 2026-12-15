@@ -228,6 +228,17 @@ export const gameCommands = pgTable(
       .references(() => games.id, { onDelete: "cascade" }),
     commandId: uuid("command_id").notNull(),
     kind: gameCommandKind("kind").notNull(),
+    pauseReason: text("pause_reason", {
+      enum: [
+        "manual",
+        "provider_error",
+        "controller_expired",
+        "recovery",
+        "invalid_parameters",
+        "execution_interrupted",
+        "step",
+      ],
+    }),
     version: bigint("version", { mode: "number" }).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -235,6 +246,13 @@ export const gameCommands = pgTable(
     primaryKey({ columns: [table.gameId, table.commandId] }),
     uniqueIndex("game_commands_version_unique").on(table.gameId, table.version),
     check("game_commands_version_check", sql`${table.version} between 1 and 9007199254740991`),
+    check(
+      "game_commands_pause_reason_kind_check",
+      sql`${table.pauseReason} is null
+      or (${table.kind} = 'move' and ${table.pauseReason} = 'step')
+      or (${table.kind} = 'pause' and ${table.pauseReason} in
+        ('manual', 'provider_error', 'controller_expired', 'recovery', 'invalid_parameters', 'execution_interrupted', 'step'))`,
+    ),
   ],
 );
 

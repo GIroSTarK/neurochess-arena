@@ -39,20 +39,23 @@ describe("credential settings", () => {
   ])(
     "keeps the current credential view on %s while a focus refresh is pending",
     async (path, message) => {
+      const first = Promise.withResolvers<Response>();
       const pending = Promise.withResolvers<Response>();
       let reads = 0;
       const http = createHttpMock({
         "GET /api/auth/get-session": () => jsonResponse(session),
         "GET /profile": () => jsonResponse(profile),
         "GET /games/unfinished": () => jsonResponse({ game: null }),
-        "GET /credentials": () =>
-          ++reads === 1 ? jsonResponse({ credentials: [] }) : pending.promise,
+        "GET /credentials": () => (++reads === 1 ? first.promise : pending.promise),
       });
       vi.stubGlobal("fetch", http.fetch);
       renderApp(
         { apiBaseUrl: "http://localhost:3001", sandboxEnabled: false },
         { initialEntries: [path] },
       );
+      // Flush the effect that subscribes to focus before simulating a return to the tab.
+      await waitFor(() => expect(reads).toBe(1));
+      await act(async () => first.resolve(jsonResponse({ credentials: [] })));
       const messages = await screen.findAllByText(message);
       await act(async () => {
         fireEvent(window, new Event("focus"));
@@ -288,7 +291,9 @@ describe("credential settings", () => {
         "POST /credentials": (init) => {
           ids.push((JSON.parse(requestBody(init)) as { credentialId: string }).credentialId);
           if (ids.length === 1) throw new Error("Lost acknowledgement");
-          return errorResponse(rejectRetry ? "CREDENTIAL_FORBIDDEN" : "CREDENTIAL_CONFLICT", 409);
+          return rejectRetry
+            ? errorResponse("CREDENTIAL_FORBIDDEN", 403)
+            : errorResponse("CREDENTIAL_CONFLICT", 409);
         },
       });
       vi.stubGlobal("fetch", http.fetch);

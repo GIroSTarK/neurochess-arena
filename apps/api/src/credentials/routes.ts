@@ -10,6 +10,7 @@ import {
   credentialSaveRequestSchema,
   emptyQuerySchema,
   expectedAccountSchema,
+  httpErrorStatus,
 } from "@neurochess/contracts";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
@@ -19,15 +20,6 @@ import { enforcePrincipalLimit, handleRateLimitError } from "../limits/http.js";
 import { credentialErrorMessages } from "../locales/en.js";
 
 import { CredentialRequestError, type CredentialService } from "./service.js";
-
-const statuses = {
-  CREDENTIAL_INVALID_REQUEST: 400,
-  CREDENTIAL_UNAUTHORIZED: 401,
-  CREDENTIAL_FORBIDDEN: 403,
-  CREDENTIAL_CONFLICT: 409,
-  CREDENTIAL_LIMIT_REACHED: 409,
-  CREDENTIAL_UNAVAILABLE: 503,
-} as const satisfies Record<CredentialErrorCode, number>;
 
 export async function registerCredentialRoutes(
   app: FastifyInstance,
@@ -58,7 +50,7 @@ export async function registerCredentialRoutes(
           ? "CREDENTIAL_INVALID_REQUEST"
           : "CREDENTIAL_UNAVAILABLE";
     if (code === "CREDENTIAL_UNAVAILABLE") request.log.error("credential_request_failed");
-    return reply.code(statuses[code]).send(
+    return reply.code(httpErrorStatus[code]).send(
       credentialErrorResponseSchema.parse({
         code,
         message: credentialErrorMessages[code],

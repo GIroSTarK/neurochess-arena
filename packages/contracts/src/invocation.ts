@@ -11,6 +11,19 @@ import {
   tokenUsageSchema,
 } from "./provider.js";
 
+export const pauseReasonHeader = "X-Neurochess-Pause-Reason";
+export const pauseReasonSchema = z.enum([
+  "manual",
+  "provider_error",
+  "controller_expired",
+  "recovery",
+  "invalid_parameters",
+  "execution_interrupted",
+  "step",
+  "unknown",
+]);
+export type PauseReason = z.infer<typeof pauseReasonSchema>;
+
 export const invocationOutcomeSchema = z.enum([
   "in_flight",
   "accepted",
@@ -97,3 +110,4 @@ export const gameInvocationsSchema = z.strictObject({
 export type ModelInvocation = z.infer<typeof modelInvocationSchema>;
 export type AiTurnRecord = z.infer<typeof aiTurnRecordSchema>;
 export type GameInvocations = z.infer<typeof gameInvocationsSchema>;
+export type InvocationReport = GameInvocations & { readonly pauseReason?: PauseReason };

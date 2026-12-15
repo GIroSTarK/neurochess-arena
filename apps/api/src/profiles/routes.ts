@@ -1,6 +1,7 @@
 import {
   emptyQuerySchema,
   expectedAccountSchema,
+  httpErrorStatus,
   type ProfileErrorCode,
   profileErrorResponseSchema,
   profileOnboardingRequestSchema,
@@ -15,14 +16,6 @@ import { enforcePrincipalLimit, handleRateLimitError } from "../limits/http.js";
 import { profileErrorMessages } from "../locales/en.js";
 
 import { ProfileRequestError, type ProfileService } from "./service.js";
-
-const statuses = {
-  PROFILE_INVALID_REQUEST: 400,
-  PROFILE_UNAUTHORIZED: 401,
-  PROFILE_FORBIDDEN: 403,
-  PROFILE_USERNAME_TAKEN: 409,
-  PROFILE_UNAVAILABLE: 503,
-} as const satisfies Record<ProfileErrorCode, number>;
 
 export async function registerProfileRoutes(
   app: FastifyInstance,
@@ -53,7 +46,7 @@ export async function registerProfileRoutes(
           ? "PROFILE_INVALID_REQUEST"
           : "PROFILE_UNAVAILABLE";
     if (code === "PROFILE_UNAVAILABLE") request.log.error("profile_request_failed");
-    return reply.code(statuses[code]).send(
+    return reply.code(httpErrorStatus[code]).send(
       profileErrorResponseSchema.parse({
         code,
         message: profileErrorMessages[code],

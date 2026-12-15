@@ -32,7 +32,7 @@ function collectRoutes(source: string, routes: Set<string>) {
   }
 }
 
-function routeInventory(root: string) {
+export function routeInventory(root: string) {
   const directory = join(root, "apps/api/src");
   const routes = new Set<string>();
   const operational = new Set<string>();

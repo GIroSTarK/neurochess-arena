@@ -18,6 +18,36 @@ afterEach(() => {
 });
 
 describe("InvocationFeed", () => {
+  it.each([
+    ["manual", null],
+    ["step", null],
+    ["unknown", null],
+    [undefined, null],
+    ["invalid_parameters", { kind: "request", code: "AI_PARAMETERS_INVALID" }],
+    ["provider_error", { kind: "provider", color: "white", error: { code: "provider_quota" } }],
+  ] as const)(
+    "uses the current pause cause %s instead of guessing from the previous attempt",
+    async (pauseReason, issue) => {
+      const h = matchHarness();
+      await h.enter();
+      const { gameId, version } = h.store.snapshot();
+      const turn = invocationRecords().turns[0]!;
+      const records = {
+        gameId,
+        version,
+        turns: [{ ...turn, acceptedMovePly: null, attempts: turn.attempts.slice(0, 2) }],
+        ...(pauseReason ? { pauseReason } : {}),
+      };
+      h.api.invocations.mockResolvedValueOnce(records);
+      await h.invocations.load();
+      expect(h.store.get().issue).toEqual(issue ?? { kind: "notice", code: "recovered" });
+      expect(h.api.turn).not.toHaveBeenCalled();
+      h.session.adopt(snapshot([], { state: "paused", legalMoves: [], version: version + 1 }));
+      expect(h.store.get().issue?.kind).not.toBe("provider");
+      expect(h.store.get().issue).not.toMatchObject({ code: "AI_PARAMETERS_INVALID" });
+    },
+  );
+
   async function pendingTurn() {
     const details = { ...matchDetails(), snapshot: snapshot([], { version: 2 }) };
     const h = matchHarness(details);

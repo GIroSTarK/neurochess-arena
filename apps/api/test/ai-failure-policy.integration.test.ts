@@ -109,6 +109,9 @@ describe("durable AI failure policy and private invocation records", () => {
         terminationReason: invalidNumber === 3 ? "model_technical_loss" : null,
       });
       const records = await gamesService.invocations(principal, snapshot.gameId);
+      if (invalidNumber < 3) {
+        expect(records).toMatchObject({ pauseReason: "execution_interrupted" });
+      } else expect(records).not.toHaveProperty("pauseReason");
       expect(records.turns[0]?.invalidOutputCount).toBe(invalidNumber);
       expect(records.turns[0]?.attempts).toHaveLength(invalidNumber);
       expect(records.turns[0]?.attempts.at(-1)).toMatchObject({

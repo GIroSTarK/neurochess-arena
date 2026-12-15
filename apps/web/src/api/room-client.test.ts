@@ -62,7 +62,7 @@ describe("room HTTP client", () => {
     const error = await api
       .join({ invitation: INVITATION, commandId: GAME_ID }, signal())
       .catch((value: unknown) => value);
-    expect(error).toMatchObject({ code: "ROOM_UNAVAILABLE" });
+    expect(error).toMatchObject({ code: "ROOM_UNAVAILABLE", status: 409, requestId: undefined });
     expect(JSON.stringify(error)).not.toMatch(/private-canary|AAAAAAAAAA/);
   });
 

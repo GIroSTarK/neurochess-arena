@@ -104,7 +104,14 @@ export function createAiTurnExecutor(options: {
           const { stored, executionGame } = await recheck(tx);
           const paused = executionGame.pause();
           if (!paused.ok) throw new GameIntegrityError();
-          await persistCommand(tx, stored, command.commandId, "pause", paused.value);
+          await persistCommand(
+            tx,
+            stored,
+            command.commandId,
+            "pause",
+            paused.value,
+            "invalid_parameters",
+          );
         });
         throw new AiTurnError("AI_PARAMETERS_INVALID");
       }
@@ -184,7 +191,14 @@ export function createAiTurnExecutor(options: {
             if (!paused.ok) throw new GameIntegrityError();
             return {
               kind: "pause" as const,
-              snapshot: await persistCommand(tx, stored, command.commandId, "pause", paused.value),
+              snapshot: await persistCommand(
+                tx,
+                stored,
+                command.commandId,
+                "pause",
+                paused.value,
+                "execution_interrupted",
+              ),
             };
           }
           return { kind: "retry" as const, attempt: await tx.beginModelInvocation(invocation) };

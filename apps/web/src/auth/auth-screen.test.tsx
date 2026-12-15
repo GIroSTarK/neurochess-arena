@@ -74,7 +74,9 @@ it.each([
     await userEvent.click(screen.getByRole("button", { name: button }));
     expect(screen.getByLabelText("Email")).toHaveValue("player@example.com");
     expect(screen.getByLabelText("Password", { exact: true })).toHaveValue("");
-    await act(async () => pending.resolve(errorResponse(code, 401)));
+    await act(async () =>
+      pending.resolve(errorResponse(code, code === "AUTH_OAUTH_FAILED" ? 503 : 401)),
+    );
     await screen.findByRole("alert");
     expect(screen.getByLabelText("Email")).toHaveValue("player@example.com");
     http.assertNoUnexpectedRequests();

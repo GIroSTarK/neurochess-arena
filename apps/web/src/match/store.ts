@@ -1,4 +1,4 @@
-import type { GameInvocations } from "@neurochess/contracts";
+import type { GameInvocations, InvocationReport } from "@neurochess/contracts";
 
 import { ApiFailure } from "../api/failures";
 import {
@@ -22,6 +22,45 @@ import {
   type MatchState,
   type SeatKeysState,
 } from "./state";
+
+function currentIssue(flow: MatchFlow, records: InvocationReport | null): MatchState["issue"] {
+  const { issue, activity } = flow;
+  const snapshot = flow.details?.snapshot;
+  if (
+    flow.phase !== "ready" ||
+    activity.busy ||
+    activity.turn.phase !== "idle" ||
+    (issue && !(issue.kind === "notice" && issue.code === "recovered")) ||
+    snapshot?.state !== "paused" ||
+    records?.gameId !== snapshot.gameId ||
+    records.version !== snapshot.version
+  ) {
+    return issue;
+  }
+
+  switch (records.pauseReason) {
+    case "invalid_parameters":
+      return { kind: "request", code: "AI_PARAMETERS_INVALID" };
+    case "controller_expired":
+      return { kind: "notice", code: "controllerExpired" };
+    case "execution_interrupted":
+      return { kind: "notice", code: "executionInterrupted" };
+    case "provider_error": {
+      const turn = records.turns.at(-1);
+      const attempt = turn?.attempts.at(-1);
+      if (
+        turn?.ply === snapshot.moves.length + 1 &&
+        turn.color === snapshot.turn &&
+        attempt?.outcome === "provider_error" &&
+        attempt.error &&
+        attempt.error.code !== "model_invalid"
+      ) {
+        return { kind: "provider", color: turn.color, error: attempt.error };
+      }
+    }
+  }
+  return issue;
+}
 
 function observedRetry(flow: MatchFlow, records: GameInvocations | null): MatchState["retry"] {
   const { turn, lease, busy } = flow.activity;
@@ -191,7 +230,7 @@ export class MatchStore {
   }
 
   private project(): MatchState {
-    const { phase, details, activity, speed, issue, startedGameId } = this.flow;
+    const { phase, details, activity, speed, startedGameId } = this.flow;
     const { lease, running, busy, turn, control, humanCommand } = activity;
     const { white, black, epoch } = this.seats;
     const archive = this.archive;
@@ -200,7 +239,7 @@ export class MatchStore {
       details,
       busy,
       speed,
-      issue,
+      issue: currentIssue(this.flow, this.invocations.records),
       startedGameId,
       thinking: turn.phase === "thinking",
       retry: observedRetry(this.flow, this.invocations.records),

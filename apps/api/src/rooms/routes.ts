@@ -2,9 +2,9 @@ import {
   createRoomRequestSchema,
   emptyQuerySchema,
   gameParamsSchema,
+  httpErrorStatus,
   roomCreationOperationRequestSchema,
   roomCreationOperationSchema,
-  type RoomErrorCode,
   roomErrorResponseSchema,
   roomInvitationRequestSchema,
   roomIssuedResponseSchema,
@@ -33,14 +33,6 @@ export interface RoomApiOptions {
   readonly webOrigin: string;
 }
 
-const statuses = {
-  ROOM_OPERATION_UNAVAILABLE: 409,
-  ROOM_OPERATION_CONFLICT: 409,
-  ROOM_UNAVAILABLE: 409,
-  ROOM_SELF_JOIN: 409,
-  ROOM_ACCOUNT_UNVERIFIED: 403,
-  RATE_LIMITED: 429,
-} as const satisfies Record<RoomErrorCode, number>;
 const errors = {
   400: roomErrorResponseSchema,
   401: roomErrorResponseSchema,
@@ -67,7 +59,7 @@ export async function registerRoomRoutes(app: FastifyInstance, options: RoomApiO
   app.setErrorHandler((error, request, reply) => {
     if (!(error instanceof RoomRequestError)) return handleGameError(error, request, reply);
     if (error.code === "RATE_LIMITED") reply.header("Retry-After", "60");
-    return reply.code(statuses[error.code]).send(
+    return reply.code(httpErrorStatus[error.code]).send(
       roomErrorResponseSchema.parse({
         code: error.code,
         message: roomErrorMessages[error.code],

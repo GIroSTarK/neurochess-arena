@@ -60,14 +60,15 @@ export function createRoomGameApi(
         failure: (kind) => new ApiFailure(kind),
         isFailure: (error): error is ApiFailure | RoomFailure =>
           error instanceof ApiFailure || error instanceof RoomFailure,
-        fromResponse(error, gameId: string | undefined) {
+        fromResponse(error, gameId: string | undefined, metadata) {
           const code = gameErrorCodeSchema.safeParse(error.code);
-          if (!code.success) return new RoomFailure("api", error.code);
+          if (!code.success) return new RoomFailure("api", error.code, metadata);
           if (error.code === "UNAUTHORIZED" || error.code === "PROFILE_REQUIRED") identity.lost?.();
           return new ApiFailure(
             "api",
             code.data,
             error.code === "GAME_CONFLICT" ? snapshotFor(error.currentSnapshot, gameId) : undefined,
+            metadata,
           );
         },
       },

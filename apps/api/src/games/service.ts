@@ -8,17 +8,18 @@ import {
   type GameHistoryDeletedResponse,
   type GameHistoryQuery,
   type GameHistoryResponse,
-  type GameInvocations,
   type GamePgnResponse,
   type GameReplayResponse,
   type GameSnapshot,
+  type InvocationReport,
   isAiGameMode,
   type LifecycleCommand,
   type MoveCommand,
+  pauseReasonSchema,
   type UnfinishedGameDetails,
   type UnfinishedGameResponse,
 } from "@neurochess/contracts";
-import type { GameRepository, StoredGame } from "@neurochess/database";
+import type { GameRepository, NewGameCommand, StoredGame } from "@neurochess/database";
 
 import type { CredentialCipher } from "../credentials/crypto.js";
 import {
@@ -68,7 +69,7 @@ export interface GameService {
   createSandbox(principal: Principal): Promise<GameSnapshot>;
   createAi(principal: Principal, configuration: unknown): Promise<GameDetails>;
   details(principal: Principal, gameId: string): Promise<GameDetails>;
-  invocations(principal: Principal, gameId: string): Promise<GameInvocations>;
+  invocations(principal: Principal, gameId: string): Promise<InvocationReport>;
   unfinishedGame(principal: Principal): Promise<UnfinishedGameDetails>;
   snapshot(principal: Principal, gameId: string): Promise<GameSnapshot>;
   move(principal: Principal, command: MoveCommand): Promise<GameSnapshot>;
@@ -140,10 +141,12 @@ export function createGameService(
       const { stored } = restored;
       const commandId = command.commandId.toLowerCase();
       const isMove = "move" in command;
-      if (isAiGameMode(stored.mode)) {
-        const pending = await tx.getAiTurnReservation(stored.id);
+      const pending = isAiGameMode(stored.mode)
+        ? await tx.getAiTurnReservation(stored.id)
+        : undefined;
+      if (pending) {
         if (!isMove && command.action === "resume") requireNoAiReservation(pending);
-        if (pending?.commandId === commandId) throw new GameConflictError(restored.snapshot);
+        if (pending.commandId === commandId) throw new GameConflictError(restored.snapshot);
       }
       if (stored.mode === "human_vs_human" && !isMove) {
         if (command.action === "pause" || command.action === "resume") {
@@ -174,11 +177,19 @@ export function createGameService(
         authorizeGameControl(principal, stored);
       }
       let resumeControllerId: string | undefined;
+      let pauseReason: NewGameCommand["pauseReason"] =
+        !isMove && command.action === "pause" ? "manual" : undefined;
       if (!isMove && isAiGameMode(stored.mode) && command.action !== "resign") {
         if (command.action === "resume") {
           await requireController(tx, stored.id, command.controllerId);
           resumeControllerId = command.controllerId;
         } else if (command.action === "pause" && !command.controllerId) {
+          // Re-entry fences even an already paused game. Keep its cause unless we interrupted a step.
+          pauseReason = pending
+            ? "execution_interrupted"
+            : stored.state === "paused"
+              ? await tx.getPauseReason(stored.id, stored.version)
+              : "recovery";
           await tx.clearAiController(stored.id);
         }
       }
@@ -203,6 +214,7 @@ export function createGameService(
         commandId,
         isMove ? "move" : command.action,
         accepted.value,
+        pauseReason,
       );
       if (resumeControllerId) {
         await requireAiWriteAuthority(tx, principal, {
@@ -302,7 +314,10 @@ export function createGameService(
         if (!stored) throw new GameRequestError("NOT_FOUND");
         const { snapshot } = await restoreAuthorized(reader, principal, stored);
         if (stored.mode === "human_vs_human") throw new GameRequestError("FORBIDDEN");
-        return readInvocations(reader, snapshot);
+        const records = await readInvocations(reader, snapshot);
+        if (snapshot.state !== "paused") return records;
+        const reason = await reader.getPauseReason(stored.id, snapshot.version);
+        return { ...records, pauseReason: pauseReasonSchema.parse(reason ?? "unknown") };
       }),
     move: mutate,
     aiTurn: createAiTurnExecutor({

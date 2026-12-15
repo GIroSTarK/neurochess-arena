@@ -9,6 +9,7 @@ import {
   credentialTables,
   gameTables,
   historicalData,
+  populateHistoricalSchema,
   profileTables,
 } from "./historical-migration-fixture.js";
 import { snapshotTables, withMigrationSchema } from "./migration-fixture.js";
@@ -19,6 +20,48 @@ beforeAll(() => {
 });
 afterAll(async () => {
   await database.close();
+});
+
+it("0023–0024 preserve historical receipts and allow a step cause on recovery", async () => {
+  await withMigrationSchema(database, async (fixture) => {
+    const { tx, applyMigration } = fixture;
+    const { aiGame } = await populateHistoricalSchema(fixture, "0022_model_alias_prefix");
+    await tx.execute(
+      sql`insert into game_commands(game_id,command_id,kind,version) values (${aiGame}, gen_random_uuid(), 'pause', 2)`,
+    );
+    const before = await snapshotTables(tx, ["game_commands"]);
+    await applyMigration("0023_command_pause_reason");
+    await applyMigration("0024_recover_step_pause");
+    expect(
+      await snapshotTables(tx, ["game_commands"], { game_commands: ["pause_reason"] }),
+    ).toEqual(before);
+    expect(
+      (await tx.execute(sql`select pause_reason from game_commands where pause_reason is not null`))
+        .rows,
+    ).toEqual([]);
+    for (const [kind, reason] of [
+      ["pause", "raw diagnostic"],
+      ["move", "manual"],
+      ["resume", "step"],
+    ]) {
+      await expect(
+        tx.transaction((sp) =>
+          sp.execute(
+            sql`insert into game_commands(game_id,command_id,kind,version,pause_reason) values (${aiGame},gen_random_uuid(),${kind},3,${reason})`,
+          ),
+        ),
+      ).rejects.toMatchObject({ cause: { code: "23514" } });
+    }
+    await tx.execute(sql`insert into game_commands(game_id,command_id,kind,version,pause_reason)
+      values (${aiGame},gen_random_uuid(),'move',3,'step'),(${aiGame},gen_random_uuid(),'pause',4,'step')`);
+    expect(
+      (
+        await tx.execute(
+          sql`select version::int from game_commands where pause_reason = 'step' order by version`,
+        )
+      ).rows,
+    ).toEqual([{ version: 3 }, { version: 4 }]);
+  });
 });
 
 it("preserves a populated historical upgrade from 0001 through 0018 including encrypted credentials", async () => {

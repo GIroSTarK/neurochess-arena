@@ -150,19 +150,23 @@ describe("public game HTTP client", () => {
     await expect(api.unfinished(signal())).rejects.toMatchObject({ kind: "malformed" });
   });
 
-  it.each(["UNAUTHORIZED", "PROFILE_REQUIRED", "NOT_FOUND"])(
+  it.each([
+    ["UNAUTHORIZED", 401],
+    ["PROFILE_REQUIRED", 403],
+    ["NOT_FOUND", 404],
+  ] as const)(
     "preserves access-loss classification for %s without retaining server prose",
-    async (code) => {
+    async (code, status) => {
       const lost = vi.fn();
       const fetch = vi
         .fn<typeof globalThis.fetch>()
         .mockResolvedValue(
-          jsonResponse({ code, requestId: "request", message: "private-canary" }, 403),
+          jsonResponse({ code, requestId: "req-1", message: "private-canary" }, status),
         );
       const api = createPublicGameApi(origin, { fetch, identity: { ...account(), lost } });
       const error: unknown = await api.details(GAME_ID, signal()).catch((error: unknown) => error);
       expect(error).toBeInstanceOf(ApiFailure);
-      expect(error).toMatchObject({ kind: "api", code });
+      expect(error).toMatchObject({ kind: "api", code, status, requestId: "req-1" });
       expect(JSON.stringify(error)).not.toContain("private-canary");
       expect(lost).toHaveBeenCalledTimes(code === "NOT_FOUND" ? 0 : 1);
     },

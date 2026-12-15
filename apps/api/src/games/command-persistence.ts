@@ -18,9 +18,19 @@ export async function persistCommand(
   commandId: string,
   kind: NewGameCommand["kind"],
   accepted: ChessSnapshot,
+  pauseReason?: NewGameCommand["pauseReason"],
 ): Promise<GameSnapshot> {
   const snapshot = transportSnapshot(stored.id, stored.version + 1, accepted);
-  await tx.appendCommand({ gameId: stored.id, commandId, version: snapshot.version, kind });
+  // A waiting human room uses a paused board. Invitation changes are not gameplay pauses.
+  const requiresCause = snapshot.state === "paused" && stored.mode !== "human_vs_human";
+  if (requiresCause !== (pauseReason !== undefined)) throw new GameIntegrityError();
+  await tx.appendCommand({
+    gameId: stored.id,
+    commandId,
+    version: snapshot.version,
+    kind,
+    pauseReason,
+  });
   if (kind === "move") {
     const move = snapshot.moves.at(-1);
     if (!move) throw new GameIntegrityError();

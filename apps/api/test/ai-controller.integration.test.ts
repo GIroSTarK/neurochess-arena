@@ -80,6 +80,10 @@ describe("database-backed AI controllers and paused single steps", () => {
       action: "pause",
       commandId: randomUUID(),
     });
+    expect(await service.invocations(principal, gameId)).toMatchObject({
+      version: 2,
+      pauseReason: "execution_interrupted",
+    });
     await expect(
       service.lifecycle(principal, control(recovered, "resume", controllerId)),
     ).rejects.toMatchObject({ code: "AI_CONTROLLER_LOST" });
@@ -217,6 +221,10 @@ describe("database-backed AI controllers and paused single steps", () => {
         }),
       ).rejects.toMatchObject({ code: "AI_CONTROLLER_LOST" });
       await Promise.all([original.expireControllers(), restored.expireControllers()]);
+      expect(await restored.invocations(principal, snapshot.gameId)).toMatchObject({
+        version: 1,
+        pauseReason: "controller_expired",
+      });
       expect(await restored.snapshot(principal, snapshot.gameId)).toMatchObject({
         state: "paused",
         version: 1,

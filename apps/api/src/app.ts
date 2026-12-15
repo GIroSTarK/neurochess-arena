@@ -2,6 +2,7 @@ import cookie from "@fastify/cookie";
 import cors from "@fastify/cors";
 import {
   healthResponseSchema,
+  pauseReasonHeader,
   readinessResponseSchema,
   type SafeErrorResponse,
   safeErrorResponseSchema,
@@ -90,7 +91,7 @@ export async function buildApp(options: BuildAppOptions) {
   await app.register(cors, {
     methods: ["GET", "HEAD", "OPTIONS", "POST"],
     credentials: true,
-    exposedHeaders: ["Retry-After"],
+    exposedHeaders: ["Retry-After", pauseReasonHeader],
     origin(origin, callback) {
       callback(null, origin === options.webOrigin);
     },

@@ -49,6 +49,7 @@ export function rejectionOf(failure: ApiFailure): RejectionCode | undefined {
 }
 
 export function failureNotice(failure: ApiFailure): FailureNotice {
+  if (failure.code === "RATE_LIMITED") return "rate_limited";
   return (
     failure.code ??
     (failure.kind === "api" || failure.kind === "cancelled" ? "network" : failure.kind)

@@ -12,11 +12,13 @@ class TestFailure extends Error {
 }
 
 const errors = {
-  schema: z.object({ code: z.literal("DENIED") }),
+  schema: z.object({ code: z.literal("FORBIDDEN"), requestId: z.string(), message: z.string() }),
   failure: (kind: HttpFailureKind) => new TestFailure(kind),
   isFailure: (error: unknown): error is TestFailure => error instanceof TestFailure,
-  fromResponse: (error: { code: "DENIED" }, context: string | undefined) =>
-    new TestFailure(context ? `${error.code}:${context}` : error.code),
+  fromResponse: (
+    error: { code: "FORBIDDEN"; requestId: string; message: string },
+    context: string | undefined,
+  ) => new TestFailure(context ? `${error.code}:${context}` : error.code),
 };
 const schema = z.object({ status: z.literal("ready") });
 const signal = () => new AbortController().signal;
@@ -171,8 +173,9 @@ describe("shared HTTP transport", () => {
     },
     {
       name: "safe error",
-      response: () => jsonResponse({ code: "DENIED", message: "private-canary" }, 403),
-      code: "DENIED:resource",
+      response: () =>
+        jsonResponse({ code: "FORBIDDEN", message: "private-canary", requestId: "req-1" }, 403),
+      code: "FORBIDDEN:resource",
     },
   ])("maps $name without retaining response prose", async ({ response, code }) => {
     const request = createHttpRequest({
@@ -180,7 +183,7 @@ describe("shared HTTP transport", () => {
       fetch: vi.fn().mockResolvedValue(response()),
       errors,
     });
-    const error: unknown = await request("/example", schema, signal(), undefined, {
+    const error: unknown = await request("/games/unfinished", schema, signal(), undefined, {
       errorContext: "resource",
     }).catch((error: unknown) => error);
     expect(error).toBeInstanceOf(TestFailure);

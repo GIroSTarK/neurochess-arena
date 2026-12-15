@@ -6,6 +6,7 @@ import {
   analysisWriteResponseSchema,
   emptyQuerySchema,
   gameParamsSchema,
+  httpErrorStatus,
 } from "@neurochess/contracts";
 import type { FastifyInstance } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
@@ -37,7 +38,7 @@ export async function registerAnalysisRoutes(
   });
   app.setErrorHandler((error, request, reply) => {
     if (error instanceof AnalysisProfileObsoleteError) {
-      return reply.code(409).send(
+      return reply.code(httpErrorStatus.profile_obsolete).send(
         analysisObsoleteResponseSchema.parse({
           code: "profile_obsolete",
           currentProfileId: error.currentProfileId,

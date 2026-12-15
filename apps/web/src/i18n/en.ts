@@ -552,6 +552,9 @@ export const en = {
     rateLimited:
       "Too many requests. Wait before retrying this action. No new AI moves will be requested until you recover.",
     controllerLost: "This tab lost control. Synchronize and pause before continuing.",
+    controllerExpired: "The game paused because the controlling tab stopped responding.",
+    executionInterrupted:
+      "The AI turn was interrupted. The provider may have processed the request.",
     controllerBusy: "Another tab controls this game. Synchronize and pause to take control here.",
     unavailable: "The game could not be loaded. Check your connection and try again.",
     access: "This private game is unavailable to your session. Keys have been cleared.",

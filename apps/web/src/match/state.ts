@@ -2,8 +2,8 @@ import type {
   AiControlledTurnCommand,
   ChessColor,
   GameDetails,
-  GameInvocations,
   GameReplayResponse,
+  InvocationReport,
   LifecycleCommand,
   MoveCommand,
   ProviderFailure,
@@ -14,7 +14,15 @@ import type { AiRequestFailure } from "../api/ai-client";
 export type MatchIssue =
   | {
       kind: "notice";
-      code: "recovered" | "uncertain" | "conflict" | "unavailable" | "access" | "rateLimited";
+      code:
+        | "recovered"
+        | "uncertain"
+        | "conflict"
+        | "unavailable"
+        | "access"
+        | "rateLimited"
+        | "controllerExpired"
+        | "executionInterrupted";
     }
   | { kind: "request"; code: AiRequestFailure["code"] }
   | { kind: "provider"; color: ChessColor; error: ProviderFailure };
@@ -75,7 +83,7 @@ export const emptySeatKeys: SeatKeysState = {
 
 export type InvocationState = { readonly phase: "idle" | "loading" | "error" } & (
   | { readonly records: null; readonly moveCount: 0 }
-  | { readonly records: GameInvocations; readonly moveCount: number }
+  | { readonly records: InvocationReport; readonly moveCount: number }
 );
 
 export const emptyInvocations: InvocationState = { phase: "idle", records: null, moveCount: 0 };
@@ -104,7 +112,7 @@ export interface MatchState {
   readonly exportBusy: boolean;
   readonly exportResult: "copied" | "downloaded" | "manual" | "error" | null;
   readonly exportText: string | null;
-  readonly invocations: GameInvocations | null;
+  readonly invocations: InvocationReport | null;
   readonly invocationsMoveCount: number;
   readonly invocationsLoading: boolean;
   readonly invocationsError: boolean;

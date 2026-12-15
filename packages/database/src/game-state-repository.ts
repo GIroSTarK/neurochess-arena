@@ -48,6 +48,10 @@ export interface GameStateReader {
     before?: { finishedAt: string; gameId: string },
   ): Promise<StoredHistoryGame[]>;
   getGame(id: string): Promise<StoredGame | undefined>;
+  getPauseReason(
+    gameId: string,
+    version: number,
+  ): Promise<typeof gameCommands.$inferSelect.pauseReason>;
   getParticipants(gameId: string): Promise<StoredParticipant[]>;
   getMoves(gameId: string): Promise<StoredMove[]>;
   findUnfinishedGame(
@@ -146,6 +150,13 @@ export function gameStateReaderFor(db: Pick<Executor, "select">): GameStateReade
     async getGame(id) {
       const [game] = await db.select().from(games).where(eq(games.id, id));
       return game;
+    },
+    async getPauseReason(gameId, version) {
+      const [receipt] = await db
+        .select({ reason: gameCommands.pauseReason })
+        .from(gameCommands)
+        .where(and(eq(gameCommands.gameId, gameId), eq(gameCommands.version, version)));
+      return receipt?.reason ?? null;
     },
     getParticipants: (gameId) =>
       db

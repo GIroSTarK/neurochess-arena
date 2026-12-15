@@ -18,6 +18,7 @@ import {
   modelDiscoveryResultSchema,
   rateLimitResponseSchema,
   roomErrorResponseSchema,
+  roomServerMessageSchema,
   roomViewSchema,
 } from "@neurochess/contracts";
 import { gameSlots } from "@neurochess/database";
@@ -26,6 +27,7 @@ import type { LightMyRequestResponse } from "fastify";
 import { afterEach, describe, expect, it } from "vitest";
 import type { z } from "zod";
 
+import { previousReader } from "../../../test/api-compatibility.js";
 import {
   failures,
   guestFrame,
@@ -52,6 +54,7 @@ function body<T>(response: LightMyRequestResponse, status: number, schema: z.Zod
   expect(response.headers["cache-control"]).toBe("no-store");
   expect(response.headers["content-type"]).toMatch(/^application\/json/);
   const raw: unknown = response.json();
+  expect(previousReader(schema).parse(raw)).toStrictEqual(raw);
   const parsed = schema.parse(raw);
   // Defaults and projections can hide missing or extra fields on the wire.
   expect(raw).toStrictEqual(parsed);
@@ -283,11 +286,15 @@ describe("current browser HTTP and WebSocket contracts", () => {
     };
     const paused = body(await post("/ai-turn", turn), 200, gameSnapshotSchema);
     expect(paused).toEqual({ ...pausedGame, gameId });
-    const telemetry = body(
-      await harness.get(api, cookie, base + "/invocations"),
-      200,
-      gameInvocationsSchema,
+    const response = await api.app.inject({
+      url: base + "/invocations",
+      headers: { cookie, origin: WEB_ORIGIN },
+    });
+    expect(response.headers["x-neurochess-pause-reason"]).toBe("provider_error");
+    expect(response.headers["access-control-expose-headers"]).toContain(
+      "X-Neurochess-Pause-Reason",
     );
+    const telemetry = body(response, 200, gameInvocationsSchema);
     const example = quotaTelemetry.turns[0]!;
     expect(telemetry).toStrictEqual({
       gameId,
@@ -327,6 +334,23 @@ describe("current browser HTTP and WebSocket contracts", () => {
       gameSnapshotSchema,
     );
     expect(stepped).toMatchObject({ state: "paused", version: 2, moves: [{ uci: "e2e4" }] });
+    expect(
+      (await harness.get(api, cookie, base + "/invocations")).headers["x-neurochess-pause-reason"],
+    ).toBe("step");
+    const recovered = body(
+      await post("/lifecycle", {
+        gameId,
+        expectedVersion: stepped.version,
+        commandId: randomUUID(),
+        action: "pause",
+      }),
+      200,
+      gameSnapshotSchema,
+    );
+    expect(recovered).toEqual({ ...stepped, version: 3 });
+    expect(
+      (await harness.get(api, cookie, base + "/invocations")).headers["x-neurochess-pause-reason"],
+    ).toBe("step");
     expect(adapter.moveCalls).toBe(2);
   });
 
@@ -469,6 +493,7 @@ describe("current browser HTTP and WebSocket contracts", () => {
     const socket = await harness.connect(api, guest.cookie);
     socket.subscribe(gameId, "guest");
     const frame = await socket.next("snapshot");
+    expect(previousReader(roomServerMessageSchema).parse(frame)).toStrictEqual(frame);
     expect(frame.room).toEqual(joined);
     expect(frame).toEqual({
       ...guestFrame,

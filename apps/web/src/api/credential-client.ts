@@ -11,13 +11,17 @@ import {
 } from "@neurochess/contracts";
 import type { z } from "zod";
 
-import { RequestRateLimitFailure } from "./failures";
-import { apiOrigin, createHttpRequest, validated } from "./http";
+import { RequestFailure, RequestRateLimitFailure, type ResponseMetadata } from "./failures";
+import { apiOrigin, createHttpRequest, type HttpFailureKind, validated } from "./http";
 import type { PublicIdentity } from "./identity";
 
-export class CredentialFailure extends Error {
-  constructor(readonly code: CredentialErrorCode | "cancelled" | "RATE_LIMITED") {
-    super(code);
+export class CredentialFailure extends RequestFailure {
+  constructor(
+    readonly code: CredentialErrorCode | "cancelled" | "RATE_LIMITED",
+    kind: HttpFailureKind | "api" = "api",
+    metadata?: ResponseMetadata,
+  ) {
+    super(kind, code, metadata);
   }
 }
 export function credentialError(error: unknown): CredentialFailure["code"] {
@@ -52,11 +56,11 @@ export function createCredentialApi(
     errors: {
       schema: credentialErrorResponseSchema,
       failure: (kind) =>
-        new CredentialFailure(kind === "cancelled" ? "cancelled" : "CREDENTIAL_UNAVAILABLE"),
+        new CredentialFailure(kind === "cancelled" ? "cancelled" : "CREDENTIAL_UNAVAILABLE", kind),
       isFailure: (error): error is CredentialFailure => error instanceof CredentialFailure,
-      fromResponse(error) {
+      fromResponse(error, _, metadata) {
         if (error.code === "CREDENTIAL_UNAUTHORIZED") identity.lost?.();
-        return new CredentialFailure(error.code);
+        return new CredentialFailure(error.code, "api", metadata);
       },
     },
   });

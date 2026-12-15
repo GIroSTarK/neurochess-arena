@@ -138,6 +138,13 @@ export async function commitAiAttempt(
     command.commandId,
     decision.kind,
     accepted.value,
+    decision.kind === "pause"
+      ? classified.kind === "providerFailure"
+        ? "provider_error"
+        : "execution_interrupted"
+      : accepted.value.state === "paused"
+        ? "step"
+        : undefined,
   );
   if (decision.kind === "move") {
     await tx.linkAiTurnMove(attempt.turnId, persistedSnapshot.moves.length + 1);

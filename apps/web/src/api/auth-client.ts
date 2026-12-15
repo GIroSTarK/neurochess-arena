@@ -21,14 +21,18 @@ import {
 } from "@neurochess/contracts";
 import type { z } from "zod";
 
-import { RequestRateLimitFailure } from "./failures";
-import { createHttpRequest, validated } from "./http";
+import { RequestFailure, RequestRateLimitFailure, type ResponseMetadata } from "./failures";
+import { createHttpRequest, type HttpFailureKind, validated } from "./http";
 
 export type AccountErrorCode = AuthErrorCode | ProfileErrorCode | "cancelled";
 
-export class AccountFailure extends Error {
-  constructor(readonly code: AccountErrorCode) {
-    super(code);
+export class AccountFailure extends RequestFailure {
+  constructor(
+    readonly code: AccountErrorCode,
+    kind: HttpFailureKind | "api" = "api",
+    metadata?: ResponseMetadata,
+  ) {
+    super(kind, code, metadata);
     this.name = "AccountFailure";
   }
 }
@@ -45,9 +49,9 @@ export function createAuthApi(apiBaseUrl: string, options: { fetch?: typeof fetc
     errors: {
       schema: authErrorResponseSchema.or(profileErrorResponseSchema),
       failure: (kind) =>
-        new AccountFailure(kind === "cancelled" ? "cancelled" : "AUTH_UNAVAILABLE"),
+        new AccountFailure(kind === "cancelled" ? "cancelled" : "AUTH_UNAVAILABLE", kind),
       isFailure: (error): error is AccountFailure => error instanceof AccountFailure,
-      fromResponse: (error) => new AccountFailure(error.code),
+      fromResponse: (error, _, metadata) => new AccountFailure(error.code, "api", metadata),
     },
   });
   function input<T>(schema: z.ZodType<T>, value: unknown): T {

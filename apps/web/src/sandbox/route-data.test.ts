@@ -93,27 +93,29 @@ describe("Sandbox entry loaders", () => {
     expect(await result).toMatchObject({ kind: "entry", entry: { snapshot: snapshot() } });
   });
 
-  it.each(["UNAUTHORIZED", "FORBIDDEN", "NOT_FOUND"])(
-    "retains a linked game's %s denial without bootstrapping",
-    async (code) => {
-      const { read } = harness({
-        "GET /ready": () => jsonResponse({ status: "ready" }),
-        [`GET ${apiPath}`]: () => errorResponse(code, 403),
-      });
-      const data = await read(gamePath, GAME_ID);
-      expect(data).toMatchObject({
-        kind: "entry",
-        entry: { issue: { phase: "access-error", notice: code } },
-      });
-      expect(JSON.stringify(data)).not.toContain("server-message-canary");
-    },
-  );
+  it.each([
+    ["UNAUTHORIZED", 401],
+    ["FORBIDDEN", 403],
+    ["NOT_FOUND", 404],
+  ] as const)("retains a linked game's %s denial without bootstrapping", async (code, status) => {
+    const { read } = harness({
+      "GET /ready": () => jsonResponse({ status: "ready" }),
+      [`GET ${apiPath}`]: () => errorResponse(code, status),
+    });
+    const data = await read(gamePath, GAME_ID);
+    expect(data).toMatchObject({
+      kind: "entry",
+      entry: { issue: { phase: "access-error", notice: code } },
+    });
+    expect(JSON.stringify(data)).not.toContain("server-message-canary");
+  });
 
   it("keeps missing-guest discovery empty but shows disabled API discovery as unavailable", async () => {
     let code = "UNAUTHORIZED";
     const { read } = harness({
       "GET /ready": () => jsonResponse({ status: "ready" }),
-      "GET /sandbox/games/unfinished": () => errorResponse(code, 401),
+      "GET /sandbox/games/unfinished": () =>
+        errorResponse(code, code === "UNAUTHORIZED" ? 401 : 404),
     });
     expect(await read("/sandbox")).toMatchObject({
       kind: "entry",

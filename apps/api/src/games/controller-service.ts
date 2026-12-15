@@ -45,7 +45,7 @@ export function createControllerService(
         const paused =
           stored.state === "active" ? game.pause() : { ok: true as const, value: game.snapshot() };
         if (!paused.ok) throw new GameIntegrityError();
-        await persistCommand(tx, stored, randomUUID(), "pause", paused.value);
+        await persistCommand(tx, stored, randomUUID(), "pause", paused.value, "controller_expired");
       }
       await tx.clearAiController(stored.id);
     });

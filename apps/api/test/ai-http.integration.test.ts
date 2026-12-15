@@ -210,6 +210,86 @@ describe("private terminal AI HTTP reads", () => {
 });
 
 describe("protected discovery and ordinary AI HTTP operations", () => {
+  it("recovers a lost 422 after a provider pause on the same ply, including across restart", async () => {
+    const adapter = createScriptedAdapter({
+      provider: "openai",
+      models: [{ ok: false, error: { code: "provider_quota" } }, catalog()],
+    });
+    const api = await harness.createApi({ aiAdapters: { openai: adapter } });
+    const guest = await harness.guest(api);
+    const { snapshot } = await createControlledGame(api, guest, {
+      mode: "ai_vs_human",
+      seats: {
+        white: { ...aiMatch.seats.white, parameters: { temperature: 3 } },
+        black: { type: "human" },
+      },
+    });
+    const { gameId } = snapshot;
+    const url = "/games/" + gameId;
+    const header = "x-neurochess-pause-reason";
+    const first = await post(api, guest, url + "/ai-turn", {
+      ...turnCommand(snapshot, gameId),
+      apiKey,
+    });
+    const paused = gameSnapshotSchema.parse(first.json());
+    expect((await get(api, guest, url + "/invocations")).headers[header]).toBe("provider_error");
+    const second = await post(api, guest, url + "/ai-turn", {
+      ...turnCommand(paused, gameId),
+      apiKey,
+      step: true,
+    });
+    expect(second.statusCode).toBe(422);
+    expect(second.json()).toMatchObject({ code: "AI_PARAMETERS_INVALID" });
+    expect(adapter.moveCalls).toBe(0);
+    await harness.close(api);
+
+    const restarted = await harness.createApi();
+    const read = () => get(restarted, guest, url + "/invocations");
+    const report = await read();
+    expect(report.headers[header]).toBe("invalid_parameters");
+    expect(report.body).not.toContain(apiKey);
+    expect(gameInvocationsSchema.parse(report.json())).toMatchObject({
+      gameId,
+      version: 2,
+      turns: [{ attempts: [{ outcome: "provider_error" }] }],
+    });
+    const denied = await get(restarted, await harness.guest(restarted), url + "/invocations");
+    expect(denied.statusCode).toBe(404);
+    expect(denied.headers[header]).toBeUndefined();
+
+    const recover = async (expectedVersion: number) => {
+      const result = await post(restarted, guest, url + "/lifecycle", {
+        gameId,
+        commandId: randomUUID(),
+        action: "pause",
+        expectedVersion,
+      });
+      expect(result.statusCode).toBe(200);
+      return gameSnapshotSchema.parse(result.json());
+    };
+    const recovered = await recover(2);
+    expect(recovered.version).toBe(3);
+    expect((await read()).headers[header]).toBe("invalid_parameters");
+    await claimController(restarted, guest, recovered, gameId);
+    const resumed = gameSnapshotSchema.parse(
+      (
+        await post(restarted, guest, url + "/lifecycle", control(recovered, "resume", gameId))
+      ).json(),
+    );
+    expect((await read()).headers[header]).toBeUndefined();
+    const manual = gameSnapshotSchema.parse(
+      (await post(restarted, guest, url + "/lifecycle", control(resumed, "pause", gameId))).json(),
+    );
+    expect((await read()).headers[header]).toBe("manual");
+    await restarted.database.db
+      .update(gameCommands)
+      .set({ pauseReason: null })
+      .where(eq(gameCommands.gameId, gameId));
+    expect((await read()).headers[header]).toBe("unknown");
+    await recover(manual.version);
+    expect((await read()).headers[header]).toBe("unknown");
+  });
+
   it.each(["discovery", "inference"] as const)(
     "turn deadline cancels %s and commits a provider pause",
     async (stage) => {

@@ -78,7 +78,7 @@ export function createPublicGameApi(
       schema: gameErrorResponseSchema,
       failure: (kind) => new ApiFailure(kind),
       isFailure: (error): error is ApiFailure => error instanceof ApiFailure,
-      fromResponse(error, gameId: string | undefined) {
+      fromResponse(error, gameId: string | undefined, metadata) {
         if (error.code === "UNAUTHORIZED" || error.code === "PROFILE_REQUIRED") identity?.lost?.();
         return new ApiFailure(
           "api",
@@ -86,6 +86,7 @@ export function createPublicGameApi(
           error.code === "GAME_CONFLICT"
             ? snapshotFor(error.currentSnapshot, gameId?.toLowerCase())
             : undefined,
+          metadata,
         );
       },
     },

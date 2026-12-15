@@ -3,30 +3,56 @@ import type { GameErrorCode, GameSnapshot, RoomErrorCode } from "@neurochess/con
 export type ApiFailureKind =
   "api" | "network" | "timeout" | "malformed" | "cancelled" | "rate_limited";
 
-/** Only safe codes and validated snapshots survive the transport boundary. */
-export class ApiFailure extends Error {
+export interface ResponseMetadata {
+  readonly status: number;
+  readonly requestId: string | undefined;
+}
+
+export class RequestFailure extends Error {
+  readonly status: number | undefined;
+  readonly requestId: string | undefined;
+
   constructor(
     readonly kind: ApiFailureKind,
-    readonly code?: GameErrorCode,
-    readonly currentSnapshot?: GameSnapshot,
+    message: string,
+    metadata?: ResponseMetadata,
   ) {
-    super(kind);
+    super(message);
+    this.status = metadata?.status;
+    // Only Fastify's process-local base-36 counter is a diagnostic identifier.
+    const id = metadata?.requestId;
+    this.requestId = id && /^req-[0-9a-z]{1,6}$/.test(id) ? id : undefined;
+  }
+}
+
+export class ApiFailure extends RequestFailure {
+  constructor(
+    kind: ApiFailureKind,
+    readonly code?: GameErrorCode | "RATE_LIMITED",
+    readonly currentSnapshot?: GameSnapshot,
+    metadata?: ResponseMetadata,
+  ) {
+    super(kind, kind, metadata);
     this.name = "ApiFailure";
   }
 }
 
-export class RoomFailure extends Error {
+export class RoomFailure extends RequestFailure {
   constructor(
-    readonly kind: ApiFailureKind,
+    kind: ApiFailureKind,
     readonly code?: GameErrorCode | RoomErrorCode,
+    metadata?: ResponseMetadata,
   ) {
-    super(kind);
+    super(kind, kind, metadata);
     this.name = "RoomFailure";
   }
 }
 
 export class RequestRateLimitFailure extends ApiFailure {
-  constructor(readonly retryAfterSeconds: number) {
-    super("rate_limited");
+  constructor(
+    readonly retryAfterSeconds: number,
+    requestId?: string,
+  ) {
+    super("rate_limited", "RATE_LIMITED", undefined, { status: 429, requestId });
   }
 }

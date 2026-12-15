@@ -57,9 +57,9 @@ export function createRoomApi(
       schema: roomErrorResponseSchema,
       failure: (kind) => new RoomFailure(kind),
       isFailure: (error): error is RoomFailure => error instanceof RoomFailure,
-      fromResponse(error) {
+      fromResponse(error, _, metadata) {
         if (error.code === "UNAUTHORIZED" || error.code === "PROFILE_REQUIRED") identity?.lost?.();
-        return new RoomFailure("api", error.code);
+        return new RoomFailure("api", error.code, metadata);
       },
     },
   });

@@ -22,6 +22,7 @@ import {
   guestSessionResponseSchema,
   lifecycleCommandSchema,
   moveCommandSchema,
+  pauseReasonHeader,
   unfinishedGameDetailsSchema,
   unfinishedGameResponseSchema,
 } from "@neurochess/contracts";
@@ -239,8 +240,14 @@ export async function registerGameRoutes(
         response: { 200: gameInvocationsSchema, ...gameErrorResponses },
       },
     },
-    async (request, reply) =>
-      options.games.invocations(await principalFor(request, reply), request.params.gameId),
+    async (request, reply) => {
+      const { pauseReason, ...records } = await options.games.invocations(
+        await principalFor(request, reply),
+        request.params.gameId,
+      );
+      if (pauseReason) reply.header(pauseReasonHeader, pauseReason);
+      return records;
+    },
   );
 
   routes.post(
