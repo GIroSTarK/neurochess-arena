@@ -4,7 +4,9 @@ import { useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { ApiFailure } from "../../api/failures";
 import { EvaluationIndicator } from "../../arena/panels/evaluation-indicator";
+import { invocationRecords } from "../../test/ai-invocations";
 import { GAME_ID, snapshot } from "../../test/fixtures";
 import { createMatchApiFixture } from "../../test/match-api";
 import { matchDetails } from "../../test/match-session";
@@ -24,11 +26,11 @@ async function harness() {
     ...matchDetails(),
     snapshot: snapshot([], { state: "paused", legalMoves: [] }),
   };
-  const { api } = createMatchApiFixture(details);
+  const { api, readSnapshot, seedSnapshot } = createMatchApiFixture(details);
   const controller = new MatchController(api);
   controllers.push(controller);
   await controller.enter({ kind: "game", gameId: GAME_ID, details });
-  return { api, controller };
+  return { api, controller, readSnapshot, seedSnapshot };
 }
 
 function Host({
@@ -68,6 +70,41 @@ describe("near-board match recovery", () => {
     expect(api.lifecycle.mock.calls[0]?.[0]).toMatchObject({ action: "pause" });
     expect(api.turn).not.toHaveBeenCalled();
     expect(JSON.stringify(controller.getSnapshot())).not.toContain("white-fixture");
+  });
+
+  it("explains a rejected key after a lost step reply until key recovery is available", async () => {
+    const { api, controller, readSnapshot, seedSnapshot } = await harness();
+    controller.setKey("white", "white-fixture");
+    controller.setKey("black", "black-fixture");
+    api.turn.mockRejectedValueOnce(new ApiFailure("network"));
+    await controller.step();
+
+    const turn = invocationRecords().turns[0]!;
+    const command = api.turn.mock.calls[0]![0];
+    const attempt = {
+      ...turn.attempts[1]!,
+      attemptNumber: 1,
+      commandId: command.commandId,
+      expectedVersion: command.expectedVersion,
+      error: { code: "provider_auth" as const },
+    };
+    seedSnapshot({ ...readSnapshot(), version: command.expectedVersion + 1 });
+    api.invocations.mockImplementation(async () => ({
+      gameId: GAME_ID,
+      version: readSnapshot().version,
+      pauseReason: "provider_error" as const,
+      turns: [{ ...turn, acceptedMovePly: null, invalidOutputCount: 0, attempts: [attempt] }],
+    }));
+    await controller.loadInvocations();
+
+    renderLocalized(<Host controller={controller} />);
+    const message = /White · This key is unavailable or was rejected/;
+    expect(screen.getByText(message)).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Restore keys" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Synchronize and pause" }));
+    expect(await screen.findByRole("button", { name: "Restore keys" })).toBeVisible();
+    expect(screen.queryByText(message)).not.toBeInTheDocument();
+    expect(api.turn).toHaveBeenCalledOnce();
   });
 
   it("resumes continuous play after an explicit quota retry with the existing keys", async () => {

@@ -164,6 +164,7 @@ export function createHttpRequest<Payload extends HttpErrorResponse, Context = n
     const startTimeout = () =>
       setTimeout(cancel, requestOptions.timeoutMs ?? options.timeoutMs ?? 10_000);
     let timer = options.timeoutAfterPreparation ? undefined : startTimeout();
+    let rejection: Error;
     try {
       if (options.beforeRequest) await options.beforeRequest();
       if (cancelled()) throw errors.failure("cancelled");
@@ -210,21 +211,21 @@ export function createHttpRequest<Payload extends HttpErrorResponse, Context = n
         throw errors.failure("malformed");
       }
       if (aborted()) throw errors.failure("timeout");
-      if (!response.ok && response.status !== requestOptions.acceptStatus) {
-        const error = validated(errorSchema, payload, () => errors.failure("malformed"));
-        if (!matchesHttpError(method, endpoint.pathname, response.status, error.code)) {
-          throw errors.failure("malformed");
-        }
-        throw errors.fromResponse(error, requestOptions.errorContext, {
-          status: response.status,
-          requestId: error.requestId,
-        });
+      if (response.ok || response.status === requestOptions.acceptStatus) {
+        if (options.afterResponse) await options.afterResponse();
+        if (cancelled()) throw errors.failure("cancelled");
+        const result = validated(schema, payload, () => errors.failure("malformed"));
+        requestOptions.onHeaders?.(response.headers);
+        return result;
       }
-      if (options.afterResponse) await options.afterResponse();
-      if (cancelled()) throw errors.failure("cancelled");
-      const result = validated(schema, payload, () => errors.failure("malformed"));
-      requestOptions.onHeaders?.(response.headers);
-      return result;
+      const error = validated(errorSchema, payload, () => errors.failure("malformed"));
+      if (!matchesHttpError(method, endpoint.pathname, response.status, error.code)) {
+        throw errors.failure("malformed");
+      }
+      rejection = errors.fromResponse(error, requestOptions.errorContext, {
+        status: response.status,
+        requestId: error.requestId,
+      });
     } catch (error: unknown) {
       if (cancelled()) throw errors.failure("cancelled");
       if (error instanceof RequestRateLimitFailure) throw error;
@@ -237,5 +238,7 @@ export function createHttpRequest<Payload extends HttpErrorResponse, Context = n
       signal.removeEventListener("abort", cancel);
       options.signal?.removeEventListener("abort", cancel);
     }
+    // Mapping an access denial can abort the identity. Preserve the rejection that caused it.
+    throw rejection;
   };
 }

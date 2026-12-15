@@ -20,12 +20,15 @@ export class RoomSocketHarness extends RoomApiHarness {
       headers: { cookie, origin: WEB_ORIGIN },
     });
     this.sockets.add(socket);
+    const rawFrames: string[] = [];
     const messages: RoomServerMessage[] = [];
     const listeners = new Set<() => void>();
     const consumed = new Map<string, number>();
     socket.on("message", (data) => {
       if (!Buffer.isBuffer(data)) throw new Error("Unexpected socket frame encoding");
-      messages.push(roomServerMessageSchema.parse(JSON.parse(data.toString())));
+      const frame = data.toString();
+      rawFrames.push(frame);
+      messages.push(roomServerMessageSchema.parse(JSON.parse(frame)));
       for (const notify of listeners) notify();
     });
     const closed = new Promise<number>((resolve) => socket.once("close", resolve));
@@ -35,6 +38,7 @@ export class RoomSocketHarness extends RoomApiHarness {
     });
     return {
       socket,
+      rawFrames,
       messages,
       closed,
       subscribe(gameId: string, expectedIdentity: string) {

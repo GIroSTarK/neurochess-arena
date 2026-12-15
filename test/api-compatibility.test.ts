@@ -54,8 +54,9 @@ it.each([
       room: { ...guestFrame.room, snapshot: { ...pausedGame, legalMoves: ["e2e4"] } },
     },
   ],
-] as const)("preserves the v1 rejection of %s", (_, schema, input) => {
+] as const)("rejects %s with both v1 and current readers", (_, schema, input) => {
   expect(previousReader(schema).safeParse(input).success).toBe(false);
+  expect(schema.safeParse(input).success).toBe(false);
 });
 
 it("preserves the HTTP and WebSocket formats consumed by open v1 tabs", () => {

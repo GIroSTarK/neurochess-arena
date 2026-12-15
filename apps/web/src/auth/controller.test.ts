@@ -2,6 +2,9 @@ import type { AuthSessionResponse, ProfileResponse } from "@neurochess/contracts
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { AccountFailure, type AuthApi } from "../api/auth-client";
+import { createCredentialApi } from "../api/credential-client";
+import { createPublicGameApi } from "../api/public-game-client";
+import { jsonResponse } from "../test/fixtures";
 
 import { AccountController } from "./controller";
 
@@ -29,6 +32,26 @@ afterEach(() => {
 });
 
 describe("page account identity", () => {
+  it.each([
+    ["UNAUTHORIZED", 401],
+    ["PROFILE_REQUIRED", 403],
+    ["CREDENTIAL_UNAUTHORIZED", 401],
+  ] as const)("preserves %s when the rejection ends the account lifetime", async (code, status) => {
+    const { controller } = fixture();
+    await controller.refresh();
+    const identity = controller.identity();
+    const origin = "https://api.example.test";
+    const fetch = async () => jsonResponse({ code, message: "Denied", requestId: "req-a" }, status);
+    const request =
+      code === "CREDENTIAL_UNAUTHORIZED"
+        ? createCredentialApi(origin, identity, fetch).list(identity.signal)
+        : createPublicGameApi(origin, { identity, fetch }).unfinished(identity.signal);
+
+    await expect(request).rejects.toMatchObject({ kind: "api", code, status, requestId: "req-a" });
+    expect(identity.signal.aborted).toBe(true);
+    await controller.refresh();
+  });
+
   it.each(["PROFILE_UNAVAILABLE", "AUTH_UNAVAILABLE"] as const)(
     "preserves the established identity when a same-session profile refresh fails with %s",
     async (code) => {

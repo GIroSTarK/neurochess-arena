@@ -26,7 +26,8 @@ export function MatchRecovery({
   if (!details?.configuration || details.configuration.mode === "human_vs_human") return null;
   const credentialFailure = issue?.kind === "provider" && issue.error.code === "provider_auth";
   const message =
-    credentialFailure || (issue?.kind === "notice" && issue.code === "recovered")
+    (credentialFailure && view.credentials.paused) ||
+    (issue?.kind === "notice" && issue.code === "recovered")
       ? null
       : view.issueText;
   const providerContinuation =

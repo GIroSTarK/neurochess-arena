@@ -171,27 +171,35 @@ describe("public game HTTP client", () => {
     },
   );
 
-  it.each(["caller", "identity"] as const)(
-    "fences a late response after %s cancellation",
-    async (owner) => {
-      const caller = new AbortController();
-      const lifetime = new AbortController();
-      const response = Promise.withResolvers<Response>();
-      const fetch = vi.fn<typeof globalThis.fetch>(() => response.promise);
-      const api = createPublicGameApi(origin, {
-        fetch,
-        identity: { ...account(), signal: lifetime.signal },
-      });
-      const pending = api.details(GAME_ID, caller.signal);
-      await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce());
-      (owner === "caller" ? caller : lifetime).abort();
-      response.resolve(jsonResponse(details()));
-      await expect(pending).rejects.toMatchObject({ kind: "cancelled" });
-      expect(fetch.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
-      await expect(api.details(GAME_ID, caller.signal)).rejects.toMatchObject({
-        kind: "cancelled",
-      });
-      expect(fetch).toHaveBeenCalledOnce();
-    },
-  );
+  it.each([
+    ["caller", 200],
+    ["identity", 200],
+    ["caller", 401],
+    ["identity", 401],
+  ] as const)("fences a late response after %s cancellation (HTTP %i)", async (owner, status) => {
+    const caller = new AbortController();
+    const lifetime = new AbortController();
+    const lost = vi.fn();
+    const response = Promise.withResolvers<Response>();
+    const fetch = vi.fn<typeof globalThis.fetch>(() => response.promise);
+    const api = createPublicGameApi(origin, {
+      fetch,
+      identity: { ...account(), signal: lifetime.signal, lost },
+    });
+    const pending = api.details(GAME_ID, caller.signal);
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce());
+    (owner === "caller" ? caller : lifetime).abort();
+    response.resolve(
+      status === 200
+        ? jsonResponse(details())
+        : jsonResponse({ code: "UNAUTHORIZED", message: "Denied", requestId: "req-a" }, status),
+    );
+    await expect(pending).rejects.toMatchObject({ kind: "cancelled" });
+    expect(lost).not.toHaveBeenCalled();
+    expect(fetch.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
+    await expect(api.details(GAME_ID, caller.signal)).rejects.toMatchObject({
+      kind: "cancelled",
+    });
+    expect(fetch).toHaveBeenCalledOnce();
+  });
 });

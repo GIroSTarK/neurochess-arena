@@ -61,6 +61,16 @@ function body<T>(response: LightMyRequestResponse, status: number, schema: z.Zod
   return parsed;
 }
 
+function checkRoomFrames(socket: Awaited<ReturnType<RoomSocketHarness["connect"]>>) {
+  const v1 = previousReader(roomServerMessageSchema);
+  expect(socket.rawFrames).toHaveLength(socket.messages.length);
+  for (const [index, frame] of socket.rawFrames.entries()) {
+    const raw: unknown = JSON.parse(frame);
+    expect(v1.parse(raw)).toStrictEqual(raw);
+    expect(socket.messages[index]).toStrictEqual(raw);
+  }
+}
+
 function failure(
   response: LightMyRequestResponse,
   status: number,
@@ -463,6 +473,7 @@ describe("current browser HTTP and WebSocket contracts", () => {
     const socket = await harness.connect(api, guest.cookie);
     socket.subscribe(gameId, "guest");
     expect((await socket.next("snapshot")).room).toEqual(joined);
+    checkRoomFrames(socket);
     const stale = await api.app.inject({
       url: `/rooms/${gameId}`,
       headers: { ...headers, cookie: `neurochess.session_token=invalid; ${guest.cookie}` },
@@ -493,7 +504,7 @@ describe("current browser HTTP and WebSocket contracts", () => {
     const socket = await harness.connect(api, guest.cookie);
     socket.subscribe(gameId, "guest");
     const frame = await socket.next("snapshot");
-    expect(previousReader(roomServerMessageSchema).parse(frame)).toStrictEqual(frame);
+    checkRoomFrames(socket);
     expect(frame.room).toEqual(joined);
     expect(frame).toEqual({
       ...guestFrame,
@@ -509,6 +520,7 @@ describe("current browser HTTP and WebSocket contracts", () => {
     const denied = await harness.connect(api, outsider.cookie);
     denied.subscribe(gameId, "guest");
     expect(await denied.closed).toBe(1008);
+    checkRoomFrames(denied);
     expect(denied.messages).toEqual([{ protocol: 1, type: "access_lost" }]);
   });
 });
