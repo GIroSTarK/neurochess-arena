@@ -115,6 +115,7 @@ Start sign-in at `/auth/sign-in`. See the [OAuth API](reference/http-api.md#goog
 | `npm run test:architecture`     | Check dependency boundaries and their fixtures                                                              |
 | `npm run test:e2e`              | Run desktop/mobile browser gameplay and accessibility checks                                                |
 | `npm run test:performance`      | Check production bundle, worker and replay lab budgets                                                      |
+| `npm run benchmark:backend`     | Measure [local backend performance](reference/testing.md#backend-benchmark) on disposable PostgreSQL        |
 | `npm run format`                | Rewrite files using Prettier                                                                                |
 | `npm run format:check`          | Verify Prettier formatting                                                                                  |
 | `npm run docs:check`            | Run [documentation checks](README.md#maintaining-the-documentation)                                         |

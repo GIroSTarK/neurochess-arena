@@ -45,6 +45,7 @@ const webNodeTestFiles = [
   "apps/web/src/api/sandbox-client.test.ts",
   "apps/web/src/api/http.test.ts",
   "apps/web/src/api/transport-contract.test.ts",
+  "apps/web/src/api/client-responses.test.ts",
   "apps/web/src/api/ai-client.test.ts",
   "apps/web/src/api/analysis-client.test.ts",
   "apps/web/src/api/auth-client.test.ts",

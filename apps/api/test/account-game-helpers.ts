@@ -107,6 +107,10 @@ export class AccountGameHarness extends ApiHarness {
     });
   }
 
+  async get(api: TestApi, cookie: string, url: string) {
+    return api.app.inject({ url, remoteAddress: this.ip, headers: { cookie } });
+  }
+
   async post(api: TestApi, cookie: string, url: string, payload: object) {
     const response = await api.app.inject({
       method: "POST",

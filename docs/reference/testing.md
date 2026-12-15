@@ -25,6 +25,8 @@ npm exec -- vitest related --run apps/web/src/rooms/controller.ts
 
 Changed and related runs use Vitest's dependency graph. Select the affected suites explicitly for SQL, dynamic imports, build settings or browser-only behavior. For a room change, run `npm run test:integration -- apps/api/test/room-realtime.integration.test.ts` and then `npm run test:e2e -- test/e2e/room-recovery.spec.ts --project=chromium-desktop --workers=1`. Follow the [Windows server instructions](#windows-browser-server) for the complete browser matrix.
 
+The [HTTP and WebSocket response examples](../../test/api-responses.ts) are independent of the serializers. Check changes with `npm run test:unit -- client-responses` and `npm run test:integration -- client-contract`. Review differences against the [API reference](http-api.md) before changing those examples.
+
 Finish with the [full verification baseline](../development.md#verification). Use `npm run verify` to include formatting and documentation checks. Run the applicable browser, performance and recovery suites separately.
 
 ## Unit test environments
@@ -72,6 +74,10 @@ The test Compose profile starts `postgres-test` on loopback port 5433 by default
 Vitest assigns every discovered file once. [Integration shard weights](../../test/integration-shards.ts) estimate the most expensive files from serial timings. New files receive a default weight. If groups become uneven, compare the individual CI job durations and refresh the estimates from serial runs, keeping the same ordering inputs on every runner.
 
 Historical migrations have focused suites under `packages/database/test`: `legacy-game-migration`, `account-migration`, `credential-migration`, and `room-foundation-migration`. Run a file independently, or select a migration by its numbered test name, for example `npm run test:integration -- packages/database/test/credential-migration.integration.test.ts -t 0013`. The `historical-upgrade.integration.test.ts` suite retains the populated `0001`–`0018` path; `persistence.integration.test.ts` and integration setup still verify repeated migration application. The shared schema fixture rolls back on failures and drops its schema on success.
+
+### Backend benchmark
+
+Run `npm run benchmark:backend` separately after `npm run infra:test:up`. Use a dedicated loopback `TEST_DATABASE_URL` without URL options. Keep other suites and servers stopped during measurement. The runner applies migrations, plays synthetic games with scripted providers, prints one JSON record per checkpoint and cleans up its own fixtures. See the [workload, measurements and comparison procedure](../../test/performance/backend-baseline.md). This is a local comparison tool with no CI timing threshold.
 
 ## Browser tests
 
