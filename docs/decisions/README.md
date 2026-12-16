@@ -28,6 +28,7 @@ Architecture decision records (ADRs) capture decisions that are consequential, c
 | [0020](0020-single-host-production-deployment.md)               | Accepted | Oracle Always Free single-host deployment, verified database TLS and stop-first rollout                                                             |
 | [0021](0021-project-license-and-source-distribution.md)         | Accepted | GPL-3.0-only project license, retained third-party terms and matching web source downloads                                                          |
 | [0022](0022-restored-password-invalidation.md)                  | Accepted | Invalidate superseded passwords during offline database recovery                                                                                    |
+| [0023](0023-development-migration-baseline.md)                  | Accepted | One-time pre-release migration reset with a forward-only journal grouped by dependency                                                              |
 
 ## Status values
 

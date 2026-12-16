@@ -1,3 +1,13 @@
+CREATE TABLE "guest_sessions" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"token_hash" text NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"last_seen_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"expires_at" timestamp with time zone NOT NULL,
+	CONSTRAINT "guest_sessions_token_hash_check" CHECK ("guest_sessions"."token_hash" ~ '^[0-9a-f]{64}$'),
+	CONSTRAINT "guest_sessions_expiry_check" CHECK ("guest_sessions"."expires_at" > "guest_sessions"."last_seen_at")
+);
+--> statement-breakpoint
 CREATE TABLE "account" (
 	"id" uuid PRIMARY KEY DEFAULT pg_catalog.gen_random_uuid() NOT NULL,
 	"account_id" text NOT NULL,
@@ -54,8 +64,30 @@ CREATE TABLE "verification" (
 	"updated_at" timestamp DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
+CREATE TABLE "profiles" (
+	"user_id" uuid PRIMARY KEY NOT NULL,
+	"username" text,
+	"username_normalized" text,
+	"avatar_removed" boolean DEFAULT false NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "profiles_username_valid" CHECK (
+    ("profiles"."username" is null and "profiles"."username_normalized" is null) or
+    ("profiles"."username" is not null and "profiles"."username_normalized" is not null
+      and "profiles"."username" collate "C" ~ '^[A-Za-z0-9_]{3,24}$'
+      and "profiles"."username_normalized" = lower("profiles"."username" collate "C")
+      and "profiles"."username_normalized" not in (
+        'admin', 'administrator', 'api', 'arena', 'auth', 'guest', 'help', 'login',
+        'logout', 'moderator', 'neurochess', 'root', 'security', 'support', 'system', 'www'
+      )))
+);
+--> statement-breakpoint
 ALTER TABLE "account" ADD CONSTRAINT "account_user_id_user_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."user"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "session" ADD CONSTRAINT "session_user_id_user_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."user"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "profiles" ADD CONSTRAINT "profiles_user_id_user_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."user"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+CREATE UNIQUE INDEX "guest_sessions_token_hash_unique" ON "guest_sessions" USING btree ("token_hash");--> statement-breakpoint
+CREATE INDEX "guest_sessions_expiry_idx" ON "guest_sessions" USING btree ("expires_at");--> statement-breakpoint
+CREATE UNIQUE INDEX "account_provider_subject_unique" ON "account" USING btree ("provider_id","account_id");--> statement-breakpoint
 CREATE INDEX "account_userId_idx" ON "account" USING btree ("user_id");--> statement-breakpoint
 CREATE INDEX "session_userId_idx" ON "session" USING btree ("user_id");--> statement-breakpoint
-CREATE INDEX "verification_identifier_idx" ON "verification" USING btree ("identifier");
+CREATE INDEX "verification_identifier_idx" ON "verification" USING btree ("identifier");--> statement-breakpoint
+CREATE UNIQUE INDEX "profiles_username_normalized_unique" ON "profiles" USING btree ("username_normalized");

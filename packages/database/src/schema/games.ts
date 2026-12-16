@@ -42,7 +42,6 @@ export const terminationReason = pgEnum("termination_reason", [
 ]);
 export const chessColor = pgEnum("chess_color", ["white", "black"]);
 export const seatType = pgEnum("seat_type", ["human", "ai"]);
-// Keep the deployed enum name so the forward migration preserves existing columns.
 export const gameMode = pgEnum("ai_game_mode", ["ai_vs_ai", "ai_vs_human", "human_vs_human"]);
 export const aiProvider = pgEnum("ai_provider", ["openai", "anthropic", "google", "openrouter"]);
 
@@ -111,7 +110,6 @@ export const games = pgTable(
       .where(sql`${table.state} in ('active', 'paused')`),
     check(
       "games_owner_check",
-      // Text comparison also permits enum expansion and this check in one migration transaction.
       sql`case when ${table.mode}::text = 'human_vs_human'
         then ${table.ownerGuestSessionId} is null
           and (${table.ownerUserId} is not null or ${table.state} in ('completed', 'aborted'))
@@ -183,9 +181,7 @@ export const gameParticipants = pgTable(
     ),
     check(
       "game_participants_parameters_check",
-      sql`${table.parameters} is null or (
-        ${aiParametersPredicate(table.parameters, "participant")}
-      )`,
+      sql`${table.parameters} is null or (${aiParametersPredicate(table.parameters)})`,
     ),
   ],
 );
@@ -485,9 +481,6 @@ export const modelInvocations = pgTable(
       "model_invocations_model_id_check",
       sql`length(${table.modelId}) between 1 and 256 and ${table.modelId} ~ '^~?[a-zA-Z0-9][a-zA-Z0-9._:/@+-]*$'`,
     ),
-    check(
-      "model_invocations_parameters_check",
-      aiParametersPredicate(table.effectiveParameters, "invocation"),
-    ),
+    check("model_invocations_parameters_check", aiParametersPredicate(table.effectiveParameters)),
   ],
 );

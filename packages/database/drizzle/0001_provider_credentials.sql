@@ -1,5 +1,5 @@
 CREATE TABLE "provider_credentials" (
-	"id" uuid PRIMARY KEY NOT NULL,
+	"id" uuid NOT NULL,
 	"user_id" uuid NOT NULL,
 	"provider" text NOT NULL,
 	"label" text NOT NULL,
@@ -10,6 +10,7 @@ CREATE TABLE "provider_credentials" (
 	"auth_tag" text NOT NULL,
 	"ciphertext" text NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "provider_credentials_user_id_id_pk" PRIMARY KEY("user_id","id"),
 	CONSTRAINT "provider_credentials_provider_valid" CHECK ("provider_credentials"."provider" in ('openai', 'anthropic', 'google', 'openrouter')),
 	CONSTRAINT "provider_credentials_label_valid" CHECK (char_length("provider_credentials"."label") between 1 and 64 and "provider_credentials"."label" = btrim("provider_credentials"."label") and "provider_credentials"."label" !~ '[[:cntrl:]]'),
 	CONSTRAINT "provider_credentials_suffix_valid" CHECK ("provider_credentials"."masked_suffix" is null or "provider_credentials"."masked_suffix" collate "C" ~ '^[A-Za-z0-9_-]{4}$'),

@@ -642,7 +642,7 @@ describe("reviewed PostgreSQL migration and structural constraints", () => {
     expect(await database.db.$count(gameCommands, eq(gameCommands.gameId, other.id))).toBe(1);
   });
 
-  it("reapplies migrations without changing persisted data and replaces the unfinished-owner index with a scoped index", async () => {
+  it("reapplies migrations without changing persisted games or their scoped owner index", async () => {
     const created = await game();
     await runMigrations(database);
     await runMigrations(database);
@@ -650,14 +650,22 @@ describe("reviewed PostgreSQL migration and structural constraints", () => {
       created,
     );
     const result = await database.db.execute<{ indexdef: string }>(sql`
-      select indexdef from pg_indexes where schemaname = 'public' and indexname in ('games_one_unfinished_per_guest', 'games_one_unfinished_per_guest_scope')
+      select indexdef from pg_indexes where schemaname = 'public' and indexname = 'games_one_unfinished_per_guest_scope'
     `);
     expect(result.rows).toHaveLength(1);
     expect(result.rows[0]!.indexdef).toContain("UNIQUE INDEX");
-    expect(result.rows[0]!.indexdef).toContain("games_one_unfinished_per_guest_scope");
     expect(result.rows[0]!.indexdef).toContain("(owner_guest_session_id, is_sandbox)");
     expect(result.rows[0]!.indexdef).toContain("active");
     expect(result.rows[0]!.indexdef).toContain("paused");
+  });
+
+  it("indexes private history by account and descending update time with a stable tie break", async () => {
+    const { rows } = await database.db.execute<{ indexdef: string }>(
+      sql`select indexdef from pg_indexes where schemaname = 'public' and indexname = 'games_account_history_idx'`,
+    );
+    expect(rows[0]?.indexdef).toContain(
+      "owner_user_id, updated_at DESC NULLS LAST, id DESC NULLS LAST",
+    );
   });
 
   it.each([false, true])(
