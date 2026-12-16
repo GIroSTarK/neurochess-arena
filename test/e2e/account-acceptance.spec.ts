@@ -8,7 +8,11 @@ import { and, eq } from "drizzle-orm";
 import { integrationDatabase } from "../database";
 
 import { createAccount } from "./account-helpers";
-import { configureCredential, saveCredential, startCredentialGame } from "./credential-helpers";
+import {
+  configureCredential,
+  saveCredential,
+  startPausedCredentialGame,
+} from "./credential-helpers";
 import { observeCredentialPrivacy } from "./credential-privacy";
 import { API_ORIGIN, WEB_ORIGIN } from "./environment";
 import { expect, readSnapshot, test } from "./fixtures";
@@ -27,9 +31,7 @@ test("AI versus AI keeps control and both page keys through session renewal", as
   await page.goto("/");
   await configureCredential(page, "White", { apiKey: "renewal-white-fixture" });
   await configureCredential(page, "Black", { apiKey: "renewal-black-fixture" }, "anthropic");
-  const { snapshot } = await startCredentialGame(page);
-  await page.getByRole("button", { name: "Pause", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Game paused", exact: true })).toBeVisible();
+  const { snapshot } = await startPausedCredentialGame(page);
   const paused = await readSnapshot(page, snapshot.gameId);
   const url = API_ORIGIN + "/api/auth/get-session";
   const before = authSessionResponseSchema.parse(await (await page.request.get(url)).json());
@@ -94,10 +96,8 @@ for (const mode of ["ai_vs_ai", "ai_vs_human"] as const) {
       await page.getByLabel("Game mode").selectOption(mode);
       if (mode === "ai_vs_ai") await configureCredential(page, "White", { apiKey: whiteKey });
       await configureCredential(page, "Black", { credentialId: saved.credentialId }, "anthropic");
-      const game = await startCredentialGame(page);
+      const game = await startPausedCredentialGame(page);
       const gameId = game.snapshot.gameId;
-      await page.getByRole("button", { name: "Pause", exact: true }).click();
-      await expect(page.getByRole("heading", { name: "Game paused", exact: true })).toBeVisible();
       const paused = await readSnapshot(page, gameId);
       await page.goto("/account/credentials");
       await page.getByLabel("API key", { exact: true }).fill(draftKey);

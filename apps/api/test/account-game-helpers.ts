@@ -28,7 +28,7 @@ export const authEnvironment = {
 export class AccountGameHarness extends ApiHarness {
   protected readonly roomIds = new Set<string>();
   private readonly userIds: string[] = [];
-  private readonly ip = `198.19.${randomInt(256)}.${randomInt(1, 255)}`;
+  protected readonly ip = `198.19.${randomInt(256)}.${randomInt(1, 255)}`;
 
   createAuthenticatedApi(options: Parameters<ApiHarness["createApi"]>[0] = {}) {
     return this.createApi({

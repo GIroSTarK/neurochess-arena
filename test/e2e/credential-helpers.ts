@@ -70,3 +70,15 @@ export async function startCredentialGame(page: Page) {
   await expect(page.getByRole("grid")).toBeVisible();
   return game;
 }
+
+export async function startPausedCredentialGame(page: Page) {
+  const game = await startCredentialGame(page);
+  if (game.configuration?.mode === "ai_vs_ai") {
+    // Pause must use the revision shown after the opening move, even with delayed responses.
+    await page.getByLabel("Delay between moves").selectOption("5000");
+    await expect(page.getByRole("gridcell", { name: /^f3: White pawn/ })).toBeVisible();
+  }
+  await page.getByRole("button", { name: "Pause", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Game paused", exact: true })).toBeVisible();
+  return game;
+}

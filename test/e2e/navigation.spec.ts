@@ -355,7 +355,7 @@ test("Back restores history scroll after its delayed private read finishes", asy
   await createAccount(page.request);
   const history = {
     games: Array.from({ length: 20 }, (_, index) => ({
-      gameId: `00000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
+      gameId: `00000000-0000-4000-8000-${String(20 - index).padStart(12, "0")}`,
       finishedAt: "2026-10-01T12:00:00.123456Z",
       players: { white: null, black: null },
       configuration: {

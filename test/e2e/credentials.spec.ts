@@ -6,7 +6,12 @@ import { and, eq } from "drizzle-orm";
 import { integrationDatabase } from "../database";
 
 import { accountWriteHeaders, createAccount } from "./account-helpers";
-import { configureCredential, saveCredential, startCredentialGame } from "./credential-helpers";
+import {
+  configureCredential,
+  saveCredential,
+  startCredentialGame,
+  startPausedCredentialGame,
+} from "./credential-helpers";
 import { observeCredentialPrivacy } from "./credential-privacy";
 import { expectDialogPlacement } from "./dialog-layout";
 import { API_ORIGIN, WEB_ORIGIN } from "./environment";
@@ -175,9 +180,7 @@ for (const combination of ["raw/raw", "saved/saved", "mixed"] as const) {
       black ? { credentialId: black.credentialId } : { apiKey: blackKey },
       "anthropic",
     );
-    const game = await startCredentialGame(page);
-    await page.getByRole("button", { name: "Pause", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Game paused", exact: true })).toBeVisible();
+    const game = await startPausedCredentialGame(page);
     await page.reload();
     await expect(page.getByRole("heading", { name: "Game paused", exact: true })).toBeVisible();
     const before = await readSnapshot(page, game.snapshot.gameId);
@@ -222,8 +225,10 @@ for (const combination of ["raw/raw", "saved/saved", "mixed"] as const) {
     await page.keyboard.press("Escape");
     expect(turns).toHaveLength(count);
     expect((await readSnapshot(page, game.snapshot.gameId)).state).toBe("paused");
+    const step = page.getByRole("button", { name: "Next move", exact: true });
     for (let index = 1; index <= 2; index++) {
-      await page.getByRole("button", { name: "Next move", exact: true }).click();
+      await expect(step).toHaveAttribute("aria-disabled", "false");
+      await step.click();
       await expect
         .poll(async () => (await readSnapshot(page, game.snapshot.gameId)).moves.length)
         .toBe(before.moves.length + index);

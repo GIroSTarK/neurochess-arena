@@ -50,7 +50,7 @@ export interface TestGuest {
 export class ApiHarness {
   constructor(protected readonly openDatabase = integrationDatabase) {}
   private readonly instances = new Set<TestApi>();
-  private readonly guestIds = new Set<string>();
+  protected readonly guestIds = new Set<string>();
 
   async createApi(
     options: {
