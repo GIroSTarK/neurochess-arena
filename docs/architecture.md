@@ -45,13 +45,14 @@ apps/
   api/          HTTP API, WebSocket server, auth, game orchestration, providers
 packages/
   chess/        Domain types and deterministic chess helpers
+  client/       Typed HTTP and WebSocket operations for browser and headless consumers
   contracts/    Runtime schemas and shared transport types
   database/     Drizzle schema, migrations, repositories
   config/       Shared TypeScript, lint, and test configuration
 docs/           Product, architecture, roadmap, and ADRs
 ```
 
-Packages expose intentional public entry points. The web application may import shared contracts and chess presentation helpers but not API repositories, provider clients, or credential code.
+Packages expose intentional public entry points. The web application may import the [typed client](reference/frontend-integration.md), shared contracts and chess presentation helpers. The client depends only on the contracts and Zod. API repositories, upstream provider adapters and credential storage stay server-side.
 
 ## Components
 
