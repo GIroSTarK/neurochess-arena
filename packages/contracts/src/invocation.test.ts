@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { aiTurnRecordSchema, modelInvocationSchema } from "./invocation.js";
+import {
+  aiTurnRecordSchema,
+  gameInvocationsSchema,
+  invocationReportSchema,
+  modelInvocationSchema,
+} from "./invocation.js";
 
 const id = "00000000-0000-4000-8000-000000000001";
 const accepted = {
@@ -22,6 +27,28 @@ const accepted = {
 const unknown = { ...accepted, outcome: "in_flight", durationMs: null };
 
 describe("private normalized invocation contracts", () => {
+  it("keeps the timing projection opt-in and preserves move and pending-attempt checks", () => {
+    const timing = { inferenceMs: 0, catalogMs: 7, turnElapsedMs: 12 };
+    const turn = {
+      id,
+      ply: 1,
+      color: "white",
+      invalidOutputCount: 0,
+      acceptedMovePly: 1,
+      attempts: [{ ...accepted, timing }],
+    };
+    const report = { gameId: id, version: 1, turns: [turn] };
+    expect(gameInvocationsSchema.safeParse(report).success).toBe(false);
+    expect(invocationReportSchema.parse(report)).toEqual(report);
+    for (const invalid of [
+      { ...turn, acceptedMovePly: null },
+      { ...turn, acceptedMovePly: null, attempts: [{ ...unknown, timing }] },
+      { ...turn, attempts: [{ ...accepted, timing, apiKey: "secret" }] },
+    ]) {
+      expect(invocationReportSchema.safeParse({ ...report, turns: [invalid] }).success).toBe(false);
+    }
+  });
+
   it("keeps absent, partially known and zero usage distinct", () => {
     for (const usage of [
       null,

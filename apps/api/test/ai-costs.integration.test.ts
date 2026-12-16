@@ -1,7 +1,9 @@
+import { performance } from "node:perf_hooks";
+
 import type { AiGameConfiguration } from "@neurochess/contracts";
 import { games, modelInvocations } from "@neurochess/database";
 import { eq } from "drizzle-orm";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createGameService } from "../src/games/service.js";
 import { createOpenAiAdapter } from "../src/providers/openai.js";
@@ -56,6 +58,130 @@ async function setup(steps: HttpStep[]) {
 }
 
 describe("durable private invocation estimates", () => {
+  it("excludes pre-dispatch waits from HTTP measurements and times automatic retries once per command", async () => {
+    const api = await harness.createApi();
+    const { principal } = await harness.guest(api);
+    let now = 0;
+    const http = mockHttp([
+      () => {
+        now += 7;
+        return Response.json(openAiCatalog([modelId]));
+      },
+      () => {
+        now += 11;
+        return Response.json(billed('{"move":"e2e5"}'));
+      },
+      () => {
+        now += 13;
+        return new Response(
+          new ReadableStream(
+            {
+              pull(controller) {
+                now += 17;
+                controller.enqueue(new TextEncoder().encode(JSON.stringify(billed())));
+                controller.close();
+              },
+            },
+            { highWaterMark: 0 },
+          ),
+        );
+      },
+    ]);
+    const adapter = createOpenAiAdapter(http.transport);
+    const service = createGameService(api.repository, {
+      nodeEnv: "test",
+      sandboxEnabled: false,
+      aiAdapters: {
+        openai: {
+          ...adapter,
+          requestMove: (input) =>
+            adapter.requestMove({
+              ...input,
+              async beforeDispatch() {
+                const denied = await input.beforeDispatch!();
+                now += 500;
+                return denied;
+              },
+            }),
+        },
+      },
+    });
+    const { snapshot } = await service.createAi(principal, configuration);
+    await service.controller(principal, {
+      gameId: snapshot.gameId,
+      controllerId: snapshot.gameId,
+      expectedVersion: 0,
+      action: "acquire",
+    });
+    const clock = vi.spyOn(performance, "now").mockImplementation(() => now);
+    try {
+      await service.aiTurn(principal, turnCommand(snapshot, snapshot.gameId), access());
+    } finally {
+      clock.mockRestore();
+    }
+    const read = await service.invocations(principal, snapshot.gameId);
+    expect(read.turns[0]).toMatchObject({
+      acceptedMovePly: 1,
+      attempts: [
+        {
+          outcome: "model_invalid",
+          durationMs: 511,
+          timing: { catalogMs: 7, inferenceMs: 11, turnElapsedMs: 518 },
+        },
+        {
+          outcome: "accepted",
+          durationMs: 530,
+          timing: { catalogMs: null, inferenceMs: 30, turnElapsedMs: 1048 },
+        },
+      ],
+    });
+    const { cost, usage } = read.turns[0]!.attempts[1]!;
+    expect(cost).toMatchObject({
+      status: "estimated",
+      pricing: { version: "2026-10-11.1", rates: { inputTokens: "0.40" } },
+    });
+    await api.database.db
+      .update(modelInvocations)
+      .set({
+        catalogMs: null,
+        inferenceMs: null,
+        turnElapsedMs: null,
+      })
+      .where(eq(modelInvocations.id, read.turns[0]!.attempts[1]!.id));
+    const historical = await service.invocations(principal, snapshot.gameId);
+    expect(historical.turns[0]!.attempts[1]).toMatchObject({
+      timing: null,
+      durationMs: 530,
+      cost,
+      usage,
+    });
+  });
+
+  it.each(["catalog", "credential"])("has no inference latency on %s failure", async (failure) => {
+    const { service, principal, snapshot, http } = await setup([]);
+    // The guest cannot use a saved key, and a failed catalog must not reach inference.
+    if (failure === "catalog") {
+      http.transport.mockResolvedValueOnce(Response.json({}, { status: 503 }));
+    }
+    await service.aiTurn(
+      principal,
+      turnCommand(snapshot, snapshot.gameId),
+      failure === "catalog"
+        ? access()
+        : { credentialId: snapshot.gameId, signal: new AbortController().signal },
+    );
+    const attempt = (await service.invocations(principal, snapshot.gameId)).turns[0]?.attempts[0];
+    expect(attempt).toMatchObject({
+      outcome: "provider_error",
+      usage: null,
+      timing: { inferenceMs: null },
+    });
+    expect(attempt?.timing?.turnElapsedMs).toBeTypeOf("number");
+    if (failure === "catalog") expect(attempt?.timing?.catalogMs).toBeTypeOf("number");
+    else expect(attempt?.timing?.catalogMs).toBeNull();
+    expect(http.transport).toHaveBeenCalledTimes(failure === "catalog" ? 1 : 0);
+  });
+
   it("persists invalid and accepted attempts atomically, deduplicates and reads without provider calls", async () => {
     const { api, service, principal, http, snapshot } = await setup([
       Response.json(billed('{"move":"e2e5"}')),
@@ -143,7 +269,11 @@ describe("durable private invocation estimates", () => {
       turns: [
         {
           attempts: [
-            { outcome: "interrupted", cost: { status: "unavailable", reason: "dispatch_unknown" } },
+            {
+              outcome: "interrupted",
+              timing: null,
+              cost: { status: "unavailable", reason: "dispatch_unknown" },
+            },
           ],
         },
       ],
@@ -152,6 +282,7 @@ describe("durable private invocation estimates", () => {
     expect(await settled).toMatchObject({ code: "GAME_CONFLICT" });
     expect(await service.snapshot(principal, snapshot.gameId)).toEqual(paused);
     const after = await service.invocations(principal, snapshot.gameId);
+    expect(after.turns[0]?.attempts[0]?.timing?.inferenceMs).toBeTypeOf("number");
     expect(after).toMatchObject({
       turns: [
         {
@@ -175,6 +306,9 @@ describe("durable private invocation estimates", () => {
             errorCode: null,
             errorReason: null,
             durationMs: 1,
+            inferenceMs: 1,
+            catalogMs: null,
+            turnElapsedMs: 1,
             usageReported: false,
             inputTokens: null,
             outputTokens: null,

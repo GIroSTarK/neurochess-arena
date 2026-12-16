@@ -3,7 +3,7 @@ import { replace } from "react-router";
 import { z } from "zod";
 
 import { ApiFailure, RequestRateLimitFailure } from "../api/failures";
-import { discoverUnfinishedGameId } from "../api/public-game-client";
+import { discoverUnfinishedGame } from "../api/public-game-client";
 import { createRoomApi, RoomFailure } from "../api/room-client";
 import type { AppRouteContext } from "../routing/route-context";
 import {
@@ -172,8 +172,8 @@ export function roomRouteData(
             }
           }
         } else if (identity) {
-          const existing = await discoverUnfinishedGameId(apiBaseUrl, identity, signal);
-          return cancelled() ? cancelledResult() : result(existing);
+          const existing = await discoverUnfinishedGame(apiBaseUrl, identity, signal);
+          return cancelled() ? cancelledResult() : result(existing?.snapshot.gameId ?? null);
         }
         return cancelled() ? cancelledResult() : result();
       } catch (error) {

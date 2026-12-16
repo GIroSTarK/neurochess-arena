@@ -1,7 +1,7 @@
 import {
   type GameInvocations,
-  gameInvocationsSchema,
   type GameSnapshot,
+  invocationReportSchema,
 } from "@neurochess/contracts";
 import type { AiExecutionReader, StoredModelInvocation } from "@neurochess/database";
 
@@ -21,7 +21,7 @@ export async function readInvocations(
     group.push(attempt);
     byTurn.set(attempt.turnId, group);
   }
-  const result = gameInvocationsSchema.safeParse({
+  const result = invocationReportSchema.safeParse({
     gameId: snapshot.gameId,
     version: snapshot.version,
     turns: turns.map((turn) => {
@@ -52,6 +52,14 @@ export async function readInvocations(
                   ...(attempt.errorReason === null ? {} : { reason: attempt.errorReason }),
                 },
           durationMs: attempt.durationMs,
+          timing:
+            attempt.turnElapsedMs === null
+              ? null
+              : {
+                  catalogMs: attempt.catalogMs,
+                  inferenceMs: attempt.inferenceMs,
+                  turnElapsedMs: attempt.turnElapsedMs,
+                },
           usage: attempt.usageReported
             ? {
                 inputTokens: attempt.inputTokens,

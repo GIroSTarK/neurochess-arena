@@ -370,6 +370,46 @@ test("model results overlay the form without moving the selection, parameters or
   await captureIllustration(page, testInfo, "model-overlay.png", { fullPage: true });
 });
 
+test("a lost Start response requires an explicit return before recovery and never starts inference", async ({
+  page,
+}) => {
+  await page.addInitScript((endpoint) => {
+    const send = window.fetch.bind(window);
+    window.fetch = async (input, init) => {
+      const response = await send(input, init);
+      if (response.url === endpoint && response.status === 201) {
+        // Let the fixture observe the committed game for cleanup before hiding the reply.
+        await response.arrayBuffer();
+        throw new TypeError("Lost creation response");
+      }
+      return response;
+    };
+  }, API_ORIGIN + "/games");
+  await page.goto("/");
+  const white = await configure(page, "White");
+  await configure(page, "Black");
+  await white.getByText("Advanced parameters", { exact: true }).click();
+  await white.getByLabel("Temperature", { exact: true }).fill("0.4");
+  const writes: string[] = [];
+  page.on("request", (request) => {
+    const { origin, pathname } = new URL(request.url());
+    if (origin === API_ORIGIN && request.method() === "POST") writes.push(pathname);
+  });
+  await page.getByRole("button", { name: "Start game" }).click();
+  await page.getByRole("button", { name: "Check existing game" }).click();
+  await expect(page.getByText("Temperature · 0.4")).toBeVisible();
+  await expect(page.getByText("OpenAI · fixture/model-a", { exact: false })).toHaveCount(2);
+  await expect(page).toHaveURL(WEB_ORIGIN + "/");
+  expect(writes.filter((path) => path.startsWith("/games"))).toEqual(["/games"]);
+  await page.getByRole("button", { name: "Return to game" }).click();
+  await expect(page.getByRole("heading", { name: "Game paused", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Restore keys" })).toBeVisible();
+  expect(writes.filter((path) => path.startsWith("/games"))).toEqual([
+    "/games",
+    expect.stringMatching(/^\/games\/[\da-f-]+\/lifecycle$/),
+  ]);
+});
+
 test("Arena starts with independent seat settings and keeps session keys private through recovery", async ({
   page,
   context,

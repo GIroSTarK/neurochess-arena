@@ -102,12 +102,49 @@ export function ArenaSetupScreen({
     context: <AccountAccess />,
     navigation: <AppNavigation page="arena" />,
   };
-  const { existingGameId } = state;
+  const { existingGameId, existingConfiguration } = state;
   if (state.phase === "conflict" && existingGameId) {
     const title = t("setup.inProgressTitle");
     return (
       <AppShell {...shell} footer={t("match.private")} announcement={title}>
         <PageLayout title={title}>
+          {existingConfiguration ? (
+            <div className="grid min-w-0 gap-3 wrap-anywhere">
+              <p className="text-label">{t(`history.modes.${existingConfiguration.mode}`)}</p>
+              {existingConfiguration.mode !== "human_vs_human" ? (
+                <dl className="grid gap-3">
+                  {(["white", "black"] as const).map((color) => {
+                    const seat = existingConfiguration.seats[color];
+                    return (
+                      <div key={color}>
+                        <dt className="text-label text-text-secondary">{t(`players.${color}`)}</dt>
+                        <dd>
+                          {seat.type === "human" ? (
+                            t("setup.humanSeat")
+                          ) : (
+                            <>
+                              {t(`setup.providers.${seat.provider}`)} · {seat.modelId}
+                              {(["temperature", "reasoningEffort", "maxOutputTokens"] as const).map(
+                                (name) =>
+                                  seat.parameters[name] !== undefined ? (
+                                    <span className="block text-text-secondary" key={name}>
+                                      {t(`setup.parameters.${name}`)} · {seat.parameters[name]}
+                                    </span>
+                                  ) : null,
+                              )}
+                            </>
+                          )}
+                        </dd>
+                      </div>
+                    );
+                  })}
+                </dl>
+              ) : null}
+            </div>
+          ) : null}
+          <p className="text-caption wrap-anywhere text-text-secondary">
+            {t("history.gameReference", { gameId: existingGameId })}
+          </p>
           <Button
             variant="primary"
             className="justify-self-start"
@@ -188,7 +225,8 @@ export function ArenaSetupScreen({
     }
     return t("setup.seatHint", { color, reason: seatMessage(blockingColor) });
   }
-  const status = setupStatus();
+  const canRecheck = state.unconfirmedStart && state.phase === "editing";
+  const status = canRecheck ? `${t("setup.creationPending")} ${setupStatus()}` : setupStatus();
   const seatAnnouncements = (["white", "black"] as const).map((color) =>
     t("setup.seatHint", { color: t(`players.${color}`), reason: seatMessage(color) }),
   );
@@ -312,12 +350,21 @@ export function ArenaSetupScreen({
               <p id="setup-status" className="text-body text-text-secondary">
                 {status}
               </p>
+              {canRecheck ? (
+                <Button
+                  variant="secondary"
+                  className="justify-self-start"
+                  onClick={() => void controller.checkExisting()}
+                >
+                  {t("setup.checkAgain")}
+                </Button>
+              ) : null}
             </div>
             {state.phase === "unavailable" ? (
               <Button
                 variant="primary"
                 onClick={() => {
-                  if (state.issue?.code !== "creation_uncertain") onRetry();
+                  if (!state.unconfirmedStart) onRetry();
                   else void controller.checkExisting();
                 }}
               >

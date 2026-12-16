@@ -461,6 +461,51 @@ describe("Arena setup presentation and validated API handoff", () => {
     expect(screen.queryByText(/never-show-this/)).not.toBeInTheDocument();
   });
 
+  it("keeps a lost Start uncertain after an empty read and offers the actual game on recheck", async () => {
+    const { fetch, onReturnToGame, onCreated, credentials } = fixture();
+    await selectModel("White");
+    const { user } = await selectModel("Black");
+    fetch
+      .mockResolvedValueOnce(jsonResponse({ status: "ready" }))
+      .mockRejectedValueOnce(new TypeError("lost response"))
+      .mockResolvedValueOnce(jsonResponse({ game: null }));
+    await user.click(screen.getByRole("button", { name: "Start game" }));
+    await user.click(await screen.findByRole("button", { name: "Check existing game" }));
+    expect(await screen.findByRole("button", { name: "Start game" })).toHaveAccessibleDescription(
+      /earlier request may still finish/i,
+    );
+    fetch.mockResolvedValueOnce(
+      jsonResponse({
+        game: {
+          snapshot: snapshot(),
+          configuration: {
+            mode: "ai_vs_human",
+            seats: {
+              white: { type: "human" },
+              black: {
+                type: "ai",
+                provider: "google",
+                modelId: "other-tab",
+                parameters: { temperature: 0 },
+              },
+            },
+          },
+        },
+      }),
+    );
+    await user.click(screen.getByRole("button", { name: "Check existing game" }));
+    const back = await screen.findByRole("button", { name: "Return to game" });
+    expect(screen.getByText(/Google.*other-tab/)).toBeVisible();
+    expect(screen.getByText(/Temperature.*0/)).toBeVisible();
+    expect(screen.getByText("You · Human player")).toBeVisible();
+    expect(fetch.mock.calls.filter(([url]) => requestPath(url) === "/games")).toHaveLength(1);
+    expect(onCreated).not.toHaveBeenCalled();
+    expect(onReturnToGame).not.toHaveBeenCalled();
+    expect(() => credentials.require("white", "openai")).toThrow();
+    await user.click(back);
+    expect(onReturnToGame).toHaveBeenCalledWith(GAME_ID);
+  });
+
   it("hands an authorized creation conflict to its owner without navigating or playing", async () => {
     const { fetch, onReturnToGame, onCreated } = fixture();
     await selectModel("White");

@@ -12,7 +12,7 @@ import { Dialog } from "../ui/dialog";
 import { MoveCost } from "./move-cost";
 import { acceptedAttempt, metricValue, moveCost } from "./telemetry";
 
-const commentaryMetrics = ["durationMs", "inputTokens", "outputTokens"] as const;
+const commentaryMetrics = ["inferenceMs", "inputTokens", "outputTokens"] as const;
 const previewMessages = [
   "initial",
   "humanMove",
@@ -178,7 +178,7 @@ export function CommentaryPanel(props: CommentaryProps) {
                                 ? "telemetry.pending"
                                 : "telemetry.unavailable",
                             )
-                          : name === "durationMs"
+                          : name === "inferenceMs"
                             ? t("telemetry.milliseconds", { value: number.format(value) })
                             : number.format(value)}
                       </dd>

@@ -9,11 +9,14 @@ import type {
   UciMove,
 } from "@neurochess/contracts";
 
+import type { ProviderRequestTimer } from "./transport.js";
+
 export interface ProviderRequestAccess {
   // Request-scoped only: adapters must not retain credentials on an instance.
   readonly apiKey: string;
   readonly signal: AbortSignal;
   readonly beforeDispatch?: () => Promise<ProviderFailure | null>;
+  readonly requestTimer?: ProviderRequestTimer;
 }
 
 // A rejected local check must bypass provider error normalization and telemetry.

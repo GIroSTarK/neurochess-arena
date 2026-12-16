@@ -483,6 +483,24 @@ describe("independent AI setup", () => {
     expect(api.create).toHaveBeenCalledTimes(1);
   });
 
+  it("retires a pending model refresh when a late game appears on recheck", async () => {
+    const { controller, api, ready } = await fixture();
+    await ready();
+    api.create.mockRejectedValueOnce(new ApiFailure("timeout"));
+    await controller.start();
+    await controller.checkExisting();
+    const pending = deferred<ModelDiscoveryResult>();
+    api.discover.mockReturnValueOnce(pending.promise);
+    const refreshing = controller.discover("white");
+    await vi.waitFor(() => expect(api.discover).toHaveBeenCalledTimes(3));
+    api.unfinished.mockResolvedValueOnce({ snapshot: snapshot(), configuration: null });
+    await controller.checkExisting();
+    pending.reject(new ApiFailure("api", "UNAUTHORIZED"));
+    await refreshing;
+    expect(controller.getSnapshot()).toMatchObject({ phase: "conflict", existingGameId: GAME_ID });
+    expect(api.create).toHaveBeenCalledOnce();
+  });
+
   it("drops a late creation handoff after unmount and adopts fresh discovery on reconnect", async () => {
     const { controller, api, ready, disconnect, credentials } = await fixture();
     await ready();

@@ -22,6 +22,37 @@ afterAll(async () => {
   await database.close();
 });
 
+it("0025 preserves existing attempts without inferring new measurements from old durations", async () => {
+  await withMigrationSchema(database, async (fixture) => {
+    const { tx, applyMigration } = fixture;
+    await populateHistoricalSchema(fixture, "0024_recover_step_pause");
+    await tx.execute(sql`update model_invocations set duration_ms = 123, outcome = 'accepted'`);
+    const before = await snapshotTables(tx, ["model_invocations"]);
+    await applyMigration("0025_invocation_timing");
+    expect(
+      await snapshotTables(tx, ["model_invocations"], {
+        model_invocations: ["catalog_ms", "inference_ms", "turn_elapsed_ms"],
+      }),
+    ).toEqual(before);
+    expect(
+      (
+        await tx.execute(
+          sql`select catalog_ms, inference_ms, turn_elapsed_ms from model_invocations`,
+        )
+      ).rows,
+    ).toEqual([{ catalog_ms: null, inference_ms: null, turn_elapsed_ms: null }]);
+    for (const change of [
+      sql`inference_ms = 1`,
+      sql`turn_elapsed_ms = -1`,
+      sql`turn_elapsed_ms = 1, catalog_ms = 2`,
+    ]) {
+      await expect(
+        tx.transaction((sp) => sp.execute(sql`update model_invocations set ${change}`)),
+      ).rejects.toMatchObject({ cause: { code: "23514" } });
+    }
+  });
+});
+
 it("0023–0024 preserve historical receipts and allow a step cause on recovery", async () => {
   await withMigrationSchema(database, async (fixture) => {
     const { tx, applyMigration } = fixture;

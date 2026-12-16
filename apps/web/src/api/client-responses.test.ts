@@ -17,6 +17,34 @@ const controllerId = "55555555-5555-4555-8555-555555555555";
 const signal = new AbortController().signal;
 
 describe("current API responses in the browser", () => {
+  it("requests precise timing and rejects impossible or unexpected measurements", async () => {
+    const turn = quotaTelemetry.turns[0]!;
+    const read = (timing: unknown) => {
+      const payload = {
+        ...quotaTelemetry,
+        turns: [{ ...turn, attempts: [{ ...turn.attempts[0], timing }] }],
+      };
+      return createAiApi(origin, {
+        fetch: async (_, init) =>
+          new Headers(init?.headers)
+            .get("accept")
+            ?.includes("application/vnd.neurochess.invocations.v2+json")
+            ? Response.json(payload)
+            : Response.json(quotaTelemetry),
+      }).invocations(gameId, signal);
+    };
+    const timing = { catalogMs: 3, inferenceMs: 0, turnElapsedMs: 12 };
+    expect((await read(timing)).turns[0]?.attempts[0]).toMatchObject({ timing });
+    for (const invalid of [
+      { ...timing, inferenceMs: -1 },
+      { ...timing, catalogMs: 13 },
+      { ...timing, turnElapsedMs: null },
+      { ...timing, privateData: "canary" },
+    ]) {
+      await expect(read(invalid)).rejects.toMatchObject({ kind: "malformed" });
+    }
+  });
+
   it("validates pause metadata separately from the v1 JSON shape", async () => {
     const read = (reason: string) =>
       createAiApi(origin, {

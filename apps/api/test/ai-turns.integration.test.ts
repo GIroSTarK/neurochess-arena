@@ -103,8 +103,9 @@ describe("authoritative AI turns through injected adapters", () => {
     function adapter(provider: AiProvider) {
       return createScriptedAdapter({
         provider,
-        moves: [0, 1].map(() => async ({ beforeDispatch, ...input }) => {
+        moves: [0, 1].map(() => async ({ beforeDispatch, requestTimer, ...input }) => {
           expect(await beforeDispatch?.()).toBeNull();
+          expect(requestTimer?.durationMs()).toBeNull();
           const before = snapshots.at(-1)!;
           const selected = before.turn === "white" ? aiMatch.seats.white : aiMatch.seats.black;
           expect(input).toEqual({

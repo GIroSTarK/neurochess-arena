@@ -5,6 +5,7 @@ import type { ProviderRequestAccess } from "./adapter.js";
 import { normalizeBilling } from "./billing.js";
 import {
   cancellationFailure,
+  dispatchProviderRequest,
   type ProviderJsonResult,
   readBoundedJson,
   transportFailure,
@@ -114,7 +115,7 @@ export async function openRouterRequest(
   }
   let response: Response;
   try {
-    response = await transport(url, {
+    response = await dispatchProviderRequest(transport, input.requestTimer, url, {
       method: generation ? "POST" : "GET",
       headers: { Authorization: `Bearer ${input.apiKey}`, "Content-Type": "application/json" },
       ...(generation ? { body: JSON.stringify(operation.body) } : {}),
@@ -127,7 +128,7 @@ export async function openRouterRequest(
     return { ok: false, error: transportFailure(error, input.signal) };
   }
   try {
-    const result = await readBoundedJson(response, input.signal);
+    const result = await readBoundedJson(response, input.signal, input.requestTimer);
     if (isAborted()) return { ok: false, error: cancellationFailure(input.signal) };
     const raw = result.ok ? result.value : null;
     const hasError = typeof raw === "object" && raw !== null && "error" in raw;

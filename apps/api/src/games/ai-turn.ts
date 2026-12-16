@@ -19,6 +19,7 @@ import { pricingColumns } from "../pricing/persistence.js";
 import { AI_MOVE_INSTRUCTIONS } from "../providers/adapter.js";
 import { discoverModels, effectiveParameters } from "../providers/discovery.js";
 import { invokeMove } from "../providers/invoke-move.js";
+import { ProviderRequestTimer } from "../providers/transport.js";
 
 import { type AiAttemptState, commitAiAttempt } from "./ai-turn-outcome.js";
 import { recoverAiExecution } from "./ai-turn-recovery.js";
@@ -51,6 +52,7 @@ export function createAiTurnExecutor(options: {
     input: unknown,
     access: ProviderOperationAccess,
   ): Promise<GameSnapshot> => {
+    const turnStarted = performance.now();
     const parsed = aiControlledTurnCommandSchema.safeParse(input);
     if (!parsed.success) throw new GameRequestError("INVALID_REQUEST");
     const command = {
@@ -81,14 +83,21 @@ export function createAiTurnExecutor(options: {
     try {
       // Discovery shares the reservation fence with inference, but never holds database locks.
       const discoveryStarted = performance.now();
+      const catalog = new ProviderRequestTimer();
       const discovery =
         (await options.useCredential(
           principal,
           reserved.selected.seat.provider,
           access,
           recheck,
-          (resolved) => discoverModels(reserved.adapter, resolved, options.operations),
+          (resolved) =>
+            discoverModels(
+              reserved.adapter,
+              { ...resolved, requestTimer: catalog },
+              options.operations,
+            ),
         )) ?? credentialFailure;
+      let catalogMs = catalog.durationMs();
       const discoveryDurationMs = Math.max(0, Math.round(performance.now() - discoveryStarted));
       const model = discovery.ok
         ? discovery.models.find((entry) => entry.id === reserved.selected.seat.modelId)
@@ -133,6 +142,7 @@ export function createAiTurnExecutor(options: {
           ? ({ code: "provider_unavailable", reason: "unsupported_model" } as const)
           : null;
       for (;;) {
+        const inference = new ProviderRequestTimer();
         const response: NormalizedMoveResponse = preparationError
           ? {
               ok: false,
@@ -151,6 +161,7 @@ export function createAiTurnExecutor(options: {
                   reserved.adapter,
                   {
                     ...resolved,
+                    requestTimer: inference,
                     instructions: AI_MOVE_INSTRUCTIONS,
                     modelId: reserved.selected.seat.modelId,
                     parameters: { ...invocation.effectiveParameters },
@@ -160,7 +171,17 @@ export function createAiTurnExecutor(options: {
                   options.operations,
                 ),
             )) ?? { ...credentialFailure, durationMs: 0, usage: null, providerRequestId: null });
-        attemptState = { kind: "received", attempt: attemptState.attempt, response };
+        attemptState = {
+          kind: "received",
+          attempt: attemptState.attempt,
+          response,
+          timing: {
+            catalogMs,
+            inferenceMs: inference.durationMs(),
+            turnElapsedMs: Math.max(0, Math.round(performance.now() - turnStarted)),
+          },
+        };
+        catalogMs = null;
         const received = attemptState;
         const outcome = await repository.write(async (tx) => {
           const execution = await recheck(tx);

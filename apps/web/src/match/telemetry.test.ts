@@ -1,4 +1,4 @@
-import { gameInvocationsSchema } from "@neurochess/contracts";
+import { invocationReportSchema } from "@neurochess/contracts";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -12,11 +12,31 @@ import { snapshot } from "../test/fixtures";
 import { acceptedAttempt, metricValue, moveCost, operationalTotals } from "./telemetry";
 
 describe("invocation telemetry", () => {
+  it("does not mix unmeasured or legacy durations into accepted latency or all-attempt totals", () => {
+    const records = pricedInvocationRecords();
+    const [invalid, failure, accepted] = records.turns[0]!.attempts;
+    Object.assign(invalid!, { timing: { catalogMs: 10, inferenceMs: 3, turnElapsedMs: 40 } });
+    Object.assign(failure!, {
+      timing: { catalogMs: null, inferenceMs: null, turnElapsedMs: 70 },
+      durationMs: 0,
+    });
+    Object.assign(accepted!, { timing: { catalogMs: 6, inferenceMs: 0, turnElapsedMs: 50 } });
+    Object.assign(records.turns[1]!.attempts[0]!, { timing: null });
+    expect(metricValue(acceptedAttempt(records, 1), "inferenceMs")).toBe(0);
+    expect(metricValue(acceptedAttempt(records, 2), "inferenceMs")).toBeNull();
+    const totals = operationalTotals(telemetryDetails, records);
+    expect(totals.metrics).toContainEqual({ name: "inferenceMs", reported: 2, value: null });
+    expect(totals).toMatchObject({
+      attempts: 4,
+      cost: { amount: "0.300000000007", reported: 4 },
+    });
+  });
+
   it("selects only the accepted attempt for a replay ply, retaining reported zero", () => {
     const records = invocationRecords();
     const accepted = acceptedAttempt(records, 1);
     expect(accepted?.attemptNumber).toBe(3);
-    expect(metricValue(accepted, "durationMs")).toBe(300);
+    expect(metricValue(accepted, "inferenceMs")).toBe(300);
     expect(metricValue(accepted, "totalTokens")).toBe(0);
     expect(acceptedAttempt(records, 0)).toBeUndefined();
     expect(acceptedAttempt(records, 3)).toBeUndefined();
@@ -27,7 +47,7 @@ describe("invocation telemetry", () => {
       attempts: 4,
       missingMoves: 0,
       metrics: [
-        { name: "durationMs", reported: 4, value: 1000 },
+        { name: "inferenceMs", reported: 4, value: 1000 },
         { name: "inputTokens", reported: 3, value: null },
         { name: "outputTokens", reported: 3, value: null },
         { name: "totalTokens", reported: 2, value: null },
@@ -50,7 +70,7 @@ describe("invocation telemetry", () => {
         },
       },
     };
-    gameInvocationsSchema.parse(records);
+    invocationReportSchema.parse(records);
     expect(moveCost(records, 1)).toMatchObject({
       amount: "0.300000000003",
       reported: 3,
@@ -59,7 +79,7 @@ describe("invocation telemetry", () => {
     expect(operationalTotals(details, records).cost.amount).toBe("0.300000000007");
     expect(operationalTotals(details, records, 2, "white").cost.amount).toBe("0.300000000003");
     expect(operationalTotals(details, records, 2, "black").cost.amount).toBe("0.000000000004");
-    expect(metricValue(acceptedAttempt(records, 1), "durationMs")).toBe(300);
+    expect(metricValue(acceptedAttempt(records, 1), "inferenceMs")).toBe(300);
   });
 
   it("keeps known estimates inspectable while missing usage, prices or historical invocations invalidate only affected totals", () => {
@@ -113,7 +133,7 @@ describe("invocation telemetry", () => {
         cost: estimatedCost("0.000000000001", failed),
       })),
     });
-    gameInvocationsSchema.parse(records);
+    invocationReportSchema.parse(records);
     expect(operationalTotals(telemetryDetails, records)).toMatchObject({
       attempts: 8,
       cost: { amount: "0.300000000011" },
@@ -168,12 +188,13 @@ describe("invocation telemetry", () => {
           id: crypto.randomUUID(),
           outcome: "interrupted",
           durationMs: null,
+          timing: null,
           usage: null,
           commentary: null,
         },
       ],
     });
-    gameInvocationsSchema.parse(records);
+    invocationReportSchema.parse(records);
     expect(operationalTotals(telemetryDetails, records).metrics[0]?.value).toBeNull();
     records.turns.pop();
     records.turns.pop();

@@ -176,6 +176,13 @@
       "when": 1797367239208,
       "tag": "0024_recover_step_pause",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797442825351,
+      "tag": "0025_invocation_timing",
+      "breakpoints": true
     }
   ]
 }

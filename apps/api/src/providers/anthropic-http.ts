@@ -4,6 +4,7 @@ import { z } from "zod";
 import type { ProviderRequestAccess } from "./adapter.js";
 import {
   cancellationFailure,
+  dispatchProviderRequest,
   type ProviderJsonResult,
   readBoundedJson,
   transportFailure,
@@ -54,7 +55,7 @@ export async function anthropicRequest(
   let response: Response;
   try {
     // Pagination is explicit; individual HTTP calls never retry or follow redirects.
-    response = await transport(url, {
+    response = await dispatchProviderRequest(transport, input.requestTimer, url, {
       method: options.body === undefined ? "GET" : "POST",
       headers: {
         "x-api-key": input.apiKey,
@@ -71,7 +72,7 @@ export async function anthropicRequest(
     return { ok: false, error: transportFailure(error, input.signal) };
   }
   try {
-    const result = await readBoundedJson(response, input.signal);
+    const result = await readBoundedJson(response, input.signal, input.requestTimer);
     if (isAborted()) return { ok: false, error: cancellationFailure(input.signal) };
     const error = errorSchema.safeParse(result.ok ? result.value : null);
     if (response.ok && !error.success) return result;

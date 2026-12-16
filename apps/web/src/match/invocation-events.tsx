@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import { resultReason } from "../arena/result";
 
-import { AttemptCost } from "./cost-details";
+import { AttemptCost, PartialTurnCost } from "./cost-details";
 import { metricNames, metricValue } from "./telemetry";
 import { TelemetryStatus } from "./telemetry-status";
 
@@ -58,6 +58,7 @@ export function InvocationEvents({
               {turn.acceptedMovePly === null ? (
                 <p className="text-label text-text-secondary">{t("telemetry.turnWithoutMove")}</p>
               ) : null}
+              <PartialTurnCost attempts={turn.attempts} />
               <ol className="grid gap-3 border-l border-divider pl-3">
                 {turn.attempts.map((attempt) => (
                   <li key={attempt.id} className="min-w-0 text-label wrap-anywhere">
@@ -83,9 +84,25 @@ export function InvocationEvents({
                             <dd className="font-mono wrap-anywhere">
                               {value === null
                                 ? t("telemetry.unavailable")
-                                : name === "durationMs"
+                                : name === "inferenceMs"
                                   ? t("telemetry.milliseconds", { value: number.format(value) })
                                   : number.format(value)}
+                            </dd>
+                          </div>
+                        );
+                      })}
+                      {(["catalogMs", "turnElapsedMs", "legacyDuration"] as const).map((name) => {
+                        const value =
+                          name === "legacyDuration"
+                            ? attempt.timing
+                              ? null
+                              : attempt.durationMs
+                            : attempt.timing?.[name];
+                        return value == null ? null : (
+                          <div key={name} className="min-w-0">
+                            <dt className="text-text-secondary">{t(`telemetry.${name}`)}</dt>
+                            <dd className="font-mono wrap-anywhere">
+                              {t("telemetry.milliseconds", { value: number.format(value) })}
                             </dd>
                           </div>
                         );

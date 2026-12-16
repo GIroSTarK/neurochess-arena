@@ -4,6 +4,7 @@ import { z } from "zod";
 import type { ProviderRequestAccess } from "./adapter.js";
 import {
   cancellationFailure,
+  dispatchProviderRequest,
   type ProviderJsonResult,
   readBoundedJson,
   transportFailure,
@@ -79,7 +80,7 @@ export async function googleRequest(
   let response: Response;
   try {
     // Keys stay in headers; pagination never changes the origin, and calls never retry.
-    response = await transport(url, {
+    response = await dispatchProviderRequest(transport, input.requestTimer, url, {
       method: generation ? "POST" : "GET",
       headers: { "x-goog-api-key": input.apiKey, "Content-Type": "application/json" },
       ...(generation ? { body: JSON.stringify(operation.body) } : {}),
@@ -92,7 +93,7 @@ export async function googleRequest(
     return { ok: false, error: transportFailure(error, input.signal) };
   }
   try {
-    const result = await readBoundedJson(response, input.signal);
+    const result = await readBoundedJson(response, input.signal, input.requestTimer);
     if (isAborted()) return { ok: false, error: cancellationFailure(input.signal) };
     const error = errorSchema.safeParse(result.ok ? result.value : null);
     if (response.ok && !error.success) return result;

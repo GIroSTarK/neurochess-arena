@@ -420,7 +420,10 @@ export const en = {
     acceptedOn: "Accepted on attempt {{number}}",
     turn: "{{color}} · Move {{number}}",
     detailsUnavailable: "Move details unavailable.",
-    durationMs: "Latency",
+    inferenceMs: "Latency",
+    catalogMs: "Catalog requests",
+    turnElapsedMs: "Turn elapsed",
+    legacyDuration: "Legacy duration",
     inputTokens: "Input tokens",
     outputTokens: "Output tokens",
     totalTokens: "Total tokens",
@@ -456,9 +459,9 @@ export const en = {
       missing_history: "Historical attempts missing",
       no_attempts: "No attempts recorded",
     },
-    totalDuration: "Measured duration",
+    totalDuration: "Total inference time",
     includesAttempts:
-      "Whole-game and seat totals include all recorded attempts, including failed, retried, interrupted and discarded calls, even without an accepted move. Missing measurements stay unavailable. Replay selection does not change these totals.",
+      "Totals include every recorded attempt, even without an accepted move. Latency measures the inference request through response reading. Turn elapsed includes setup and earlier automatic retries for that command. Missing measurements stay unavailable. Replay selection does not change these totals.",
     attemptCount: "Recorded attempts: {{count}}",
     coverage: "Reported for {{reported}} of {{count}} attempts",
     missingHistory:
@@ -659,6 +662,8 @@ export const en = {
     keyInvalid: "Enter an API key without spaces or line breaks.",
     creationUncertain:
       "Game creation could not be confirmed. Check for an existing game before trying again.",
+    creationPending:
+      "No game is visible yet. Your earlier request may still finish. Check again or start a new game.",
   },
   provider: {
     authError: "This key is unavailable or was rejected. Update it and retry.",

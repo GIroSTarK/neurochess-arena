@@ -1,8 +1,36 @@
-import type { CostEstimate } from "@neurochess/contracts";
+import type { CostEstimate, ModelInvocation } from "@neurochess/contracts";
 import { useTranslation } from "react-i18next";
 
 import { formatUsd } from "./cost-format";
-import type { CostSummary } from "./telemetry";
+import { type CostSummary, costTotals } from "./telemetry";
+
+function CostCoverage({
+  cost,
+  attempts,
+}: {
+  readonly cost: CostSummary;
+  readonly attempts: number;
+}) {
+  const { t, i18n } = useTranslation();
+  return (
+    <>
+      {cost.knownAmount !== null ? (
+        <div className="font-mono wrap-anywhere">
+          {t("telemetry.knownCost", { value: formatUsd(cost.knownAmount, i18n.language) })}
+        </div>
+      ) : null}
+      <div className="text-text-secondary">
+        {t("telemetry.costCoverage", { reported: cost.reported, count: attempts })}
+      </div>
+    </>
+  );
+}
+
+export function PartialTurnCost({ attempts }: { readonly attempts: readonly ModelInvocation[] }) {
+  const cost = costTotals(attempts);
+  if (cost.amount !== null || cost.knownAmount === null) return null;
+  return <CostCoverage cost={cost} attempts={attempts.length} />;
+}
 
 export function CostValue({
   cost,
@@ -22,18 +50,7 @@ export function CostValue({
           {t(`telemetry.costReasons.${reason}`)}
         </div>
       ))}
-      {cost.amount === null ? (
-        <>
-          {cost.knownAmount !== null ? (
-            <div className="font-mono wrap-anywhere">
-              {t("telemetry.knownCost", { value: formatUsd(cost.knownAmount, i18n.language) })}
-            </div>
-          ) : null}
-          <div className="text-text-secondary">
-            {t("telemetry.costCoverage", { reported: cost.reported, count: attempts })}
-          </div>
-        </>
-      ) : null}
+      {cost.amount === null ? <CostCoverage cost={cost} attempts={attempts} /> : null}
     </>
   );
 }

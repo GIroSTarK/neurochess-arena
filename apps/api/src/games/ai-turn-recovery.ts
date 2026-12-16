@@ -28,7 +28,7 @@ export async function recoverAiExecution(
     await tx.finishModelInvocation(
       attemptState.attempt.id,
       reservationId,
-      invocationResult(attemptState.response, attemptState.attempt, true),
+      invocationResult(attemptState.response, attemptState, true),
       true,
     );
   }

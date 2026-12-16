@@ -318,6 +318,43 @@ describe("ordinary AI configuration through the real game service", () => {
     );
   });
 
+  it("can observe an empty slot before a late Start commits and wins against a different setup", async () => {
+    const api = await harness.createApi();
+    const other = service(await harness.createApi());
+    const { principal } = await harness.guest(api);
+    const inserted = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const delayed = createGameService(
+      {
+        ...api.repository,
+        write: (action) =>
+          api.repository.write(async (tx) => {
+            const result = await action(tx);
+            inserted.resolve();
+            await release.promise;
+            return result;
+          }),
+      },
+      { nodeEnv: "test", sandboxEnabled: false },
+    );
+    const start = delayed.createAi(principal, aiMatch);
+    await Promise.race([inserted.promise, start]);
+    try {
+      expect(await other.unfinishedGame(principal)).toEqual({ game: null });
+    } finally {
+      release.resolve();
+    }
+    const second = other.createAi(principal, humanMatch("white"));
+    const game = await start;
+    await expect(second).rejects.toMatchObject({
+      code: "GAME_CONFLICT",
+      currentSnapshot: game.snapshot,
+    });
+    expect(await other.unfinishedGame(principal)).toEqual({
+      game: { ...game, configuration: aiMatch },
+    });
+  });
+
   it("serializes concurrent creation within each of the ordinary and Sandbox slots", async () => {
     const apis = await Promise.all([
       harness.createApi(),

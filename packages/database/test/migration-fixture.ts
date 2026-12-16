@@ -30,6 +30,7 @@ export const historicalMigrations = [
   "0022_model_alias_prefix",
   "0023_command_pause_reason",
   "0024_recover_step_pause",
+  "0025_invocation_timing",
 ] as const;
 
 export type HistoricalMigration = (typeof historicalMigrations)[number];

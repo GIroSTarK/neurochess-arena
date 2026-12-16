@@ -1,7 +1,7 @@
 import {
   type CostEstimate,
   type GameDetails,
-  gameInvocationsSchema,
+  invocationReportSchema,
   type ModelInvocation,
 } from "@neurochess/contracts";
 
@@ -56,7 +56,7 @@ export function pricedInvocationRecords() {
     .forEach((attempt, index) => {
       attempt.cost = estimatedCost(amounts[index]!, attempt);
     });
-  return gameInvocationsSchema.parse(records);
+  return invocationReportSchema.parse(records);
 }
 
 export function invocationRecords() {
@@ -70,7 +70,7 @@ export function invocationRecords() {
     commentary: null,
     usage: null,
   };
-  return gameInvocationsSchema.parse({
+  return invocationReportSchema.parse({
     gameId: GAME_ID,
     version: 2,
     turns: [
@@ -87,7 +87,8 @@ export function invocationRecords() {
             attemptNumber: 1,
             outcome: "model_invalid",
             error: { code: "model_invalid", reason: "illegal_move" },
-            durationMs: 100,
+            durationMs: 110,
+            timing: { catalogMs: 5, inferenceMs: 100, turnElapsedMs: 120 },
             usage: { inputTokens: 10, outputTokens: 2, totalTokens: null },
           },
           {
@@ -96,14 +97,16 @@ export function invocationRecords() {
             attemptNumber: 2,
             outcome: "provider_error",
             error: { code: "provider_quota" },
-            durationMs: 200,
+            durationMs: 210,
+            timing: { catalogMs: null, inferenceMs: 200, turnElapsedMs: 340 },
           },
           {
             ...attempt,
             id: crypto.randomUUID(),
             attemptNumber: 3,
             outcome: "accepted",
-            durationMs: 300,
+            durationMs: 310,
+            timing: { catalogMs: 4, inferenceMs: 300, turnElapsedMs: 325 },
             commentary: viewerCommentary,
             usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
           },
@@ -123,7 +126,8 @@ export function invocationRecords() {
             outcome: "accepted",
             provider: "anthropic",
             modelId: "fixture-black",
-            durationMs: 400,
+            durationMs: 410,
+            timing: { catalogMs: 7, inferenceMs: 400, turnElapsedMs: 420 },
             usage: { inputTokens: 10, outputTokens: 5, totalTokens: 20 },
           },
         ],

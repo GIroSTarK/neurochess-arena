@@ -36,6 +36,7 @@ async function invokeMoveResult(
   adapter: AiProviderAdapter,
   input: MoveRequest,
 ): Promise<NormalizedMoveResponse> {
+  // Keep the v1 service duration. Only the HTTP transport can measure inference latency.
   const started = performance.now();
   const duration = () => Math.max(0, Math.round(performance.now() - started));
   const failure = (

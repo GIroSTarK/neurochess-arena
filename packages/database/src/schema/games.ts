@@ -374,6 +374,9 @@ export const modelInvocations = pgTable(
       ],
     }),
     durationMs: bigint("duration_ms", { mode: "number" }),
+    catalogMs: bigint("catalog_ms", { mode: "number" }),
+    inferenceMs: bigint("inference_ms", { mode: "number" }),
+    turnElapsedMs: bigint("turn_elapsed_ms", { mode: "number" }),
     usageReported: boolean("usage_reported").notNull().default(false),
     inputTokens: bigint("input_tokens", { mode: "number" }),
     outputTokens: bigint("output_tokens", { mode: "number" }),
@@ -457,6 +460,14 @@ export const modelInvocations = pgTable(
           (${table.outcome} = 'model_invalid' and ${table.errorCode} is not null and ${table.errorCode} = 'model_invalid')
           or (${table.outcome} = 'provider_error' and ${table.errorCode} is not null and ${table.errorCode} <> 'model_invalid')
           or ${table.outcome} = 'discarded'))))`,
+    ),
+    check(
+      "model_invocations_timing_check",
+      sql`(${table.turnElapsedMs} is null and ${table.catalogMs} is null and ${table.inferenceMs} is null)
+        or (${table.durationMs} is not null and ${table.turnElapsedMs} is not null
+          and ${table.turnElapsedMs} between 0 and 9007199254740991
+          and (${table.catalogMs} is null or ${table.catalogMs} between 0 and ${table.turnElapsedMs})
+          and (${table.inferenceMs} is null or ${table.inferenceMs} between 0 and ${table.turnElapsedMs}))`,
     ),
     check(
       "model_invocations_usage_check",

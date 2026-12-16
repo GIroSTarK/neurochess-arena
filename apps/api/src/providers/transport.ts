@@ -1,3 +1,5 @@
+import { performance } from "node:perf_hooks";
+
 import type { ProviderFailure } from "@neurochess/contracts";
 import { z } from "zod";
 
@@ -10,6 +12,43 @@ const timeoutCauseSchema = z.object({
 
 export type ProviderJsonResult =
   { ok: true; value: unknown } | { ok: false; error: ProviderFailure };
+
+// A catalog may span several pages. Exclude the authorization gap between them.
+export class ProviderRequestTimer {
+  private started: number | null = null;
+  private elapsed: number | null = null;
+
+  start() {
+    this.started = performance.now();
+  }
+
+  stop() {
+    if (this.started === null) return;
+    this.elapsed = (this.elapsed ?? 0) + Math.max(0, performance.now() - this.started);
+    this.started = null;
+  }
+
+  durationMs() {
+    // Abort can settle callAdapter before the transport unwinds.
+    this.stop();
+    return this.elapsed === null ? null : Math.round(this.elapsed);
+  }
+}
+
+export async function dispatchProviderRequest(
+  transport: typeof fetch,
+  timer: ProviderRequestTimer | undefined,
+  url: string | URL,
+  options: RequestInit,
+) {
+  timer?.start();
+  try {
+    return await transport(url, options);
+  } catch (error) {
+    timer?.stop();
+    throw error;
+  }
+}
 
 export function cancellationFailure(signal: AbortSignal): ProviderFailure {
   return signal.reason instanceof DOMException && signal.reason.name === "TimeoutError"
@@ -31,12 +70,16 @@ export function transportFailure(error: unknown, signal: AbortSignal): ProviderF
 export async function readBoundedJson(
   response: Response,
   signal: AbortSignal,
+  timer?: ProviderRequestTimer,
 ): Promise<ProviderJsonResult> {
   const invalid: ProviderJsonResult = {
     ok: false,
     error: { code: "provider_unavailable", reason: "invalid_response" },
   };
-  if (!response.body) return invalid;
+  if (!response.body) {
+    timer?.stop();
+    return invalid;
+  }
   const reader = response.body.getReader();
   const chunks: Uint8Array[] = [];
   let size = 0;
@@ -55,6 +98,7 @@ export async function readBoundedJson(
       if (size > MAX_RESPONSE_BYTES) return invalid;
       chunks.push(value);
     }
+    timer?.stop();
     try {
       return {
         ok: true,
@@ -66,6 +110,7 @@ export async function readBoundedJson(
       return invalid;
     }
   } finally {
+    timer?.stop();
     await reader.cancel().catch(() => undefined);
     reader.releaseLock();
   }

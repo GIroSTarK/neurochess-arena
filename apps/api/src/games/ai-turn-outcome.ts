@@ -1,5 +1,9 @@
 import type { ChessGame } from "@neurochess/chess";
-import type { AiControlledTurnCommand, NormalizedMoveResponse } from "@neurochess/contracts";
+import type {
+  AiControlledTurnCommand,
+  InvocationTiming,
+  NormalizedMoveResponse,
+} from "@neurochess/contracts";
 import type {
   AiExecutionTransaction,
   InvocationResult,
@@ -20,6 +24,7 @@ export interface ReceivedAiAttempt {
   readonly kind: "received";
   readonly attempt: StoredModelInvocation;
   readonly response: NormalizedMoveResponse;
+  readonly timing: InvocationTiming;
 }
 
 export type AiAttemptState =
@@ -54,7 +59,7 @@ function classifyAiResponse(
 
 export function invocationResult(
   response: NormalizedMoveResponse,
-  attempt: StoredModelInvocation,
+  { attempt, timing }: ReceivedAiAttempt,
   discarded = false,
 ): InvocationResult {
   const error = response.ok ? null : response.error;
@@ -71,6 +76,7 @@ export function invocationResult(
     errorCode: error?.code ?? null,
     errorReason: error && "reason" in error ? error.reason : null,
     durationMs: response.durationMs,
+    ...timing,
     usageReported: response.usage !== null,
     inputTokens: response.usage?.inputTokens ?? null,
     outputTokens: response.usage?.outputTokens ?? null,
@@ -110,7 +116,7 @@ export async function commitAiAttempt(
     !(await tx.finishModelInvocation(
       attempt.id,
       reserved.reservationId,
-      invocationResult(classified.response, attempt),
+      invocationResult(classified.response, received),
     ))
   ) {
     throw new GameIntegrityError();

@@ -1,7 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { performance } from "node:perf_hooks";
+
+import { describe, expect, it, vi } from "vitest";
 
 import { createOpenRouterAdapter } from "../../src/providers/openrouter.js";
 import { unknownOpenRouterCapabilities } from "../../src/providers/openrouter-capabilities.js";
+import { ProviderRequestTimer } from "../../src/providers/transport.js";
 
 import { contractInput, PROVIDER_KEY, runAdapterContract } from "./adapter-contract.js";
 import { mockHttp } from "./mock-http.js";
@@ -19,6 +22,36 @@ const upstream = { code: "provider_unavailable", reason: "upstream" };
 const input = () => contractInput(openRouterFixture);
 
 describe("OpenRouter discovery", () => {
+  it("sums only dispatched catalog pages, including a failed page after reauthorization", async () => {
+    let now = 0;
+    const requestTimer = new ProviderRequestTimer();
+    const http = mockHttp([
+      () => {
+        now += 8;
+        return Response.json(openRouterCatalog([openRouterFixture.modelId], 2));
+      },
+      () => {
+        now += 12;
+        throw new TypeError("network");
+      },
+    ]);
+    const clock = vi.spyOn(performance, "now").mockImplementation(() => now);
+    try {
+      const result = await createOpenRouterAdapter(http.transport).listModels({
+        ...input(),
+        requestTimer,
+        async beforeDispatch() {
+          now += 250;
+          return null;
+        },
+      });
+      expect(result).toMatchObject({ ok: false, error: { reason: "network" } });
+      expect(requestTimer.durationMs()).toBe(20);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   it("keeps account-filtered pagination at the fixed origin without following upstream links", async () => {
     const http = mockHttp([
       Response.json(

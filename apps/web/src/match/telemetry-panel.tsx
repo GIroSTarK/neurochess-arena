@@ -43,7 +43,7 @@ function Comparison({
     },
     ...game.metrics.map(({ name }) => ({
       name,
-      label: t(name === "durationMs" ? "telemetry.totalDuration" : `telemetry.${name}`),
+      label: t(name === "inferenceMs" ? "telemetry.totalDuration" : `telemetry.${name}`),
       render: (totals: Totals) => {
         const { value = null, reported = 0 } =
           totals.metrics.find((metric) => metric.name === name) ?? {};
@@ -59,7 +59,7 @@ function Comparison({
         }
         return (
           <span className="font-mono">
-            {name === "durationMs"
+            {name === "inferenceMs"
               ? t("telemetry.milliseconds", { value: number.format(value) })
               : number.format(value)}
           </span>

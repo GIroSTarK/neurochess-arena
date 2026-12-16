@@ -32,14 +32,13 @@ function validated<T>(schema: z.ZodType<T>, input: unknown): T {
   return validate(schema, input, () => new ApiFailure("malformed"));
 }
 
-export async function discoverUnfinishedGameId(
+export async function discoverUnfinishedGame(
   apiBaseUrl: string,
   identity: PublicIdentity,
   signal: AbortSignal,
-): Promise<string | null> {
+): Promise<GameDetails | null> {
   try {
-    const game = await createPublicGameApi(apiBaseUrl, { identity }).unfinished(signal);
-    return game?.snapshot.gameId ?? null;
+    return await createPublicGameApi(apiBaseUrl, { identity }).unfinished(signal);
   } catch (error) {
     // A first guest visit has no session yet. Only an explicit game action may create one.
     if (

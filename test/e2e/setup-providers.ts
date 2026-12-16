@@ -35,6 +35,7 @@ export function setupProviders() {
           };
         },
         async requestMove(input: MoveRequest) {
+          input.requestTimer?.start();
           if (
             Object.keys(input.context).sort().join(",") !== "color,fen,legalMoves,pgn,turn" ||
             /Stockfish|sf19-lite|Viewer note|opponent/i.test(JSON.stringify(input.context))

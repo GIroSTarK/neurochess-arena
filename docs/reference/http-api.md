@@ -339,6 +339,20 @@ Discovery and turn requests require exactly one `apiKey` or `credentialId`. Both
 
 See the [AI turn transport policy](../architecture/games.md#ai-turns) for cancellation, deadlines, and uncertain outcomes, and the [provider boundary](../architecture/providers.md#ai-provider-boundary) for capability filtering.
 
+### Start recovery
+
+Only an acknowledged `201` from `POST /games` authorizes the setup handoff with the tab's keys. Start has no operation receipt. The [public game slot](../product.md#game-lifecycle) serializes competing Starts for one identity, including across tabs. The winner gets the new game and the other request gets `409 GAME_CONFLICT` with the occupied snapshot while that slot remains taken. Once the game ends, a fresh Start can create another game.
+
+After a lost or unreadable reply, never automatically resend Start. Check `GET /games/unfinished` with the same identity. An empty read describes that database snapshot only. The transaction may still commit later. Keep the uncertainty visible and offer another check or an explicit new Start. Stop on access loss.
+
+Show the returned game reference, mode and configured seats before offering **Return to game**. Use the same read to obtain configuration after a conflict. If that read fails transiently, the conflict snapshot still identifies the game. Another tab may have created it even if all settings match. Discard setup credentials and require [recovery by mode](../product.md#recovery-by-mode) on explicit return. Discovery alone never claims control, pauses play or calls a provider.
+
+### Invocation timing
+
+`GET /games/:gameId/invocations` defaults to strict v1 JSON. Send `Accept: application/vnd.neurochess.invocations.v2+json, application/json;q=0.9` to opt into the timing projection with a v1 fallback. The updated API returns the vendor media type and adds `timing` to each attempt. Older servers can return v1 to the same read. Both responses use the same authorization, revision and pause header.
+
+Use the [shared reader](../../packages/contracts/src/invocation.ts). Missing or null `timing` leaves the new measurements unknown. Otherwise read `{ catalogMs, inferenceMs, turnElapsedMs }` according to the [measurement and cost rules](../architecture/providers.md#telemetry-and-cost). Never substitute `durationMs` for inference latency. Match a move by `acceptedMovePly` and use only its `accepted` attempt for the compact measurements. Include all attempts on that logical turn for estimated move cost.
+
 ### Pause reason
 
 For a paused game, `GET /games/:gameId/invocations` returns the CORS-exposed `X-Neurochess-Pause-Reason` header alongside the unchanged JSON body. Apply the [validated value](../../packages/contracts/src/invocation.ts) only to a paused snapshot matching both `gameId` and `version` in that response. Discard it when the revision changes. Active and terminal games omit the header. On an older server or a missing header, treat the cause of a paused game as unknown.

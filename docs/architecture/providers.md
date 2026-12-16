@@ -16,7 +16,7 @@ interface AiProviderAdapter {
 
 `ModelDescriptor` includes capability metadata used to build a capability-aware configuration UI. The server filters unsupported parameters rather than sending speculative fields to a provider.
 
-`ProviderRequestAccess` carries the resolved request-scoped key, cancellation signal, and optional pre-dispatch authorization callback; `MoveRequest` extends it with inference inputs. `ProviderOperationAccess` instead describes an unresolved session key or saved credential reference and signal at the credential resolver's entry point.
+`ProviderRequestAccess` carries the resolved request-scoped key, cancellation signal, optional pre-dispatch authorization callback and optional HTTP timer. `MoveRequest` extends it with inference inputs. Keep the timer outside the model context and wire payload. `ProviderOperationAccess` describes an unresolved session key or saved credential reference and signal at the credential resolver's entry point.
 
 Shared schemas distinguish supported, unsupported, and unknown move-generation capability. Null parameter capability never enables a speculative control. Adapters must not retain credentials. The reusable scripted adapter lives only in API test fixtures, with an architecture guard excluding it from production imports.
 
@@ -51,6 +51,17 @@ The [game executor](games.md#ai-failure-policy-and-invocation-records) selects a
 ## Telemetry and cost
 
 Store operational metadata required by the product: provider/model, attempt number, duration, reported tokens, normalized errors, and estimated cost. Never store raw keys. Do not store raw provider payloads; retain the normalized move and user-facing commentary needed for replay.
+
+The [timing projection](../reference/http-api.md#invocation-timing) uses monotonic elapsed times rounded to whole milliseconds. Zero is a measurement. Null means no measurement. Historical rows and unresolved attempts have null `timing`. A late discarded response can supply its own timing.
+
+| Field                  | Measurement                                                                                                                                                                                                                                                                                                                                       |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `timing.inferenceMs`   | From inference HTTP dispatch through the final response bytes, failure or cancellation. Excludes credential checks, lock waits, request construction, decoding and validation. Null if no request was measured, including catalog failure and local credential rejection.                                                                         |
+| `timing.catalogMs`     | Sum of HTTP intervals for the catalog pages fetched for this command, including a failed request. Recorded once on its first attempt. Null on automatic retries and when no catalog request was measured.                                                                                                                                         |
+| `timing.turnElapsedMs` | From entry into the AI turn executor through this normalized outcome, before its outcome transaction. Includes reservation, checks, catalog, earlier retries and their writes. The last attempt gives the elapsed time for that command. Never sum these cumulative samples. Explicit continuation starts a new command on the same logical turn. |
+| `durationMs`           | Original v1 service interval, which can include authorization and normalization, a failed preparation interval or a zero placeholder. Preserve it for older readers and show historical values separately in Events.                                                                                                                              |
+
+Group by logical turn and count recorded attempts, including preparation failures. A command rejected before attempt creation, such as invalid parameters, adds no measurement. Game and seat latency totals sum only measured inference intervals and require coverage of every attempt. Missing input, output and total token counts affect only their respective totals. A missing usage object, a reported object with unknown counts and a reported zero remain distinct.
 
 Cost calculation uses provider-reported billing dimensions and an exact-match versioned catalogue. Every cost is a standard public list-price estimate, excluding account-specific free tiers, credits, discounts, taxes and surcharges; it does not reconcile invoices. Unknown usage, model, routing, tier or billable dimensions produce an enumerated `unavailable` reason, never zero. The [coverage and maintenance policy](../reference/providers.md#ai-cost-estimates) names supported combinations and source documents; it does not restrict live model discovery or gameplay.
 

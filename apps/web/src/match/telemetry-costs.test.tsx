@@ -20,6 +20,20 @@ function comparisonCells(metric: string) {
 }
 
 describe("estimated cost views", () => {
+  it("labels catalog, command and historical measurements separately in Events", () => {
+    const records = pricedInvocationRecords();
+    Object.assign(records.turns[0]!.attempts[1]!, {
+      durationMs: 0,
+      timing: { catalogMs: 19, inferenceMs: null, turnElapsedMs: 103 },
+    });
+    Object.assign(records.turns[1]!.attempts[0]!, { timing: null, durationMs: 823 });
+    renderLocalized(<InvocationEvents records={records} snapshot={telemetryDetails.snapshot} />);
+    expect(screen.getByText("19 ms").closest("div")).toHaveTextContent("Catalog requests");
+    expect(screen.getByText("103 ms").closest("div")).toHaveTextContent("Turn elapsed");
+    expect(screen.getByText("823 ms").closest("div")).toHaveTextContent("Legacy duration");
+    expect(screen.queryByText("0 ms")).not.toBeInTheDocument();
+  });
+
   it("shows the cause before terminal telemetry arrives, then distinguishes partial, unknown and zero game cost", () => {
     const details = {
       ...telemetryDetails,
@@ -169,7 +183,7 @@ describe("estimated cost views", () => {
     expect(headers[2]).toHaveAccessibleName("Black OpenAI · fixture-white");
     for (const [metric, white, blackValue] of [
       ["Recorded attempts", "3", "1"],
-      ["Measured duration", "600 ms", "400 ms"],
+      ["Total inference time", "600 ms", "400 ms"],
       ["Input tokens", "Reported for 2 of 3 attempts", "10"],
       ["Output tokens", "Reported for 2 of 3 attempts", "5"],
       ["Total tokens", "Reported for 1 of 3 attempts", "20"],
@@ -208,6 +222,8 @@ describe("estimated cost views", () => {
     expect(whiteCost.getByText("Estimated for 2 of 3 attempts")).toBeVisible();
     expect(cells[1]).toHaveTextContent(/^\$0\.00$/);
     view.rerender(<InvocationEvents records={records} snapshot={telemetryDetails.snapshot} />);
+    expect(screen.getByText("Known estimate subtotal: $0.100000000001")).toBeVisible();
+    expect(screen.getByText("Estimated for 2 of 3 attempts")).toBeVisible();
     expect(screen.getByText("$0.100000000001")).toBeVisible();
     expect(screen.getAllByText("$0.00")).toHaveLength(2);
     expect(screen.getByText("Usage not reported")).toBeVisible();

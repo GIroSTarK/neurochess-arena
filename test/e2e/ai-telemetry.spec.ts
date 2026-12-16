@@ -1,5 +1,10 @@
 import AxeBuilder from "@axe-core/playwright";
-import { gameInvocationsSchema, gameSnapshotSchema } from "@neurochess/contracts";
+import {
+  gameInvocationsSchema,
+  gameSnapshotSchema,
+  invocationReportSchema,
+  timedInvocationsMediaType,
+} from "@neurochess/contracts";
 import type { Page } from "@playwright/test";
 
 import { expectArenaTransition, isArenaWide } from "./arena-layout";
@@ -77,7 +82,7 @@ test("responsive inspector retains one commentary dialog, separate selections an
     "**/invocations",
     async (route) => {
       const response = await route.fetch();
-      const records = gameInvocationsSchema.parse(await response.json());
+      const records = invocationReportSchema.parse(await response.json());
       await new Promise<void>((resolve) => {
         release = resolve;
       });
@@ -455,7 +460,7 @@ for (const human of [undefined, "white", "black"] as const) {
     let releaseRecords: (() => void) | undefined;
     await page.route("**/invocations", async (route) => {
       const response = await route.fetch();
-      const records = gameInvocationsSchema.parse(await response.json());
+      const records = invocationReportSchema.parse(await response.json());
       if (hold) {
         await new Promise<void>((resolve) => {
           releaseRecords = resolve;
@@ -653,8 +658,10 @@ test("accepted-move commentary follows replay; Analysis shows totals and Events 
     "aria-selected",
     "true",
   );
-  const response = await page.request.get(`${API_ORIGIN}/games/${gameId}/invocations`);
-  const records = gameInvocationsSchema.parse(await response.json());
+  const response = await page.request.get(`${API_ORIGIN}/games/${gameId}/invocations`, {
+    headers: { accept: timedInvocationsMediaType },
+  });
+  const records = invocationReportSchema.parse(await response.json());
   const commentary = page.getByRole("region", {
     name: "Commentary & move details",
     includeHidden: true,
@@ -671,9 +678,12 @@ test("accepted-move commentary follows replay; Analysis shows totals and Events 
   ).toBeVisible();
   await expect(commentary.locator("img, script, strong")).toHaveCount(0);
   await expect(
-    commentary.getByText(`${records.turns[0]!.attempts[2]!.durationMs!.toLocaleString("en")} ms`, {
-      exact: true,
-    }),
+    commentary.getByText(
+      `${records.turns[0]!.attempts[2]!.timing!.inferenceMs!.toLocaleString("en")} ms`,
+      {
+        exact: true,
+      },
+    ),
   ).toBeVisible();
   await expect(commentary.getByText("0", { exact: true })).toHaveCount(2);
   await expect(commentary.getByText("Total tokens", { exact: true })).toHaveCount(0);
@@ -890,7 +900,7 @@ test("live details stay within the primary controls across tabs and long comment
     "A longer explanation of the selected move and the current position. ".repeat(24);
   await page.route("**/invocations", async (route) => {
     const response = await route.fetch();
-    const records = gameInvocationsSchema.parse(await response.json());
+    const records = invocationReportSchema.parse(await response.json());
     await route.fulfill({
       response,
       json: {

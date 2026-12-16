@@ -133,7 +133,15 @@ describe("public game entry loaders", () => {
       "GET /games/unfinished": () => jsonResponse({ game: details }),
     });
     expect(await read("/")).toMatchObject({
-      data: { access: "guest", entry: { kind: "setup", existingGameId: GAME_ID, issue: null } },
+      data: {
+        access: "guest",
+        entry: {
+          kind: "setup",
+          existingGameId: GAME_ID,
+          existingConfiguration: details.configuration,
+          issue: null,
+        },
+      },
     });
     expect(http.fetch.mock.calls.map(([url]) => requestPath(url))).toEqual([
       "/api/auth/get-session",

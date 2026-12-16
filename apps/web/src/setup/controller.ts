@@ -28,10 +28,16 @@ export type SetupApi = Pick<AiApi, "bootstrap" | "discover" | "create" | "unfini
 export type SetupCredentials = ReturnType<typeof createSessionCredentials>;
 export interface SetupEntry {
   readonly existingGameId: string | null;
+  readonly existingConfiguration?: GameDetails["configuration"];
   readonly issue: SetupIssue | null;
 }
 
 const colors = ["white", "black"] as const;
+const emptyDiscovery = {
+  existingGameId: null,
+  existingConfiguration: null,
+  unconfirmedStart: false,
+};
 
 export class SetupController {
   private state: SetupState = {
@@ -39,7 +45,7 @@ export class SetupController {
     humanColor: "white",
     seats: { white: emptySeat("openai"), black: emptySeat("openai") },
     phase: "checking",
-    existingGameId: null,
+    ...emptyDiscovery,
     issue: null,
   };
   private readonly listeners = new Set<() => void>();
@@ -88,7 +94,7 @@ export class SetupController {
       // The page owner retains keys for the controller accepting a successful handoff.
       if (this.state.phase !== "handed-off") {
         this.clearKeys();
-        this.publish({ ...this.state, phase: "checking", existingGameId: null, issue: null });
+        this.publish({ ...this.state, ...emptyDiscovery, phase: "checking", issue: null });
       }
     };
     this.credentials.signal.addEventListener("abort", disconnect, { once: true });
@@ -113,6 +119,8 @@ export class SetupController {
         ...this.state,
         phase: entry.issue ? "unavailable" : entry.existingGameId ? "conflict" : "editing",
         existingGameId: entry.existingGameId,
+        existingConfiguration: entry.existingConfiguration ?? null,
+        unconfirmedStart: false,
         issue: entry.issue,
       });
     }
@@ -139,7 +147,12 @@ export class SetupController {
     this.cancel();
     this.clearKeys();
     this.lifetime = new AbortController();
-    this.publish({ ...this.state, phase: "unavailable", issue: { code: "unavailable" } });
+    this.publish({
+      ...this.state,
+      ...emptyDiscovery,
+      phase: "unavailable",
+      issue: { code: "unavailable" },
+    });
   };
 
   private canEdit(color?: ChessColor) {
@@ -338,7 +351,7 @@ export class SetupController {
     this.publish({
       ...this.state,
       phase: "unavailable",
-      existingGameId: null,
+      ...emptyDiscovery,
       issue: { code: "access" },
     });
   }
@@ -349,24 +362,32 @@ export class SetupController {
     }
     this.operation?.abort();
     const request = new AbortController();
-    const isCancelled = () => request.signal.aborted;
     this.operation = request;
+    await this.readExisting(request);
+  }
+
+  private async readExisting(request: AbortController, conflictId?: string) {
+    const isCancelled = () => request.signal.aborted;
     this.publish({ ...this.state, phase: "checking", issue: null });
     try {
       const game = await this.api.unfinished(request.signal);
       if (isCancelled()) return;
-      this.publish({
-        ...this.state,
-        phase: game ? "conflict" : "editing",
-        existingGameId: game?.snapshot.gameId ?? null,
-      });
-      this.dropRemovedSelections();
+      if (game) this.showExisting(game.snapshot.gameId, game.configuration);
+      else if (conflictId) this.showExisting(conflictId, null);
+      else {
+        // The original transaction can still commit after this read.
+        this.publish({
+          ...this.state,
+          phase: "editing",
+          existingGameId: null,
+          existingConfiguration: null,
+        });
+        this.dropRemovedSelections();
+      }
     } catch (error: unknown) {
       if (isCancelled()) return;
-      if (error instanceof ApiFailure && error.code === "UNAUTHORIZED") {
-        this.clearKeys();
-        this.publish({ ...this.state, phase: "editing", existingGameId: null });
-      } else if (isAccessFailure(error) && error.code !== "NOT_FOUND") this.loseAccess();
+      if (isAccessFailure(error) && error.code !== "NOT_FOUND") this.loseAccess();
+      else if (conflictId) this.showExisting(conflictId, null);
       else {
         this.publish({
           ...this.state,
@@ -377,6 +398,22 @@ export class SetupController {
         });
       }
     }
+  }
+
+  private showExisting(
+    existingGameId: string,
+    existingConfiguration: GameDetails["configuration"],
+  ) {
+    for (const color of colors) this.discovery[color]?.abort();
+    this.clearKeys();
+    this.publish({
+      ...this.state,
+      phase: "conflict",
+      existingGameId,
+      existingConfiguration,
+      unconfirmedStart: false,
+      issue: null,
+    });
   }
 
   async start(): Promise<GameDetails | null> {
@@ -396,7 +433,7 @@ export class SetupController {
       if (isCancelled()) return null;
       const game = await this.api.create(configuration, request.signal);
       if (isCancelled()) return null;
-      this.publish({ ...this.state, phase: "handed-off" });
+      this.publish({ ...this.state, phase: "handed-off", unconfirmedStart: false });
       return game;
     } catch (error: unknown) {
       if (isCancelled()) return null;
@@ -406,17 +443,18 @@ export class SetupController {
         error.code === "GAME_CONFLICT" &&
         error.currentSnapshot
       ) {
-        this.publish({
-          ...this.state,
-          phase: "conflict",
-          existingGameId: error.currentSnapshot.gameId,
-        });
+        await this.readExisting(request, error.currentSnapshot.gameId);
       } else {
         // Creation has no receipt ID. Require a read and another explicit action after a lost reply.
         const issue: SetupIssue = {
           code: error instanceof RequestRateLimitFailure ? "rate_limited" : "creation_uncertain",
         };
-        this.publish({ ...this.state, phase: "unavailable", issue });
+        this.publish({
+          ...this.state,
+          phase: "unavailable",
+          issue,
+          unconfirmedStart: this.state.unconfirmedStart || issue.code === "creation_uncertain",
+        });
       }
       return null;
     }

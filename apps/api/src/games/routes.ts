@@ -13,16 +13,17 @@ import {
   gameHistoryDeletedResponseSchema,
   gameHistoryQuerySchema,
   gameHistoryResponseSchema,
-  gameInvocationsSchema,
   gameParamsSchema,
   gamePgnResponseSchema,
   gameReplayResponseSchema,
   gameSnapshotSchema,
   guestSessionRequestSchema,
   guestSessionResponseSchema,
+  invocationReportSchema,
   lifecycleCommandSchema,
   moveCommandSchema,
   pauseReasonHeader,
+  timedInvocationsMediaType,
   unfinishedGameDetailsSchema,
   unfinishedGameResponseSchema,
 } from "@neurochess/contracts";
@@ -237,7 +238,7 @@ export async function registerGameRoutes(
       schema: {
         params: gameParamsSchema,
         querystring: emptyQuerySchema,
-        response: { 200: gameInvocationsSchema, ...gameErrorResponses },
+        response: { 200: invocationReportSchema, ...gameErrorResponses },
       },
     },
     async (request, reply) => {
@@ -246,7 +247,23 @@ export async function registerGameRoutes(
         request.params.gameId,
       );
       if (pauseReason) reply.header(pauseReasonHeader, pauseReason);
-      return records;
+      if (
+        request.headers.accept?.split(",").some((type) => type.trim() === timedInvocationsMediaType)
+      ) {
+        reply.type(timedInvocationsMediaType);
+        return records;
+      }
+      return {
+        ...records,
+        turns: records.turns.map((turn) => ({
+          ...turn,
+          attempts: turn.attempts.map((attempt) => {
+            const legacy = { ...attempt };
+            delete legacy.timing;
+            return legacy;
+          }),
+        })),
+      };
     },
   );
 

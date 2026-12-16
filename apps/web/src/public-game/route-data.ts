@@ -2,7 +2,7 @@ import { isAiGameMode, type RoomView } from "@neurochess/contracts";
 import type { LoaderFunctionArgs, ShouldRevalidateFunctionArgs } from "react-router";
 
 import { createCredentialApi } from "../api/credential-client";
-import { createPublicGameApi, discoverUnfinishedGameId } from "../api/public-game-client";
+import { createPublicGameApi, discoverUnfinishedGame } from "../api/public-game-client";
 import { createRoomGameApi } from "../api/room-game-client";
 import type { CredentialCatalogState } from "../credentials/catalog";
 import { isAccessFailure } from "../gameplay/failures";
@@ -54,8 +54,13 @@ function entryLoader(context: PublicGameContext, kind: "setup" | "game", rooms?:
       let entry: PublicGameEntry;
       try {
         if (kind === "setup") {
-          const existingGameId = await discoverUnfinishedGameId(apiBaseUrl, identity, signal);
-          entry = { kind: "setup", existingGameId, issue: null };
+          const game = await discoverUnfinishedGame(apiBaseUrl, identity, signal);
+          entry = {
+            kind: "setup",
+            existingGameId: game?.snapshot.gameId ?? null,
+            existingConfiguration: game?.configuration ?? null,
+            issue: null,
+          };
         } else if (target.kind === "game") {
           const details = await createPublicGameApi(apiBaseUrl, { identity }).details(
             target.gameId,

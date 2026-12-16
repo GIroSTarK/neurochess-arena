@@ -9,7 +9,6 @@ import {
   aiTurnRequestSchema,
   type GameDetails,
   gameDetailsSchema,
-  gameInvocationsSchema,
   gameParamsSchema,
   gamePgnResponseSchema,
   gameReplayResponseSchema,
@@ -17,6 +16,7 @@ import {
   gameSnapshotSchema,
   guestSessionResponseSchema,
   type InvocationReport,
+  invocationReportSchema,
   lifecycleCommandSchema,
   type ModelDiscoveryRequest,
   modelDiscoveryRequestSchema,
@@ -27,6 +27,7 @@ import {
   pauseReasonHeader,
   pauseReasonSchema,
   type ProviderCredentialSource,
+  timedInvocationsMediaType,
 } from "@neurochess/contracts";
 import type { z } from "zod";
 
@@ -206,11 +207,12 @@ export function createAiApi(
       let pauseReason: PauseReason | undefined;
       const result = await request(
         gamePath(gameId) + "/invocations",
-        gameInvocationsSchema,
+        invocationReportSchema,
         signal,
         undefined,
         {
           errorContext: gameId,
+          accept: `${timedInvocationsMediaType}, application/json;q=0.9`,
           onHeaders(headers) {
             const value = headers.get(pauseReasonHeader);
             if (value !== null) pauseReason = validated(pauseReasonSchema, value);

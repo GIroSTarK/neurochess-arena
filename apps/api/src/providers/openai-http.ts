@@ -4,6 +4,7 @@ import { z } from "zod";
 import type { ProviderRequestAccess } from "./adapter.js";
 import {
   cancellationFailure,
+  dispatchProviderRequest,
   type ProviderJsonResult,
   readBoundedJson,
   transportFailure,
@@ -62,15 +63,20 @@ export async function openAiRequest(
   let response: Response;
   try {
     // One fetch only: no retry/backoff, redirect, credential cache, or SDK state.
-    response = await transport(`https://api.openai.com/v1/${path}`, {
-      method: body === undefined ? "GET" : "POST",
-      headers: { Authorization: `Bearer ${input.apiKey}`, "Content-Type": "application/json" },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-      signal: input.signal,
-      redirect: "error",
-      cache: "no-store",
-      credentials: "omit",
-    });
+    response = await dispatchProviderRequest(
+      transport,
+      input.requestTimer,
+      `https://api.openai.com/v1/${path}`,
+      {
+        method: body === undefined ? "GET" : "POST",
+        headers: { Authorization: `Bearer ${input.apiKey}`, "Content-Type": "application/json" },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        signal: input.signal,
+        redirect: "error",
+        cache: "no-store",
+        credentials: "omit",
+      },
+    );
   } catch (error: unknown) {
     return {
       ok: false,
@@ -78,7 +84,7 @@ export async function openAiRequest(
     };
   }
   try {
-    const result = await readBoundedJson(response, input.signal);
+    const result = await readBoundedJson(response, input.signal, input.requestTimer);
     if (isAborted()) return { ok: false, error: cancellationFailure(input.signal) };
     if (response.ok) return result;
     const error = errorSchema.safeParse(result.ok ? result.value : null);

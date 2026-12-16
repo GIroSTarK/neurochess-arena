@@ -8,7 +8,7 @@ import type {
 
 import { plyColor } from "../gameplay/snapshot";
 
-export const metricNames = ["durationMs", "inputTokens", "outputTokens", "totalTokens"] as const;
+export const metricNames = ["inferenceMs", "inputTokens", "outputTokens", "totalTokens"] as const;
 export type MetricName = (typeof metricNames)[number];
 
 export type TelemetryCostReason = CostUnavailableReason | "missing_history" | "no_attempts";
@@ -19,7 +19,7 @@ export interface CostSummary {
   readonly reasons: readonly TelemetryCostReason[];
 }
 
-function costTotals(attempts: readonly ModelInvocation[], missingMoves: number): CostSummary {
+export function costTotals(attempts: readonly ModelInvocation[], missingMoves = 0): CostSummary {
   let picoUsd = 0n;
   let reported = 0;
   const reasons = new Set<TelemetryCostReason>();
@@ -49,8 +49,8 @@ export function moveCost(records: GameInvocations | null, ply: number): CostSumm
 }
 
 export function metricValue(attempt: ModelInvocation | undefined, metric: MetricName) {
-  return metric === "durationMs"
-    ? (attempt?.durationMs ?? null)
+  return metric === "inferenceMs"
+    ? (attempt?.timing?.inferenceMs ?? null)
     : (attempt?.usage?.[metric] ?? null);
 }
 

@@ -5,6 +5,7 @@ import {
   type AiProvider,
   type AiSeat,
   type ChessColor,
+  type GameConfiguration,
   type ModelDescriptor,
   type ProviderFailure,
 } from "@neurochess/contracts";
@@ -39,6 +40,8 @@ export interface SetupState {
   readonly seats: Readonly<Record<ChessColor, SeatSetupState>>;
   readonly phase: "checking" | "editing" | "creating" | "conflict" | "unavailable" | "handed-off";
   readonly existingGameId: string | null;
+  readonly existingConfiguration: GameConfiguration | null;
+  readonly unconfirmedStart: boolean;
   readonly issue: SetupIssue | null;
 }
 
