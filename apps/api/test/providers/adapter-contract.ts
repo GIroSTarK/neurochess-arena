@@ -33,6 +33,8 @@ export const failureCases = {
   timeout: { code: "provider_timeout" },
 } as const satisfies Record<string, ProviderFailure>;
 
+export type CompletionFinish = "stop" | "truncated" | "refusal";
+
 export interface AdapterContractFixture {
   readonly provider: AiProvider;
   readonly modelId: string;
@@ -43,7 +45,11 @@ export interface AdapterContractFixture {
   readonly credential: (request: Request) => string | null;
   // Arrays let paginated providers exercise their entire discovery boundary.
   readonly catalog: (ids: string[]) => HttpStep[];
-  readonly completion: (text: string, usage?: TokenUsage | null) => Response;
+  readonly completion: (
+    text: string | string[],
+    usage?: TokenUsage | null,
+    finish?: CompletionFinish,
+  ) => Response;
   readonly failure: (scenario: keyof typeof failureCases) => HttpStep;
   readonly readMove: (
     request: Request,
@@ -174,6 +180,36 @@ export function runAdapterContract(fixture: AdapterContractFixture) {
       });
       expect(http.requests[0]!.url).not.toContain(PROVIDER_KEY);
       expect(http.transport).toHaveBeenCalledTimes(1);
+    });
+
+    describe.each(["single", "split"])("%s visible output", (shape) => {
+      function completion(size: number, finish: CompletionFinish) {
+        // Padding keeps the move valid so a missing aggregate limit would accept it.
+        const text = '{"move":"e7e5"}'.padEnd(size);
+        const content = shape === "single" ? text : [text.slice(0, 32_000), text.slice(32_000)];
+        return fixture.completion(content, fixture.reportedUsage, finish);
+      }
+
+      it("accepts exactly 64,000 visible characters", async () => {
+        const http = mockHttp([completion(64_000, "stop")]);
+        expect(
+          await fixture.createAdapter(http.transport).requestMove(contractInput(fixture)),
+        ).toMatchObject({ ok: true, output: { move: "e7e5" }, usage: fixture.reportedUsage });
+      });
+
+      it.each([
+        ["truncated", failureCases.truncated_output],
+        ["refusal", failureCases.refusal],
+        ["stop", { code: "provider_unavailable", reason: "invalid_response" }],
+      ] as const)(
+        "preserves usage for %s with 64,001 visible characters",
+        async (finish, error) => {
+          const http = mockHttp([completion(64_001, finish)]);
+          expect(
+            await fixture.createAdapter(http.transport).requestMove(contractInput(fixture)),
+          ).toMatchObject({ ok: false, error, usage: fixture.reportedUsage });
+        },
+      );
     });
 
     describe.each([

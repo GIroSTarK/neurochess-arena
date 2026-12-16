@@ -20,7 +20,7 @@ import {
 } from "./anthropic-capabilities.js";
 import { anthropicRequest } from "./anthropic-http.js";
 import { normalizeBilling } from "./billing.js";
-import { parseMoveOutput, sanitizeMoveOutput } from "./move-output.js";
+import { parseMoveOutput } from "./move-output.js";
 
 const modelsSchema = z.object({
   data: z.array(anthropicModelSchema).max(1000),
@@ -35,7 +35,7 @@ const responseSchema = z.object({
   content: z
     .array(
       z.discriminatedUnion("type", [
-        z.object({ type: z.literal("text"), text: z.string().max(64_000) }),
+        z.object({ type: z.literal("text"), text: z.string() }),
         z.object({ type: z.literal("thinking") }),
         z.object({ type: z.literal("redacted_thinking") }),
       ]),
@@ -101,14 +101,9 @@ function extractMove(raw: unknown, input: MoveRequest, durationMs: number): Norm
   if (response.stop_reason !== "end_turn" || response.stop_sequence != null) {
     return failure(invalidResponse, usage);
   }
-  const text = response.content
-    .flatMap((block) => (block.type === "text" ? [block.text] : []))
-    .join("");
-  const output = parseMoveOutput(text);
-  if (output === null) return failure({ code: "model_invalid", reason: "malformed_output" }, usage);
+  const text = response.content.flatMap((block) => (block.type === "text" ? [block.text] : []));
   return {
-    ok: true,
-    output: sanitizeMoveOutput(output, input.apiKey),
+    ...parseMoveOutput(text, input.apiKey),
     usage,
     durationMs,
     billing,

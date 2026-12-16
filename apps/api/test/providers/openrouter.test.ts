@@ -385,6 +385,13 @@ describe("OpenRouter move requests and responses", () => {
         name: "oversized visible content",
         fields: { message: { role: "assistant", content: "x".repeat(64_001) } },
       },
+      {
+        name: "truncation with a malformed text block",
+        fields: {
+          finish_reason: "length",
+          message: { role: "assistant", content: [{ type: "text", text: 1 }] },
+        },
+      },
     ].map(({ name, fields }) => ({
       name,
       response: {
@@ -402,6 +409,13 @@ describe("OpenRouter move requests and responses", () => {
         usage: { prompt_tokens: Number.MAX_SAFE_INTEGER + 1 },
       },
     ].map(({ name, usage }) => ({ name, response: { ...openRouterResponse(), usage } })),
+    {
+      name: "truncation with malformed usage",
+      response: {
+        ...openRouterResponse("partial", undefined, "truncated"),
+        usage: { prompt_tokens: 10, completion_tokens: -1 },
+      },
+    },
     ...[
       { name: "null error", error: null },
       { name: "empty error", error: {} },
@@ -414,6 +428,7 @@ describe("OpenRouter move requests and responses", () => {
     expect(await createOpenRouterAdapter(http.transport).requestMove(input())).toMatchObject({
       ok: false,
       error: invalidResponse,
+      usage: null,
     });
   });
 });

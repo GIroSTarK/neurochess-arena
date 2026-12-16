@@ -3,7 +3,11 @@ import type { TokenUsage } from "@neurochess/contracts";
 import type { AiChessContext } from "../../src/providers/adapter.js";
 import { createOpenRouterAdapter } from "../../src/providers/openrouter.js";
 
-import { type AdapterContractFixture, PROVIDER_KEY } from "./adapter-contract.js";
+import {
+  type AdapterContractFixture,
+  type CompletionFinish,
+  PROVIDER_KEY,
+} from "./adapter-contract.js";
 
 export function openRouterModel(id = "anthropic/claude-sonnet-4") {
   return {
@@ -37,7 +41,13 @@ export function openRouterCatalog(
     links: { next },
   };
 }
-export function openRouterResponse(text = '{"move":"e7e5"}', usage?: TokenUsage | null) {
+export function openRouterResponse(
+  text: string | string[] = '{"move":"e7e5"}',
+  usage?: TokenUsage | null,
+  finish: CompletionFinish = "stop",
+) {
+  const content =
+    typeof text === "string" ? text : text.map((part) => ({ type: "text", text: part }));
   return {
     id: "gen-fixture",
     object: "chat.completion",
@@ -47,9 +57,11 @@ export function openRouterResponse(text = '{"move":"e7e5"}', usage?: TokenUsage 
     choices: [
       {
         index: 0,
-        finish_reason: "stop",
-        native_finish_reason: "end_turn",
-        message: { role: "assistant", content: text, refusal: null },
+        finish_reason: { stop: "stop", truncated: "length", refusal: "content_filter" }[finish],
+        native_finish_reason: { stop: "end_turn", truncated: "max_tokens", refusal: "refusal" }[
+          finish
+        ],
+        message: { role: "assistant", content, refusal: null },
       },
     ],
     ...(usage === undefined
@@ -97,8 +109,8 @@ export const openRouterFixture: AdapterContractFixture = {
           Response.json(openRouterCatalog(ids.slice(1), ids.length)),
         ]
       : [Response.json(openRouterCatalog(ids))],
-  completion: (text, usage) =>
-    Response.json(openRouterResponse(text, usage), { headers: { "x-request-id": PROVIDER_KEY } }),
+  completion: (...args) =>
+    Response.json(openRouterResponse(...args), { headers: { "x-request-id": PROVIDER_KEY } }),
   failure(scenario) {
     switch (scenario) {
       case "malformed_output":
@@ -110,8 +122,7 @@ export const openRouterFixture: AdapterContractFixture = {
           choices: [
             {
               ...response.choices[0],
-              finish_reason: "content_filter",
-              message: { role: "assistant", content: null, refusal: PROVIDER_KEY },
+              message: { role: "assistant", content: null, refusal: PROVIDER_KEY.padEnd(64_001) },
             },
           ],
         });

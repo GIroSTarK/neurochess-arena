@@ -21,7 +21,7 @@ import {
   unknownGoogleCapabilities,
 } from "./google-capabilities.js";
 import { googleRequest } from "./google-http.js";
-import { parseMoveOutput, sanitizeMoveOutput } from "./move-output.js";
+import { parseMoveOutput } from "./move-output.js";
 
 // Protobuf JSON can omit an empty repeated models field.
 const modelsSchema = z.strictObject({
@@ -34,7 +34,7 @@ const modelsSchema = z.strictObject({
 });
 const partSchema = z
   .object({
-    text: z.string().max(64_000).optional(),
+    text: z.string().optional(),
     thought: z.boolean().optional(),
     thoughtSignature: z.string().max(64_000).optional(),
     inlineData: z.never().optional(),
@@ -146,14 +146,11 @@ function extractMove(raw: unknown, input: MoveRequest, durationMs: number): Norm
       return failure(invalidResponse, usage);
   }
   if (candidate.content?.parts === undefined) return failure(invalidResponse, usage);
-  const text = candidate.content.parts
-    .flatMap((part) => (part.thought === true || part.text === undefined ? [] : [part.text]))
-    .join("");
-  const output = parseMoveOutput(text);
-  if (output === null) return failure({ code: "model_invalid", reason: "malformed_output" }, usage);
+  const text = candidate.content.parts.flatMap((part) =>
+    part.thought === true || part.text === undefined ? [] : [part.text],
+  );
   return {
-    ok: true,
-    output: sanitizeMoveOutput(output, input.apiKey),
+    ...parseMoveOutput(text, input.apiKey),
     usage,
     durationMs,
     billing,

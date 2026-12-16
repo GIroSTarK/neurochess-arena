@@ -1,5 +1,7 @@
+import { gameSnapshotSchema } from "@neurochess/contracts";
 import { describe, expect, it } from "vitest";
 
+import { control } from "./ai-turn-helpers.js";
 import { snapshot } from "./helpers.js";
 import { PROVIDER_KEY } from "./providers/adapter-contract.js";
 import { runProviderIntegrationContract } from "./providers/integration-contract.js";
@@ -51,6 +53,67 @@ runProviderIntegrationContract({
       provider_name: "Upstream",
       raw: PROVIDER_KEY,
     }),
+});
+
+it("counts both forms of truncated output and preserves the budget across a network pause", async () => {
+  const usage = { inputTokens: 0, outputTokens: 15, totalTokens: null };
+  const text = "x".repeat(64_001);
+  await withProviderApi(
+    openRouterFixture,
+    [
+      Response.json(openRouterCatalog()),
+      openRouterFixture.completion(text, usage, "truncated"),
+      openRouterFixture.completion([text.slice(0, 32_000), text.slice(32_000)], usage, "truncated"),
+      new TypeError("network"),
+      Response.json(openRouterCatalog()),
+      openRouterFixture.completion('{"move":"e2e5"}'),
+    ],
+    async ({ api, guest, http }) => {
+      const initial = await createControlledProviderGame(api, guest, openRouterFixture);
+      const response = await turn(api, guest, initial);
+      expect(response.statusCode, response.body).toBe(200);
+      const paused = gameSnapshotSchema.parse(response.json());
+      expect(paused).toMatchObject({ state: "paused", result: "*", moves: [] });
+      const truncated = {
+        outcome: "model_invalid",
+        error: { code: "model_invalid", reason: "truncated_output" },
+        usage,
+      };
+      expect((await records(api, guest, initial.gameId)).turns).toMatchObject([
+        {
+          invalidOutputCount: 2,
+          attempts: [
+            truncated,
+            truncated,
+            {
+              outcome: "provider_error",
+              error: { code: "provider_unavailable", reason: "network" },
+              usage: null,
+            },
+          ],
+        },
+      ]);
+      const resume = await post(
+        api,
+        guest,
+        `/games/${initial.gameId}/lifecycle`,
+        control(paused, "resume", initial.gameId),
+      );
+      expect(resume.statusCode, resume.body).toBe(200);
+      const result = await turn(api, guest, gameSnapshotSchema.parse(resume.json()));
+      expect(result.statusCode, result.body).toBe(200);
+      expect(gameSnapshotSchema.parse(result.json())).toMatchObject({
+        state: "completed",
+        terminationReason: "model_technical_loss",
+        result: "0-1",
+        moves: [],
+      });
+      const log = (await records(api, guest, initial.gameId)).turns[0]!;
+      expect(log.invalidOutputCount).toBe(3);
+      expect(log.attempts.at(-1)?.error).toEqual({ code: "model_invalid", reason: "illegal_move" });
+      expect(http.transport).toHaveBeenCalledTimes(6);
+    },
+  );
 });
 
 describe("openrouter provider-specific live capabilities", () => {

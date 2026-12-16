@@ -3,7 +3,11 @@ import type { TokenUsage } from "@neurochess/contracts";
 import type { AiChessContext } from "../../src/providers/adapter.js";
 import { createGoogleAdapter } from "../../src/providers/google.js";
 
-import { type AdapterContractFixture, PROVIDER_KEY } from "./adapter-contract.js";
+import {
+  type AdapterContractFixture,
+  type CompletionFinish,
+  PROVIDER_KEY,
+} from "./adapter-contract.js";
 
 export function googleModel(id = "gemini-2.5-flash") {
   return {
@@ -32,12 +36,19 @@ export function googleCatalog(ids = ["gemini-2.5-flash"], nextPageToken?: string
   };
 }
 
-export function googleResponse(text = '{"move":"e7e5"}', usage?: TokenUsage | null) {
+export function googleResponse(
+  text: string | string[] = '{"move":"e7e5"}',
+  usage?: TokenUsage | null,
+  finish: CompletionFinish = "stop",
+) {
   return {
     candidates: [
       {
-        content: { role: "model", parts: [{ text }] },
-        finishReason: "STOP",
+        content: {
+          role: "model",
+          parts: (typeof text === "string" ? [text] : text).map((part) => ({ text: part })),
+        },
+        finishReason: { stop: "STOP", truncated: "MAX_TOKENS", refusal: "SAFETY" }[finish],
         index: 0,
       },
     ],
@@ -106,8 +117,8 @@ export const googleFixture: AdapterContractFixture = {
           Response.json(googleCatalog(ids.slice(1))),
         ]
       : [Response.json(googleCatalog(ids))],
-  completion: (text, usage) =>
-    Response.json(googleResponse(text, usage), {
+  completion: (...args) =>
+    Response.json(googleResponse(...args), {
       headers: { "request-id": PROVIDER_KEY },
     }),
   failure(scenario) {

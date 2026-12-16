@@ -3,7 +3,11 @@ import type { TokenUsage } from "@neurochess/contracts";
 import type { AiChessContext } from "../../src/providers/adapter.js";
 import { createOpenAiAdapter } from "../../src/providers/openai.js";
 
-import { type AdapterContractFixture, PROVIDER_KEY } from "./adapter-contract.js";
+import {
+  type AdapterContractFixture,
+  type CompletionFinish,
+  PROVIDER_KEY,
+} from "./adapter-contract.js";
 
 export function openAiCatalog(ids = ["gpt-4.1", "gpt-6-astra"]) {
   return {
@@ -18,22 +22,37 @@ export function openAiCatalog(ids = ["gpt-4.1", "gpt-6-astra"]) {
   };
 }
 
-export function openAiResponse(text = '{"move":"e7e5"}', usage?: TokenUsage | null) {
+export function openAiResponse(
+  text: string | string[] = '{"move":"e7e5"}',
+  usage?: TokenUsage | null,
+  finish: CompletionFinish = "stop",
+) {
+  const status = finish === "stop" ? "completed" : "incomplete";
   return {
     id: "resp_fixture",
     object: "response",
     created_at: 1789776000,
-    status: "completed",
+    status,
     error: null,
-    incomplete_details: null,
+    incomplete_details:
+      finish === "stop"
+        ? null
+        : {
+            reason: finish === "truncated" ? "max_output_tokens" : "content_filter",
+          },
     model: "gpt-4.1-2025-04-14",
     output: [
       {
         id: "msg_fixture",
         type: "message",
-        status: "completed",
+        status,
         role: "assistant",
-        content: [{ type: "output_text", text, annotations: [], logprobs: [] }],
+        content: (typeof text === "string" ? [text] : text).map((part) => ({
+          type: "output_text",
+          text: part,
+          annotations: [],
+          logprobs: [],
+        })),
       },
     ],
     ...(usage === undefined
@@ -71,8 +90,8 @@ export const openAiFixture: AdapterContractFixture = {
   createAdapter: createOpenAiAdapter,
   credential: (request) => request.headers.get("authorization"),
   catalog: (ids) => [Response.json(openAiCatalog(ids))],
-  completion: (text, usage) =>
-    Response.json(openAiResponse(text, usage), { headers: { "x-request-id": PROVIDER_KEY } }),
+  completion: (...args) =>
+    Response.json(openAiResponse(...args), { headers: { "x-request-id": PROVIDER_KEY } }),
   failure(scenario) {
     const error = (status: number, code: string) =>
       Response.json(
@@ -90,7 +109,7 @@ export const openAiFixture: AdapterContractFixture = {
               type: "message",
               role: "assistant",
               status: "completed",
-              content: [{ type: "refusal", refusal: PROVIDER_KEY }],
+              content: [{ type: "refusal", refusal: PROVIDER_KEY.padEnd(64_001) }],
             },
           ],
         });

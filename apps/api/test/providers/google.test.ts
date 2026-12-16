@@ -324,7 +324,11 @@ describe("Google candidates and usage", () => {
             content: {
               role: "model",
               parts: [
-                { thought: true, text: PROVIDER_KEY, thoughtSignature: PROVIDER_KEY },
+                {
+                  thought: true,
+                  text: PROVIDER_KEY.padEnd(64_001),
+                  thoughtSignature: PROVIDER_KEY,
+                },
                 { thoughtSignature: PROVIDER_KEY },
                 { text: '{"move":', thought: false, partMetadata: { secret: PROVIDER_KEY } },
                 { text: '"e7e5"}' },

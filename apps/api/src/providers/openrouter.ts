@@ -15,7 +15,7 @@ import { z } from "zod";
 import type { AiProviderAdapter, MoveRequest } from "./adapter.js";
 import { normalizeBilling } from "./billing.js";
 import { effectiveParameters } from "./discovery.js";
-import { parseMoveOutput, sanitizeMoveOutput } from "./move-output.js";
+import { parseMoveOutput } from "./move-output.js";
 import {
   openRouterCapabilities,
   openRouterModelIdSchema,
@@ -39,11 +39,11 @@ const responseSchema = z.object({
           role: z.literal("assistant"),
           content: z
             .union([
-              z.string().max(64_000),
-              z.array(z.object({ type: z.literal("text"), text: z.string().max(64_000) })).max(128),
+              z.string(),
+              z.array(z.object({ type: z.literal("text"), text: z.string() })).max(128),
             ])
             .nullish(),
-          refusal: z.string().max(64_000).nullish(),
+          refusal: z.string().nullish(),
           tool_calls: z.array(z.unknown()).max(32).nullish(),
         }),
       }),
@@ -97,12 +97,9 @@ function extractMove(raw: unknown, input: MoveRequest, durationMs: number): Norm
   }
   const content = choice.message.content;
   if (content == null) return failure(invalidResponse, usage);
-  const text = typeof content === "string" ? content : content.map((part) => part.text).join("");
-  const output = parseMoveOutput(text);
-  if (output === null) return failure({ code: "model_invalid", reason: "malformed_output" }, usage);
+  const text = typeof content === "string" ? [content] : content.map((part) => part.text);
   return {
-    ok: true,
-    output: sanitizeMoveOutput(output, input.apiKey),
+    ...parseMoveOutput(text, input.apiKey),
     usage,
     durationMs,
     billing,

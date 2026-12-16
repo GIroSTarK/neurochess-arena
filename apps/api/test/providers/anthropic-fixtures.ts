@@ -3,7 +3,11 @@ import type { TokenUsage } from "@neurochess/contracts";
 import type { AiChessContext } from "../../src/providers/adapter.js";
 import { createAnthropicAdapter } from "../../src/providers/anthropic.js";
 
-import { type AdapterContractFixture, PROVIDER_KEY } from "./adapter-contract.js";
+import {
+  type AdapterContractFixture,
+  type CompletionFinish,
+  PROVIDER_KEY,
+} from "./adapter-contract.js";
 
 export function anthropicModel(id = "claude-sonnet-4-6") {
   return {
@@ -51,14 +55,22 @@ export function anthropicCatalog(ids = ["claude-sonnet-4-6"], hasMore = false) {
   };
 }
 
-export function anthropicResponse(text = '{"move":"e7e5"}', usage?: TokenUsage | null) {
+export function anthropicResponse(
+  text: string | string[] = '{"move":"e7e5"}',
+  usage?: TokenUsage | null,
+  finish: CompletionFinish = "stop",
+) {
   return {
     id: "msg_fixture",
     type: "message",
     role: "assistant",
     model: "claude-sonnet-4-6",
-    content: [{ type: "text", text, citations: [] }],
-    stop_reason: "end_turn",
+    content: (typeof text === "string" ? [text] : text).map((part) => ({
+      type: "text",
+      text: part,
+      citations: [],
+    })),
+    stop_reason: { stop: "end_turn", truncated: "max_tokens", refusal: "refusal" }[finish],
     stop_sequence: null,
     stop_details: null,
     ...(usage === undefined
@@ -111,8 +123,8 @@ export const anthropicFixture: AdapterContractFixture = {
           Response.json(anthropicCatalog(ids.slice(1))),
         ]
       : [Response.json(anthropicCatalog(ids))],
-  completion: (text, usage) =>
-    Response.json(anthropicResponse(text, usage), {
+  completion: (...args) =>
+    Response.json(anthropicResponse(...args), {
       headers: { "request-id": PROVIDER_KEY },
     }),
   failure(scenario) {

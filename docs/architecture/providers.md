@@ -46,6 +46,8 @@ The [OpenAI adapter](../reference/providers.md#openai-adapter) uses stateless Re
 | `provider_timeout`     | Request timed out.                                                                                                                         |
 | `provider_unavailable` | Network or upstream failure, malformed envelope or headline usage, unsupported model, or cancellation.                                     |
 
+Adapters validate the envelope and headline usage before classifying the finish reason. Explicit truncation and refusal count as invalid model output regardless of text length or block boundaries. For normal completions, the shared parser limits all visible text combined to 64,000 UTF-16 code units before parsing move JSON. Exceeding this limit returns `provider_unavailable/invalid_response` and pauses play. All three outcomes retain validated usage. The 4 MiB transport limit applies first, before any envelope or usage can be trusted.
+
 The [game executor](games.md#ai-failure-policy-and-invocation-records) selects a move, retry, pause or technical loss under the [product failure policy](../product.md#failure-policy). The [game HTTP contract](../reference/http-api.md#shared-game-routes) separately defines authorization errors and command conflicts.
 
 ## Telemetry and cost

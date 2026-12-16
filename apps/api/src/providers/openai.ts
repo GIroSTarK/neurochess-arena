@@ -13,7 +13,7 @@ import { z } from "zod";
 import type { AiProviderAdapter, MoveRequest } from "./adapter.js";
 import { normalizeBilling } from "./billing.js";
 import { effectiveParameters } from "./discovery.js";
-import { parseMoveOutput, sanitizeMoveOutput } from "./move-output.js";
+import { parseMoveOutput } from "./move-output.js";
 import { openAiCapabilities } from "./openai-capabilities.js";
 import { openAiFailure, openAiRequest } from "./openai-http.js";
 
@@ -51,8 +51,8 @@ const responseSchema = z.object({
           content: z
             .array(
               z.discriminatedUnion("type", [
-                z.object({ type: z.literal("output_text"), text: z.string().max(64_000) }),
-                z.object({ type: z.literal("refusal"), refusal: z.string().max(64_000) }),
+                z.object({ type: z.literal("output_text"), text: z.string() }),
+                z.object({ type: z.literal("refusal"), refusal: z.string() }),
               ]),
             )
             .max(64),
@@ -127,11 +127,8 @@ function extractMove(raw: unknown, input: MoveRequest, durationMs: number): Norm
       text.push(content.text);
     }
   }
-  const output = parseMoveOutput(text.join(""));
-  if (output === null) return failure({ code: "model_invalid", reason: "malformed_output" }, usage);
   return {
-    ok: true,
-    output: sanitizeMoveOutput(output, input.apiKey),
+    ...parseMoveOutput(text, input.apiKey),
     usage,
     durationMs,
     billing,
