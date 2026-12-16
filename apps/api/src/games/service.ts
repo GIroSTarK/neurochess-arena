@@ -35,7 +35,7 @@ import { type AiAdapters, createAiTurnExecutor } from "./ai-turn.js";
 import { requireNoAiReservation } from "./ai-turn-reservation.js";
 import { authorizeGameControl, authorizeHumanSeat } from "./authorization.js";
 import { persistCommand, positionOf, transportSnapshot } from "./command-persistence.js";
-import { prepareGameCommand } from "./command-preparation.js";
+import { lockGameCommand, prepareGameCommand } from "./command-preparation.js";
 import { participantsFor } from "./configuration.js";
 import {
   CONTROLLER_LEASE_MS,
@@ -324,8 +324,8 @@ export function createGameService(
       ...(options.operations ? { operations: options.operations } : {}),
       repository,
       adapters,
-      prepareCommand: (tx, principal, command) =>
-        prepareGameCommand(tx, principal, command, { sandboxEnabled, allowRoomCommands: false }),
+      lockCommand: (tx, principal, command) =>
+        lockGameCommand(tx, principal, command, { sandboxEnabled, allowRoomCommands: false }),
       useCredential,
     }),
     lifecycle: mutate,

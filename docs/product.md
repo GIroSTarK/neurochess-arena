@@ -132,7 +132,9 @@ Clear-history must serialize with room completion by either player, not just the
 
 Accounts explicitly choose a saved credential for each AI seat or use a session-only key. A saved reference grants no account, game, seat, or controller authority and is never automatically selected by provider. Saving a key never bypasses [explicit recovery](#recovery-by-mode) or enables background play.
 
-Revoking or clearing a saved credential prevents future authorized provider dispatches, including discovery pagination and invalid-output retries. An already-dispatched result may complete if its account session, game revision, and controller remain authorized. Revocation cannot undo an upstream request or its charge. Missing, revoked, undecryptable, or provider-rejected credentials cause a recoverable provider-auth failure. Invalid output already received still counts under the [failure policy](#failure-policy). Stop, session revocation, and controller loss retain their existing outcome fences.
+Revoking or clearing a saved credential prevents future authorized provider dispatches, including discovery pagination and invalid-output retries. A new save under the same ID cannot replace the credential selected for a reserved AI turn, even if the key text is identical. A missing or replaced record pauses the game at the next dispatch and requires explicit continuation.
+
+An already-dispatched result may complete if its account session, game revision, and controller remain authorized. Revocation cannot undo an upstream request or its charge. Missing, revoked, undecryptable, or provider-rejected credentials cause a recoverable provider-auth failure. Invalid output already received still counts under the [failure policy](#failure-policy). Stop, session revocation, and controller loss retain their existing outcome fences.
 
 ## Game modes
 

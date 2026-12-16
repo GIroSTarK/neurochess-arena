@@ -5,6 +5,7 @@ import type { ChessGame } from "@neurochess/chess";
 import type {
   AiControlledTurnCommand,
   AiProvider,
+  ChessColor,
   GameCommandIdentity,
 } from "@neurochess/contracts";
 import type { AiExecutionTransaction, StoredAiTurnReservation } from "@neurochess/database";
@@ -13,36 +14,37 @@ import type { Principal } from "../identity/principal.js";
 import type { AiProviderAdapter } from "../providers/adapter.js";
 
 import { authorizeGameControl } from "./authorization.js";
-import type { CommandPreparationTransaction, PreparedGameCommand } from "./command-preparation.js";
+import type { CommandPreparationTransaction } from "./command-preparation.js";
 import { requireController } from "./controller-presence.js";
 import { AiTurnError, GameConflictError, GameIntegrityError, GameRequestError } from "./errors.js";
+import { type AuthorizedGame, restorePosition } from "./restoration.js";
 
 export type AiAdapters = Readonly<Partial<Record<AiProvider, AiProviderAdapter>>>;
-export type PrepareAiCommand = (
+export type LockAiCommand = (
   tx: CommandPreparationTransaction,
   principal: Principal,
   command: GameCommandIdentity,
-) => Promise<PreparedGameCommand>;
+) => Promise<AuthorizedGame>;
 
 type AiExecutionRecheckTransaction = CommandPreparationTransaction &
   Pick<AiExecutionTransaction, "getAiController" | "getAiTurnReservation">;
 
 function requireAiSeat(
   principal: Principal,
-  restored: Omit<PreparedGameCommand, "game">,
+  { stored, configuration, participants }: AuthorizedGame,
+  color: ChessColor,
   step = false,
 ) {
-  const { stored, snapshot: persistedSnapshot, configuration, participants } = restored;
   authorizeGameControl(principal, stored);
   if (stored.state !== (step ? "paused" : "active")) {
     throw new GameRequestError("INVALID_GAME_STATE");
   }
-  const seat = configuration?.seats[persistedSnapshot.turn];
-  const participant = participants.find((entry) => entry.color === persistedSnapshot.turn);
+  const seat = configuration?.seats[color];
+  const participant = participants.find((entry) => entry.color === color);
   if (stored.isSandbox || seat?.type !== "ai" || participant?.seatType !== "ai") {
     throw new GameRequestError("FORBIDDEN");
   }
-  return { seat, participantId: participant.id, color: persistedSnapshot.turn };
+  return { seat, participantId: participant.id, color };
 }
 
 function prepareExecutionGame(restoredGame: ChessGame, step = false): ChessGame {
@@ -65,14 +67,15 @@ export async function reserveAiExecution(
   principal: Principal,
   command: AiControlledTurnCommand,
   options: {
-    readonly prepareCommand: PrepareAiCommand;
+    readonly lockCommand: LockAiCommand;
     readonly adapters: AiAdapters;
     readonly signal: AbortSignal;
   },
 ) {
-  const restored = await options.prepareCommand(tx, principal, command);
+  const authorized = await options.lockCommand(tx, principal, command);
+  const restored = await restorePosition(tx, authorized);
   const { snapshot: persistedSnapshot } = restored;
-  const selected = requireAiSeat(principal, restored, command.step);
+  const selected = requireAiSeat(principal, authorized, persistedSnapshot.turn, command.step);
   const executionGame = prepareExecutionGame(restored.game, command.step);
   await requireController(tx, command.gameId, command.controllerId);
   requireNoAiReservation(await tx.getAiTurnReservation(command.gameId));
@@ -111,6 +114,7 @@ export async function reserveAiExecution(
   const executionSnapshot = executionGame.snapshot();
   return {
     selected,
+    configuration: authorized.configuration,
     adapter,
     reservationId,
     invocation,
@@ -131,12 +135,20 @@ export async function recheckAiExecution(
   principal: Principal,
   command: AiControlledTurnCommand,
   reserved: ReservedAiExecution,
-  prepareCommand: PrepareAiCommand,
+  lockCommand: LockAiCommand,
 ) {
-  const restored = await prepareCommand(tx, principal, command);
-  const { stored, snapshot: persistedSnapshot } = restored;
-  const selected = requireAiSeat(principal, restored, command.step);
-  const executionGame = prepareExecutionGame(restored.game, command.step);
+  const authorized = await lockCommand(tx, principal, command);
+  const { stored } = authorized;
+  const selected = requireAiSeat(principal, authorized, reserved.selected.color, command.step);
+  // Only the engine at reservation determines the turn. These projections fence that context.
+  if (
+    stored.fen !== reserved.context.fen ||
+    stored.pgn !== reserved.context.pgn ||
+    stored.result !== "*" ||
+    stored.terminationReason !== null
+  ) {
+    throw new GameIntegrityError();
+  }
   const leaseExpiry = await requireController(tx, command.gameId, command.controllerId);
   const pending = await tx.getAiTurnReservation(command.gameId);
   if (
@@ -144,11 +156,26 @@ export async function recheckAiExecution(
     pending.state !== "in_flight" ||
     pending.commandId !== command.commandId ||
     pending.expectedVersion !== command.expectedVersion ||
-    !isDeepStrictEqual(selected, reserved.selected)
+    selected.participantId !== reserved.selected.participantId ||
+    !isDeepStrictEqual(authorized.configuration, reserved.configuration)
   ) {
-    throw new GameConflictError(persistedSnapshot);
+    throw new GameConflictError((await restorePosition(tx, authorized)).snapshot);
   }
-  return { stored, persistedSnapshot, executionGame, leaseExpiry };
+  return { authorized, leaseExpiry };
 }
 
-export type RecheckedAiExecution = Awaited<ReturnType<typeof recheckAiExecution>>;
+export async function restoreAiExecution(
+  tx: Pick<CommandPreparationTransaction, "getMoves">,
+  { authorized, leaseExpiry }: Awaited<ReturnType<typeof recheckAiExecution>>,
+  step = false,
+) {
+  const { game, snapshot } = await restorePosition(tx, authorized);
+  return {
+    stored: authorized.stored,
+    persistedSnapshot: snapshot,
+    executionGame: prepareExecutionGame(game, step),
+    leaseExpiry,
+  };
+}
+
+export type RecheckedAiExecution = Awaited<ReturnType<typeof restoreAiExecution>>;

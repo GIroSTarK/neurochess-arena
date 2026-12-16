@@ -5,10 +5,11 @@ import {
   type GameSnapshot,
   type NormalizedMoveResponse,
 } from "@neurochess/contracts";
-import type { AiExecutionTransaction, GameRepository, GameTransaction } from "@neurochess/database";
+import type { GameRepository, GameTransaction } from "@neurochess/database";
 
 import {
   credentialFailure,
+  pinTurnCredential,
   type ProviderCredentialAccess,
   type ProviderOperationAccess,
 } from "../credentials/provider-access.js";
@@ -25,12 +26,12 @@ import { type AiAttemptState, commitAiAttempt } from "./ai-turn-outcome.js";
 import { recoverAiExecution } from "./ai-turn-recovery.js";
 import {
   type AiAdapters,
-  type PrepareAiCommand,
+  type LockAiCommand,
   recheckAiExecution,
   reserveAiExecution,
+  restoreAiExecution,
 } from "./ai-turn-reservation.js";
 import { persistCommand } from "./command-persistence.js";
-import type { CommandPreparationTransaction } from "./command-preparation.js";
 import { requireAiWriteAuthority } from "./controller-presence.js";
 import { AiTurnError, GameIntegrityError, GameRequestError } from "./errors.js";
 export { AiTurnError } from "./errors.js";
@@ -42,9 +43,9 @@ export function createAiTurnExecutor(options: {
   readonly repository: Pick<GameRepository, "write">;
   readonly adapters: AiAdapters;
   readonly useCredential: ProviderCredentialAccess;
-  readonly prepareCommand: PrepareAiCommand;
+  readonly lockCommand: LockAiCommand;
 }) {
-  const { repository, prepareCommand } = options;
+  const { repository, lockCommand } = options;
   const adapters = { ...options.adapters };
 
   return async (
@@ -67,17 +68,26 @@ export function createAiTurnExecutor(options: {
         await requireAiWriteAuthority(tx, principal, command);
         return result;
       });
-    const reserved = await writePreparation((tx) =>
-      reserveAiExecution(tx, principal, command, {
-        prepareCommand,
+    const { reserved, credential } = await writePreparation(async (tx) => {
+      const reserved = await reserveAiExecution(tx, principal, command, {
+        lockCommand,
         adapters,
         signal: access.signal,
-      }),
-    );
-    const recheck = (
-      tx: CommandPreparationTransaction &
-        Pick<AiExecutionTransaction, "getAiController" | "getAiTurnReservation">,
-    ) => recheckAiExecution(tx, principal, command, reserved, prepareCommand);
+      });
+      const credential = await pinTurnCredential(
+        tx,
+        principal,
+        reserved.selected.seat.provider,
+        access,
+      );
+      return { reserved, credential };
+    });
+    const recheck = (tx: GameTransaction) =>
+      recheckAiExecution(tx, principal, command, reserved, lockCommand);
+    const authorization = {
+      lock: recheck,
+      checkValidity: (tx: GameTransaction) => requireAiWriteAuthority(tx, principal, command),
+    };
 
     let attemptState: AiAttemptState = { kind: "none" };
     try {
@@ -88,8 +98,8 @@ export function createAiTurnExecutor(options: {
         (await options.useCredential(
           principal,
           reserved.selected.seat.provider,
-          access,
-          recheck,
+          credential,
+          authorization,
           (resolved) =>
             discoverModels(
               reserved.adapter,
@@ -110,7 +120,11 @@ export function createAiTurnExecutor(options: {
         : {};
       if (parameters === null) {
         await writePreparation(async (tx) => {
-          const { stored, executionGame } = await recheck(tx);
+          const { stored, executionGame } = await restoreAiExecution(
+            tx,
+            await recheck(tx),
+            command.step,
+          );
           const paused = executionGame.pause();
           if (!paused.ok) throw new GameIntegrityError();
           await persistCommand(
@@ -154,8 +168,8 @@ export function createAiTurnExecutor(options: {
           : ((await options.useCredential(
               principal,
               reserved.selected.seat.provider,
-              access,
-              recheck,
+              credential,
+              authorization,
               (resolved) =>
                 invokeMove(
                   reserved.adapter,
@@ -184,7 +198,7 @@ export function createAiTurnExecutor(options: {
         catalogMs = null;
         const received = attemptState;
         const outcome = await repository.write(async (tx) => {
-          const execution = await recheck(tx);
+          const execution = await restoreAiExecution(tx, await recheck(tx), command.step);
           const result = await commitAiAttempt(tx, {
             execution,
             command,
@@ -206,8 +220,9 @@ export function createAiTurnExecutor(options: {
         // The committed response cannot finalize an attempt prepared for the next dispatch.
         attemptState = { kind: "none" };
         const next = await writePreparation(async (tx) => {
-          const { stored, executionGame } = await recheck(tx);
+          const checked = await recheck(tx);
           if (access.signal.aborted) {
+            const { stored, executionGame } = await restoreAiExecution(tx, checked, command.step);
             const paused = executionGame.pause();
             if (!paused.ok) throw new GameIntegrityError();
             return {

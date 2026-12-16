@@ -89,3 +89,15 @@ Each row summarizes individual lock acquisitions in milliseconds. Game is the ga
 | 220 | heartbeat     | game  |  20 | 0.606 / 0.843 |             — | 199.191 / 211.710 |
 | 220 | room analysis | rooms |  20 | 6.356 / 7.220 | 5.373 / 5.744 | 269.161 / 310.518 |
 | 220 | room analysis | game  |  20 | 0.741 / 1.119 |             — | 266.309 / 308.319 |
+
+## AI dispatch comparison
+
+On 2026-12-16 the same runner and environment measured `c9a8d4f` and the BE-02.04 / BE-04.01 changes on separate fresh test services. The figures below cover 20 AI turns per window, in milliseconds. Wall and game-row lock hold show median / p95. Each window includes 140 lock acquisitions. CPU is the mean process time per turn.
+
+| Completed plies |       Wall before |      Wall after | CPU before | CPU after |     Hold before |    Hold after |
+| --------------: | ----------------: | --------------: | ---------: | --------: | --------------: | ------------: |
+|            0–19 |   124.20 / 177.06 |  95.15 / 111.74 |      92.95 |     53.10 |   13.08 / 24.78 |  5.43 / 23.18 |
+|           80–99 |   736.06 / 800.20 | 266.39 / 319.02 |     682.90 |    218.75 | 100.05 / 121.64 | 4.99 / 121.91 |
+|         200–219 | 1382.85 / 1483.39 | 473.61 / 502.56 |    1322.70 |    424.30 | 194.37 / 214.12 | 4.96 / 219.71 |
+
+Each turn still made one scripted discovery and one inference across nine transactions. History reads fell from seven to two and SQL calls from 113 to 112. Five intermediate checks no longer replay moves. The two full restorations still hold the game lock, and p95 hold time rose slightly in the two longer windows. This guest workload excludes saved-key decryption and provider network latency.

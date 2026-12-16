@@ -422,9 +422,144 @@ describe("saved credentials in authorized provider operations", () => {
     },
   );
 
-  it.each(["discovery", "invalid", "valid"] as const)(
-    "rechecks revocation after %s while allowing already-dispatched results",
-    async (stage) => {
+  it.each(["lease", "credential"] as const)(
+    "blocks another turn catalog page when the %s changes before dispatch",
+    async (change) => {
+      const pages = anthropicFixture.catalog([anthropicFixture.modelId, "future-text-model"]);
+      const entered = Promise.withResolvers<void>();
+      const release = Promise.withResolvers<void>();
+      const http = mockHttp([
+        async () => {
+          entered.resolve();
+          await release.promise;
+          return pages[0] as Response;
+        },
+        ...pages.slice(1),
+      ]);
+      let expireDuringLookup: string | undefined;
+      const api = await harness.createAuthenticatedApi({
+        aiAdapters: { anthropic: anthropicFixture.createAdapter(http.transport) },
+        repository: (repository) => ({
+          ...repository,
+          write: (action) =>
+            repository.write((tx) =>
+              action({
+                ...tx,
+                async getProviderCredential(...args) {
+                  const record = await tx.getProviderCredential(...args);
+                  if (expireDuringLookup) {
+                    await tx.setAiController(expireDuringLookup, expireDuringLookup, 0);
+                  }
+                  return record;
+                },
+              }),
+            ),
+        }),
+      });
+      const account = await harness.account(api);
+      const credentialId = await save(api, account, "anthropic");
+      const snapshot = await createControlledGame(api, account.cookie, anthropicFixture);
+      const pending = harness.post(api, account.cookie, `/games/${snapshot.gameId}/ai-turn`, {
+        ...turnCommand(snapshot, snapshot.gameId),
+        credentialId,
+      });
+      await entered.promise;
+      try {
+        if (change === "lease") {
+          expireDuringLookup = snapshot.gameId;
+        } else {
+          const revoked = await harness.postAsAccount(api, account, "/credentials/revoke", {
+            credentialId,
+          });
+          expect(revoked.statusCode).toBe(200);
+          await save(api, account, "anthropic", { credentialId });
+        }
+      } finally {
+        release.resolve();
+      }
+      const result = await pending;
+      expect(http.requests).toHaveLength(1);
+      if (change === "lease") {
+        expect(result.statusCode).toBe(409);
+        expect(result.json()).toMatchObject({ code: "AI_CONTROLLER_LOST" });
+      } else {
+        expect(result.json()).toMatchObject({ state: "paused", moves: [] });
+        expect((await invocations(api, account.cookie, snapshot.gameId)).turns[0]).toMatchObject({
+          attempts: [{ outcome: "provider_error", error: { code: "provider_auth" } }],
+        });
+      }
+    },
+  );
+
+  it.each(["missing", "saved"] as const)(
+    "does not adopt a late save between reservation and the first catalog request (initially %s)",
+    async (initial) => {
+      const reserved = Promise.withResolvers<void>();
+      const release = Promise.withResolvers<void>();
+      const http = mockHttp(openAiFixture.catalog([openAiFixture.modelId]));
+      const api = await harness.createAuthenticatedApi({
+        aiAdapters: { openai: openAiFixture.createAdapter(http.transport) },
+        repository: (repository) => ({
+          ...repository,
+          async write(action) {
+            const written = { reservation: false };
+            const result = await repository.write((tx) =>
+              action({
+                ...tx,
+                async reserveAiTurn(reservation) {
+                  await tx.reserveAiTurn(reservation);
+                  written.reservation = true;
+                },
+              }),
+            );
+            if (written.reservation) {
+              reserved.resolve();
+              await release.promise;
+            }
+            return result;
+          },
+        }),
+      });
+      const otherApi = await harness.createAuthenticatedApi();
+      const account = await harness.account(api);
+      const credentialId =
+        initial === "missing" ? randomUUID() : await save(api, account, "openai");
+      const snapshot = await createControlledGame(api, account.cookie);
+      const pending = harness.post(api, account.cookie, `/games/${snapshot.gameId}/ai-turn`, {
+        ...turnCommand(snapshot, snapshot.gameId),
+        credentialId,
+      });
+      await reserved.promise;
+      try {
+        if (initial === "saved") {
+          const cleared = await harness.postAsAccount(otherApi, account, "/credentials/clear", {
+            confirm: true,
+          });
+          expect(cleared.statusCode).toBe(200);
+        }
+        await save(otherApi, account, "openai", { credentialId });
+      } finally {
+        release.resolve();
+      }
+      expect((await pending).json()).toMatchObject({ state: "paused", moves: [] });
+      expect(http.requests).toHaveLength(0);
+      expect((await invocations(api, account.cookie, snapshot.gameId)).turns[0]).toMatchObject({
+        invalidOutputCount: 0,
+        attempts: [{ outcome: "provider_error", error: { code: "provider_auth" }, usage: null }],
+      });
+    },
+  );
+
+  it.each([
+    { stage: "discovery", replacement: "none" },
+    { stage: "invalid", replacement: "none" },
+    { stage: "valid", replacement: "none" },
+    { stage: "discovery", replacement: "late save" },
+    { stage: "invalid", replacement: "different key" },
+    { stage: "valid", replacement: "different key" },
+  ] as const)(
+    "rechecks revocation after $stage while allowing dispatched results (replacement: $replacement)",
+    async ({ stage, replacement }) => {
       const entered = Promise.withResolvers<void>();
       const release = Promise.withResolvers<void>();
       const fixture = openAiFixture;
@@ -435,9 +570,19 @@ describe("saved credentials in authorized provider operations", () => {
         if (stage === "discovery") return catalog as Response;
         return fixture.completion(JSON.stringify({ move: stage === "invalid" ? "e2e5" : "e2e4" }));
       };
-      const http = mockHttp(stage === "discovery" ? [gated] : [catalog, gated]);
+      const http = mockHttp([
+        ...(stage === "discovery" ? [gated] : [catalog, gated]),
+        ...fixture.catalog([fixture.modelId]),
+        fixture.completion(JSON.stringify({ move: "e2e4" })),
+      ]);
+      const cipher = createCredentialCipher({
+        keyId: "integration-fixture",
+        key: Buffer.alloc(32, 7).toString("base64"),
+      });
+      const decrypt = vi.spyOn(cipher, "decrypt");
       const api = await harness.createAuthenticatedApi({
         aiAdapters: { openai: fixture.createAdapter(http.transport) },
+        credentialCipher: cipher,
       });
       const otherApi = await harness.createAuthenticatedApi();
       const account = await harness.account(api);
@@ -458,6 +603,12 @@ describe("saved credentials in authorized provider operations", () => {
           (await harness.postAsAccount(otherApi, account, "/credentials/revoke", { credentialId }))
             .statusCode,
         ).toBe(200);
+        if (replacement !== "none") {
+          await save(otherApi, account, "openai", {
+            credentialId,
+            apiKey: replacement === "late save" ? PROVIDER_KEY : "replacement-key",
+          });
+        }
       } finally {
         release.resolve();
       }
@@ -471,11 +622,24 @@ describe("saved credentials in authorized provider operations", () => {
       expect(current.moves).toHaveLength(stage === "valid" ? 1 : 0);
       const records = await invocations(api, account.cookie, snapshot.gameId);
       expect(records.turns[0]?.invalidOutputCount).toBe(stage === "invalid" ? 1 : 0);
-      expect(records.turns[0]?.attempts.at(-1)?.outcome).toBe(
-        stage === "valid" ? "accepted" : "provider_error",
+      expect(records.turns[0]?.attempts.at(-1)).toMatchObject(
+        stage === "valid"
+          ? { outcome: "accepted" }
+          : { outcome: "provider_error", error: { code: "provider_auth" }, usage: null },
       );
       expect(http.requests).toHaveLength(stage === "discovery" ? 1 : 2);
-      if (stage === "valid") {
+      expect(decrypt).toHaveBeenCalledTimes(stage === "discovery" ? 1 : 2);
+      if (stage === "invalid" && replacement === "different key") {
+        const step = await harness.post(api, account.cookie, `/games/${snapshot.gameId}/ai-turn`, {
+          ...turnCommand(current, current.gameId),
+          step: true,
+          credentialId,
+        });
+        expect(step.json()).toMatchObject({ state: "paused", moves: [{ uci: "e2e4" }] });
+        expect(http.requests).toHaveLength(4);
+        expect(fixture.credential(http.requests.at(-1)!)).toBe("Bearer replacement-key");
+      }
+      if (stage === "valid" && replacement === "none") {
         const next = await harness.post(api, account.cookie, `/games/${snapshot.gameId}/ai-turn`, {
           ...turnCommand(current, current.gameId),
           credentialId,

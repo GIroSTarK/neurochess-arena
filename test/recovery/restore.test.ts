@@ -20,7 +20,7 @@ import { createAccountAuth } from "../../apps/api/src/auth/service.js";
 import { createCredentialCipher } from "../../apps/api/src/credentials/crypto.js";
 import { createProviderCredentialAccess } from "../../apps/api/src/credentials/provider-access.js";
 import { createGameService } from "../../apps/api/src/games/service.js";
-import { requireActivePrincipal } from "../../apps/api/src/identity/validity.js";
+import { lockPrincipal, requireActivePrincipal } from "../../apps/api/src/identity/validity.js";
 import { authEnvironment } from "../../apps/api/test/account-game-helpers.js";
 import { control, output } from "../../apps/api/test/ai-turn-helpers.js";
 import { createScriptedAdapter } from "../../apps/api/test/providers/scripted-adapter.js";
@@ -278,7 +278,12 @@ it("recovers a private populated database and separate secrets, then reconciles 
         fixture.owner.principal,
         "openai",
         { credentialId: fixture.credentialId, signal: new AbortController().signal },
-        (tx) => requireActivePrincipal(tx, fixture.owner.principal),
+        {
+          async lock(tx) {
+            expect(await lockPrincipal(tx, fixture.owner.principal)).toBe(true);
+          },
+          checkValidity: (tx) => requireActivePrincipal(tx, fixture.owner.principal),
+        },
         async (input) => input.apiKey === fixture.providerKey,
       );
       expect(used).toBe(testCipher === recoveredCipher ? true : null);

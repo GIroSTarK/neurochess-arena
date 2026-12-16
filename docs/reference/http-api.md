@@ -177,7 +177,7 @@ Generate a fresh UUID `credentialId` for each new save. While the row exists, sa
 
 If the response is lost, list metadata and reconcile that ID before offering another explicit save. A missing ID cannot rule out a late commit. Reuse the original ID only for an explicit retry of that save until a list or response settles it. Never automatically retry or generate another ID while the outcome is uncertain.
 
-Saves, revokes and clears serialize per account. Revoke and clear delete rows without reserving their IDs, so a later save can insert a new row even under a previously revoked ID. Repeating revoke or clear succeeds. Absent and foreign revoke IDs are indistinguishable and never delete another account's record.
+Saves, revokes and clears serialize per account. Revoke and clear delete rows without reserving their IDs, so a later save can insert a new row even under a previously revoked ID. An AI turn already reserved against the previous record reports `provider_auth` on its next dispatch under the [revocation policy](../product.md#saved-credential-use-and-revocation). Repeating revoke or clear succeeds. Absent and foreign revoke IDs are indistinguishable and never delete another account's record.
 
 Distinct IDs may save identical keys or labels. No plaintext fingerprint is stored. Each account can save 100 credentials, with `409 CREDENTIAL_LIMIT_REACHED` beyond that limit. Lists are complete within that bound, newest first with ID as a stable tiebreaker.
 

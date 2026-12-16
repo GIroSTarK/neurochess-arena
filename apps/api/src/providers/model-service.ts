@@ -10,7 +10,7 @@ import {
 import type { AiAdapters } from "../games/ai-turn.js";
 import { GameRequestError } from "../games/errors.js";
 import type { Principal } from "../identity/principal.js";
-import { lockPrincipal } from "../identity/validity.js";
+import { lockPrincipal, requireActivePrincipal } from "../identity/validity.js";
 import type { Operations } from "../monitoring/operations.js";
 
 import { discoverModels } from "./discovery.js";
@@ -37,7 +37,11 @@ export function createProviderModelService(
     const authorize = async (tx: IdentityTransaction) => {
       if (!(await lockPrincipal(tx, principal))) throw new GameRequestError("UNAUTHORIZED");
     };
-    const result = await useCredential(principal, provider, access, authorize, (resolved) =>
+    const authorization = {
+      lock: authorize,
+      checkValidity: (tx: IdentityTransaction) => requireActivePrincipal(tx, principal),
+    };
+    const result = await useCredential(principal, provider, access, authorization, (resolved) =>
       discoverModels(
         adapter?.provider === provider ? adapter : undefined,
         resolved,

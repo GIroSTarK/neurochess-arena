@@ -70,7 +70,9 @@ The [credential envelope ADR](../decisions/0014-encrypted-provider-credentials.m
 
 The composite `(user_id, id)` primary key scopes credential IDs to an account. Always include both columns in credential lookups and mutations. Management never decrypts. See the [credential API](../reference/http-api.md#saved-credential-api) for save limits, conflict handling and metadata.
 
-Under [ADR-0015](../decisions/0015-saved-credential-dispatch-and-revocation.md), the resolver reads an owner/provider/ID-scoped envelope after account, profile and applicable game, seat and controller authorization. It rechecks the session and decrypts inside that short transaction. Plaintext is scoped to discovery or one inference attempt. Every upstream request, including each discovery page, rechecks authorization and envelope availability before dispatch outside the transaction. Already-dispatched results must still pass the session, revision, reservation and controller checks. See the [revocation policy](../product.md#saved-credential-use-and-revocation).
+Under [ADR-0015](../decisions/0015-saved-credential-dispatch-and-revocation.md), the resolver reads an owner/provider/ID-scoped envelope after account, profile and applicable game, seat and controller authorization. The AI reservation transaction pins the encrypted envelope or its absence in request memory only. Each save uses a fresh nonce, so a late save under the same ID cannot authorize discovery, inference or an automatic retry for that command.
+
+Discovery and each inference attempt independently resolve the envelope, recheck the session and decrypt in a short transaction. Plaintext is scoped to that operation. Every upstream request, including each discovery page, rechecks authorization and envelope equality before dispatch outside the transaction. Already-dispatched results must still pass the session, revision, reservation and controller checks. See the [revocation policy](../product.md#saved-credential-use-and-revocation).
 
 All request logging and exception reporting must redact credential fields, authorization headers, cookies, URLs with tokens, and provider secrets.
 
