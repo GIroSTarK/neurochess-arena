@@ -163,7 +163,10 @@ describe("credential settings", () => {
       "GET /api/auth/get-session": () => jsonResponse(session),
       "GET /profile": () => jsonResponse(profile),
       "GET /credentials": () => jsonResponse({ credentials: [] }),
-      "POST /credentials": () => jsonResponse(saved, 201),
+      "POST /credentials": (init) => {
+        const { credentialId } = JSON.parse(requestBody(init)) as typeof saved;
+        return jsonResponse({ ...saved, credentialId }, 201);
+      },
     });
     vi.stubGlobal("fetch", http.fetch);
     renderApp(
@@ -240,7 +243,15 @@ describe("credential settings", () => {
         ids.push(body.credentialId);
         return ids.length === 1
           ? pending.promise
-          : jsonResponse({ ...saved, credentialId: body.credentialId }, 201);
+          : jsonResponse(
+              {
+                ...saved,
+                credentialId: body.credentialId,
+                label: body.label,
+                provider: body.provider,
+              },
+              201,
+            );
       },
     });
     vi.stubGlobal("fetch", http.fetch);

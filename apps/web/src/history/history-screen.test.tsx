@@ -31,6 +31,7 @@ const entry = {
   terminationReason: "aborted",
 };
 const cursor = entry.finishedAt + "_" + GAME_ID;
+const olderEntry = { ...entry, gameId: OTHER_GAME_ID, finishedAt: "2026-09-01T12:00:00.000001Z" };
 const nextPath = "/games/history?" + new URLSearchParams({ limit: "20", cursor }).toString();
 afterEach(() => {
   sessionStorage.clear();
@@ -120,9 +121,7 @@ describe("private history presentation", () => {
     await userEvent.click(screen.getByRole("link", { name: "History" }));
     await vi.waitFor(() => expect(router.state.navigation.state).toBe("idle"));
     await act(async () => {
-      pending.resolve(
-        jsonResponse({ games: [{ ...entry, gameId: OTHER_GAME_ID }], nextCursor: null }),
-      );
+      pending.resolve(jsonResponse({ games: [olderEntry], nextCursor: null }));
     });
     expect(screen.getByText("Page 1, 1 game")).toBeVisible();
     expect(screen.getByRole("link", { name: /Open replay/ })).toHaveAttribute(
@@ -155,9 +154,7 @@ describe("private history presentation", () => {
     const refresh = screen.getByRole("button", { name: "Refresh history" });
     refresh.focus();
     await act(async () => {
-      pending.resolve(
-        jsonResponse({ games: [{ ...entry, gameId: OTHER_GAME_ID }], nextCursor: null }),
-      );
+      pending.resolve(jsonResponse({ games: [olderEntry], nextCursor: null }));
     });
     await screen.findByText("Page 2, 1 game");
     expect(refresh).toHaveFocus();
@@ -269,16 +266,16 @@ describe("private history presentation", () => {
       "GET /api/auth/get-session": () => jsonResponse(session),
       "GET /profile": () => jsonResponse(profile),
       "GET /games/history?limit=20": () =>
-        jsonResponse({ games: [entry, { ...entry, gameId: OTHER_GAME_ID }], nextCursor: null }),
+        jsonResponse({ games: [{ ...entry, gameId: OTHER_GAME_ID }, entry], nextCursor: null }),
     });
     vi.stubGlobal("fetch", http.fetch);
     visit();
     const buttons = await screen.findAllByRole("button", { name: /Delete game ·/ });
     expect(buttons).toHaveLength(2);
     expect(buttons[0]).not.toHaveAccessibleName(buttons[1]!.getAttribute("aria-label")!);
-    expect(buttons[0]).toHaveAccessibleName(new RegExp(GAME_ID));
-    expect(buttons[1]).toHaveAccessibleName(new RegExp(OTHER_GAME_ID));
-    await userEvent.click(buttons[1]!);
+    expect(buttons[0]).toHaveAccessibleName(new RegExp(OTHER_GAME_ID));
+    expect(buttons[1]).toHaveAccessibleName(new RegExp(GAME_ID));
+    await userEvent.click(buttons[0]!);
     const dialog = screen.getByRole("dialog", { name: "Delete this game?" });
     expect(within(dialog).getByText(OTHER_GAME_ID, { exact: false })).toBeVisible();
     expect(within(dialog).getByText("Player", { exact: true })).toBeVisible();
@@ -348,8 +345,7 @@ describe("private history presentation", () => {
         }
         return jsonResponse({ games: cleared ? [] : [entry], nextCursor: cleared ? null : cursor });
       },
-      [`GET ${nextPath}`]: () =>
-        jsonResponse({ games: [{ ...entry, gameId: OTHER_GAME_ID }], nextCursor: null }),
+      [`GET ${nextPath}`]: () => jsonResponse({ games: [olderEntry], nextCursor: null }),
       "POST /games/history/clear": () => {
         cleared = true;
         return jsonResponse({ status: "deleted" });
@@ -383,7 +379,7 @@ describe("private history presentation", () => {
 
   it("retains the cursor stack when refreshing the newest page fails from an older page", async () => {
     let fail = false;
-    const thirdCursor = "2026-09-01T12:00:00.000001Z_" + OTHER_GAME_ID;
+    const thirdCursor = olderEntry.finishedAt + "_" + olderEntry.gameId;
     const thirdPath =
       "/games/history?" + new URLSearchParams({ limit: "20", cursor: thirdCursor }).toString();
     const http = createHttpMock({
@@ -393,8 +389,7 @@ describe("private history presentation", () => {
         if (fail) throw new TypeError("offline");
         return jsonResponse({ games: [entry], nextCursor: cursor });
       },
-      [`GET ${nextPath}`]: () =>
-        jsonResponse({ games: [{ ...entry, gameId: OTHER_GAME_ID }], nextCursor: thirdCursor }),
+      [`GET ${nextPath}`]: () => jsonResponse({ games: [olderEntry], nextCursor: thirdCursor }),
       [`GET ${thirdPath}`]: () => jsonResponse({ games: [], nextCursor: null }),
     });
     vi.stubGlobal("fetch", http.fetch);
@@ -432,8 +427,7 @@ describe("private history presentation", () => {
             reads === 1 ? { games: [entry], nextCursor: cursor } : { games: [], nextCursor: null },
           );
         },
-        [`GET ${nextPath}`]: () =>
-          jsonResponse({ games: [{ ...entry, gameId: OTHER_GAME_ID }], nextCursor: null }),
+        [`GET ${nextPath}`]: () => jsonResponse({ games: [olderEntry], nextCursor: null }),
       });
       vi.stubGlobal("fetch", http.fetch);
       const { router } = visit();
@@ -493,8 +487,7 @@ describe("private history presentation", () => {
         return jsonResponse({
           games: [
             {
-              ...entry,
-              gameId: OTHER_GAME_ID,
+              ...olderEntry,
               state: "completed",
               result: "1-0",
               terminationReason: "human_resignation",

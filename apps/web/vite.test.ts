@@ -59,8 +59,15 @@ describe.each(["production", "development"] as const)(
         modules.filter((id) => /\/apps\/web\/src\/(setup|arena\/setup)\//.test(id)),
       ).not.toEqual([]);
       expect(modules.some((id) => id.endsWith("/app/env.ts"))).toBe(true);
-      expect(modules.some((id) => id.endsWith("/api/http.ts"))).toBe(true);
-      expect(modules.some((id) => id.endsWith("/api/game-validation.ts"))).toBe(true);
+      for (const name of ["transport/http", "game-validation"]) {
+        expect(
+          modules.some(
+            (id) =>
+              id.endsWith("/packages/client/dist/" + name + ".js") ||
+              id.endsWith("/packages/client/src/" + name + ".ts"),
+          ),
+        ).toBe(true);
+      }
       expect(modules.some((id) => id.endsWith("/gameplay/archive.ts"))).toBe(true);
       expect(modules.some((id) => id.includes("/node_modules/zod/"))).toBe(true);
     });

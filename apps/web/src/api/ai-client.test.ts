@@ -30,7 +30,7 @@ describe("AI HTTP client", () => {
     const fetch = vi
       .fn<typeof globalThis.fetch>()
       .mockResolvedValueOnce(jsonResponse({ ok: true, models: [] }))
-      .mockResolvedValueOnce(jsonResponse(snapshot()));
+      .mockResolvedValueOnce(jsonResponse(snapshot(["e2e4"])));
     const api = createAiApi("https://api.example.test", { fetch });
     await api.discover({ provider: "openai", credentialId }, signal());
     await api.turn(command, { credentialId }, signal());
@@ -83,7 +83,8 @@ describe("AI HTTP client", () => {
         body: typeof init?.body === "string" ? (JSON.parse(init.body) as unknown) : undefined,
         init,
       });
-      return jsonResponse(responses.shift());
+      const result = responses.shift();
+      return jsonResponse(result, calls.length === 3 ? 201 : 200);
     });
     const api = createAiApi("https://api.example.test", { fetch });
     expect(fetch).not.toHaveBeenCalled();

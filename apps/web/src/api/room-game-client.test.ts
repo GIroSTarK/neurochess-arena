@@ -38,7 +38,16 @@ describe("room gameplay HTTP boundary", () => {
   });
 
   it("uses the versioned abort command for owner closure and validates its room identity", async () => {
-    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse(waitingRoom().snapshot));
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(
+      jsonResponse(
+        snapshot([], {
+          version: 1,
+          state: "aborted",
+          terminationReason: "aborted",
+          legalMoves: [],
+        }),
+      ),
+    );
     const api = createRoomGameApi(
       "https://api.example.test",
       {
@@ -64,9 +73,12 @@ describe("room gameplay HTTP boundary", () => {
     });
   });
   it("validates invitation commands, issued secrets and the returned room identity", async () => {
-    const fetcher = vi
-      .fn<typeof fetch>()
-      .mockResolvedValue(jsonResponse({ room: waitingRoom(), invitation: INVITATION }));
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(
+      jsonResponse({
+        room: { ...waitingRoom(), snapshot: { ...waitingRoom().snapshot, version: 1 } },
+        invitation: INVITATION,
+      }),
+    );
     const api = createRoomGameApi(
       "https://api.example.test",
       {

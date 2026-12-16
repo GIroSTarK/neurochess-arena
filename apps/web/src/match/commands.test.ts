@@ -39,7 +39,7 @@ describe("MatchCommands", () => {
       issue: { kind: "notice", code: "conflict" },
     });
     if (race === "an accepted AI move") turn.resolve(current);
-    else turn.reject(new ApiFailure("api", "GAME_CONFLICT", current));
+    else turn.reject(new ApiFailure("api", "GAME_CONFLICT", { currentSnapshot: current }));
     await starting;
     await vi.advanceTimersByTimeAsync(6000);
     expect(h.api.turn).toHaveBeenCalledTimes(1);
@@ -57,7 +57,9 @@ describe("MatchCommands", () => {
     await h.session.created(details);
     const current = snapshot(["d2d4", "d7d5"]);
     h.seed(current);
-    h.api.move.mockRejectedValueOnce(new ApiFailure("api", "GAME_CONFLICT", current));
+    h.api.move.mockRejectedValueOnce(
+      new ApiFailure("api", "GAME_CONFLICT", { currentSnapshot: current }),
+    );
     h.api.snapshot.mockRejectedValueOnce(new ApiFailure("network"));
     await h.commands.move("e2e4");
     expect(h.store.get()).toMatchObject({ details: { snapshot: current }, pendingMove: false });
@@ -74,7 +76,7 @@ describe("MatchCommands", () => {
     const newer = snapshot([], { version: 2, state: "paused", legalMoves: [] });
     h.api.lifecycle.mockImplementationOnce(async () => {
       h.seed(newer);
-      throw new ApiFailure("api", "GAME_CONFLICT", newer);
+      throw new ApiFailure("api", "GAME_CONFLICT", { currentSnapshot: newer });
     });
     await h.runner.resume();
     expect(h.store.get()).toMatchObject({ details: { snapshot: newer }, pendingControl: false });
@@ -88,10 +90,10 @@ describe("MatchCommands", () => {
     const paused = snapshot([], { state: "paused", version: 1, legalMoves: [] });
     const terminal = snapshot(FOOLS_MATE, { version: 6 });
     h.api.lifecycle
-      .mockRejectedValueOnce(new ApiFailure("api", "GAME_CONFLICT", paused))
+      .mockRejectedValueOnce(new ApiFailure("api", "GAME_CONFLICT", { currentSnapshot: paused }))
       .mockImplementationOnce(async () => {
         h.seed(terminal);
-        throw new ApiFailure("api", "GAME_CONFLICT", terminal);
+        throw new ApiFailure("api", "GAME_CONFLICT", { currentSnapshot: terminal });
       });
     await h.enter();
     expect(h.api.lifecycle.mock.calls.map(([command]) => command.expectedVersion)).toEqual([0, 1]);
@@ -137,11 +139,9 @@ describe("MatchCommands", () => {
   it("bounds recovery conflicts to three attempts and retains the final pause for explicit retry", async () => {
     const h = matchHarness();
     h.api.lifecycle.mockImplementation(async (command) => {
-      throw new ApiFailure(
-        "api",
-        "GAME_CONFLICT",
-        snapshot([], { version: command.expectedVersion + 1 }),
-      );
+      throw new ApiFailure("api", "GAME_CONFLICT", {
+        currentSnapshot: snapshot([], { version: command.expectedVersion + 1 }),
+      });
     });
     await h.enter();
     expect(h.api.lifecycle).toHaveBeenCalledTimes(3);

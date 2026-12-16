@@ -5,6 +5,7 @@ RUN npm install --global npm@11.21.3
 COPY package.json package-lock.json ./
 COPY packages/config/package.json packages/config/package.json
 COPY packages/contracts/package.json packages/contracts/package.json
+COPY packages/client/package.json packages/client/package.json
 COPY packages/chess/package.json packages/chess/package.json
 COPY packages/database/package.json packages/database/package.json
 COPY apps/api/package.json apps/api/package.json

@@ -1,4 +1,4 @@
-import type { ChessColor, GameSnapshot, MoveRecord } from "@neurochess/contracts";
+import type { GameSnapshot, MoveRecord } from "@neurochess/contracts";
 
 export function isTerminal(snapshot: Pick<GameSnapshot, "state">): boolean {
   return snapshot.state === "completed" || snapshot.state === "aborted";
@@ -63,7 +63,4 @@ export function sameSnapshot(a: GameSnapshot, b: GameSnapshot): boolean {
   return Object.values(snapshotFields).every((same) => same(a, b));
 }
 
-/** Move records are one-based: White plays the first ply. */
-export function plyColor(ply: number): ChessColor {
-  return ply % 2 === 1 ? "white" : "black";
-}
+export { plyColor } from "@neurochess/client/presentation";

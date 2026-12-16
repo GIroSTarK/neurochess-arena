@@ -73,6 +73,7 @@ Drizzle schema source and migrations live in `packages/database`. Follow the [mi
 apps/web           React, Vite, Tailwind CSS, browser state
 apps/api           Fastify, server-side orchestration
 packages/chess     Deterministic chess domain
+packages/client    Framework-independent HTTP and WebSocket client
 packages/contracts Runtime-validated transport contracts
 packages/database  Drizzle, PostgreSQL, repositories, and migrations
 packages/config    Shared TypeScript, lint, format, and test configuration

@@ -222,7 +222,9 @@ describe("room controller", () => {
     await h.controller.lifecycle("resign", 0);
     expect(h.api.lifecycle).not.toHaveBeenCalled();
     h.api.lifecycle.mockRejectedValue(
-      new ApiFailure("api", "GAME_CONFLICT", snapshot(["e2e4"], { version: 2 })),
+      new ApiFailure("api", "GAME_CONFLICT", {
+        currentSnapshot: snapshot(["e2e4"], { version: 2 }),
+      }),
     );
     await h.controller.lifecycle("resign", 1);
     expect(h.api.lifecycle.mock.calls[0]![0]).toMatchObject({

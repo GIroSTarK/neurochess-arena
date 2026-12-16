@@ -37,7 +37,9 @@ describe("sandbox entry and commands", () => {
     const { api, controller } = harness();
     const paused = snapshot(["e2e4"], { state: "paused", legalMoves: [], version: 12 });
     await enterSandbox(controller);
-    api.create.mockRejectedValue(new ApiFailure("api", "GAME_CONFLICT", paused));
+    api.create.mockRejectedValue(
+      new ApiFailure("api", "GAME_CONFLICT", { currentSnapshot: paused }),
+    );
     await controller.start();
     await controller.submit("e7e5");
     expect(controller.getSnapshot()).toMatchObject({
@@ -80,7 +82,9 @@ describe("sandbox entry and commands", () => {
     const { api, controller } = await started();
     const current = snapshot(["d2d4"]);
     const epoch = controller.getSnapshot().interactionRevision;
-    api.move.mockRejectedValue(new ApiFailure("api", "GAME_CONFLICT", current));
+    api.move.mockRejectedValue(
+      new ApiFailure("api", "GAME_CONFLICT", { currentSnapshot: current }),
+    );
     await controller.submit("e2e4");
     expect(controller.getSnapshot()).toMatchObject({
       snapshot: current,
@@ -160,7 +164,9 @@ describe("sandbox entry and commands", () => {
       await controller.submit("d2d4");
       expect(api.move).toHaveBeenCalledTimes(1);
       const current = snapshot(["e2e4"], { version: 20 });
-      api.move.mockRejectedValueOnce(new ApiFailure("api", "GAME_CONFLICT", current));
+      api.move.mockRejectedValueOnce(
+        new ApiFailure("api", "GAME_CONFLICT", { currentSnapshot: current }),
+      );
       await controller.retryCommand();
       expect(api.move.mock.calls[1]?.[0]).toBe(original);
       expect(controller.getSnapshot()).toMatchObject({

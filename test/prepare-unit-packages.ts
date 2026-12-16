@@ -17,6 +17,7 @@ export default function preparePackages(project: UnitProject) {
         "-b",
         "--noCheck",
         join(root, "packages/contracts"),
+        join(root, "packages/client"),
         join(root, "packages/chess"),
         join(root, "packages/database"),
       ],

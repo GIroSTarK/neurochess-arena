@@ -30,7 +30,7 @@ export function createMatchApiFixture(initial: GameDetails) {
     turn: vi.fn<AiApi["turn"]>(),
     lifecycle: vi.fn<AiApi["lifecycle"]>(async (command) => {
       if (command.expectedVersion !== stored.version) {
-        throw new ApiFailure("api", "GAME_CONFLICT", stored);
+        throw new ApiFailure("api", "GAME_CONFLICT", { currentSnapshot: stored });
       }
       const state =
         command.action === "resume" ? "active" : command.action === "abort" ? "aborted" : "paused";

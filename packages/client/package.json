@@ -1,0 +1,32 @@
+{
+  "name": "@neurochess/client",
+  "version": "0.0.0",
+  "private": true,
+  "license": "GPL-3.0-only",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "development": "./src/index.ts",
+      "import": "./dist/index.js"
+    },
+    "./compat": {
+      "types": "./src/compat.ts",
+      "development": "./src/compat.ts",
+      "import": "./dist/compat.js"
+    },
+    "./presentation": {
+      "types": "./src/presentation.ts",
+      "development": "./src/presentation.ts",
+      "import": "./dist/presentation.js"
+    }
+  },
+  "scripts": {
+    "dev": "tsc -b --watch --preserveWatchOutput",
+    "build": "tsc -b"
+  },
+  "dependencies": {
+    "@neurochess/contracts": "*",
+    "zod": "4.6.7"
+  }
+}

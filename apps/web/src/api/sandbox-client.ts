@@ -40,12 +40,11 @@ export function createSandboxApi(
       failure: (kind) => new ApiFailure(kind),
       isFailure: (error): error is ApiFailure => error instanceof ApiFailure,
       fromResponse: (error, gameId: string | undefined, metadata) =>
-        new ApiFailure(
-          "api",
-          error.code,
-          error.code === "GAME_CONFLICT" ? snapshotFor(error.currentSnapshot, gameId) : undefined,
+        new ApiFailure("api", error.code, {
           metadata,
-        ),
+          currentSnapshot:
+            error.code === "GAME_CONFLICT" ? snapshotFor(error.currentSnapshot, gameId) : undefined,
+        }),
     },
   });
   function input<T>(schema: z.ZodType<T>, value: unknown): T {
@@ -53,7 +52,10 @@ export function createSandboxApi(
   }
   async function gameRequest(path: string, signal: AbortSignal, gameId?: string, body?: unknown) {
     return snapshotFor(
-      await request(path, gameSnapshotSchema, signal, body, { errorContext: gameId }),
+      await request(path, gameSnapshotSchema, signal, body, {
+        errorContext: gameId,
+        successStatus: path === "/sandbox/games" ? 201 : 200,
+      }),
       gameId,
     );
   }

@@ -53,6 +53,8 @@ export function failureNotice(failure: ApiFailure): FailureNotice {
   if (failure.kind === "local") return failure.code ?? "malformed";
   return (
     failure.code ??
-    (failure.kind === "api" || failure.kind === "cancelled" ? "network" : failure.kind)
+    (failure.kind === "api" || failure.kind === "cancelled" || failure.kind === "verification"
+      ? "network"
+      : failure.kind)
   );
 }

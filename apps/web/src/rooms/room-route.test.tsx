@@ -65,6 +65,7 @@ describe("production private room routes", () => {
     vi.stubGlobal("fetch", http.fetch);
     vi.stubGlobal("WebSocket", Socket);
     renderApp(options, { initialEntries: ["/rooms"] });
+    await user.click(await screen.findByRole("radio", { name: "Black" }));
     await user.click(await screen.findByRole("button", { name: "Create room" }));
     await screen.findByRole("textbox", { name: /^Invitation link$/ });
     await waitFor(() => expect(Socket.instances.length).toBe(1));
@@ -437,6 +438,7 @@ describe("production private room routes", () => {
     vi.stubGlobal("fetch", http.fetch);
     vi.stubGlobal("WebSocket", Socket);
     const { router } = renderApp(options, { strict: true, initialEntries: ["/rooms"] });
+    await userEvent.click(await screen.findByRole("radio", { name: "Black" }));
     await userEvent.click(await screen.findByRole("button", { name: "Create room" }));
     expect(await screen.findByRole("textbox", { name: /^Invitation link$/ })).toHaveValue(
       `http://localhost:3000/rooms/join#invite=${INVITATION}`,

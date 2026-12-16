@@ -372,17 +372,24 @@ describe("shared HTTP transport", () => {
         beforeRequest: () => preparation.promise,
         timeoutAfterPreparation,
       });
-      const result = expect(
-        request("/example", schema, signal(), undefined, { timeoutMs: 25 }),
-      ).rejects.toMatchObject({ code: "timeout" });
+      const result = request("/example", schema, signal(), undefined, { timeoutMs: 25 }).catch(
+        (error: unknown) => error,
+      );
       await vi.advanceTimersByTimeAsync(25);
       expect(fetch).not.toHaveBeenCalled();
+      if (!timeoutAfterPreparation) {
+        expect(await Promise.race([result, Promise.resolve("still pending")])).toMatchObject({
+          code: "timeout",
+        });
+      }
       preparation.resolve();
       await vi.advanceTimersByTimeAsync(0);
-      expect(fetch.mock.calls[0]?.[1]?.signal?.aborted).toBe(!timeoutAfterPreparation);
-      if (timeoutAfterPreparation) await vi.advanceTimersByTimeAsync(25);
-      await result;
-      expect(fetch).toHaveBeenCalledOnce();
+      if (timeoutAfterPreparation) {
+        expect(fetch.mock.calls[0]?.[1]?.signal?.aborted).toBe(false);
+        await vi.advanceTimersByTimeAsync(25);
+      }
+      expect(await result).toMatchObject({ code: "timeout" });
+      expect(fetch).toHaveBeenCalledTimes(timeoutAfterPreparation ? 1 : 0);
       expect(vi.getTimerCount()).toBe(0);
     },
   );

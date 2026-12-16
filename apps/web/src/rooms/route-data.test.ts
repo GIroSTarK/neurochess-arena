@@ -161,7 +161,7 @@ describe("room entry route data", () => {
         if (attempt === 2) {
           return new Response(null, { status: 429, headers: { "Retry-After": "2" } });
         }
-        return jsonResponse({ room: waitingRoom(), invitation: INVITATION });
+        return jsonResponse({ room: waitingRoom("black"), invitation: INVITATION });
       },
     });
     await waitForRouterInitialization(router);

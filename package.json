@@ -12,6 +12,7 @@
   "workspaces": [
     "packages/config",
     "packages/contracts",
+    "packages/client",
     "packages/chess",
     "packages/database",
     "apps/api",
@@ -19,8 +20,8 @@
   ],
   "scripts": {
     "predev": "npm run build:packages",
-    "dev": "concurrently --kill-others-on-fail --names contracts,chess,database,api,web \"tsc -b packages/contracts --watch --preserveWatchOutput\" \"tsc -b packages/chess --watch --preserveWatchOutput\" \"tsc -b packages/database --watch --preserveWatchOutput\" \"node --watch --watch-preserve-output --conditions=development --import tsx apps/api/src/server.ts\" \"vite apps/web\"",
-    "build:packages": "tsc -b packages/contracts packages/chess packages/database",
+    "dev": "concurrently --kill-others-on-fail --names contracts+client,chess,database,api,web \"tsc -b packages/client --watch --preserveWatchOutput\" \"tsc -b packages/chess --watch --preserveWatchOutput\" \"tsc -b packages/database --watch --preserveWatchOutput\" \"node --watch --watch-preserve-output --conditions=development --import tsx apps/api/src/server.ts\" \"vite apps/web\"",
+    "build:packages": "tsc -b packages/contracts packages/client packages/chess packages/database",
     "build": "npm run build:packages && npm run build --workspace @neurochess/api && npm run build --workspace @neurochess/web",
     "start": "concurrently --kill-others-on-fail --names api,web \"npm run start --workspace @neurochess/api\" \"npm run preview --workspace @neurochess/web\"",
     "format": "prettier --write .",

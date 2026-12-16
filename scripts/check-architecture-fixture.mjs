@@ -53,6 +53,13 @@ const backendFixtures = [
 const fixtures = [
   ...webProductionFixtures,
   ...backendFixtures,
+  ...["arena", "board", "ui", "shell", "analysis"].flatMap((layer) =>
+    ["index", "compat"].map((entry) => ({
+      path: `apps/web/src/${layer}/forbidden-client-transport.ts`,
+      rule: "web-no-client-transport",
+      target: `packages/client/src/${entry}.ts`,
+    })),
+  ),
   {
     path: "apps/web/src/analysis/forbidden-controller-import.ts",
     rule: "analysis-no-controllers-or-api",
@@ -118,6 +125,15 @@ const fixtures = [
     rule: "ai-setup-no-sandbox",
   },
   { path: "apps/api/forbidden-chess-internal-import.ts", rule: "chess-public-entrypoint-only" },
+  { path: "packages/client/forbidden-api-import.ts", rule: "client-only-contracts" },
+  { path: "packages/client/forbidden-database-import.ts", rule: "client-only-contracts" },
+  { path: "packages/client/forbidden-react-import.ts", rule: "client-only-contracts" },
+  {
+    path: "packages/client/src/forbidden-vitest-import.ts",
+    rule: "client-production-no-test-helpers",
+  },
+  { path: "packages/client/src/presentation.ts", rule: "client-presentation-no-transport" },
+  { path: "apps/web/forbidden-client-import.ts", rule: "client-public-entrypoints-only" },
   { path: "packages/chess/forbidden-fastify-import.ts", rule: "shared-leaves-no-infrastructure" },
   {
     path: "packages/contracts/forbidden-drizzle-import.ts",
@@ -137,6 +153,8 @@ const allowedFixtures = [
   "apps/web/allowed-server-imports.config.ts",
   "apps/web/src/allowed-server-imports.test.ts",
   "apps/web/src/allowed-component.test.tsx",
+  "apps/web/src/board/allowed-client-presentation.ts",
+  "packages/client/src/allowed-vitest-import.test.ts",
   "apps/web/src/test/allowed-server-imports.ts",
   "scripts/monitoring/allowed-package-imports.ts",
   "scripts/recovery/allowed-package-imports.ts",
@@ -177,7 +195,11 @@ for (const fixture of fixtures) {
     (violation) => violation.from === fixture.path,
   );
   if (
-    !violations.some((violation) => violation.rule.name === fixture.rule) ||
+    !violations.some(
+      (violation) =>
+        violation.rule.name === fixture.rule &&
+        (!fixture.target || violation.to === fixture.target),
+    ) ||
     (fixture.exclusive && violations.some((violation) => violation.rule.name !== fixture.rule))
   ) {
     process.stderr.write(JSON.stringify(report.summary.violations, null, 2));

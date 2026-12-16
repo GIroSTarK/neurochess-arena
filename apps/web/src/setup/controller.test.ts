@@ -1,7 +1,7 @@
 import type { AiGameConfiguration, GameDetails, ModelDiscoveryResult } from "@neurochess/contracts";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { RequestRateLimitFailure } from "../api/failures";
+import { IdentityVerificationFailure, RequestRateLimitFailure } from "../api/failures";
 import { ApiFailure } from "../api/sandbox-client";
 import { createSessionCredentials } from "../api/session-credentials";
 import { deferred, setupModels } from "../test/ai-setup";
@@ -150,6 +150,57 @@ describe("independent AI setup", () => {
     expect(controller.getSnapshot().seats.white.issue).toEqual({ code: "rate_limited" });
     expect(api.discover).toHaveBeenCalledOnce();
   });
+  it.each([
+    [new ApiFailure("network"), "unavailable"],
+    [new IdentityVerificationFailure("afterResponse", 17), "unavailable"],
+    [new RequestRateLimitFailure(17), "rate_limited"],
+    [new ApiFailure("api", "UNAUTHORIZED"), "access"],
+  ] as const)("keeps bootstrap failure %# separate from Start", async (error, code) => {
+    const { controller, api, ready } = await fixture();
+    await ready();
+    api.bootstrap.mockRejectedValueOnce(error);
+    await expect(controller.start()).resolves.toBeNull();
+    expect(controller.getSnapshot()).toMatchObject({
+      phase: "unavailable",
+      issue: { code },
+      unconfirmedStart: false,
+    });
+    expect(api.create).not.toHaveBeenCalled();
+    expect(api.unfinished).not.toHaveBeenCalled();
+  });
+  it("preserves a previous unconfirmed Start when a later bootstrap fails", async () => {
+    const { controller, api, ready } = await fixture();
+    await ready();
+    api.create.mockRejectedValueOnce(new ApiFailure("timeout"));
+    await controller.start();
+    await controller.checkExisting();
+    api.bootstrap.mockRejectedValueOnce(new ApiFailure("network"));
+    await controller.start();
+    expect(controller.getSnapshot()).toMatchObject({
+      issue: { code: "unavailable" },
+      unconfirmedStart: true,
+    });
+    expect(api.create).toHaveBeenCalledOnce();
+  });
+  it.each([
+    [new IdentityVerificationFailure("beforeRequest", 17), "unavailable", false],
+    [new IdentityVerificationFailure("afterResponse", 17), "creation_uncertain", true],
+    [new RequestRateLimitFailure(17), "rate_limited", false],
+  ] as const)(
+    "classifies Start failure %# without replaying the write",
+    async (error, code, unconfirmedStart) => {
+      const { controller, api, ready } = await fixture();
+      await ready();
+      api.create.mockRejectedValueOnce(error);
+      await expect(controller.start()).resolves.toBeNull();
+      expect(controller.getSnapshot()).toMatchObject({
+        phase: "unavailable",
+        issue: { code },
+        unconfirmedStart,
+      });
+      expect(api.create).toHaveBeenCalledOnce();
+    },
+  );
   it.each(["discover", "create", "unfinished"] as const)(
     "clears both seat credentials and blocks setup on PROFILE_REQUIRED from %s",
     async (source) => {
@@ -459,7 +510,9 @@ describe("independent AI setup", () => {
         await controller.checkExisting();
       } else {
         await ready();
-        api.create.mockRejectedValueOnce(new ApiFailure("api", "GAME_CONFLICT", snapshot()));
+        api.create.mockRejectedValueOnce(
+          new ApiFailure("api", "GAME_CONFLICT", { currentSnapshot: snapshot() }),
+        );
         await controller.start();
       }
       expect(controller.getSnapshot()).toMatchObject({

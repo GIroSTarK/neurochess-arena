@@ -9,7 +9,7 @@ import {
 } from "@neurochess/contracts";
 
 import type { AiApi } from "../api/ai-client";
-import { ApiFailure, RequestRateLimitFailure } from "../api/failures";
+import { ApiFailure, IdentityVerificationFailure, RequestRateLimitFailure } from "../api/failures";
 import type { createSessionCredentials } from "../api/session-credentials";
 import { isAccessFailure } from "../gameplay/failures";
 
@@ -423,6 +423,7 @@ export class SetupController {
     const isCancelled = () => request.signal.aborted;
     this.operation = request;
     this.publish({ ...this.state, phase: "creating", issue: null });
+    let createCalled = false;
     try {
       // Recheck key ownership before creating. Keys never enter the configuration or handoff.
       for (const color of colors) {
@@ -431,6 +432,7 @@ export class SetupController {
       }
       await this.ensureGuest();
       if (isCancelled()) return null;
+      createCalled = true;
       const game = await this.api.create(configuration, request.signal);
       if (isCancelled()) return null;
       this.publish({ ...this.state, phase: "handed-off", unconfirmedStart: false });
@@ -439,16 +441,24 @@ export class SetupController {
       if (isCancelled()) return null;
       if (isAccessFailure(error) && error.code !== "NOT_FOUND") this.loseAccess();
       else if (
+        createCalled &&
         error instanceof ApiFailure &&
         error.code === "GAME_CONFLICT" &&
         error.currentSnapshot
       ) {
         await this.readExisting(request, error.currentSnapshot.gameId);
       } else {
-        // Creation has no receipt ID. Require a read and another explicit action after a lost reply.
-        const issue: SetupIssue = {
-          code: error instanceof RequestRateLimitFailure ? "rate_limited" : "creation_uncertain",
-        };
+        // Verification phases belong to the individual request, including guest bootstrap.
+        let issue: SetupIssue;
+        if (error instanceof RequestRateLimitFailure) issue = { code: "rate_limited" };
+        else if (
+          !createCalled ||
+          (error instanceof IdentityVerificationFailure && error.phase === "beforeRequest")
+        ) {
+          issue = { code: "unavailable" };
+        } else {
+          issue = { code: "creation_uncertain" };
+        }
         this.publish({
           ...this.state,
           phase: "unavailable",

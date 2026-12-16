@@ -159,7 +159,9 @@ describe("sandbox recovery and navigation", () => {
     const { api, controller } = harness();
     for (const version of [1, 2, 3]) {
       api.lifecycle.mockRejectedValueOnce(
-        new ApiFailure("api", "GAME_CONFLICT", snapshot(["e2e4"], { version })),
+        new ApiFailure("api", "GAME_CONFLICT", {
+          currentSnapshot: snapshot(["e2e4"], { version }),
+        }),
       );
     }
     await enterSandbox(controller, snapshot());
@@ -190,7 +192,9 @@ describe("sandbox recovery and navigation", () => {
     api.replay.mockResolvedValueOnce(
       gameReplayResponseSchema.parse({ snapshot: completed, initialFen: snapshot().fen }),
     );
-    api.lifecycle.mockRejectedValueOnce(new ApiFailure("api", "GAME_CONFLICT", completed));
+    api.lifecycle.mockRejectedValueOnce(
+      new ApiFailure("api", "GAME_CONFLICT", { currentSnapshot: completed }),
+    );
     await enterSandbox(controller, snapshot(FOOLS_MATE.slice(0, 3)));
     expect(controller.getSnapshot()).toMatchObject({
       phase: "ready",

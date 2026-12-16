@@ -911,7 +911,7 @@ describe("page-owned Arena orchestration", () => {
     void h.controller.created(humanGame("black"));
     await vi.advanceTimersByTimeAsync(0);
     h.api.lifecycle.mockRejectedValueOnce(
-      new ApiFailure("api", "GAME_CONFLICT", snapshot(["e2e4"])),
+      new ApiFailure("api", "GAME_CONFLICT", { currentSnapshot: snapshot(["e2e4"]) }),
     );
     await h.controller.lifecycle("resign");
     expect(h.api.lifecycle).toHaveBeenCalledTimes(1);

@@ -37,6 +37,27 @@ async function harness() {
   return { socket, factory, abort, handlers, close, lost };
 }
 describe("validated room realtime client", () => {
+  it("rejects an invalid account subscription synchronously without reconnecting", () => {
+    const createSocket = vi.fn<() => WebSocket>();
+    const verify = vi.fn<() => Promise<void>>();
+    const client = createRoomRealtime(
+      "https://api.example.test",
+      {
+        intent: "account",
+        expectedAccount: "bad-account",
+        signal: new AbortController().signal,
+        verify,
+      },
+      createSocket,
+    );
+    const disconnected = vi.fn();
+    expect(() => client.connect(GAME_ID, { message: vi.fn(), disconnected })).toThrow(
+      expect.objectContaining({ name: "ApiFailure", kind: "malformed" }),
+    );
+    expect(verify).not.toHaveBeenCalled();
+    expect(createSocket).not.toHaveBeenCalled();
+    expect(disconnected).not.toHaveBeenCalled();
+  });
   it("sends only a protocol subscription with an observed identity over the fixed cookie URL", async () => {
     const h = await harness();
     expect(h.factory).toHaveBeenCalledWith("wss://api.example.com/rooms/realtime");

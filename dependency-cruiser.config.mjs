@@ -74,6 +74,16 @@ export default {
       to: { path: firstPartyTestModules },
     },
     {
+      name: "web-no-client-transport",
+      comment: "Presentation, shell and browser analysis can use pure client helpers only.",
+      severity: "error",
+      from: {
+        path: "(^|/)apps/web/src/(arena|board|ui|shell|analysis)/",
+        pathNot: "\\.test\\.tsx?$",
+      },
+      to: { path: "(^|/)packages/client/src/(?!presentation\\.ts$)" },
+    },
+    {
       name: "analysis-no-controllers-or-api",
       comment:
         "Browser analysis receives authorized history; it cannot call commands, providers or feature controllers.",
@@ -206,6 +216,35 @@ export default {
       to: { path: "(^|/)apps/" },
     },
     {
+      name: "client-only-contracts",
+      comment:
+        "The client uses the wire contracts and Zod independently of applications and server code.",
+      severity: "error",
+      from: { path: "(^|/)packages/client/" },
+      to: {
+        path: "(^|/)(packages/(?!client/|contracts/)|apps/|scripts/|node_modules/(?!zod/|vitest/))",
+      },
+    },
+    {
+      name: "client-production-no-test-helpers",
+      severity: "error",
+      from: { path: "(^|/)packages/client/", pathNot: "\\.test\\.ts$" },
+      to: { path: `${firstPartyTestModules}|(^|/)node_modules/vitest(/|$)` },
+    },
+    {
+      name: "client-presentation-no-transport",
+      comment: "The presentation entrypoint and its helpers cannot import client operations.",
+      severity: "error",
+      from: { path: "(^|/)packages/client/src/(presentation|position|telemetry)\\.ts$" },
+      to: { path: "(^|/)packages/client/src/(?!(position|telemetry)\\.ts$)" },
+    },
+    {
+      name: "client-public-entrypoints-only",
+      severity: "error",
+      from: { pathNot: "(^|/)packages/client/" },
+      to: { path: "(^|/)packages/client/src/(?!(index|compat|presentation)\\.ts$)" },
+    },
+    {
       name: "contracts-remain-a-leaf",
       comment:
         "Transport contracts may use external schema libraries but no product implementation.",
@@ -239,9 +278,9 @@ export default {
     },
     {
       name: "shared-leaves-no-node-builtins",
-      comment: "Browser-safe shared leaves cannot depend on Node.js infrastructure.",
+      comment: "Browser-safe packages cannot depend on Node.js infrastructure.",
       severity: "error",
-      from: { path: "(^|/)packages/(chess|contracts)/" },
+      from: { path: "(^|/)packages/(chess|contracts|client)/" },
       to: { dependencyTypes: ["core"] },
     },
     {
@@ -256,7 +295,7 @@ export default {
       comment: "Database code cannot depend on applications or browser-facing packages.",
       severity: "error",
       from: { path: "(^|/)packages/database/" },
-      to: { path: "(^|/)(apps|packages/(contracts|chess))/" },
+      to: { path: "(^|/)(apps|packages/(contracts|chess|client))/" },
     },
     {
       name: "contracts-public-entrypoint-only",
