@@ -9,6 +9,9 @@ import {
   gameHistoryQuerySchema,
   type GameHistoryResponse,
   gameHistoryResponseSchema,
+  type GameView,
+  gameViewMediaType,
+  gameViewSchema,
   unfinishedGameDetailsSchema,
 } from "@neurochess/contracts";
 
@@ -17,7 +20,12 @@ import type { createGameRequest } from "./game-request.js";
 import { detailsFor, gamePath, inputForGame } from "./game-validation.js";
 
 export interface PublicGameApi {
-  details(this: void, gameId: string, signal: AbortSignal): Promise<GameDetails>;
+  details(
+    this: void,
+    gameId: string,
+    signal: AbortSignal,
+    projection?: "capabilities",
+  ): Promise<GameView>;
   unfinished(this: void, signal: AbortSignal): Promise<GameDetails | null>;
   history(this: void, query: GameHistoryQuery, signal: AbortSignal): Promise<GameHistoryResponse>;
   deleteGame(this: void, gameId: string, signal: AbortSignal): Promise<GameHistoryDeletedResponse>;
@@ -29,11 +37,18 @@ export function createHistory(
   account: boolean,
 ): PublicGameApi {
   return {
-    async details(gameId, signal) {
+    async details(gameId, signal, projection) {
       return detailsFor(
-        await request(gamePath(gameId) + "/details", gameDetailsSchema, signal, undefined, {
-          errorContext: gameId,
-        }),
+        await request(
+          gamePath(gameId) + "/details",
+          projection ? gameViewSchema : gameDetailsSchema,
+          signal,
+          undefined,
+          {
+            errorContext: gameId,
+            ...(projection ? { accept: `${gameViewMediaType}, application/json;q=0.9` } : {}),
+          },
+        ),
         gameId.toLowerCase(),
       );
     },

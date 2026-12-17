@@ -1,6 +1,10 @@
 import { randomUUID } from "node:crypto";
 
-import { gameErrorResponseSchema, gameSnapshotSchema } from "@neurochess/contracts";
+import {
+  gameErrorResponseSchema,
+  gameSnapshotSchema,
+  gameViewMediaType,
+} from "@neurochess/contracts";
 import {
   gameCommands,
   gameParticipants,
@@ -382,6 +386,25 @@ describe("private ownership and sandbox authority", () => {
       }),
     );
     const blackTurn = await play(api, owner, initial, ["e2e4"]);
+    for (const [viewer, canMove, isOwner] of [
+      [owner, false, true],
+      [opponent, true, false],
+    ] as const) {
+      const details = await api.app.inject({
+        url: `/games/${initial.gameId}/details`,
+        headers: { cookie: viewer.cookie, accept: gameViewMediaType },
+      });
+      expect(details.json()).toMatchObject({
+        configuration: null,
+        capabilities: {
+          canMove,
+          canAbort: isOwner,
+          canPause: isOwner,
+          canResign: true,
+          canRequestAiTurn: false,
+        },
+      });
+    }
     expect((await submit(api, owner, command(blackTurn, "e7e5"))).statusCode).toBe(403);
     expect(await snapshot(api, opponent, initial.gameId)).toEqual(blackTurn);
     const whiteTurn = await play(api, opponent, blackTurn, ["e7e5"]);

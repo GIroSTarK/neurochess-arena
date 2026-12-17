@@ -54,6 +54,7 @@ export type NewAiTurnReservation = Pick<
 >;
 
 export interface AiExecutionReader {
+  getAiTurnReservation(gameId: string): Promise<StoredAiTurnReservation | undefined>;
   getAiTurns(gameId: string): Promise<StoredAiTurn[]>;
   getModelInvocations(gameId: string): Promise<StoredModelInvocation[]>;
 }
@@ -71,7 +72,6 @@ export interface AiExecutionTransaction extends AiExecutionReader {
   setAiController(gameId: string, controllerId: string | null, leaseMs: number): Promise<void>;
   renewAiController(gameId: string, controllerId: string, leaseMs: number): Promise<boolean>;
   clearAiController(gameId: string): Promise<void>;
-  getAiTurnReservation(gameId: string): Promise<StoredAiTurnReservation | undefined>;
   reserveAiTurn(reservation: NewAiTurnReservation): Promise<void>;
   blockAiTurn(gameId: string, reservationId: string): Promise<void>;
   // Interrupts pending attempts and removes the reservation, preserving the logical turn and budget.
@@ -92,6 +92,13 @@ type Executor = Pick<DatabaseConnection["db"], "select" | "insert" | "update" | 
 
 export function aiExecutionReaderFor(db: Pick<Executor, "select">): AiExecutionReader {
   return {
+    async getAiTurnReservation(gameId) {
+      const [reservation] = await db
+        .select()
+        .from(aiTurnReservations)
+        .where(eq(aiTurnReservations.gameId, gameId));
+      return reservation;
+    },
     getAiTurns: (gameId) =>
       db.select().from(aiTurns).where(eq(aiTurns.gameId, gameId)).orderBy(asc(aiTurns.ply)),
     getModelInvocations: (gameId) =>
@@ -187,13 +194,6 @@ export function aiExecutionTransactionFor(tx: Executor): AiExecutionTransaction 
     },
     async clearAiController(gameId) {
       await tx.delete(aiControllers).where(eq(aiControllers.gameId, gameId));
-    },
-    async getAiTurnReservation(gameId) {
-      const [reservation] = await tx
-        .select()
-        .from(aiTurnReservations)
-        .where(eq(aiTurnReservations.gameId, gameId));
-      return reservation;
     },
     async reserveAiTurn(reservation) {
       await tx.insert(aiTurnReservations).values(reservation);

@@ -11,6 +11,7 @@ import {
   type GamePgnResponse,
   type GameReplayResponse,
   type GameSnapshot,
+  type GameView,
   type InvocationReport,
   isAiGameMode,
   type LifecycleCommand,
@@ -34,6 +35,7 @@ import type { RoomEvents } from "../realtime/room-events.js";
 import { type AiAdapters, createAiTurnExecutor } from "./ai-turn.js";
 import { requireNoAiReservation } from "./ai-turn-reservation.js";
 import { authorizeGameControl, authorizeHumanSeat } from "./authorization.js";
+import { gameCapabilities } from "./capabilities.js";
 import { persistCommand, positionOf, transportSnapshot } from "./command-persistence.js";
 import { lockGameCommand, prepareGameCommand } from "./command-preparation.js";
 import { participantsFor } from "./configuration.js";
@@ -68,7 +70,7 @@ export interface GameService {
   readonly sandboxEnabled: boolean;
   createSandbox(principal: Principal): Promise<GameSnapshot>;
   createAi(principal: Principal, configuration: unknown): Promise<GameDetails>;
-  details(principal: Principal, gameId: string): Promise<GameDetails>;
+  details(principal: Principal, gameId: string, projection?: "capabilities"): Promise<GameView>;
   invocations(principal: Principal, gameId: string): Promise<InvocationReport>;
   unfinishedGame(principal: Principal): Promise<UnfinishedGameDetails>;
   snapshot(principal: Principal, gameId: string): Promise<GameSnapshot>;
@@ -110,13 +112,30 @@ export function createGameService(
     stored: StoredGame,
   ) => restoreAuthorizedGame(reader, principal, stored, sandboxEnabled);
 
-  function readDetails(principal: Principal, gameId: string): Promise<GameDetails> {
+  function readDetails(
+    principal: Principal,
+    gameId: string,
+    projection?: "capabilities",
+  ): Promise<GameView> {
     return repository.read(async (reader) => {
       await requireActivePrincipal(reader, principal);
       const stored = await reader.getGame(gameId);
       if (!stored) throw new GameRequestError("NOT_FOUND");
-      const { snapshot, configuration } = await restoreAuthorized(reader, principal, stored);
-      return { snapshot, configuration };
+      const restored = await restoreAuthorized(reader, principal, stored);
+      const { snapshot, configuration } = restored;
+      if (!projection) return { snapshot, configuration };
+      const pending =
+        isAiGameMode(stored.mode) && (snapshot.state === "active" || snapshot.state === "paused")
+          ? await reader.getAiTurnReservation(stored.id)
+          : undefined;
+      return {
+        snapshot,
+        configuration,
+        capabilities: gameCapabilities(principal, stored, restored, {
+          sandboxEnabled,
+          execution: pending?.state,
+        }),
+      };
     });
   }
 

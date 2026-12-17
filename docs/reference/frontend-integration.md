@@ -51,6 +51,12 @@ Pass a request-specific `AbortSignal` as the final argument to cancel one operat
 - Read `games.unfinished()` at Arena entry or `games.getDetails(gameId)` at `/games/<uuid>`. Never bootstrap, pause or acquire during discovery. A first guest read can return 401. Treat that as no known guest game, retire the rejected lifetime and start a fresh guest lifetime for explicit entry. Do not use that shortcut for an account or to recover a lost seat.
 - On an explicit guest play or Join action, serialize `auth.bootstrapGuest()` and wait for the guest cookie before discovery or admission. Only this operation can replace an expired guest. A replacement cannot recover that guest's games. One active or paused game occupies the identity's slot across all three modes. Development Sandbox has a separate guest slot and stays outside this client.
 
+### Enabling game actions
+
+`games.getDetails(gameId)` requests the viewer's [game capabilities](http-api.md#game-capabilities). Use them with the returned snapshot. Discard them on identity or revision changes and refresh details after a command or conflict when the controls need updating. Order concurrent reads by request lifetime as AI work can begin or become blocked at the same revision. On a v1 server the field is absent. Keep controls that depend on it disabled until the projection is available or use a compatible v1 client.
+
+The page still checks local readiness. For example, enable Next move only with `capabilities?.canStep`, the required seat credentials and no unresolved command. Acquire or confirm the controller before dispatch. Keep Pause, Stop and self-resignation independent of credential readiness. Follow the normal recovery flow on return or lost acknowledgement even if `requiresRecovery` is false. Rooms require their own synchronized socket view.
+
 ## AI versus AI
 
 1. For each seat choose exactly one source. Keep `{ apiKey }` only in page memory by default. An account may choose `{ credentialId }` from `credentials.list()` explicitly. Saving requires separate opt-in and `credentials.save({ credentialId: crypto.randomUUID(), save: true, provider, label, apiKey })`. Only masked metadata returns. Never auto-select a key by provider. [Revocation](http-api.md#saved-credential-api) blocks future dispatches but cannot undo a charge.

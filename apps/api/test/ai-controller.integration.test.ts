@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 
+import { gameViewMediaType, gameViewSchema } from "@neurochess/contracts";
 import { aiControllers, aiTurnReservations, gameCommands, games } from "@neurochess/database";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
@@ -42,6 +43,20 @@ describe("database-backed AI controllers and paused single steps", () => {
       control(details.snapshot, "pause", controllerId),
     );
     const { gameId } = paused;
+    const readActions = async () => {
+      const view = await api.app.inject({
+        method: "GET",
+        url: `/games/${gameId}/details`,
+        headers: { cookie: owner.cookie, accept: gameViewMediaType },
+      });
+      expect(view.statusCode).toBe(200);
+      expect(view.headers["content-type"]).toContain(gameViewMediaType);
+      return gameViewSchema.parse(view.json());
+    };
+    expect(await readActions()).toMatchObject({
+      snapshot: paused,
+      capabilities: { canResume: true, canStep: true, requiresRecovery: false },
+    });
     const step = { ...turnCommand(paused, controllerId), step: true };
     const pending = service.aiTurn(principal, step, access());
     await gate.entered;
@@ -51,8 +66,20 @@ describe("database-backed AI controllers and paused single steps", () => {
         .set({ state })
         .where(eq(aiTurnReservations.gameId, gameId));
     }
-    const reservation = () => api.repository.write((tx) => tx.getAiTurnReservation(gameId));
+    const reservation = () => api.repository.read((reader) => reader.getAiTurnReservation(gameId));
     const before = await reservation();
+    expect(await readActions()).toMatchObject({
+      snapshot: paused,
+      capabilities: {
+        canPause: true,
+        canAbort: true,
+        canResume: false,
+        canStep: false,
+        canRequestAiTurn: false,
+        aiTurnInProgress: state === "in_flight",
+        requiresRecovery: state === "blocked",
+      },
+    });
     const response = await api.app.inject({
       method: "POST",
       url: `/games/${gameId}/lifecycle`,
@@ -83,6 +110,15 @@ describe("database-backed AI controllers and paused single steps", () => {
     expect(await service.invocations(principal, gameId)).toMatchObject({
       version: 2,
       pauseReason: "execution_interrupted",
+    });
+    expect(await readActions()).toMatchObject({
+      snapshot: recovered,
+      capabilities: {
+        canResume: true,
+        canStep: true,
+        requiresRecovery: false,
+        aiTurnInProgress: false,
+      },
     });
     await expect(
       service.lifecycle(principal, control(recovered, "resume", controllerId)),

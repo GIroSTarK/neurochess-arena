@@ -13,6 +13,8 @@ For a human move, lifecycle action or AI turn, the server processes an existing 
 
 Game creation, [room creation and admission](rooms.md#shared-room-persistence-and-access), and [controller acquisition and heartbeats](../reference/http-api.md#arena-controller-api) use their own request identities and retry rules. In particular, a successful join retry can return the existing seat.
 
+The opt-in [game capabilities](../reference/http-api.md#game-capabilities) projection uses the authorized restored position, participants and any AI reservation in the same read-only transaction. It shares owner and human-seat checks with commands and supplies the common actions in each room view. It grants no authority, claims no lease and never interrupts execution.
+
 `games/command-preparation.ts` accepts the caller's transaction, a `GameCommandIdentity` (`gameId`, `expectedVersion`, `commandId`) and explicit Sandbox/room permissions. `lockGameCommand` takes the room gate → identity → game locks as applicable, rechecks the session, authorizes the stored game and seats, and checks revision and command receipts. Conflicts restore the current authorized snapshot under those locks. `prepareGameCommand` also restores the position for human moves and lifecycle commands. AI execution uses the same locks and chooses when to restore within each transaction.
 
 Reconstruct the chess engine from the ordered, persisted UCI moves starting at the standard initial position. Current FEN alone cannot restore repetition history. Keep FEN, PGN, result, and termination reason consistent with this history; evaluate the [product's automatic draw policy](../product.md#automatic-draw-policy) before allowing another turn.

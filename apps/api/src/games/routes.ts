@@ -17,6 +17,8 @@ import {
   gamePgnResponseSchema,
   gameReplayResponseSchema,
   gameSnapshotSchema,
+  gameViewMediaType,
+  gameViewSchema,
   guestSessionRequestSchema,
   guestSessionResponseSchema,
   invocationReportSchema,
@@ -47,6 +49,10 @@ export interface GameApiOptions {
   readonly guests: GuestService;
   readonly webOrigin: string;
   readonly turnTimeoutMs?: number;
+}
+
+function requestsProjection(request: FastifyRequest, mediaType: string) {
+  return request.headers.accept?.split(",").some((type) => type.trim() === mediaType);
 }
 
 export async function registerGameRoutes(
@@ -225,11 +231,20 @@ export async function registerGameRoutes(
       schema: {
         params: gameParamsSchema,
         querystring: emptyQuerySchema,
-        response: { 200: gameDetailsSchema, ...gameErrorResponses },
+        response: { 200: gameViewSchema, ...gameErrorResponses },
       },
     },
-    async (request, reply) =>
-      options.games.details(await principalFor(request, reply), request.params.gameId),
+    async (request, reply) => {
+      const principal = await principalFor(request, reply);
+      const withActions = requestsProjection(request, gameViewMediaType);
+      const details = await options.games.details(
+        principal,
+        request.params.gameId,
+        withActions ? "capabilities" : undefined,
+      );
+      if (withActions) reply.type(gameViewMediaType);
+      return details;
+    },
   );
 
   routes.get(
@@ -247,9 +262,7 @@ export async function registerGameRoutes(
         request.params.gameId,
       );
       if (pauseReason) reply.header(pauseReasonHeader, pauseReason);
-      if (
-        request.headers.accept?.split(",").some((type) => type.trim() === timedInvocationsMediaType)
-      ) {
+      if (requestsProjection(request, timedInvocationsMediaType)) {
         reply.type(timedInvocationsMediaType);
         return records;
       }

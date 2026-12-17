@@ -39,6 +39,12 @@ describe.each(["white", "black"] as const)("headless human playing %s", (human) 
     const position =
       human === "white" ? snapshot : await games.turn(turnCommand(snapshot, controllerId), source);
     expect(position.turn).toBe(human);
+    expect((await games.getDetails(gameId)).capabilities).toMatchObject({
+      canMove: true,
+      canPause: true,
+      canRequestAiTurn: false,
+      canResign: true,
+    });
     expect(adapter.moveCalls).toBe(human === "white" ? 0 : 1);
     const illegal = command(position, human === "white" ? "e2e5" : "e7e4");
     await expect(games.move(illegal)).rejects.toMatchObject({
@@ -50,6 +56,12 @@ describe.each(["white", "black"] as const)("headless human playing %s", (human) 
 
     const paused = await games.lifecycle(control(position, "pause", controllerId));
     expect(paused).toMatchObject({ state: "paused", turn: human, legalMoves: [] });
+    expect((await games.getDetails(gameId)).capabilities).toMatchObject({
+      canMove: false,
+      canResume: true,
+      canStep: false,
+      canResign: true,
+    });
     const resumed = await games.lifecycle(control(paused, "resume", controllerId));
     const move = command(resumed, FOOLS_MATE[position.moves.length]!);
     page.loseReply(`/games/${gameId}/moves`);

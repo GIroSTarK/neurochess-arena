@@ -99,7 +99,9 @@ export function createClient(options: ClientOptions) {
     games: {
       create: withInput(games.create),
       unfinished: operation(games.unfinished),
-      getDetails: withInput(games.details),
+      getDetails: withInput((gameId: string, signal) =>
+        games.details(gameId, signal, "capabilities"),
+      ),
       getSnapshot: withInput(games.snapshot),
       move: withInput(games.move),
       lifecycle: withInput(games.lifecycle),

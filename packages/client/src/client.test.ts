@@ -244,6 +244,39 @@ describe("standalone client", () => {
     expect(fetch).toHaveBeenCalledTimes(7);
   });
 
+  it("negotiates personal actions on details, accepting a v1 rollback without inventing permissions", async () => {
+    const { client, reply, fetch } = harness();
+    const mediaType = "application/vnd.neurochess.game-details.v2+json";
+    const capabilities = {
+      canMove: false,
+      canPause: true,
+      canResume: false,
+      canStep: false,
+      canRequestAiTurn: true,
+      canAbort: true,
+      canResign: false,
+      aiTurnInProgress: false,
+      requiresRecovery: false,
+    };
+    reply(details);
+    await expect(client.games.getDetails(gameId)).resolves.toEqual(details);
+    expect(new Headers(fetch.mock.calls[0]![1]?.headers).get("accept")).toBe(
+      mediaType + ", application/json;q=0.9",
+    );
+    const view = { ...details, capabilities };
+    reply(view, 200, { "content-type": mediaType });
+    await expect(client.games.getDetails(gameId)).resolves.toEqual(view);
+    for (const invalid of [
+      { ...capabilities, controllerId },
+      { ...capabilities, canMove: 1 },
+      { ...capabilities, canStep: undefined },
+      null,
+    ]) {
+      reply({ ...details, capabilities: invalid });
+      await expect(client.games.getDetails(gameId)).rejects.toMatchObject(malformed);
+    }
+  });
+
   it("accepts only the acknowledged human move and reads private terminal replay and PGN", async () => {
     const { client, reply } = harness(account);
     const fen = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1";

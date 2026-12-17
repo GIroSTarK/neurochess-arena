@@ -38,10 +38,19 @@ export function authorizeHumanSeat(
 ): void {
   authorizeGameRead(principal, game, participants, sandboxEnabled);
   const seat = participants.find((participant) => participant.color === turn);
-  const sandboxControl = game.isSandbox && sandboxEnabled && ownsGame(principal, game);
-  if (seat?.seatType !== "human" || (!sandboxControl && !occupiesSeat(principal, seat))) {
+  if (!seat || !controlsHumanSeat(principal, game, seat, sandboxEnabled)) {
     throw new GameRequestError("FORBIDDEN");
   }
+}
+
+export function controlsHumanSeat(
+  principal: GameIdentity,
+  game: StoredGame,
+  seat: StoredParticipant,
+  sandboxEnabled: boolean,
+): boolean {
+  const sandboxControl = game.isSandbox && sandboxEnabled && ownsGame(principal, game);
+  return seat.seatType === "human" && (sandboxControl || occupiesSeat(principal, seat));
 }
 
 export function authorizeGameControl(principal: GameIdentity, game: StoredGame): void {
@@ -62,7 +71,7 @@ export function ownerOf(
   throw new GameIntegrityError();
 }
 
-function ownsGame(principal: GameIdentity, game: StoredGame): boolean {
+export function ownsGame(principal: GameIdentity, game: StoredGame): boolean {
   return isGuestPrincipal(principal)
     ? game.ownerGuestSessionId === principal.guestSessionId
     : !game.isSandbox && game.ownerUserId === principal.userId;

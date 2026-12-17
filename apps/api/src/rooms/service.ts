@@ -25,7 +25,8 @@ import type {
 } from "@neurochess/database";
 import type { z } from "zod";
 
-import { authorizeGameControl, occupiesSeat, ownerOf } from "../games/authorization.js";
+import { authorizeGameControl, occupiesSeat, ownerOf, ownsGame } from "../games/authorization.js";
+import { gameCapabilities } from "../games/capabilities.js";
 import { persistCommand, positionOf, transportSnapshot } from "../games/command-persistence.js";
 import { GameConflictError, GameIntegrityError, GameRequestError } from "../games/errors.js";
 import { type GameRestorationReader, restoreAuthorizedGame } from "../games/restoration.js";
@@ -112,9 +113,9 @@ async function project(
   const room = await reader.getRoom(stored.id);
   const seat = restored.participants.find((seat) => occupiesSeat(principal, seat));
   if (!room || !seat) throw new GameIntegrityError();
-  const isOwner = principal.kind === "account" && stored.ownerUserId === principal.userId;
+  const isOwner = ownsGame(principal, stored);
   const waiting = room.state === "waiting" && stored.state === "paused";
-  const playing = room.state === "joined" && stored.state === "active";
+  const actions = gameCapabilities(principal, stored, restored, { sandboxEnabled: false });
   const players: Record<string, unknown> = {};
   for (const seat of restored.participants) {
     players[seat.color] = seat.userId
@@ -133,9 +134,9 @@ async function project(
     players,
     viewer: { color: seat.color, isOwner },
     capabilities: {
-      canMove: playing && seat.color === restored.snapshot.turn,
-      canResign: playing,
-      canClose: isOwner && (waiting || playing),
+      canMove: actions.canMove,
+      canResign: actions.canResign,
+      canClose: actions.canAbort,
       canManageInvitation: isOwner && waiting,
     },
   });

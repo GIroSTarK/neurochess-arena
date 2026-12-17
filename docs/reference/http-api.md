@@ -205,6 +205,26 @@ Use a new command UUID for each move or lifecycle action and reuse the identical
 
 Missing or expired sessions receive `401`. Inaccessible games receive `404` without a snapshot. Replay and PGN reject unfinished games with `409 INVALID_GAME_STATE`. Reads verify complete accepted history without changing lifecycle. A lost acknowledgement requires [command reconciliation](../architecture/games.md#game-command-model).
 
+### Game capabilities
+
+By default `GET /games/:gameId/details` returns strict v1 `{ snapshot, configuration }`. Send `Accept: application/vnd.neurochess.game-details.v2+json, application/json;q=0.9` to request [personal game details](../../packages/contracts/src/game-details.ts). The API responds with that vendor media type and adds `capabilities` alongside the snapshot. A v1 server can return the original response. Creation, discovery, commands, conflicts and room protocol 1 keep their existing shapes.
+
+The flags describe the current viewer's options in that position. Terminal games have all flags off. The server checks every command again. Never send capabilities back with a command.
+
+| Flag               | When true                                                                                                                                  |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `canMove`          | The viewer controls the human seat to move in active play. Offer only `snapshot.legalMoves`.                                               |
+| `canPause`         | The owner can pause active play outside rooms or interrupt an outstanding paused AI step.                                                  |
+| `canResume`        | The owner can resume a paused non-room game with no outstanding execution, including on a human turn.                                      |
+| `canStep`          | The owner can request one paused AI move with no outstanding execution.                                                                    |
+| `canRequestAiTurn` | The owner can request the active AI seat's turn with no outstanding execution.                                                             |
+| `canAbort`         | The viewer owns the unfinished game. In a room this corresponds to `canClose`, including while waiting.                                    |
+| `canResign`        | The viewer controls a human seat, including off-turn or paused. Rooms require joined play. Only the Sandbox owner can select either color. |
+| `aiTurnInProgress` | An AI turn or step is reserved and may still finish. A surviving reservation after a crash looks the same.                                 |
+| `requiresRecovery` | A blocked AI execution requires a versioned recovery Pause before continuation.                                                            |
+
+An AI reservation can change without advancing the game revision. Both in-flight and blocked reservations disable Resume, Step and another AI dispatch. Neither flag determines whether this tab has a live controller or usable credentials. On re-entry or uncertainty, follow [controller recovery](#arena-controller-api) even if both flags and `canPause` are false. For live rooms, synchronize first and use the latest [room view](#private-room-websocket-protocol).
+
 ## Sandbox API
 
 Set `NODE_ENV=development` and `SANDBOX_ENABLED=true` in the local `.env`, apply migrations, and start the API. Production configuration rejects enablement; disabled servers also reject access to already-persisted sandbox games. The [web sandbox](browser.md#sandbox-ui) uses these endpoints unchanged.
@@ -315,7 +335,7 @@ See [room acceptance](testing.md#running-acceptance) for protocol, authorization
 
 Use the [common identity and transport rules](#common-http-conventions) with a profile-complete account or explicitly bootstrapped guest. Submit keys only in discovery and turn bodies on these routes. Account and guest games remain separate. An account's [unfinished-game limit](../product.md#game-lifecycle) spans all devices.
 
-`GET /games/unfinished` returns `{ game: null }` for an empty slot or `{ game: { snapshot, configuration } }` for an active or paused game. [Sandbox discovery](#sandbox-api) uses its own endpoint. `GET /games/:gameId/details` returns [game details](../../packages/contracts/src/game-details.ts) directly as `{ snapshot, configuration }`, including for terminal games and authorized Sandbox reads.
+`GET /games/unfinished` returns `{ game: null }` for an empty slot or `{ game: { snapshot, configuration } }` for an active or paused game. [Sandbox discovery](#sandbox-api) uses its own endpoint. `GET /games/:gameId/details` also covers terminal games and authorized Sandbox reads and supports [game capabilities](#game-capabilities).
 
 Check for `configuration: null` before reading `configuration.mode`. Legacy records and Sandbox games have no mode. Show appropriate mode guidance and skip AI and room recovery. A null configuration alone grants no Sandbox authority. For configured games, open terminal snapshots in replay and recover unfinished games by mode.
 
@@ -327,7 +347,7 @@ Check for `configuration: null` before reading `configuration.mode`. Legacy reco
 | `POST /providers/models`         | `{ provider, apiKey }` or `{ provider, credentialId }`                                                                        | `200 { ok: true, models }` or `{ ok: false, error }`          |
 | `POST /games`                    | Strict `{ mode, seats: { white, black } }` AI configuration, no keys                                                          | `201 { snapshot, configuration }`                             |
 | `GET /games/unfinished`          | No query fields                                                                                                               | `200 { game }`, private details or `null`                     |
-| `GET /games/:gameId/details`     | UUID, no query fields                                                                                                         | `200 { snapshot, configuration }`                             |
+| `GET /games/:gameId/details`     | UUID, no query fields                                                                                                         | `200 { snapshot, configuration }`, opt-in `capabilities`      |
 | `GET /games/:gameId/invocations` | UUID, no query fields                                                                                                         | `200 { gameId, version, turns }`                              |
 | `POST /games/:gameId/ai-turn`    | `{ gameId, expectedVersion, commandId, controllerId, step?, apiKey }` or the same body with `credentialId` replacing `apiKey` | `200` authoritative snapshot, including provider-error pauses |
 

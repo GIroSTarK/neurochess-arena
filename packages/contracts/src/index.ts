@@ -74,11 +74,16 @@ export {
 } from "./ai-game.js";
 export {
   gameConfigurationSchema,
+  gameCapabilitiesSchema,
   gameDetailsSchema,
+  gameViewMediaType,
+  gameViewSchema,
   unfinishedGameDetailsSchema,
   isAiGameMode,
   type GameConfiguration,
+  type GameCapabilities,
   type GameDetails,
+  type GameView,
   type UnfinishedGameDetails,
 } from "./game-details.js";
 export * from "./room.js";
