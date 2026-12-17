@@ -1,6 +1,8 @@
+import { safeErrorResponseSchema } from "@neurochess/contracts";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { buildApp } from "./app.js";
+import { createLoggerOptions } from "./logger.js";
 
 const apps: Awaited<ReturnType<typeof buildApp>>[] = [];
 afterEach(async () => {
@@ -8,6 +10,54 @@ afterEach(async () => {
 });
 
 describe("API response security", () => {
+  it.each([
+    [400, "/sandbox/games/game-canary%ZZ", "REQUEST_REJECTED"],
+    [414, `/games/game-canary${"a".repeat(100)}`, "REQUEST_REJECTED"],
+    [404, "/sandbox/games/game-canary", "NOT_FOUND"],
+    [500, "/games/game-canary", "INTERNAL_SERVER_ERROR"],
+  ] as const)(
+    "keeps private paths and diagnostics out of %i responses and logs",
+    async (status, path, code) => {
+      const logs: string[] = [];
+      const app = await buildApp({
+        webOrigin: "https://arena.test",
+        readiness: { check: async () => undefined },
+        logger: {
+          ...createLoggerOptions("info"),
+          stream: { write: (chunk: string) => logs.push(chunk) },
+        },
+      });
+      apps.push(app);
+      app.get("/games/:gameId", async (request) => {
+        throw new TypeError(`diagnostic-canary ${request.url}`, {
+          cause: new Error("cause-canary"),
+        });
+      });
+
+      const response = await app.inject({
+        url: `${path}?token=query-canary`,
+        headers: { authorization: "Bearer header-canary", cookie: "session=cookie-canary" },
+      });
+
+      expect(response.statusCode).toBe(status);
+      expect(response.body).not.toContain("canary");
+      const error = safeErrorResponseSchema.parse(response.json());
+      expect(error.code).toBe(code);
+      expect(response.headers["cache-control"]).toBe("no-store");
+      expect(response.headers["referrer-policy"]).toBe("no-referrer");
+      expect(logs.join("")).not.toContain("canary");
+      if (status === 500) {
+        expect(logs.map((line): unknown => JSON.parse(line))).toContainEqual(
+          expect.objectContaining({
+            reqId: error.requestId,
+            msg: "Request failed",
+            err: { name: "TypeError" },
+          }),
+        );
+      }
+    },
+  );
+
   it("protects successful, rejected, unavailable and preflight responses", async () => {
     const app = await buildApp({
       webOrigin: "https://arena.example.com",

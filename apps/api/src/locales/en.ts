@@ -60,8 +60,14 @@ export const authEmailMessages = {
   },
 };
 
+export const systemErrorMessages = {
+  REQUEST_REJECTED: "The request could not be accepted.",
+  NOT_FOUND: "The requested resource was not found.",
+  INTERNAL_SERVER_ERROR: "The server could not complete the request.",
+} as const;
+
 export const gameErrorMessages: Readonly<Record<GameErrorCode, string>> = {
-  INVALID_REQUEST: "The request could not be accepted.",
+  INVALID_REQUEST: systemErrorMessages.REQUEST_REJECTED,
   INVALID_UCI: "The move notation is invalid.",
   ILLEGAL_MOVE: "The move is not legal in the current position.",
   INVALID_GAME_STATE: "The game cannot accept a move in its current state.",
@@ -69,8 +75,8 @@ export const gameErrorMessages: Readonly<Record<GameErrorCode, string>> = {
   UNAUTHORIZED: "A valid session is required.",
   FORBIDDEN: "This action is not allowed.",
   PROFILE_REQUIRED: "Choose a username to complete your profile before playing.",
-  NOT_FOUND: "The requested resource was not found.",
-  INTERNAL_SERVER_ERROR: "The server could not complete the request.",
+  NOT_FOUND: systemErrorMessages.NOT_FOUND,
+  INTERNAL_SERVER_ERROR: systemErrorMessages.INTERNAL_SERVER_ERROR,
 };
 export const credentialErrorMessages = {
   CREDENTIAL_INVALID_REQUEST: "Check the credential details and try again.",

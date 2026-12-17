@@ -4,6 +4,37 @@ import { describe, expect, it } from "vitest";
 import { createLoggerOptions } from "./logger.js";
 
 describe("secret-safe logging", () => {
+  it.each(["/games", "/sandbox/games"])(
+    "masks relative and absolute %s links in requests and nested fields",
+    (prefix) => {
+      const chunks: string[] = [];
+      const logger = pino(createLoggerOptions("info"), {
+        write: (chunk: string) => chunks.push(chunk),
+      });
+      const gameId = "84b18b5f-02c2-40ac-8513-5e9fcc97de61";
+      const relative = `${prefix}/${gameId}?token=query-canary#fragment-canary`;
+      const networkPath = `//user-canary:password-canary@arena.test${relative}`;
+      const absolute = `https:${networkPath}`;
+
+      logger.info(
+        { req: { method: "GET", url: absolute }, nested: { relative, networkPath, absolute } },
+        "Request",
+      );
+
+      const output = chunks.join("");
+      expect(output).not.toContain(gameId);
+      expect(output).not.toContain("canary");
+      expect(JSON.parse(output)).toMatchObject({
+        req: { path: "https://arena.test/games/[Redacted]" },
+        nested: {
+          relative: "/games/[Redacted]",
+          networkPath: "/games/[Redacted]",
+          absolute: "https://arena.test/games/[Redacted]",
+        },
+      });
+    },
+  );
+
   it("drops private operational content, dynamic paths and untrusted error diagnostics", () => {
     const chunks: string[] = [];
     const logger = pino(createLoggerOptions("info"), {

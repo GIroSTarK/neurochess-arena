@@ -68,7 +68,7 @@ export function createLoggerOptions(level: string): LoggerOptions {
         return {
           id: stringValue(record.id),
           method: stringValue(record.method) ?? stringValue(raw.method),
-          path: rawUrl === undefined ? undefined : stripQuery(rawUrl),
+          path: rawUrl === undefined ? undefined : sanitizeUrl(rawUrl),
         };
       },
       res(response: unknown) {
@@ -90,7 +90,7 @@ function sanitizeValue(value: unknown, seen: WeakSet<object>): unknown {
   }
 
   if (typeof value === "string") {
-    return stripQuery(value);
+    return sanitizeUrl(value);
   }
 
   if (value === null || typeof value !== "object") {
@@ -126,57 +126,44 @@ function serializeError(error: unknown): Record<string, unknown> {
   };
 }
 
-function stripQuery(value: string): string {
-  // Email/auth protocols may put bearer tokens in path segments as well as queries.
-  const authPath = value.split("?")[0]?.split("#")[0];
-  if (authPath?.startsWith("/games/") || authPath?.startsWith("/sandbox/games/")) {
+function sanitizeUrl(value: string): string {
+  if (value.startsWith("//")) {
+    const url = URL.parse(`https:${value}`);
+    return url ? redactPath(url.pathname) : redactedValue;
+  }
+  if (value.startsWith("/")) {
+    return redactPath(value.split(/[?#]/, 1)[0] ?? value);
+  }
+
+  const url = URL.parse(value);
+  if (url?.protocol !== "http:" && url?.protocol !== "https:") return value;
+  return url.origin + redactPath(url.pathname);
+}
+
+function redactPath(path: string): string {
+  if (path.startsWith("/games/") || path.startsWith("/sandbox/games/")) {
     return "/games/[Redacted]";
   }
-  if (authPath?.startsWith("/rooms/")) {
-    if (
-      ["/rooms/creation-operation", "/rooms/invitations/resolve", "/rooms/join"].includes(authPath)
-    ) {
-      return authPath;
+  if (path.startsWith("/rooms/")) {
+    if (["/rooms/creation-operation", "/rooms/invitations/resolve", "/rooms/join"].includes(path)) {
+      return path;
     }
     return "/rooms/[Redacted]";
   }
   if (
-    authPath?.startsWith("/credentials/") &&
-    !["/credentials/revoke", "/credentials/clear"].includes(authPath)
+    path.startsWith("/credentials/") &&
+    !["/credentials/revoke", "/credentials/clear"].includes(path)
   ) {
     return "/credentials/[Redacted]";
   }
+  // Email/auth protocols may put bearer tokens in path segments as well as queries.
   if (
-    authPath?.startsWith("/api/auth/") &&
-    !["/api/auth/get-session", "/api/auth/sign-out"].includes(authPath)
+    path.startsWith("/api/auth/") &&
+    !["/api/auth/get-session", "/api/auth/sign-out"].includes(path)
   ) {
     return "/api/auth/[Redacted]";
   }
-  if (value.startsWith("/")) {
-    return authPath ?? value;
-  }
-
-  try {
-    const url = new URL(value);
-    if (url.protocol === "http:" || url.protocol === "https:") {
-      if (
-        url.pathname.startsWith("/api/auth/") ||
-        url.pathname.startsWith("/credentials/") ||
-        url.pathname.startsWith("/rooms/")
-      ) {
-        url.pathname = stripQuery(url.pathname);
-      }
-      url.hash = "";
-      url.search = "";
-      url.username = "";
-      url.password = "";
-      return url.toString();
-    }
-  } catch {
-    // Most log strings are not URLs and should be returned unchanged.
-  }
-
-  return value;
+  return path;
 }
 
 function asRecord(value: unknown): Record<string, unknown> {

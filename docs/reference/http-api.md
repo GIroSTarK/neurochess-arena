@@ -438,6 +438,8 @@ The reader preserves the auth bridge's 4xx/5xx fallbacks and 400 or 401 for inva
 
 ### Diagnostics
 
+The router rejects malformed URL encoding with HTTP 400 and oversized path parameters with HTTP 414. Both responses use the system error envelope with `REQUEST_REJECTED`, omit the raw URL and carry the same security headers as routed responses.
+
 Automatic API request logs are disabled. Structured diagnostics use fixed events and process-local request IDs; the logger redacts private fields/game paths, strips URL credentials/queries and masks unknown auth paths that may contain protocol tokens. Raw exceptions retain only allowlisted diagnostic names/codes; all other values use a generic fallback. Better Auth's console logger and telemetry are disabled; auth errors emit fixed application diagnostics without raw library errors. The [operational monitoring contract](../operations.md#operational-monitoring) defines bounded counters, private scraping, dashboards, alerting and retention separately from private game telemetry.
 
 Idle PostgreSQL pool errors write a fixed, credential-free diagnostic to stderr without terminating the API. The pool remains available for new connections, and `/ready` checks current database availability on every request, returning `503` when its query fails. Pool acquisition/connections and readiness queries each have a five-second deadline. The [operations runbook](../operations.md) defines the container shutdown, network and rollout boundaries.
