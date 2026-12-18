@@ -3,13 +3,7 @@ import { z } from "zod";
 
 import type { ProviderRequestAccess } from "./adapter.js";
 import { normalizeBilling } from "./billing.js";
-import {
-  cancellationFailure,
-  dispatchProviderRequest,
-  type ProviderJsonResult,
-  readBoundedJson,
-  transportFailure,
-} from "./transport.js";
+import { type ProviderJsonResult, requestProviderJson } from "./transport.js";
 
 const errorSchema = z.object({
   error: z.object({
@@ -100,11 +94,6 @@ export async function openRouterRequest(
   input: ProviderRequestAccess,
   operation: OpenRouterOperation,
 ): Promise<JsonResult> {
-  const isAborted = () => input.signal.aborted;
-  if (isAborted()) return { ok: false, error: cancellationFailure(input.signal) };
-  const denied = await input.beforeDispatch?.();
-  if (denied) return { ok: false, error: denied };
-  if (isAborted()) return { ok: false, error: cancellationFailure(input.signal) };
   const generation = "body" in operation;
   const url = new URL(
     `https://openrouter.ai/api/v1/${generation ? "chat/completions" : "models/user"}`,
@@ -113,44 +102,23 @@ export async function openRouterRequest(
     url.searchParams.set("offset", String(operation.offset));
     url.searchParams.set("limit", "1000");
   }
-  let response: Response;
-  try {
-    response = await dispatchProviderRequest(transport, input.requestTimer, url, {
-      method: generation ? "POST" : "GET",
-      headers: { Authorization: `Bearer ${input.apiKey}`, "Content-Type": "application/json" },
-      ...(generation ? { body: JSON.stringify(operation.body) } : {}),
-      signal: input.signal,
-      redirect: "error",
-      cache: "no-store",
-      credentials: "omit",
-    });
-  } catch (error: unknown) {
-    return { ok: false, error: transportFailure(error, input.signal) };
-  }
-  try {
-    const result = await readBoundedJson(response, input.signal, input.requestTimer);
-    if (isAborted()) return { ok: false, error: cancellationFailure(input.signal) };
-    const raw = result.ok ? result.value : null;
-    const hasError = typeof raw === "object" && raw !== null && "error" in raw;
-    const error = errorSchema.safeParse(raw);
-    if (response.ok && !hasError) return result;
-    if (response.ok && !error.success) return { ok: false, error: invalidResponse };
-    const usage = z.object({ usage: openRouterUsageSchema }).safeParse(raw);
-    if (error.success && !usage.success) return { ok: false, error: invalidResponse };
-    return {
-      ok: false,
-      error: httpFailure(response.status, generation, error.data?.error),
-      usage: usage.data?.usage ?? null,
-      ...(generation ? { billing: normalizeBilling("openrouter", "", raw) } : {}),
-    };
-  } catch {
-    return {
-      ok: false,
-      error: isAborted()
-        ? cancellationFailure(input.signal)
-        : response.ok
-          ? invalidResponse
-          : httpFailure(response.status, generation),
-    };
-  }
+  const response = await requestProviderJson(transport, input, {
+    url,
+    headers: { Authorization: `Bearer ${input.apiKey}` },
+    body: generation ? operation.body : undefined,
+  });
+  if ("error" in response) return response;
+  const raw = response.value;
+  const hasError = typeof raw === "object" && raw !== null && "error" in raw;
+  if (response.ok && !hasError) return { ok: true, value: raw };
+  const error = errorSchema.safeParse(raw);
+  if (response.ok && !error.success) return { ok: false, error: invalidResponse };
+  const usage = z.object({ usage: openRouterUsageSchema }).safeParse(raw);
+  if (error.success && !usage.success) return { ok: false, error: invalidResponse };
+  return {
+    ok: false,
+    error: httpFailure(response.status, generation, error.data?.error),
+    usage: usage.data?.usage ?? null,
+    ...(generation ? { billing: normalizeBilling("openrouter", "", raw) } : {}),
+  };
 }

@@ -13,6 +13,7 @@ import type { AiExecutionTransaction, StoredAiTurnReservation } from "@neuroches
 import type { Principal } from "../identity/principal.js";
 import type { AiProviderAdapter } from "../providers/adapter.js";
 
+import { MAX_INVALID_OUTPUTS_PER_TURN } from "./ai-outcome-policy.js";
 import { authorizeGameControl } from "./authorization.js";
 import type { CommandPreparationTransaction } from "./command-preparation.js";
 import { requireController } from "./controller-presence.js";
@@ -97,7 +98,7 @@ export async function reserveAiExecution(
     color: selected.color,
   });
   if (
-    turn.invalidOutputCount >= 3 ||
+    turn.invalidOutputCount >= MAX_INVALID_OUTPUTS_PER_TURN ||
     turn.acceptedMovePly !== null ||
     turn.color !== selected.color
   ) {

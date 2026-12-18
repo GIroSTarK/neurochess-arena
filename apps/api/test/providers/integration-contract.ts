@@ -186,6 +186,39 @@ export function runProviderIntegrationContract(fixture: IntegrationFixture) {
       );
     });
 
+    it("keeps upstream error bodies and echoed keys out of logs and invocation records", async () => {
+      const diagnostic = "private-upstream-diagnostic";
+      const failure = Response.json(
+        { error: { message: diagnostic, detail: PROVIDER_KEY } },
+        { status: 429, headers: { "x-request-id": diagnostic } },
+      );
+      await withProviderApi(wire, [catalog(), failure], async ({ api, guest, http, logs }) => {
+        const initial = await createControlledProviderGame(
+          api,
+          guest,
+          wire,
+          fixture.defaultParameters,
+        );
+        const response = await turn(api, guest, initial);
+        expect(response.statusCode).toBe(200);
+        expect(response.json()).toMatchObject({ state: "paused" });
+        const report = await records(api, guest, initial.gameId);
+        expect(report.turns).toMatchObject([
+          {
+            invalidOutputCount: 0,
+            attempts: [{ outcome: "provider_error", error: { code: "provider_quota" } }],
+          },
+        ]);
+        const stored = await api.repository.read((reader) =>
+          reader.getModelInvocations(initial.gameId),
+        );
+        const exposed = JSON.stringify({ logs, stored, report, body: response.body });
+        expect(exposed).not.toContain(diagnostic);
+        expect(exposed).not.toContain(PROVIDER_KEY);
+        expect(http.transport).toHaveBeenCalledTimes(2);
+      });
+    });
+
     it("accepts only the legal third output and persists both invalid attempts", async () => {
       await withProviderApi(
         wire,

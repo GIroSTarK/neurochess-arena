@@ -2,13 +2,7 @@ import type { ProviderFailure } from "@neurochess/contracts";
 import { z } from "zod";
 
 import type { ProviderRequestAccess } from "./adapter.js";
-import {
-  cancellationFailure,
-  dispatchProviderRequest,
-  type ProviderJsonResult,
-  readBoundedJson,
-  transportFailure,
-} from "./transport.js";
+import { type ProviderJsonResult, requestProviderJson } from "./transport.js";
 
 const errorSchema = z.object({
   error: z.object({
@@ -62,11 +56,6 @@ export async function googleRequest(
   input: ProviderRequestAccess,
   operation: GoogleOperation,
 ): Promise<ProviderJsonResult> {
-  const isAborted = () => input.signal.aborted;
-  if (isAborted()) return { ok: false, error: cancellationFailure(input.signal) };
-  const denied = await input.beforeDispatch?.();
-  if (denied) return { ok: false, error: denied };
-  if (isAborted()) return { ok: false, error: cancellationFailure(input.signal) };
   const generation = "modelId" in operation;
   const url = new URL(
     generation
@@ -77,35 +66,13 @@ export async function googleRequest(
     url.searchParams.set("pageSize", "1000");
     if (operation.pageToken !== undefined) url.searchParams.set("pageToken", operation.pageToken);
   }
-  let response: Response;
-  try {
-    // Keys stay in headers; pagination never changes the origin, and calls never retry.
-    response = await dispatchProviderRequest(transport, input.requestTimer, url, {
-      method: generation ? "POST" : "GET",
-      headers: { "x-goog-api-key": input.apiKey, "Content-Type": "application/json" },
-      ...(generation ? { body: JSON.stringify(operation.body) } : {}),
-      signal: input.signal,
-      redirect: "error",
-      cache: "no-store",
-      credentials: "omit",
-    });
-  } catch (error: unknown) {
-    return { ok: false, error: transportFailure(error, input.signal) };
-  }
-  try {
-    const result = await readBoundedJson(response, input.signal, input.requestTimer);
-    if (isAborted()) return { ok: false, error: cancellationFailure(input.signal) };
-    const error = errorSchema.safeParse(result.ok ? result.value : null);
-    if (response.ok && !error.success) return result;
-    return { ok: false, error: httpFailure(response.status, generation, error.data?.error) };
-  } catch {
-    return {
-      ok: false,
-      error: isAborted()
-        ? cancellationFailure(input.signal)
-        : response.ok
-          ? { code: "provider_unavailable", reason: "invalid_response" }
-          : httpFailure(response.status, generation),
-    };
-  }
+  const response = await requestProviderJson(transport, input, {
+    url,
+    headers: { "x-goog-api-key": input.apiKey },
+    body: generation ? operation.body : undefined,
+  });
+  if ("error" in response) return response;
+  const error = errorSchema.safeParse(response.value);
+  if (response.ok && !error.success) return { ok: true, value: response.value };
+  return { ok: false, error: httpFailure(response.status, generation, error.data?.error) };
 }

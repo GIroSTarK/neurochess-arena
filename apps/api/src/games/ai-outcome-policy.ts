@@ -1,5 +1,7 @@
 import type { NormalizedMoveResponse } from "@neurochess/contracts";
 
+export const MAX_INVALID_OUTPUTS_PER_TURN = 3;
+
 export type ClassifiedAiResponse =
   | { readonly kind: "legal"; readonly response: Extract<NormalizedMoveResponse, { ok: true }> }
   | { readonly kind: "invalid"; readonly response: Extract<NormalizedMoveResponse, { ok: false }> }
@@ -24,6 +26,6 @@ export function decideAiOutcome(
   if (classified.kind === "providerFailure") return { kind: "pause" };
 
   // The count includes this response; cancellation cannot erase an observed invalid output.
-  if (invalidOutputCount >= 3) return { kind: "technicalLoss" };
+  if (invalidOutputCount >= MAX_INVALID_OUTPUTS_PER_TURN) return { kind: "technicalLoss" };
   return retryCancelled ? { kind: "pause" } : { kind: "retry" };
 }

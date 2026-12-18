@@ -5,18 +5,14 @@ import type {
   ModelCapabilities,
   ModelDiscoveryResult,
   NormalizedMoveResponse,
-  ProviderFailure,
   UciMove,
 } from "@neurochess/contracts";
 
-import type { ProviderRequestTimer } from "./transport.js";
+import type { ProviderRequestControl } from "./transport.js";
 
-export interface ProviderRequestAccess {
+export interface ProviderRequestAccess extends ProviderRequestControl {
   // Request-scoped only: adapters must not retain credentials on an instance.
   readonly apiKey: string;
-  readonly signal: AbortSignal;
-  readonly beforeDispatch?: () => Promise<ProviderFailure | null>;
-  readonly requestTimer?: ProviderRequestTimer;
 }
 
 // A rejected local check must bypass provider error normalization and telemetry.

@@ -13,6 +13,20 @@ const timeoutCauseSchema = z.object({
 export type ProviderJsonResult =
   { ok: true; value: unknown } | { ok: false; error: ProviderFailure };
 
+export interface ProviderRequestControl {
+  readonly signal: AbortSignal;
+  readonly beforeDispatch?: () => Promise<ProviderFailure | null>;
+  readonly requestTimer?: ProviderRequestTimer;
+}
+
+type ProviderHttpResult =
+  { ok: false; error: ProviderFailure } | { ok: boolean; status: number; value: unknown };
+
+const invalidResponse = {
+  ok: false,
+  error: { code: "provider_unavailable", reason: "invalid_response" },
+} as const;
+
 // A catalog may span several pages. Exclude the authorization gap between them.
 export class ProviderRequestTimer {
   private started: number | null = null;
@@ -35,19 +49,52 @@ export class ProviderRequestTimer {
   }
 }
 
-export async function dispatchProviderRequest(
+export async function requestProviderJson(
   transport: typeof fetch,
-  timer: ProviderRequestTimer | undefined,
-  url: string | URL,
-  options: RequestInit,
-) {
-  timer?.start();
+  input: ProviderRequestControl,
+  request: {
+    readonly url: string | URL;
+    readonly headers: Record<string, string>;
+    readonly body?: object | undefined;
+  },
+): Promise<ProviderHttpResult> {
+  const { signal, requestTimer } = input;
+  const isAborted = () => signal.aborted;
+  if (isAborted()) return { ok: false, error: cancellationFailure(signal) };
+  // Local authorization exceptions must reach the caller without becoming provider failures.
+  const denied = await input.beforeDispatch?.();
+  if (denied) return { ok: false, error: denied };
+  if (isAborted()) return { ok: false, error: cancellationFailure(signal) };
+
+  let response: Response;
   try {
-    return await transport(url, options);
+    const options: RequestInit = {
+      method: request.body === undefined ? "GET" : "POST",
+      headers: { ...request.headers, "Content-Type": "application/json" },
+      ...(request.body === undefined ? {} : { body: JSON.stringify(request.body) }),
+      signal,
+      redirect: "error",
+      cache: "no-store",
+      credentials: "omit",
+    };
+    requestTimer?.start();
+    response = await transport(request.url, options);
   } catch (error) {
-    timer?.stop();
-    throw error;
+    requestTimer?.stop();
+    return { ok: false, error: transportFailure(error, signal) };
   }
+
+  let json: ProviderJsonResult;
+  try {
+    json = await readBoundedJson(response, signal, requestTimer);
+  } catch {
+    requestTimer?.stop();
+    json = invalidResponse;
+  }
+  if (isAborted()) return { ok: false, error: cancellationFailure(signal) };
+  // A non-2xx status can identify an upstream failure even without a usable error body.
+  if (response.ok && !json.ok) return json;
+  return { ok: response.ok, status: response.status, value: json.ok ? json.value : null };
 }
 
 export function cancellationFailure(signal: AbortSignal): ProviderFailure {
@@ -56,7 +103,7 @@ export function cancellationFailure(signal: AbortSignal): ProviderFailure {
     : { code: "provider_unavailable", reason: "cancelled" };
 }
 
-export function transportFailure(error: unknown, signal: AbortSignal): ProviderFailure {
+function transportFailure(error: unknown, signal: AbortSignal): ProviderFailure {
   if (signal.aborted) return cancellationFailure(signal);
   if (
     (error instanceof DOMException && error.name === "TimeoutError") ||
@@ -67,18 +114,14 @@ export function transportFailure(error: unknown, signal: AbortSignal): ProviderF
   return { code: "provider_unavailable", reason: "network" };
 }
 
-export async function readBoundedJson(
+async function readBoundedJson(
   response: Response,
   signal: AbortSignal,
   timer?: ProviderRequestTimer,
 ): Promise<ProviderJsonResult> {
-  const invalid: ProviderJsonResult = {
-    ok: false,
-    error: { code: "provider_unavailable", reason: "invalid_response" },
-  };
   if (!response.body) {
     timer?.stop();
-    return invalid;
+    return invalidResponse;
   }
   const reader = response.body.getReader();
   const chunks: Uint8Array[] = [];
@@ -93,9 +136,9 @@ export async function readBoundedJson(
       }
       if (chunk.done) break;
       const value: unknown = chunk.value;
-      if (!(value instanceof Uint8Array)) return invalid;
+      if (!(value instanceof Uint8Array)) return invalidResponse;
       size += value.byteLength;
-      if (size > MAX_RESPONSE_BYTES) return invalid;
+      if (size > MAX_RESPONSE_BYTES) return invalidResponse;
       chunks.push(value);
     }
     timer?.stop();
@@ -107,7 +150,7 @@ export async function readBoundedJson(
         ) as unknown,
       };
     } catch {
-      return invalid;
+      return invalidResponse;
     }
   } finally {
     timer?.stop();

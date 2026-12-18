@@ -122,6 +122,71 @@ describe("durable AI failure policy and private invocation records", () => {
     },
   );
 
+  it.each(["cancellation", "lost acknowledgement"] as const)(
+    "stops after a committed invalid outcome on %s before retry preparation",
+    async (interruption) => {
+      const api = await harness.createApi();
+      const { principal } = await harness.guest(api);
+      const controller = new AbortController();
+      const adapter = createScriptedAdapter({
+        provider: "openai",
+        moves: [invalid, output("e2e4")],
+      });
+      const service = createTestGameService(
+        api,
+        { openai: adapter },
+        {
+          ...api.repository,
+          async write(action) {
+            const written = { invalid: false };
+            const result = await api.repository.write((tx) =>
+              action({
+                ...tx,
+                async incrementAiInvalidCount(turnId) {
+                  const count = await tx.incrementAiInvalidCount(turnId);
+                  written.invalid = true;
+                  return count;
+                },
+              }),
+            );
+            if (written.invalid) {
+              if (interruption === "lost acknowledgement") throw new Error("Lost acknowledgement");
+              controller.abort();
+            }
+            return result;
+          },
+        },
+      );
+      const {
+        details: { snapshot },
+        controllerId,
+      } = await createControlledAiGame(service, principal, aiMatch, randomUUID());
+      const command = turnCommand(snapshot, controllerId);
+      const turn = service.aiTurn(principal, command, access(controller.signal));
+      if (interruption === "cancellation") {
+        await expect(turn).resolves.toMatchObject({ state: "paused", version: 1, moves: [] });
+      } else {
+        await expect(turn).rejects.toThrow("Lost acknowledgement");
+        await expect(service.aiTurn(principal, command, access())).rejects.toMatchObject({
+          code: "AI_TURN_RECOVERY_REQUIRED",
+        });
+        expect(await service.snapshot(principal, snapshot.gameId)).toEqual(snapshot);
+      }
+      const report = await service.invocations(principal, snapshot.gameId);
+      expect(report.pauseReason).toBe(
+        interruption === "cancellation" ? "execution_interrupted" : undefined,
+      );
+      expect(report.turns).toMatchObject([
+        {
+          ply: 1,
+          invalidOutputCount: 1,
+          attempts: [{ attemptNumber: 1, outcome: "model_invalid" }],
+        },
+      ]);
+      expect(adapter.moveCalls).toBe(1);
+    },
+  );
+
   it.each(["before outcome", "after invocation write"] as const)(
     "keeps a legal response and its invocation consistent when cancellation arrives %s",
     async (cancellationStage) => {

@@ -8,13 +8,14 @@ import {
   type ProviderFailure,
   type TokenUsage,
 } from "@neurochess/contracts";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   AI_MOVE_INSTRUCTIONS,
   type AiProviderAdapter,
   type MoveRequest,
 } from "../../src/providers/adapter.js";
+import { ProviderRequestTimer } from "../../src/providers/transport.js";
 
 import { type HttpStep, mockHttp } from "./mock-http.js";
 
@@ -507,6 +508,69 @@ export function runAdapterContract(fixture: AdapterContractFixture) {
         }
       },
     );
+
+    describe.each(["listModels", "requestMove"] as const)("%s dispatch", (operation) => {
+      it.each(["denied", "cancelled", "timeout", "rejected"] as const)(
+        "skips HTTP and timing when authorization is %s",
+        async (outcome) => {
+          const http = mockHttp([]);
+          const controller = new AbortController();
+          const requestTimer = new ProviderRequestTimer();
+          const conflict = new Error("Local dispatch conflict");
+          const beforeDispatch = vi.fn(async () => {
+            if (outcome === "rejected") throw conflict;
+            if (outcome === "denied") return failureCases.authentication;
+            controller.abort(
+              outcome === "timeout" ? new DOMException(PROVIDER_KEY, "TimeoutError") : PROVIDER_KEY,
+            );
+            return null;
+          });
+          const pending = fixture.createAdapter(http.transport)[operation]({
+            ...contractInput(fixture),
+            signal: controller.signal,
+            beforeDispatch,
+            requestTimer,
+          });
+          if (outcome === "rejected") {
+            await expect(pending).rejects.toBe(conflict);
+          } else {
+            const error =
+              outcome === "denied"
+                ? failureCases.authentication
+                : outcome === "timeout"
+                  ? failureCases.timeout
+                  : { code: "provider_unavailable", reason: "cancelled" };
+            await expect(pending).resolves.toMatchObject({ ok: false, error });
+          }
+          expect(beforeDispatch).toHaveBeenCalledTimes(1);
+          expect(http.transport).not.toHaveBeenCalled();
+          expect(requestTimer.durationMs()).toBeNull();
+        },
+      );
+
+      it("checks each request once and disables credentials, caching and redirects", async () => {
+        const steps =
+          operation === "listModels"
+            ? fixture.catalog([fixture.modelId, "future-text-model"])
+            : [fixture.completion('{"move":"e7e5"}')];
+        const http = mockHttp(steps);
+        const beforeDispatch = vi.fn(async () => null);
+        const result = await fixture.createAdapter(http.transport)[operation]({
+          ...contractInput(fixture),
+          beforeDispatch,
+        });
+        expect(result.ok).toBe(true);
+        expect(beforeDispatch).toHaveBeenCalledTimes(steps.length);
+        expect(http.requests).toHaveLength(steps.length);
+        for (const request of http.requests) {
+          expect(request).toMatchObject({
+            credentials: "omit",
+            cache: "no-store",
+            redirect: "error",
+          });
+        }
+      });
+    });
 
     it("does not dispatch with an already-cancelled signal", async () => {
       const http = mockHttp([]);

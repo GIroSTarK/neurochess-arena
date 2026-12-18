@@ -22,7 +22,9 @@ Shared schemas distinguish supported, unsupported, and unknown move-generation c
 
 `ModelDiscoveryResult` returns model descriptors on success. A successful `NormalizedMoveResponse` carries a candidate UCI move and optional viewer commentary. Both operations return a [normalized failure](#error-taxonomy) on error. Move responses also carry duration, nullable usage, optional billing data and a nullable provider request ID on either outcome. Reported counts are independently nullable and absent totals are never synthesized.
 
-`providers/transport.ts` bounds each JSON response to 4 MiB, decodes UTF-8 strictly, cancels streams, releases locks and normalizes transport and cancellation failures independently of inference orchestration. Provider HTTP modules own URLs, headers, pagination, envelopes, error mapping and billing. They honor cancellation, disable redirects and perform no implicit retries. Each upstream request, including every discovery page, runs `beforeDispatch` for [credential and game authorization](identity-and-credentials.md#credential-lifecycle).
+`requestProviderJson` in `providers/transport.ts` checks cancellation before and after `beforeDispatch` for [credential and game authorization](identity-and-credentials.md#credential-lifecycle) on every request, including each discovery page. A rejected check propagates to the caller. A returned denial becomes a provider failure. Neither starts the HTTP timer or sends a request.
+
+The transport issues one fetch with redirects and caching disabled, measures the HTTP interval, bounds JSON to 4 MiB, decodes UTF-8 strictly and releases the response stream. It normalizes network and cancellation failures. Provider HTTP modules own URLs, authentication headers, request bodies, pagination, envelopes, error mapping and billing. They receive the HTTP status even when a non-success response has no readable JSON.
 
 Discovery accepts at most 10,000 models and, for paginated catalogs, at most 100 pages. Reject incomplete catalogs and duplicate IDs. The [provider reference](../reference/providers.md) specifies each adapter's cursor or offset rules.
 
