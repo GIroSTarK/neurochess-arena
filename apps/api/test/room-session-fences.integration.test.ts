@@ -18,6 +18,56 @@ afterEach(async () => {
 });
 
 describe("idle room session fences", () => {
+  it.each(["subscription", "reconciliation"])(
+    "discards a delayed %s access check invalidated before new presence arrives",
+    async (phase) => {
+      const { api, owner, invitation } = await harness.room("white", {
+        roomRealtimeLimits: { reconciliationMs: 100 },
+      });
+      const guest = await harness.guest(api);
+      const { snapshot } = await harness.join(api, guest.cookie, invitation, randomUUID());
+      const { gameId } = snapshot;
+      const abort = await harness.post(api, owner.cookie, `/games/${gameId}/lifecycle`, {
+        gameId,
+        expectedVersion: snapshot.version,
+        commandId: randomUUID(),
+        action: "abort",
+      });
+      expect(abort.statusCode).toBe(200);
+      const client = await harness.connect(api, owner.cookie);
+      if (phase === "reconciliation") {
+        client.subscribe(gameId, owner.principal.userId);
+        await client.next("revision");
+      }
+
+      const entered = Promise.withResolvers<void>();
+      const release = Promise.withResolvers<void>();
+      const access = api.repository.getCurrentRoomAccess.bind(api.repository);
+      vi.spyOn(api.repository, "getCurrentRoomAccess").mockImplementationOnce(async (...args) => {
+        const result = await access(...args);
+        entered.resolve();
+        await release.promise;
+        return result;
+      });
+      if (phase === "subscription") client.subscribe(gameId, owner.principal.userId);
+      await entered.promise;
+      const before = client.messages.length;
+      try {
+        const removed = await harness.postAsAccount(api, owner, "/games/history/clear", {
+          confirm: true,
+        });
+        expect(removed.statusCode).toBe(200);
+        const peer = await harness.connect(api, guest.cookie);
+        peer.subscribe(gameId, "guest");
+        await peer.next("presence");
+      } finally {
+        release.resolve();
+      }
+      expect(await client.closed).toBe(1008);
+      expect(client.messages.slice(before)).toEqual([{ protocol: 1, type: "access_lost" }]);
+    },
+  );
+
   it.each(["sign_out", "session_expiry", "guest_expiry"] as const)(
     "fences %s without a game event and refuses the old authority on reconnect",
     async (kind) => {

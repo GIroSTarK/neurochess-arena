@@ -68,7 +68,7 @@ export interface GameStateTransaction extends GameStateReader {
   // Call under the requester's identity lock and the appropriate game/room write protocol.
   reserveGameSlot(reservation: GameSlotReservation): Promise<void>;
   releaseGameSlots(gameId: string): Promise<void>;
-  deleteAccountHistory(userId: string, gameId?: string): Promise<void>;
+  deleteAccountHistory(userId: string, gameId?: string): Promise<{ needsGuestCleanup: boolean }>;
   lockGame(id: string): Promise<StoredGame | undefined>;
   hasCommand(gameId: string, commandId: string): Promise<boolean>;
   appendCommand(command: NewGameCommand): Promise<void>;
@@ -236,9 +236,7 @@ export function gameStateTransactionFor(tx: Executor): GameStateTransaction {
     ...reader,
     reserveGameSlot,
     releaseGameSlots,
-    async deleteAccountHistory(userId, gameId) {
-      await removeAccountHistory(tx, userId, gameId);
-    },
+    deleteAccountHistory: (userId, gameId) => removeAccountHistory(tx, userId, gameId),
     async lockGame(id) {
       const [game] = await tx.select().from(games).where(eq(games.id, id)).for("update");
       return game;

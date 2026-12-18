@@ -1,4 +1,15 @@
-import { and, asc, eq, inArray, isNotNull, notExists, or, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  eq,
+  exists,
+  inArray,
+  isNotNull,
+  notExists,
+  or,
+  type SQL,
+  sql,
+} from "drizzle-orm";
 
 import type { DatabaseConnection } from "./client.js";
 import type { GamePositionUpdate, StoredGame, StoredMove } from "./game-records.js";
@@ -38,12 +49,20 @@ function guestBindings(db: Pick<Executor, "select">) {
     .where(and(eq(gameParticipants.gameId, games.id), isNotNull(gameParticipants.guestSessionId)));
 }
 
-async function purgeUnretainedAccountRooms(db: Executor, gameId: string) {
+// Bind one UUID array so even an unbounded history cannot exhaust the parameter limit.
+function lockedGameIds(records: { id: string }[]) {
+  return sql`any(${sql.param(records.map(({ id }) => id))}::uuid[])`;
+}
+
+async function removeAccessAndPurge(db: Executor, userId: string, ids: SQL) {
+  await db
+    .delete(roomHistoryAccess)
+    .where(and(eq(roomHistoryAccess.gameId, ids), eq(roomHistoryAccess.userId, userId)));
   await db
     .delete(games)
     .where(
       and(
-        eq(games.id, gameId),
+        eq(games.id, ids),
         eq(games.mode, "human_vs_human"),
         inArray(games.state, ["completed", "aborted"]),
         notExists(retainedRoomAccess(db)),
@@ -54,7 +73,7 @@ async function purgeUnretainedAccountRooms(db: Executor, gameId: string) {
 
 export async function removeRoomHistory(db: Executor, userId: string, gameId?: string) {
   const records = await db
-    .select({ id: games.id })
+    .select({ id: games.id, hasGuest: exists(guestBindings(db)).mapWith(Boolean) })
     .from(games)
     .where(
       and(
@@ -72,15 +91,13 @@ export async function removeRoomHistory(db: Executor, userId: string, gameId?: s
     )
     .orderBy(asc(games.id))
     .for("update");
-  for (const game of records) {
-    await db
-      .delete(gameAnalysisSamples)
-      .where(and(eq(gameAnalysisSamples.gameId, game.id), eq(gameAnalysisSamples.userId, userId)));
-    await db
-      .delete(roomHistoryAccess)
-      .where(and(eq(roomHistoryAccess.gameId, game.id), eq(roomHistoryAccess.userId, userId)));
-    await purgeUnretainedAccountRooms(db, game.id);
-  }
+  if (!records.length) return { needsGuestCleanup: false };
+  const ids = lockedGameIds(records);
+  await db
+    .delete(gameAnalysisSamples)
+    .where(and(eq(gameAnalysisSamples.gameId, ids), eq(gameAnalysisSamples.userId, userId)));
+  await removeAccessAndPurge(db, userId, ids);
+  return { needsGuestCleanup: records.some((record) => record.hasGuest) };
 }
 
 export async function deleteAccountRooms(db: Executor, userId: string, abort: AbortSharedGame) {
@@ -111,6 +128,7 @@ export async function deleteAccountRooms(db: Executor, userId: string, abort: Ab
     )
     .orderBy(asc(games.id))
     .for("update");
+  if (!records.length) return;
   for (const game of records) {
     if (game.state === "active" || game.state === "paused") {
       const history = await db
@@ -124,23 +142,39 @@ export async function deleteAccountRooms(db: Executor, userId: string, abort: Ab
         .where(eq(games.id, game.id));
       await db.delete(gameSlots).where(eq(gameSlots.gameId, game.id));
     }
-    await db.update(rooms).set({ invitationDigest: null }).where(eq(rooms.gameId, game.id));
-    await db
-      .update(gameParticipants)
-      .set({ userId: null })
-      .where(and(eq(gameParticipants.gameId, game.id), eq(gameParticipants.userId, userId)));
-    // Anonymization must not change the immutable terminal history ordering.
-    if (game.ownerUserId === userId) {
-      await db.update(games).set({ ownerUserId: null }).where(eq(games.id, game.id));
-    }
-    await db
-      .delete(roomHistoryAccess)
-      .where(and(eq(roomHistoryAccess.gameId, game.id), eq(roomHistoryAccess.userId, userId)));
-    await purgeUnretainedAccountRooms(db, game.id);
   }
+  const ids = lockedGameIds(records);
+  await db
+    .update(rooms)
+    .set({ invitationDigest: null })
+    .where(and(eq(rooms.gameId, ids), isNotNull(rooms.invitationDigest)));
+  await db
+    .update(gameParticipants)
+    .set({ userId: null })
+    .where(and(eq(gameParticipants.gameId, ids), eq(gameParticipants.userId, userId)));
+  // Anonymization must not change the immutable terminal history ordering.
+  await db
+    .update(games)
+    .set({ ownerUserId: null })
+    .where(and(eq(games.id, ids), eq(games.ownerUserId, userId)));
+  await removeAccessAndPurge(db, userId, ids);
 }
 
-export async function cleanupSharedRooms(connection: DatabaseConnection): Promise<void> {
+const sweeps = new WeakMap<DatabaseConnection, { running: Promise<void>; next?: Promise<void> }>();
+
+export function cleanupSharedRooms(connection: DatabaseConnection): Promise<void> {
+  const active = sweeps.get(connection);
+  if (active) {
+    // A commit can land after candidate selection. Share one fresh pass, even on failure.
+    const again = () => cleanupSharedRooms(connection);
+    return (active.next ??= active.running.then(again, again));
+  }
+  const running = sweepSharedRooms(connection).finally(() => sweeps.delete(connection));
+  sweeps.set(connection, { running });
+  return running;
+}
+
+async function sweepSharedRooms(connection: DatabaseConnection): Promise<void> {
   const db = connection.db;
   // An unlocked scan selects work only. Eligibility is rechecked after renewal's row lock.
   const candidates = await db
@@ -193,7 +227,7 @@ export async function cleanupSharedRooms(connection: DatabaseConnection): Promis
         )
         .orderBy(asc(games.id))
         .for("update");
-      for (const game of records) await tx.delete(games).where(eq(games.id, game.id));
+      if (records.length) await tx.delete(games).where(eq(games.id, lockedGameIds(records)));
     });
   }
 }

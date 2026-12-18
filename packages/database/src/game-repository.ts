@@ -27,7 +27,7 @@ import {
   identityTransactionFor,
   type StoredGuestSession,
 } from "./identity-repository.js";
-import { hasCurrentRoomAccess, type RoomAccessIdentity } from "./room-access.js";
+import { getCurrentRoomAccess, type RoomAccessIdentity } from "./room-access.js";
 import {
   type RoomReader,
   roomReaderFor,
@@ -82,7 +82,10 @@ export interface ExpiredAiController extends AiControllerCursor {
   readonly ownerUserId: string | null;
 }
 export interface GameRepository {
-  hasCurrentRoomAccess(gameId: string, identity: RoomAccessIdentity): Promise<boolean>;
+  getCurrentRoomAccess(
+    gameId: string,
+    identity: RoomAccessIdentity,
+  ): ReturnType<typeof getCurrentRoomAccess>;
   cleanupSharedRooms(): Promise<void>;
   expiredAiControllers(after?: AiControllerCursor): Promise<ExpiredAiController[]>;
   createGuest(tokenHash: string, ttlSeconds: number): Promise<StoredGuestSession>;
@@ -108,7 +111,7 @@ export function createGameRepository(connection: DatabaseConnection): GameReposi
   const { db } = connection;
   return {
     cleanupSharedRooms: () => cleanupSharedRooms(connection),
-    hasCurrentRoomAccess: (gameId, identity) => hasCurrentRoomAccess(connection, gameId, identity),
+    getCurrentRoomAccess: (gameId, identity) => getCurrentRoomAccess(connection, gameId, identity),
     expiredAiControllers: (after) =>
       db
         .select({

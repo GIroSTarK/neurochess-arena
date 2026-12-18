@@ -14,7 +14,7 @@ npm run benchmark:backend
 npm run infra:test:down
 ```
 
-The runner prints the environment followed by three JSON summaries. Each series has 20 observations, including the first. Pairs below give median / p95. The median averages the two middle values and p95 uses the 19th sorted observation. Counts and sizes with equal median and p95 appear once. Timer histograms use Node's percentiles with their own sample counts. Rerun if studying a small difference or a tail latency change.
+The runner prints the environment followed by three ply checkpoints and a separate history-clear summary. Each series has 20 observations, including the first. Pairs below give median / p95. The median averages the two middle values and p95 uses the 19th sorted observation. Counts and sizes with equal median and p95 appear once. Timer histograms use Node's percentiles with their own sample counts. Rerun if studying a small difference or a tail latency change.
 
 ## Workload
 
@@ -22,6 +22,7 @@ The runner prints the environment followed by three JSON summaries. Each series 
 - AI turn and room move windows start at 0–19, 80–99 and 200–219 completed plies. All other operations repeat at the ending length. Intervening moves and extra lease renewals run outside the samples. The scripted adapter supplies one catalog and one accepted move per ply, calls both pre-dispatch checks and never sends a network request. Each attempt has no commentary or usage.
 - HTTP uses Fastify injection with real authentication, PostgreSQL and serialization. Bytes count the uncompressed body. The AI turn also parses the returned snapshot to drive the next request. Heartbeats renew the active lease. Telemetry reads the full attempt history. Restore measures `restoreGame` alone on the UCI prefix.
 - WS measures one unchanged subscriber's server-side reconciliation from `refresh(true)` through authorization and serialization of the revision frame, after initial synchronization. The frame size excludes WebSocket framing. No socket network round trip, reconnect or 15-second timer wait is included.
+- History clear calls the service for an owner with 200 aborted rooms, two accounts and one sample per participant in each room. The runner restores the owner's access and samples outside each measurement and checks that the opponent retains all 200 entries and samples. SQL counts include transaction control and any post-commit guest scan. The advisory lock hold estimate ends at commit acknowledgement.
 - Room analysis uploads the latest 21 or 32 synthetic samples for the owner, including the current position. A warm-up validates the upload. Before every measured write the runner removes only the samples of this fixture room, so each write inserts all rows. A separate pool holds the shared advisory lock until PostgreSQL reports at least 5 ms of waiting by a blocked writer.
 
 ## Per-operation results
@@ -150,3 +151,20 @@ On 2026-12-18 the room analysis workload above ran against `1c7e356` and the bat
 Both versions used one transaction and one history read per request and returned the same number of bytes. The [batch tests](../../apps/api/test/analysis-policy.integration.test.ts) also check mixed uploads and repeats. One ordered locking read covers the requested plies. A single upsert saves changed rows, and a repeat skips the upsert.
 
 Event loop delay p95 rose at all three checkpoints, from 1.913 to 15.155 ms, 1.743 to 19.677 ms and 1.806 to 19.137 ms respectively. The histogram samples timer intervals across the run. At 100 plies it recorded 1,392 intervals before batching and 550 after. Both runs still replayed the history synchronously on every upload.
+
+## Shared history and WebSocket comparison
+
+On 2026-12-18 the runner measured `b5019b1` and the BE-05.05–06 changes on separate fresh PostgreSQL 18.7 services in the environment above. Both runs used the same fixtures and 20 samples per operation. Times are median / p95 in milliseconds.
+
+| Operation       | SQL before → after |       Wall before |      Wall after |
+| --------------- | -----------------: | ----------------: | --------------: |
+| Clear 200 rooms |           611 → 13 | 325.094 / 371.498 | 10.585 / 12.259 |
+| WS at 20 plies  |             16 → 1 |   26.753 / 30.092 |   2.521 / 2.897 |
+| WS at 100 plies |             16 → 1 | 122.145 / 128.882 |   2.342 / 2.739 |
+| WS at 220 plies |             16 → 1 | 185.655 / 196.921 |   2.466 / 2.864 |
+
+History clear held the shared gate for 322.248 / 368.929 ms before batching and 8.886 / 10.428 ms after. Both runs used one transaction. The opponent retained every room, so this series excludes the cost of physical deletion and guest expiry. The [batch tests](../../apps/api/test/room-history-batch.integration.test.ts) cover mixed ownership, last access and overlapping sweeps.
+
+Each unchanged socket check went from two explicit transactions and one move-history read to one authorized statement with no move-history read. Revision frames stayed at 93, 94 and 94 bytes. The measurements cover one subscriber. Subscriptions, reconnects and changed projections still restore the full game. The [recovery tests](../../apps/api/test/room-recovery.integration.test.ts) cover missed publications, including name changes and anonymization at the same revision.
+
+The event loop delay p95 rose for history clear (1.446 to 34.472 ms) and the 20-ply socket check (18.416 to 20.857 ms). The shorter runs recorded 227 and 56 timer intervals respectively, down from 6,634 and 259. These small histograms include gaps between samples and cannot establish sustained throughput.

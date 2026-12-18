@@ -22,6 +22,7 @@ import type {
   RoomReader,
   RoomTransaction,
   StoredGame,
+  StoredParticipant,
   StoredRoom,
 } from "@neurochess/database";
 import type { z } from "zod";
@@ -43,8 +44,15 @@ import type { RoomEvents } from "../realtime/room-events.js";
 import { RoomRequestError } from "./errors.js";
 import { invitationDigest, issueInvitation, matchesInvitation } from "./invitations.js";
 
+// Commands advance the version. Names and anonymized seats can change independently.
+export type RoomProjection = Omit<RoomView, "snapshot" | "capabilities"> & {
+  version: number;
+  gameState: StoredGame["state"];
+};
+
 export interface RoomService {
   authorize(principal: Principal, gameId?: string): Promise<void>;
+  currentProjection(principal: Principal, gameId: string): Promise<RoomProjection>;
   issueCreationOperation(principal: Principal): Promise<RoomCreationOperation>;
   create(principal: Principal, input: unknown): Promise<RoomIssuedResponse>;
   resolve(input: unknown): Promise<RoomResolution>;
@@ -116,6 +124,27 @@ async function requireFreeSlot(
   throw new GameConflictError((await restoreAuthorizedGame(tx, principal, stored, false)).snapshot);
 }
 
+function roomPlayers(
+  room: Pick<StoredRoom, "state" | "ownerColor">,
+  participants: (Pick<StoredParticipant, "color" | "userId" | "guestSessionId"> & {
+    username: string | null;
+  })[],
+) {
+  const players: Record<string, unknown> = {};
+  for (const seat of participants) {
+    players[seat.color] = seat.userId
+      ? { kind: "account", username: seat.username }
+      : seat.guestSessionId
+        ? { kind: "guest" }
+        : room.state === "waiting" && seat.color !== room.ownerColor
+          ? { kind: "unassigned" }
+          : { kind: "deleted" };
+  }
+  const result = roomViewSchema.shape.players.safeParse(players);
+  if (!result.success) throw new GameIntegrityError();
+  return result.data;
+}
+
 async function project(
   reader: GameRestorationReader & Pick<GameStateReader, "getRoomParticipants">,
   principal: Principal,
@@ -131,22 +160,12 @@ async function project(
   const isOwner = ownsGame(principal, stored);
   const waiting = room.state === "waiting" && stored.state === "paused";
   const actions = gameCapabilities(principal, stored, restored, { sandboxEnabled: false });
-  const players: Record<string, unknown> = {};
-  for (const seat of participants) {
-    players[seat.color] = seat.userId
-      ? { kind: "account", username: seat.username }
-      : seat.guestSessionId
-        ? { kind: "guest" }
-        : room.state === "waiting" && seat.color !== room.ownerColor
-          ? { kind: "unassigned" }
-          : { kind: "deleted" };
-  }
   const result = roomViewSchema.safeParse({
     snapshot: restored.snapshot,
     ownerColor: room.ownerColor,
     state: room.state,
     invitationAvailable: waiting && room.invitationDigest !== null,
-    players,
+    players: roomPlayers(room, participants),
     viewer: { color: seat.color, isOwner },
     capabilities: {
       canMove: actions.canMove,
@@ -169,20 +188,35 @@ function joinable(room: StoredRoom, stored: StoredGame | undefined): stored is S
 }
 
 export function createRoomService(
-  repository: Pick<GameRepository, "read" | "write" | "hasCurrentRoomAccess">,
+  repository: Pick<GameRepository, "read" | "write" | "getCurrentRoomAccess">,
   events?: RoomEvents,
 ): RoomService {
+  async function currentAccess(principal: Principal, gameId: string) {
+    const access = await repository.getCurrentRoomAccess(gameId, principal);
+    if (!access) throw new GameRequestError("UNAUTHORIZED");
+    return access;
+  }
+
   return {
     async authorize(principal, gameId) {
       await repository.read((reader) => requireRoomPrincipal(reader, principal));
-      if (gameId === undefined) return;
-      const identity =
-        principal.kind === "account"
-          ? { userId: principal.userId, sessionId: principal.sessionId }
-          : { guestSessionId: principal.guestSessionId };
-      if (!(await repository.hasCurrentRoomAccess(gameId, identity))) {
-        throw new GameRequestError("UNAUTHORIZED");
-      }
+      if (gameId !== undefined) await currentAccess(principal, gameId);
+    },
+    async currentProjection(principal, gameId) {
+      const { room, seats } = await currentAccess(principal, gameId);
+      return {
+        version: room.version,
+        gameState: room.gameState,
+        state: room.state,
+        ownerColor: room.ownerColor,
+        invitationAvailable:
+          room.state === "waiting" && room.gameState === "paused" && room.hasInvitation,
+        viewer: {
+          color: room.viewerColor,
+          isOwner: principal.kind === "account" && principal.userId === room.ownerUserId,
+        },
+        players: roomPlayers(room, seats),
+      };
     },
     issueCreationOperation(principal) {
       const owner = account(principal);

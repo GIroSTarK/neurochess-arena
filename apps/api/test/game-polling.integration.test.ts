@@ -1,11 +1,17 @@
 import { randomUUID } from "node:crypto";
 
-import { gameSnapshotSchema, timedInvocationsMediaType } from "@neurochess/contracts";
-import { aiControllers, guestSessions } from "@neurochess/database";
+import {
+  gameSnapshotSchema,
+  type RoomServerMessage,
+  timedInvocationsMediaType,
+} from "@neurochess/contracts";
+import { aiControllers, authSessions, guestSessions, profiles } from "@neurochess/database";
 import { eq, sql } from "drizzle-orm";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 
 import { countReads, measuredDatabase } from "../../../test/performance/backend-metrics.js";
+import { createRoomPresence } from "../src/realtime/presence.js";
+import { createRoomSynchronization } from "../src/realtime/synchronization.js";
 import { createRoomService } from "../src/rooms/service.js";
 
 import { control, createTestGameService } from "./ai-turn-helpers.js";
@@ -229,6 +235,79 @@ it("projects both current account names with the seats and reads room metadata o
   });
   // One profile check for gameplay eligibility and one join for both names.
   expect(reads).toMatchObject({ rooms: 1, profiles: 2, game_participants: 1 });
+});
+
+it("checks current access and both seats without reading moves on an unchanged socket", async () => {
+  const { api, owner, invitation } = await harness.room();
+  const opponent = await harness.guest(api);
+  const joined = await harness.join(api, opponent.cookie, invitation, randomUUID());
+  const { gameId, version } = joined.snapshot;
+  const presence = createRoomPresence(() => undefined);
+  const frames: RoomServerMessage[] = [];
+  let delivered = Promise.withResolvers<void>();
+  const rooms = createRoomService(api.repository);
+  const sync = createRoomSynchronization({
+    rooms,
+    principal: owner.principal,
+    gameId,
+    presence,
+    deliveryMs: 3000,
+    synchronized: () => undefined,
+    send(frame) {
+      frames.push(frame);
+      if (frame.type === "revision") delivered.resolve();
+      return true;
+    },
+    close(_code, frame) {
+      if (frame) frames.push(frame);
+      delivered.resolve();
+    },
+  });
+  const refresh = () =>
+    countReads(async () => {
+      delivered = Promise.withResolvers<void>();
+      sync.refresh(true);
+      await delivered.promise;
+    });
+  try {
+    expect((await refresh()).moves).toBe(1);
+    expect(frames[0]).toMatchObject({ type: "snapshot", room: { snapshot: joined.snapshot } });
+    frames.length = 0;
+    const leave = presence.join(gameId, "black");
+    const reads = await refresh();
+    expect(frames).toMatchObject([
+      { type: "presence", online: { white: true, black: true } },
+      { type: "revision", version },
+    ]);
+    expect(reads.moves).toBeUndefined();
+    expect(reads).toMatchObject({ games: 1, game_participants: 1, profiles: 1 });
+    frames.length = 0;
+    // Restore the previous username between change detection and full restoration.
+    const rename = (username: string) =>
+      api.database.db
+        .update(profiles)
+        .set({ username, usernameNormalized: username.toLowerCase() })
+        .where(eq(profiles.userId, owner.principal.userId));
+    if (joined.players.white.kind !== "account") throw new Error("Expected account");
+    const original = joined.players.white.username;
+    await rename("TemporaryOwner");
+    const read = rooms.read.bind(rooms);
+    vi.spyOn(rooms, "read").mockImplementationOnce(async (...args) => {
+      await rename(original);
+      return read(...args);
+    });
+    expect((await refresh()).moves).toBe(1);
+    expect(frames).toEqual([{ protocol: 1, type: "revision", gameId, version }]);
+    frames.length = 0;
+    leave();
+    await api.database.db
+      .delete(authSessions)
+      .where(eq(authSessions.id, owner.principal.sessionId));
+    await refresh();
+    expect(frames).toEqual([{ protocol: 1, type: "access_lost" }]);
+  } finally {
+    sync.stop();
+  }
 });
 
 it("routes an HTTP room move through the shared gate without a second mode lookup", async () => {

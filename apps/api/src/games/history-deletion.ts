@@ -23,7 +23,7 @@ export function createHistoryDeletion(
     onCleanupFailure?: () => void,
   ): Promise<GameHistoryDeletedResponse> {
     if (principal.kind !== "account") throw new GameRequestError("UNAUTHORIZED");
-    const result = await repository.write(async (tx) => {
+    const { needsGuestCleanup } = await repository.write(async (tx) => {
       await tx.lockSharedRooms();
       if (!(await lockPrincipal(tx, principal))) throw new GameRequestError("UNAUTHORIZED");
       if (gameId !== undefined) {
@@ -37,7 +37,7 @@ export function createHistoryDeletion(
             : isAiGameMode(candidate.mode) && candidate.ownerUserId === principal.userId)
         ) {
           await requireActivePrincipal(tx, principal);
-          return { status: "deleted" as const };
+          return { needsGuestCleanup: false };
         }
         const game = await tx.lockGame(gameId);
         await requireActivePrincipal(tx, principal);
@@ -46,14 +46,16 @@ export function createHistoryDeletion(
         }
       }
       // The account lock orders this boundary with completion/creation on every API instance.
-      await tx.deleteAccountHistory(principal.userId, gameId);
+      const cleanup = await tx.deleteAccountHistory(principal.userId, gameId);
       // Expiry during a DELETE/cascade lock wait must roll back the entire operation.
       await requireActivePrincipal(tx, principal);
-      return { status: "deleted" as const };
+      return cleanup;
     });
     events?.publish(gameId);
-    await cleanupAfterCommit(() => repository.cleanupSharedRooms(), onCleanupFailure);
-    return result;
+    if (needsGuestCleanup) {
+      await cleanupAfterCommit(() => repository.cleanupSharedRooms(), onCleanupFailure);
+    }
+    return { status: "deleted" };
   }
   return {
     async deleteGame(principal: Principal, input: unknown, onCleanupFailure?: () => void) {

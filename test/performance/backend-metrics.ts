@@ -15,6 +15,7 @@ interface Sample {
   writes: number[];
   reads?: Map<string, number>;
   inserts?: Map<string, number>;
+  deletes?: Map<string, number>;
   locks: { name: string; acquire: number; hold: number }[];
 }
 const current = new AsyncLocalStorage<Sample>();
@@ -24,11 +25,16 @@ const current = new AsyncLocalStorage<Sample>();
 export async function countTableQueries(operation: () => Promise<void>) {
   const reads = new Map<string, number>();
   const inserts = new Map<string, number>();
+  const deletes = new Map<string, number>();
   await current.run(
-    { sql: 0, transactions: 0, histories: 0, locks: [], writes: [], reads, inserts },
+    { sql: 0, transactions: 0, histories: 0, locks: [], writes: [], reads, inserts, deletes },
     operation,
   );
-  return { reads: Object.fromEntries(reads), inserts: Object.fromEntries(inserts) };
+  return {
+    reads: Object.fromEntries(reads),
+    inserts: Object.fromEntries(inserts),
+    deletes: Object.fromEntries(deletes),
+  };
 }
 
 export async function countReads(operation: () => Promise<void>) {
@@ -58,9 +64,14 @@ export function measuredDatabase() {
             for (const table of tables) {
               sample.reads.set(table, (sample.reads.get(table) ?? 0) + 1);
             }
-          } else if (sample.inserts) {
-            const table = /^\s*insert into "(\w+)"/i.exec(text)?.[1];
-            if (table) sample.inserts.set(table, (sample.inserts.get(table) ?? 0) + 1);
+          } else if (sample.inserts && sample.deletes) {
+            const match = /^\s*(insert into|delete from) "(\w+)"/i.exec(text);
+            if (match) {
+              const counts =
+                match[1]!.toLowerCase() === "insert into" ? sample.inserts : sample.deletes;
+              const table = match[2]!;
+              counts.set(table, (counts.get(table) ?? 0) + 1);
+            }
           }
         }
         return Reflect.apply(query, receiver, args);

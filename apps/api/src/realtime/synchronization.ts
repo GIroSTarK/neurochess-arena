@@ -1,9 +1,11 @@
-import type { RoomServerMessage } from "@neurochess/contracts";
+import { isDeepStrictEqual } from "node:util";
+
+import type { RoomServerMessage, RoomView } from "@neurochess/contracts";
 
 import { GameRequestError } from "../games/errors.js";
 import type { Principal } from "../identity/principal.js";
 import { RoomRequestError } from "../rooms/errors.js";
-import type { RoomService } from "../rooms/service.js";
+import type { RoomProjection, RoomService } from "../rooms/service.js";
 
 import type { RoomPresence } from "./presence.js";
 
@@ -18,14 +20,26 @@ interface SynchronizationOptions {
   synchronized: () => void;
 }
 
+function roomProjection(view: RoomView): RoomProjection {
+  return {
+    version: view.snapshot.version,
+    gameState: view.snapshot.state,
+    state: view.state,
+    ownerColor: view.ownerColor,
+    invitationAvailable: view.invitationAvailable,
+    viewer: view.viewer,
+    players: view.players,
+  };
+}
+
 export function createRoomSynchronization(options: SynchronizationOptions) {
   const { rooms, principal, gameId, presence, send, close } = options;
   let stopped = false;
   let running = false;
   let pending = false;
+  let accessCheckPending = false;
   let reconciliationPending = false;
-  let lastVersion = -1;
-  let lastProjection: string | undefined;
+  let last: RoomProjection | undefined;
   let lastPresence: string | undefined;
   let presenceSequence = 0;
   let leave: (() => void) | undefined;
@@ -42,41 +56,53 @@ export function createRoomSynchronization(options: SynchronizationOptions) {
         reconciliationPending = false;
         timer = setTimeout(() => close(1013), options.deliveryMs);
         timer.unref();
-        const room = await rooms.read(principal, gameId);
-        // A repeatable-read snapshot cannot authorize current delivery. Check
-        // identity and membership together in a fresh statement before any frame.
-        await rooms.authorize(principal, gameId);
+        // The unchanged path checks access in the same fresh statement as the projection.
+        accessCheckPending = false;
+        let room: RoomView | undefined;
+        if (!last || !isDeepStrictEqual(last, await rooms.currentProjection(principal, gameId))) {
+          if (isStopped()) return;
+          room = await rooms.read(principal, gameId);
+          accessCheckPending = true;
+        }
+        // A snapshot cannot authorize delivery. A publication or presence change
+        // during the check also fences its result, even if the revision is unchanged.
+        while (accessCheckPending && !isStopped()) {
+          accessCheckPending = false;
+          await rooms.authorize(principal, gameId);
+        }
         if (isStopped()) return;
-        if (room.snapshot.version >= lastVersion) {
-          const projection = JSON.stringify(room);
-          if (projection !== lastProjection) {
-            if (
-              !send({
-                protocol: 1,
-                type: lastVersion < 0 || reconcile ? "snapshot" : "update",
-                room,
-              })
-            ) {
+        if (room) {
+          if (last && room.snapshot.version < last.version) {
+            clearTimeout(timer);
+            continue;
+          }
+          const projection = roomProjection(room);
+          if (!isDeepStrictEqual(last, projection)) {
+            if (!send({ protocol: 1, type: !last || reconcile ? "snapshot" : "update", room })) {
               return;
             }
-            lastVersion = room.snapshot.version;
-            lastProjection = projection;
             options.synchronized();
+            leave ??= presence.join(gameId, room.viewer.color);
           }
-          leave ??= presence.join(gameId, room.viewer.color);
-          const online = presence.read(gameId);
-          const presenceProjection = JSON.stringify(online);
-          if (presenceProjection !== lastPresence) {
-            if (
-              !send({ protocol: 1, type: "presence", gameId, sequence: ++presenceSequence, online })
-            ) {
-              return;
-            }
-            lastPresence = presenceProjection;
-          }
-          if (reconcile && !send({ protocol: 1, type: "revision", gameId, version: lastVersion })) {
+          last = projection;
+        }
+        if (isStopped()) return;
+        const online = presence.read(gameId);
+        const presenceProjection = JSON.stringify(online);
+        if (presenceProjection !== lastPresence) {
+          if (
+            !send({ protocol: 1, type: "presence", gameId, sequence: ++presenceSequence, online })
+          ) {
             return;
           }
+          lastPresence = presenceProjection;
+        }
+        if (
+          reconcile &&
+          last &&
+          !send({ protocol: 1, type: "revision", gameId, version: last.version })
+        ) {
+          return;
         }
         clearTimeout(timer);
       }
@@ -97,6 +123,7 @@ export function createRoomSynchronization(options: SynchronizationOptions) {
       if (stopped) return;
       // Coalesce invalidations, never queue private payloads or concurrent reads.
       pending = true;
+      accessCheckPending ||= !reconcile;
       reconciliationPending ||= reconcile;
       void drain();
     },

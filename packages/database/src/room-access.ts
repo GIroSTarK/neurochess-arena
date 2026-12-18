@@ -1,4 +1,5 @@
 import { and, eq, exists, gt, inArray, isNotNull, or, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 
 import type { DatabaseConnection } from "./client.js";
 import { session, user } from "./schema/auth.js";
@@ -13,11 +14,11 @@ export type RoomAccessIdentity =
 // One statement on the pool, outside a previously opened read snapshot, is the
 // authorization boundary for delivery. Separate predicate queries can disagree
 // with a session/access removal committed between them.
-export async function hasCurrentRoomAccess(
+export async function getCurrentRoomAccess(
   { db }: DatabaseConnection,
   gameId: string,
   identity: RoomAccessIdentity,
-): Promise<boolean> {
+) {
   const authority =
     "userId" in identity
       ? and(
@@ -67,11 +68,26 @@ export async function hasCurrentRoomAccess(
               ),
           ),
         );
-  const [allowed] = await db
-    .select({ id: games.id })
+  const seats = alias(gameParticipants, "seats");
+  const rows = await db
+    .select({
+      version: games.version,
+      gameState: games.state,
+      ownerUserId: games.ownerUserId,
+      ownerColor: rooms.ownerColor,
+      state: rooms.state,
+      hasInvitation: isNotNull(rooms.invitationDigest).mapWith(Boolean),
+      viewerColor: gameParticipants.color,
+      color: seats.color,
+      userId: seats.userId,
+      guestSessionId: seats.guestSessionId,
+      username: profiles.username,
+    })
     .from(games)
     .innerJoin(rooms, eq(rooms.gameId, games.id))
     .innerJoin(gameParticipants, eq(gameParticipants.gameId, games.id))
+    .innerJoin(seats, eq(seats.gameId, games.id))
+    .leftJoin(profiles, eq(profiles.userId, seats.userId))
     .where(
       and(
         eq(games.id, gameId),
@@ -79,7 +95,7 @@ export async function hasCurrentRoomAccess(
         eq(games.isSandbox, false),
         authority,
       ),
-    )
-    .limit(1);
-  return allowed !== undefined;
+    );
+  const [room] = rows;
+  return room && rows.length === 2 ? { room, seats: rows } : undefined;
 }

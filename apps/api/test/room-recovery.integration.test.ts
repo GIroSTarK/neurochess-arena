@@ -3,6 +3,8 @@ import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { fileURLToPath } from "node:url";
 
+import { profiles } from "@neurochess/database";
+import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import WebSocket from "ws";
 
@@ -16,6 +18,50 @@ afterEach(async () => {
 });
 
 describe("room transport recovery", () => {
+  it("recovers a rename and anonymization at the same terminal revision without publication", async () => {
+    const { api, owner, invitation } = await harness.room("white", {
+      roomRealtimeLimits: { reconciliationMs: 100 },
+    });
+    const opponent = await harness.account(api);
+    const { snapshot } = await harness.join(api, opponent.cookie, invitation, randomUUID());
+    const { gameId } = snapshot;
+    expect(
+      (
+        await harness.post(api, owner.cookie, `/games/${gameId}/lifecycle`, {
+          gameId,
+          expectedVersion: snapshot.version,
+          commandId: randomUUID(),
+          action: "abort",
+        })
+      ).statusCode,
+    ).toBe(200);
+    const client = await harness.connect(api, opponent.cookie);
+    client.subscribe(gameId, opponent.principal.userId);
+    const { room } = await client.next("snapshot");
+    await client.next("revision");
+    vi.spyOn(api.roomEvents, "publish").mockImplementation(() => undefined);
+    await api.database.db
+      .update(profiles)
+      .set({ username: "RenamedPlayer", usernameNormalized: "renamedplayer" })
+      .where(eq(profiles.userId, owner.principal.userId));
+    expect((await client.next("snapshot")).room).toMatchObject({
+      snapshot: room.snapshot,
+      viewer: room.viewer,
+      players: { white: { kind: "account", username: "RenamedPlayer" } },
+    });
+    expect((await harness.deleteAccount(api, owner)).statusCode).toBe(200);
+    const anonymized = (await client.next("snapshot")).room;
+    expect(anonymized).toMatchObject({
+      snapshot: room.snapshot,
+      viewer: room.viewer,
+      capabilities: room.capabilities,
+      players: { white: { kind: "deleted" } },
+    });
+    const returned = await harness.connect(api, opponent.cookie);
+    returned.subscribe(gameId, opponent.principal.userId);
+    expect((await returned.next("snapshot")).room).toEqual(anonymized);
+  });
+
   it("counts participant tabs independently of game revisions and survives both players disconnecting", async () => {
     const { api, owner, room, invitation } = await harness.room("black", {
       roomRealtimeLimits: { reconciliationMs: 100 },
@@ -348,14 +394,24 @@ describe("room transport recovery", () => {
     await old.next("revision");
     hold = true;
     try {
+      // An unchanged reconciliation no longer loads moves. Force a fresh snapshot.
+      await api.database.db
+        .update(profiles)
+        .set({ username: "UpdatedOwner", usernameNormalized: "updatedowner" })
+        .where(eq(profiles.userId, owner.principal.userId));
       await entered.promise;
       expect(await old.closed).toBe(1013);
+      const returned = await harness.connect(api, owner.cookie);
+      returned.subscribe(room.snapshot.gameId, owner.principal.userId);
+      expect((await returned.next("snapshot")).room).toMatchObject({
+        snapshot: room.snapshot,
+        viewer: room.viewer,
+        capabilities: room.capabilities,
+        players: { white: { kind: "account", username: "UpdatedOwner" } },
+      });
     } finally {
       release.resolve();
     }
-    const returned = await harness.connect(api, owner.cookie);
-    returned.subscribe(room.snapshot.gameId, owner.principal.userId);
-    expect((await returned.next("snapshot")).room.snapshot).toEqual(room.snapshot);
     expect(old.messages.filter((message) => "room" in message)).toHaveLength(1);
   });
 });

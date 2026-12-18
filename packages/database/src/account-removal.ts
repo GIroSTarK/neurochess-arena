@@ -34,7 +34,7 @@ export async function removeAccountData<T>(
 }
 
 export async function removeAccountHistory(db: Executor, userId: string, gameId?: string) {
-  await removeRoomHistory(db, userId, gameId);
+  const cleanup = await removeRoomHistory(db, userId, gameId);
   await db
     .delete(games)
     .where(
@@ -46,4 +46,5 @@ export async function removeAccountHistory(db: Executor, userId: string, gameId?
         gameId === undefined ? undefined : eq(games.id, gameId),
       ),
     );
+  return cleanup;
 }

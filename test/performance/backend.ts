@@ -14,7 +14,7 @@ import {
   roomServerMessageSchema,
   timedInvocationsMediaType,
 } from "@neurochess/contracts";
-import { gameAnalysisSamples, lockSharedRooms } from "@neurochess/database";
+import { gameAnalysisSamples, lockSharedRooms, roomHistoryAccess } from "@neurochess/database";
 import { eq, sql } from "drizzle-orm";
 import type { LightMyRequestResponse } from "fastify";
 
@@ -33,6 +33,7 @@ import { claimController, command, type TestApi, WEB_ORIGIN } from "../../apps/a
 import { createScriptedAdapter } from "../../apps/api/test/providers/scripted-adapter.js";
 import { turnCatalog } from "../../apps/api/test/providers/turn-catalog.js";
 import { RoomApiHarness } from "../../apps/api/test/room-api-helpers.js";
+import { RoomHistoryHarness } from "../../apps/api/test/room-history-helpers.js";
 import { integrationDatabase, testDatabaseUrl } from "../database.js";
 import setup from "../integration-setup.js";
 
@@ -349,6 +350,50 @@ async function run(harness: RoomApiHarness) {
   }
 }
 
+async function historyClear() {
+  const harness = new RoomHistoryHarness(measuredDatabase);
+  try {
+    const api = await harness.createAuthenticatedApi({ repository: measuredRepository });
+    const { db } = api.database;
+    const { principal } = await harness.account(api);
+    const opponent = await harness.account(api);
+    const games = createTestGameService(api);
+    const access: (typeof roomHistoryAccess.$inferInsert)[] = [];
+    const samples: (typeof gameAnalysisSamples.$inferInsert)[] = [];
+    for (let i = 0; i < 200; i++) {
+      const { snapshot } = await harness.seedRoom(api, principal.userId, "white", {
+        state: "aborted",
+        opponent: opponent.principal,
+      });
+      const { score, ...sample } = analysisSample(snapshot);
+      const row = { userId: principal.userId, gameId: snapshot.gameId };
+      access.push(row);
+      samples.push({ ...row, ...sample, centipawns: score.value });
+    }
+    const peerId = opponent.principal.userId;
+    await db.insert(gameAnalysisSamples).values(samples.map((s) => ({ ...s, userId: peerId })));
+    const metrics = await measure(
+      "clear history",
+      async () => {
+        const result = await games.clearHistory(principal, { confirm: true });
+        assert.equal(result.status, "deleted");
+        return Buffer.byteLength(JSON.stringify(result));
+      },
+      async () => {
+        await db.insert(roomHistoryAccess).values(access).onConflictDoNothing();
+        await db.insert(gameAnalysisSamples).values(samples);
+      },
+    );
+    for (const table of [gameAnalysisSamples, roomHistoryAccess]) {
+      assert.equal(await db.$count(table, eq(table.userId, principal.userId)), 0);
+      assert.equal(await db.$count(table, eq(table.userId, peerId)), access.length);
+    }
+    console.log(JSON.stringify({ rooms: access.length, metrics: [metrics] }));
+  } finally {
+    await harness.dispose();
+  }
+}
+
 async function main() {
   const url = new URL(testDatabaseUrl());
   if (!["127.0.0.1", "localhost", "[::1]"].includes(url.hostname) || url.search) {
@@ -361,6 +406,7 @@ async function main() {
   } finally {
     await harness.dispose();
   }
+  await historyClear();
 }
 
 main().catch(() => {

@@ -38,7 +38,7 @@ export class RoomHistoryHarness extends AccountGameHarness {
     return { api, owner, opponent, ...room };
   }
 
-  private async seedRoom(
+  async seedRoom(
     api: TestApi,
     ownerId: string,
     ownerColor: "white" | "black",
