@@ -1,14 +1,21 @@
-import type { GameCommandIdentity } from "@neurochess/contracts";
+import {
+  type GameCommandIdentity,
+  isAiGameMode,
+  type LifecycleCommand,
+  type MoveCommand,
+} from "@neurochess/contracts";
 import type {
+  AiExecutionReader,
   GameStateTransaction,
   IdentityTransaction,
   RoomTransaction,
+  StoredAiTurnReservation,
 } from "@neurochess/database";
 
 import type { Principal } from "../identity/principal.js";
 import { lockPrincipal, requireActivePrincipal } from "../identity/validity.js";
 
-import { GameConflictError, GameRequestError } from "./errors.js";
+import { AiTurnError, GameConflictError, GameRequestError } from "./errors.js";
 import {
   type AuthorizedGame,
   type GameRestorationReader,
@@ -60,12 +67,29 @@ export async function lockGameCommand(
   return authorized;
 }
 
+export function requireNoAiReservation(pending: StoredAiTurnReservation | undefined) {
+  if (pending) {
+    throw new AiTurnError(
+      pending.state === "in_flight" ? "AI_TURN_IN_PROGRESS" : "AI_TURN_RECOVERY_REQUIRED",
+    );
+  }
+}
+
 export async function prepareGameCommand(
-  tx: CommandPreparationTransaction,
+  tx: CommandPreparationTransaction & Pick<AiExecutionReader, "getAiTurnReservation">,
   principal: Principal,
-  identity: GameCommandIdentity,
+  command: MoveCommand | LifecycleCommand,
   options: CommandPreparationOptions,
 ) {
-  const authorized = await lockGameCommand(tx, principal, identity, options);
-  return { ...(await restorePosition(tx, authorized)), stored: authorized.stored };
+  const authorized = await lockGameCommand(tx, principal, command, options);
+  const restored = await restorePosition(tx, authorized);
+  const { stored } = authorized;
+  const commandId = command.commandId.toLowerCase();
+  const pending = isAiGameMode(stored.mode) ? await tx.getAiTurnReservation(stored.id) : undefined;
+  // Resume must report a pending step even if it reuses that step's command ID.
+  if ("action" in command && command.action === "resume") requireNoAiReservation(pending);
+  if (pending?.commandId === commandId) throw new GameConflictError(restored.snapshot);
+  return { ...restored, stored, commandId, hasReservation: pending !== undefined };
 }
+
+export type PreparedGameCommand = Awaited<ReturnType<typeof prepareGameCommand>>;

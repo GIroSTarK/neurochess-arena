@@ -6,8 +6,8 @@ import { eq, inArray } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { integrationDatabase } from "../../../test/database.js";
-import { positionOf, transportSnapshot } from "../src/games/command-persistence.js";
 import { createGameService } from "../src/games/service.js";
+import { positionOf, transportSnapshot } from "../src/games/snapshot.js";
 
 import { AccountGameHarness } from "./account-game-helpers.js";
 import { aiMatch, humanMatch } from "./ai-turn-helpers.js";

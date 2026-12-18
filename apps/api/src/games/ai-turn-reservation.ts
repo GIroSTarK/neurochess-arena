@@ -8,24 +8,32 @@ import type {
   ChessColor,
   GameCommandIdentity,
 } from "@neurochess/contracts";
-import type { AiExecutionTransaction, StoredAiTurnReservation } from "@neurochess/database";
+import type { AiExecutionTransaction } from "@neurochess/database";
 
 import type { Principal } from "../identity/principal.js";
 import type { AiProviderAdapter } from "../providers/adapter.js";
 
 import { MAX_INVALID_OUTPUTS_PER_TURN } from "./ai-outcome-policy.js";
 import { authorizeGameControl } from "./authorization.js";
-import type { CommandPreparationTransaction } from "./command-preparation.js";
+import {
+  type CommandPreparationTransaction,
+  lockGameCommand,
+  requireNoAiReservation,
+} from "./command-preparation.js";
 import { requireController } from "./controller-presence.js";
 import { AiTurnError, GameConflictError, GameIntegrityError, GameRequestError } from "./errors.js";
 import { type AuthorizedGame, restorePosition } from "./restoration.js";
 
 export type AiAdapters = Readonly<Partial<Record<AiProvider, AiProviderAdapter>>>;
-export type LockAiCommand = (
+
+function lockAiCommand(
   tx: CommandPreparationTransaction,
   principal: Principal,
   command: GameCommandIdentity,
-) => Promise<AuthorizedGame>;
+  sandboxEnabled: boolean,
+) {
+  return lockGameCommand(tx, principal, command, { sandboxEnabled, scope: "solo" });
+}
 
 type AiExecutionRecheckTransaction = CommandPreparationTransaction &
   Pick<AiExecutionTransaction, "getAiController" | "getAiTurnReservation">;
@@ -54,26 +62,18 @@ function prepareExecutionGame(restoredGame: ChessGame, step = false): ChessGame 
   return restoredGame;
 }
 
-export function requireNoAiReservation(pending: StoredAiTurnReservation | undefined) {
-  if (pending) {
-    throw new AiTurnError(
-      pending.state === "in_flight" ? "AI_TURN_IN_PROGRESS" : "AI_TURN_RECOVERY_REQUIRED",
-    );
-  }
-}
-
 export async function reserveAiExecution(
   tx: AiExecutionRecheckTransaction &
     Pick<AiExecutionTransaction, "reserveAiTurn" | "getOrCreateAiTurn">,
   principal: Principal,
   command: AiControlledTurnCommand,
   options: {
-    readonly lockCommand: LockAiCommand;
+    readonly sandboxEnabled: boolean;
     readonly adapters: AiAdapters;
     readonly signal: AbortSignal;
   },
 ) {
-  const authorized = await options.lockCommand(tx, principal, command);
+  const authorized = await lockAiCommand(tx, principal, command, options.sandboxEnabled);
   const restored = await restorePosition(tx, authorized);
   const { snapshot: persistedSnapshot } = restored;
   const selected = requireAiSeat(principal, authorized, persistedSnapshot.turn, command.step);
@@ -136,9 +136,9 @@ export async function recheckAiExecution(
   principal: Principal,
   command: AiControlledTurnCommand,
   reserved: ReservedAiExecution,
-  lockCommand: LockAiCommand,
+  sandboxEnabled: boolean,
 ) {
-  const authorized = await lockCommand(tx, principal, command);
+  const authorized = await lockAiCommand(tx, principal, command, sandboxEnabled);
   const { stored } = authorized;
   const selected = requireAiSeat(principal, authorized, reserved.selected.color, command.step);
   // Only the engine at reservation determines the turn. These projections fence that context.
@@ -162,13 +162,12 @@ export async function recheckAiExecution(
   ) {
     throw new GameConflictError((await restorePosition(tx, authorized)).snapshot);
   }
-  return { authorized, leaseExpiry };
+  return { authorized, leaseExpiry, step: command.step };
 }
 
 export async function restoreAiExecution(
   tx: Pick<CommandPreparationTransaction, "getMoves">,
-  { authorized, leaseExpiry }: Awaited<ReturnType<typeof recheckAiExecution>>,
-  step = false,
+  { authorized, leaseExpiry, step }: Awaited<ReturnType<typeof recheckAiExecution>>,
 ) {
   const { game, snapshot } = await restorePosition(tx, authorized);
   return {

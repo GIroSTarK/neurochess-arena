@@ -2,8 +2,8 @@ import { randomBytes, randomUUID } from "node:crypto";
 
 import { createGame } from "@neurochess/chess";
 
-import { positionOf, transportSnapshot } from "../src/games/command-persistence.js";
 import { createGameService } from "../src/games/service.js";
+import { positionOf, transportSnapshot } from "../src/games/snapshot.js";
 import type { Principal } from "../src/identity/principal.js";
 
 import { AccountGameHarness } from "./account-game-helpers.js";

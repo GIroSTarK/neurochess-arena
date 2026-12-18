@@ -15,9 +15,9 @@ import type {
 import type { GameIdentity } from "../identity/principal.js";
 
 import { authorizeGameRead } from "./authorization.js";
-import { transportSnapshot } from "./command-persistence.js";
 import { configurationOf } from "./configuration.js";
 import { GameIntegrityError } from "./errors.js";
+import { transportSnapshot } from "./snapshot.js";
 
 export interface RestoredGame {
   readonly game: ChessGame;

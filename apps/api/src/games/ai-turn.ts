@@ -28,7 +28,6 @@ import { type AiAttemptState, commitAiAttempt, type ReceivedAiAttempt } from "./
 import { recoverAiExecution } from "./ai-turn-recovery.js";
 import {
   type AiAdapters,
-  type LockAiCommand,
   recheckAiExecution,
   reserveAiExecution,
   restoreAiExecution,
@@ -56,13 +55,13 @@ function failedRequest(error: ProviderFailure, durationMs: number): NormalizedMo
 }
 
 export function createAiTurnExecutor(options: {
-  readonly operations?: Operations;
+  readonly operations?: Operations | undefined;
   readonly repository: Pick<GameRepository, "write">;
   readonly adapters: AiAdapters;
   readonly useCredential: ProviderCredentialAccess;
-  readonly lockCommand: LockAiCommand;
+  readonly sandboxEnabled: boolean;
 }) {
-  const { repository, lockCommand, operations, useCredential } = options;
+  const { repository, sandboxEnabled, operations, useCredential } = options;
   const adapters = { ...options.adapters };
 
   async function reserveExecution(
@@ -73,7 +72,7 @@ export function createAiTurnExecutor(options: {
     const { signal } = access;
     const { reserved, credential } = await repository.write(async (tx) => {
       const reserved = await reserveAiExecution(tx, principal, command, {
-        lockCommand,
+        sandboxEnabled,
         adapters,
         signal,
       });
@@ -87,7 +86,7 @@ export function createAiTurnExecutor(options: {
       return { reserved, credential };
     });
     const recheck = (tx: GameTransaction) =>
-      recheckAiExecution(tx, principal, command, reserved, lockCommand);
+      recheckAiExecution(tx, principal, command, reserved, sandboxEnabled);
     const authorization = {
       lock: recheck,
       checkValidity: (tx: GameTransaction) => requireAiWriteAuthority(tx, principal, command),
@@ -155,7 +154,7 @@ export function createAiTurnExecutor(options: {
       if (model.kind === "invalidParameters" || (phase === "retry" && signal.aborted)) {
         const reason =
           model.kind === "invalidParameters" ? "invalid_parameters" : "execution_interrupted";
-        const { stored, executionGame } = await restoreAiExecution(tx, checked, command.step);
+        const { stored, executionGame } = await restoreAiExecution(tx, checked);
         const paused = executionGame.pause();
         if (!paused.ok) throw new GameIntegrityError();
         const snapshot = await persistCommand(
@@ -221,7 +220,7 @@ export function createAiTurnExecutor(options: {
     received: ReceivedAiAttempt,
   ) {
     return repository.write(async (tx) => {
-      const execution = await restoreAiExecution(tx, await recheck(tx), command.step);
+      const execution = await restoreAiExecution(tx, await recheck(tx));
       const result = await commitAiAttempt(tx, {
         execution,
         command,

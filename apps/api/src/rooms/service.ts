@@ -29,7 +29,7 @@ import type { z } from "zod";
 
 import { authorizeGameControl, occupiesSeat, ownerOf, ownsGame } from "../games/authorization.js";
 import { gameCapabilities } from "../games/capabilities.js";
-import { persistCommand, positionOf, transportSnapshot } from "../games/command-persistence.js";
+import { persistCommand } from "../games/command-persistence.js";
 import { GameConflictError, GameIntegrityError, GameRequestError } from "../games/errors.js";
 import {
   authorizeParticipants,
@@ -37,6 +37,7 @@ import {
   restoreAuthorizedGame,
   restorePosition,
 } from "../games/restoration.js";
+import { positionOf, transportSnapshot } from "../games/snapshot.js";
 import type { AccountPrincipal, Principal } from "../identity/principal.js";
 import { lockPrincipal, requireActivePrincipal } from "../identity/validity.js";
 import type { RoomEvents } from "../realtime/room-events.js";

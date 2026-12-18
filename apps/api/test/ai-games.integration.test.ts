@@ -9,7 +9,7 @@ import {
 } from "@neurochess/contracts";
 import { gameParticipants, games, guestSessions } from "@neurochess/database";
 import { and, eq, sql } from "drizzle-orm";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { GameConflictError, GameIntegrityError } from "../src/games/errors.js";
 import { createGameService } from "../src/games/service.js";
@@ -54,6 +54,51 @@ function control(snapshot: GameSnapshot, action: "pause" | "resume" | "abort") {
 }
 
 describe("ordinary AI configuration through the real game service", () => {
+  it("uses one read-only transaction per game view and export, including rejected reads", async () => {
+    const api = await harness.createApi();
+    const { principal } = await harness.guest(api);
+    const other = await harness.guest(api);
+    const writer = service(api);
+    const sandbox = await writer.createSandbox(principal);
+    const created = await writer.createAi(principal, aiMatch);
+    const { gameId } = created.snapshot;
+    const repository = { ...api.repository };
+    const read = vi.spyOn(repository, "read");
+    const write = vi.spyOn(repository, "write");
+    const reader = createGameService(repository, { nodeEnv: "test", sandboxEnabled: true });
+
+    async function query<T>(request: () => Promise<T>) {
+      read.mockClear();
+      try {
+        return await request();
+      } finally {
+        expect(read).toHaveBeenCalledTimes(1);
+        expect(write).not.toHaveBeenCalled();
+      }
+    }
+
+    expect(await query(() => reader.unfinished(principal))).toEqual({ snapshot: sandbox });
+    expect(await query(() => reader.unfinishedGame(principal))).toEqual({ game: created });
+    expect(await query(() => reader.details(principal, gameId, "capabilities"))).toMatchObject({
+      ...created,
+      capabilities: { canRequestAiTurn: true },
+    });
+    await expect(query(() => reader.replay(principal, gameId))).rejects.toMatchObject({
+      code: "INVALID_GAME_STATE",
+    });
+    const final = await writer.lifecycle(principal, control(created.snapshot, "abort"));
+    expect(await query(() => reader.snapshot(principal, gameId))).toEqual(final);
+    expect(await query(() => reader.replay(principal, gameId))).toMatchObject({ snapshot: final });
+    expect(await query(() => reader.pgn(principal, gameId))).toEqual({
+      gameId,
+      version: final.version,
+      pgn: final.pgn,
+    });
+    await expect(query(() => reader.pgn(other.principal, gameId))).rejects.toMatchObject({
+      code: "NOT_FOUND",
+    });
+  });
+
   it.each([
     { name: "AI versus AI", configuration: aiMatch },
     { name: "human White versus AI", configuration: humanMatch("white") },

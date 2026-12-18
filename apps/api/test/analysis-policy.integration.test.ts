@@ -10,7 +10,7 @@ import { afterEach, expect, it } from "vitest";
 import { countTableQueries, measuredDatabase } from "../../../test/performance/backend-metrics.js";
 import { analysisProfiles, currentAnalysisProfile } from "../src/analysis/profiles.js";
 import { createAnalysisService } from "../src/analysis/service.js";
-import { positionOf, transportSnapshot } from "../src/games/command-persistence.js";
+import { positionOf, transportSnapshot } from "../src/games/snapshot.js";
 import { createLoggerOptions } from "../src/logger.js";
 
 import {

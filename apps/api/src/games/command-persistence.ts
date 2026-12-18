@@ -1,5 +1,5 @@
 import type { ChessSnapshot } from "@neurochess/chess";
-import { type GameSnapshot, gameSnapshotSchema, isAiGameMode } from "@neurochess/contracts";
+import { type GameSnapshot, isAiGameMode } from "@neurochess/contracts";
 import type {
   AiExecutionTransaction,
   GameStateTransaction,
@@ -9,6 +9,7 @@ import type {
 } from "@neurochess/database";
 
 import { GameIntegrityError } from "./errors.js";
+import { positionOf, transportSnapshot } from "./snapshot.js";
 
 export async function persistCommand(
   tx: Pick<GameStateTransaction, "appendCommand" | "appendMove" | "updatePosition"> &
@@ -52,25 +53,4 @@ export async function persistCommand(
     await tx.setRoomInvitation(stored.id, null);
   }
   return snapshot;
-}
-
-export function transportSnapshot(
-  gameId: string,
-  version: number,
-  snapshot: ChessSnapshot,
-): GameSnapshot {
-  const result = gameSnapshotSchema.safeParse({ ...snapshot, gameId, version });
-  if (!result.success) throw new GameIntegrityError();
-  return result.data;
-}
-
-export function positionOf(snapshot: GameSnapshot) {
-  return {
-    state: snapshot.state,
-    result: snapshot.result,
-    terminationReason: snapshot.terminationReason,
-    fen: snapshot.fen,
-    pgn: snapshot.pgn,
-    version: snapshot.version,
-  };
 }

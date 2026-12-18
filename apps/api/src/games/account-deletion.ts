@@ -2,8 +2,8 @@ import { restoreGame } from "@neurochess/chess";
 import { gameLifecycleSchema } from "@neurochess/contracts";
 import type { AbortSharedGame } from "@neurochess/database";
 
-import { positionOf, transportSnapshot } from "./command-persistence.js";
 import { GameIntegrityError } from "./errors.js";
+import { positionOf, transportSnapshot } from "./snapshot.js";
 
 export const abortSharedGame: AbortSharedGame = (stored, moves) => {
   const restored = restoreGame({

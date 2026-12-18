@@ -94,6 +94,14 @@ describe("database-backed AI controllers and paused single steps", () => {
         commandId: step.commandId,
       }),
     ).rejects.toMatchObject({ code });
+    await expect(
+      service.move(principal, {
+        gameId,
+        expectedVersion: paused.version,
+        commandId: step.commandId.toUpperCase(),
+        move: "e2e4",
+      }),
+    ).rejects.toMatchObject({ code: "GAME_CONFLICT", currentSnapshot: paused });
     expect(await reservation()).toEqual(before);
     expect(await service.snapshot(principal, gameId)).toEqual(paused);
     await expect(
