@@ -25,6 +25,8 @@ import { registerAnalysisRoutes } from "./analysis/routes.js";
 import type { AnalysisService } from "./analysis/service.js";
 import { registerAuthRoutes } from "./auth/routes.js";
 import type { AccountAuth } from "./auth/service.js";
+import { createControllerExpiration } from "./background/controller-expiration.js";
+import { createRoomCleanup } from "./background/room-cleanup.js";
 import { registerCredentialRoutes } from "./credentials/routes.js";
 import type { CredentialService } from "./credentials/service.js";
 import { type GameApiOptions, registerGameRoutes } from "./games/routes.js";
@@ -156,6 +158,20 @@ export async function buildApp(options: BuildAppOptions) {
   }
 
   if (options.gameApi) {
+    const tasks = [
+      createControllerExpiration(options.gameApi.games, app.log),
+      createRoomCleanup(options.gameApi.games, app.log),
+    ];
+    app.addHook("onReady", async () => {
+      await Promise.all(tasks.map((task) => task.start()));
+    });
+    app.addHook("preClose", async () => {
+      for (const task of tasks) task.stopScheduling();
+    });
+    app.addHook("onClose", async () => {
+      await Promise.all(tasks.map((task) => task.drain()));
+    });
+
     if (options.analysis) {
       await app.register(registerAnalysisRoutes, {
         analysis: options.analysis,

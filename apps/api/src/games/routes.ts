@@ -65,42 +65,6 @@ export async function registerGameRoutes(
   options: GameApiOptions,
 ): Promise<void> {
   const routes = app.withTypeProvider<ZodTypeProvider>();
-  let sweeping: Promise<void> | undefined;
-  const sweep = () => {
-    sweeping ??= options.games
-      .expireControllers()
-      .catch(() => {
-        app.log.error("Controller presence cleanup failed");
-      })
-      .finally(() => {
-        sweeping = undefined;
-      });
-  };
-  const presenceTimer = setInterval(sweep, 2_000);
-  presenceTimer.unref();
-  let roomCleanup: Promise<void> | undefined;
-  const sweepRooms = () => {
-    roomCleanup ??= options.games
-      .cleanupSharedRooms()
-      .catch(() => {
-        app.log.error("Shared room cleanup failed");
-      })
-      .finally(() => {
-        roomCleanup = undefined;
-      });
-  };
-  const roomTimer = setInterval(sweepRooms, 30_000);
-  roomTimer.unref();
-  app.addHook("onReady", async () => {
-    sweep();
-    sweepRooms();
-    await Promise.all([sweeping, roomCleanup]);
-  });
-  app.addHook("onClose", async () => {
-    clearInterval(presenceTimer);
-    clearInterval(roomTimer);
-    await Promise.all([sweeping, roomCleanup]);
-  });
   app.addHook("onRequest", async (request, reply) => {
     reply.header("Cache-Control", "no-store");
     if (request.method === "POST" && request.headers.origin !== options.webOrigin) {

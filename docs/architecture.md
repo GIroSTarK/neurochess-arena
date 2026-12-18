@@ -72,6 +72,7 @@ Current implementation paths (relative to the repository root):
 | Path                                                                           | Responsibility                                                                                                               |
 | ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
 | `apps/api/src/app.ts`, `apps/api/src/server.ts`                                | API composition, startup, and service lifetimes                                                                              |
+| `apps/api/src/background/`                                                     | Scheduling and shutdown of AI controller expiration and shared room cleanup                                                  |
 | `apps/api/src/auth/`                                                           | Better Auth integration, email/OAuth flows, and account-deletion entry point                                                 |
 | `apps/api/src/profiles/`                                                       | Usernames, avatar metadata, and profile settings                                                                             |
 | `apps/api/src/identity/`, `apps/api/src/guests/`                               | Server-derived principals, validity/locking, and guest sessions                                                              |
@@ -87,6 +88,8 @@ Current implementation paths (relative to the repository root):
 Profile and account/game lifecycle responsibilities are split across these modules; there is no `users` or `chess` directory inside the API.
 
 Fastify route schemas validate external input and serialize explicit response shapes. Domain services do not depend on Fastify request objects.
+
+`buildApp` starts [controller expiration](architecture/games.md#ai-controller-presence-and-recovery) and [shared room cleanup](architecture/rooms.md#shared-room-write-order) together at readiness and waits for both initial passes. Each task skips ticks while its previous pass is running. Shutdown clears both timers before draining connections and waits for running passes before the database closes.
 
 `providers/model-service.ts` owns standalone discovery authorization and credential resolution; `providers/routes.ts` registers `/providers/models` independently of game routes. Composition shares guest services, adapters, credential ciphers, and monitoring instances with game execution. Turn-scoped discovery and parameter selection remain in the AI executor.
 
