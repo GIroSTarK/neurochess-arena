@@ -2,11 +2,12 @@ import { randomUUID } from "node:crypto";
 import { Writable } from "node:stream";
 
 import { createGame } from "@neurochess/chess";
-import { analysisReadResponseSchema } from "@neurochess/contracts";
+import { analysisReadResponseSchema, analysisWriteResponseSchema } from "@neurochess/contracts";
 import { gameAnalysisSamples, gameSlots } from "@neurochess/database";
 import { eq } from "drizzle-orm";
 import { afterEach, expect, it } from "vitest";
 
+import { countTableQueries, measuredDatabase } from "../../../test/performance/backend-metrics.js";
 import { analysisProfiles, currentAnalysisProfile } from "../src/analysis/profiles.js";
 import { createAnalysisService } from "../src/analysis/service.js";
 import { positionOf, transportSnapshot } from "../src/games/command-persistence.js";
@@ -25,7 +26,7 @@ import { gameRecords } from "./history-deletion-helpers.js";
 import { createScriptedAdapter } from "./providers/scripted-adapter.js";
 import { RoomHistoryHarness } from "./room-history-helpers.js";
 
-const harness = new RoomHistoryHarness();
+const harness = new RoomHistoryHarness(measuredDatabase);
 afterEach(() => harness.dispose());
 
 it("accepts earlier history after new moves without touching execution, slots or game projections", async () => {
@@ -90,8 +91,8 @@ it.each(pastProfiles)("retains $id until a higher rank commits", async (previous
         api.repository.write((tx) =>
           action({
             ...tx,
-            saveAnalysisSample: async (value) => {
-              await tx.saveAnalysisSample(value);
+            saveAnalysisSamples: async (samples) => {
+              await tx.saveAnalysisSamples(samples);
               throw new Error("Injected storage failure");
             },
           }),
@@ -100,7 +101,9 @@ it.each(pastProfiles)("retains $id until a higher rank commits", async (previous
     registry,
   );
   await expect(
-    failing.write(owner.principal, snapshot.gameId, { samples: [replacement] }),
+    failing.write(owner.principal, snapshot.gameId, {
+      samples: [replacement, analysisSample(snapshot, 1)],
+    }),
   ).rejects.toThrow("Injected storage failure");
   expect((await current.read(owner.principal, snapshot.gameId, {})).samples).toEqual(saved.samples);
   const replaced = await current.write(owner.principal, snapshot.gameId, {
@@ -121,6 +124,68 @@ it.each(pastProfiles)("retains $id until a higher rank commits", async (previous
       eq(gameAnalysisSamples.gameId, snapshot.gameId),
     ),
   ).toBe(1);
+});
+
+it.each(["fen", "historyDigest"] as const)(
+  "checks the stored %s of the whole batch before issuing any insert",
+  async (field) => {
+    const { api, owner, snapshot } = await harness.room();
+    const analysis = createAnalysisService(api.repository);
+    const initial = analysisSample(snapshot);
+    const later = analysisSample(snapshot, 1);
+    await analysis.write(owner.principal, snapshot.gameId, { samples: [later] });
+    await api.database.db
+      .update(gameAnalysisSamples)
+      .set({ [field]: initial[field] })
+      .where(eq(gameAnalysisSamples.gameId, snapshot.gameId));
+    const queries = await countTableQueries(async () => {
+      await expect(
+        analysis.write(owner.principal, snapshot.gameId, {
+          samples: [initial, { ...later, depth: 18 }],
+        }),
+      ).rejects.toMatchObject({ code: "GAME_INTEGRITY" });
+    });
+    expect(queries.inserts.game_analysis_samples).toBeUndefined();
+  },
+);
+
+it("merges inserts, replacements and ties by ply in one private batch and skips repeat writes", async () => {
+  const { api, owner, opponent, snapshot } = await harness.room();
+  const url = `/games/${snapshot.gameId}/analysis`;
+  const upload = async (cookie: string, samples: unknown[]) => {
+    const response = await harness.post(api, cookie, url, { samples });
+    expect(response.statusCode, response.body).toBe(200);
+    return analysisWriteResponseSchema.parse(response.json()).samples;
+  };
+  const initial = analysisSample(snapshot);
+  const tied = analysisSample(snapshot, 1);
+  const third = analysisSample(snapshot, 3);
+  const peer = await upload(opponent.cookie, [{ ...tied, depth: 18 }]);
+  const before = await upload(owner.cookie, [
+    initial,
+    tied,
+    { ...third, score: { kind: "mate", winner: "white", moves: 3 } },
+  ]);
+  const deeper = { ...initial, depth: 14, score: { kind: "mate", winner: "black", moves: 2 } };
+  const inserted = analysisSample(snapshot, 2);
+  const changed = { ...third, depth: 16, durationMs: 700, score: { kind: "cp", value: -42 } };
+  const batch = [changed, inserted, { ...tied, score: { kind: "cp", value: 99 } }, deeper];
+  const queries = await countTableQueries(async () => {
+    expect(await upload(owner.cookie, batch)).toMatchObject([deeper, before[1], inserted, changed]);
+  });
+  expect(queries.reads.game_analysis_samples).toBe(1);
+  expect(queries.inserts.game_analysis_samples).toBe(1);
+  const read = async (cookie: string) =>
+    analysisReadResponseSchema.parse((await api.app.inject({ url, headers: { cookie } })).json())
+      .samples;
+  const saved = await read(owner.cookie);
+  expect(saved).toMatchObject([deeper, before[1], inserted, changed]);
+  expect(await read(opponent.cookie)).toEqual(peer);
+  const repeat = await countTableQueries(async () => {
+    expect(await upload(owner.cookie, batch)).toEqual(saved);
+  });
+  expect(repeat.reads.game_analysis_samples).toBe(1);
+  expect(repeat.inserts.game_analysis_samples).toBeUndefined();
 });
 
 // Recorded legal play avoids repetition and the fifty-move boundary for the pagination fixture.
@@ -156,10 +221,14 @@ it("accepts 32-ply batches and pages at 128 ascending samples with account/game-
   const url = `/games/${snapshot.gameId}/analysis`;
   const samples = Array.from({ length: 131 }, (_, ply) => analysisSample(history, ply));
   for (let offset = 0; offset < samples.length; offset += 32) {
-    const saved = await harness.post(api, owner.cookie, url, {
-      samples: samples.slice(offset, offset + 32).reverse(),
+    const batch = samples.slice(offset, offset + 32);
+    const queries = await countTableQueries(async () => {
+      const saved = await harness.post(api, owner.cookie, url, { samples: batch.toReversed() });
+      expect(saved.statusCode, saved.body).toBe(200);
+      expect(analysisWriteResponseSchema.parse(saved.json()).samples).toMatchObject(batch);
     });
-    expect(saved.statusCode, saved.body).toBe(200);
+    expect(queries.reads.game_analysis_samples).toBe(1);
+    expect(queries.inserts.game_analysis_samples).toBe(1);
   }
   const first = analysisReadResponseSchema.parse(
     (await api.app.inject({ url, headers: { cookie: owner.cookie } })).json(),
@@ -205,7 +274,7 @@ it("returns and logs safe errors when persistence fails without logging analysis
         repository.write((tx) =>
           action({
             ...tx,
-            saveAnalysisSample: async () => {
+            saveAnalysisSamples: async () => {
               throw new Error(sentinel);
             },
           }),

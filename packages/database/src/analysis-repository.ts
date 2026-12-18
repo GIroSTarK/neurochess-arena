@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, sql } from "drizzle-orm";
 
 import type { DatabaseConnection } from "./client.js";
 import { gameAnalysisSamples } from "./schema/analysis.js";
@@ -14,12 +14,12 @@ export interface AnalysisReader {
   ): Promise<StoredAnalysisRecord[]>;
 }
 export interface AnalysisTransaction {
-  lockAnalysisSample(
+  lockAnalysisSamples(
     userId: string,
     gameId: string,
-    ply: number,
-  ): Promise<StoredAnalysisRecord | undefined>;
-  saveAnalysisSample(sample: NewAnalysisRecord): Promise<StoredAnalysisRecord>;
+    plies: number[],
+  ): Promise<StoredAnalysisRecord[]>;
+  saveAnalysisSamples(samples: NewAnalysisRecord[]): Promise<StoredAnalysisRecord[]>;
 }
 type Executor = Pick<DatabaseConnection["db"], "select" | "insert">;
 export function analysisReaderFor(db: Pick<Executor, "select">): AnalysisReader {
@@ -41,31 +41,38 @@ export function analysisReaderFor(db: Pick<Executor, "select">): AnalysisReader 
 }
 export function analysisTransactionFor(db: Executor): AnalysisTransaction {
   return {
-    async lockAnalysisSample(userId, gameId, ply) {
-      const [sample] = await db
+    lockAnalysisSamples: (userId, gameId, plies) =>
+      db
         .select()
         .from(gameAnalysisSamples)
         .where(
           and(
             eq(gameAnalysisSamples.userId, userId),
             eq(gameAnalysisSamples.gameId, gameId),
-            eq(gameAnalysisSamples.ply, ply),
+            inArray(gameAnalysisSamples.ply, plies),
           ),
         )
-        .for("update");
-      return sample;
-    },
+        .orderBy(asc(gameAnalysisSamples.ply))
+        .for("update"),
     // The authorized account/game lock serializes absent rows as well as replacements.
-    async saveAnalysisSample(sample) {
-      const [saved] = await db
+    async saveAnalysisSamples(samples) {
+      const saved = await db
         .insert(gameAnalysisSamples)
-        .values(sample)
+        .values(samples)
         .onConflictDoUpdate({
           target: [gameAnalysisSamples.userId, gameAnalysisSamples.gameId, gameAnalysisSamples.ply],
-          set: { ...sample, recordedAt: sql`clock_timestamp()` },
+          set: {
+            profileId: sql`excluded.profile_id`,
+            depth: sql`excluded.depth`,
+            durationMs: sql`excluded.duration_ms`,
+            centipawns: sql`excluded.centipawns`,
+            mateWinner: sql`excluded.mate_winner`,
+            mateMoves: sql`excluded.mate_moves`,
+            recordedAt: sql`clock_timestamp()`,
+          },
         })
         .returning();
-      if (!saved) throw new Error("Analysis persistence failed");
+      if (saved.length !== samples.length) throw new Error("Analysis persistence failed");
       return saved;
     },
   };

@@ -104,7 +104,9 @@ it.each([
               });
       await blocked(api, pid);
       writing = analysis
-        .write(owner.principal, snapshot.gameId, { samples: [{ ...sample, depth: 18 }] })
+        .write(owner.principal, snapshot.gameId, {
+          samples: [analysisSample(snapshot, 1), { ...sample, depth: 18 }],
+        })
         .catch((error: unknown) => error);
       await blocked(api, pid, 2);
     });
@@ -136,7 +138,7 @@ it("deletion erases an upload that commits first without taking the peer account
       const pid = (await tx.execute<{ pid: number }>(sql`select pg_backend_pid() as pid`)).rows[0]!
         .pid;
       writing = analysis.write(owner.principal, snapshot.gameId, {
-        samples: [analysisSample(snapshot)],
+        samples: [analysisSample(snapshot, 1), analysisSample(snapshot)],
       });
       await blocked(api, pid);
       deleting = harness.postAsAccount(api, owner, `/games/${snapshot.gameId}/delete`, {
@@ -145,7 +147,7 @@ it("deletion erases an upload that commits first without taking the peer account
       });
       await blocked(api, pid, 2);
     });
-    expect((await writing)?.samples).toHaveLength(1);
+    expect((await writing)?.samples).toHaveLength(2);
     expect((await deleting)?.statusCode).toBe(200);
   });
   expect(
@@ -193,31 +195,44 @@ it.each(["account", "game", "gate"] as const)(
   },
 );
 
-it("rolls back earlier replacements when the session expires during a later sample lock wait", async () => {
+it("locks only requested plies in ascending order and rolls back the batch on session expiry", async () => {
   const { api, owner, snapshot } = await harness.room();
   const other = await harness.createAuthenticatedApi();
   const analysis = createAnalysisService(other.repository);
-  const samples = [analysisSample(snapshot), analysisSample(snapshot, 1)];
-  await analysis.write(owner.principal, snapshot.gameId, { samples });
+  const samples = [analysisSample(snapshot, 2), analysisSample(snapshot)];
+  await analysis.write(owner.principal, snapshot.gameId, {
+    samples: [...samples, analysisSample(snapshot, 1)],
+  });
   const before = await api.database.db
     .select()
     .from(gameAnalysisSamples)
-    .where(eq(gameAnalysisSamples.gameId, snapshot.gameId));
+    .where(eq(gameAnalysisSamples.gameId, snapshot.gameId))
+    .orderBy(gameAnalysisSamples.ply);
   let writing: Promise<unknown> | undefined;
   await api.database.db.transaction(async (tx) => {
     await tx
       .select()
       .from(gameAnalysisSamples)
-      .where(and(eq(gameAnalysisSamples.gameId, snapshot.gameId), eq(gameAnalysisSamples.ply, 1)))
+      .where(and(eq(gameAnalysisSamples.gameId, snapshot.gameId), eq(gameAnalysisSamples.ply, 2)))
       .for("update");
     const pid = (await tx.execute<{ pid: number }>(sql`select pg_backend_pid() as pid`)).rows[0]!
       .pid;
     writing = analysis
       .write(owner.principal, snapshot.gameId, {
-        samples: samples.map((sample) => ({ ...sample, depth: 18 })),
+        samples: [
+          ...samples.map((sample) => ({ ...sample, depth: 18 })),
+          analysisSample(snapshot, 3),
+        ],
       })
       .catch((error: unknown) => error);
     await blocked(api, pid);
+    // While the writer waits for ply 2 it must already hold 0, leaving the gap free.
+    const unlocked = await api.database.db
+      .select({ ply: gameAnalysisSamples.ply })
+      .from(gameAnalysisSamples)
+      .where(eq(gameAnalysisSamples.gameId, snapshot.gameId))
+      .for("update", { skipLocked: true });
+    expect(unlocked).toEqual([{ ply: 1 }]);
     await tx
       .update(authSessions)
       .set({ expiresAt: new Date(0) })
@@ -228,7 +243,8 @@ it("rolls back earlier replacements when the session expires during a later samp
     await api.database.db
       .select()
       .from(gameAnalysisSamples)
-      .where(eq(gameAnalysisSamples.gameId, snapshot.gameId)),
+      .where(eq(gameAnalysisSamples.gameId, snapshot.gameId))
+      .orderBy(gameAnalysisSamples.ply),
   ).toEqual(before);
 });
 

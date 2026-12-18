@@ -136,3 +136,17 @@ The review run on 2026-12-18 repeated the same workload with fresh test services
 For this active guest game the full v1 read used 15 SQL calls. Both full v2 paths used 16. PostgreSQL computes the revision first, then the API reads turns and attempts again in the same read-only transaction. The extra query keeps one revision formula in PostgreSQL. A hit used 13 calls and skipped replay and report loading. The per-table test probe counts SELECT statements referencing each table through FROM or JOIN, including subqueries. These counts do not measure physical scans.
 
 With the wrong controller ID and no version header, the server returned `409 AI_CONTROLLER_LOST` in both runs. SQL calls fell from 16 to 15 and move-history reads from one to zero.
+
+## Stockfish batch comparison
+
+On 2026-12-18 the room analysis workload above ran against `1c7e356` and the batched writer on fresh PostgreSQL 18.7 test services. Each checkpoint used the same history and 20 uploads of new samples per run. SQL counts cover the whole HTTP request. Times are median / p95 in milliseconds.
+
+| Ply | Samples | SQL before → after |       Wall before |        Wall after | Room gate held before | Room gate held after |
+| --: | ------: | -----------------: | ----------------: | ----------------: | --------------------: | -------------------: |
+|  20 |      21 |            65 → 25 |   68.325 / 74.259 |   43.991 / 47.677 |       53.515 / 59.904 |      28.574 / 31.474 |
+| 100 |      32 |            87 → 25 | 163.523 / 168.961 | 134.716 / 140.351 |     149.454 / 155.017 |    118.712 / 124.061 |
+| 220 |      32 |            87 → 25 | 263.595 / 282.195 | 198.768 / 216.238 |     249.548 / 265.375 |    183.554 / 197.824 |
+
+Both versions used one transaction and one history read per request and returned the same number of bytes. The [batch tests](../../apps/api/test/analysis-policy.integration.test.ts) also check mixed uploads and repeats. One ordered locking read covers the requested plies. A single upsert saves changed rows, and a repeat skips the upsert.
+
+Event loop delay p95 rose at all three checkpoints, from 1.913 to 15.155 ms, 1.743 to 19.677 ms and 1.806 to 19.137 ms respectively. The histogram samples timer intervals across the run. At 100 plies it recorded 1,392 intervals before batching and 550 after. Both runs still replayed the history synchronously on every upload.

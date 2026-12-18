@@ -14,6 +14,7 @@ import {
 import type {
   GameRepository,
   GameStateReader,
+  NewAnalysisRecord,
   RoomReader,
   StoredAnalysisRecord,
   StoredGame,
@@ -78,6 +79,18 @@ export function createAnalysisService(
     });
     if (!parsed.success) throw new GameIntegrityError();
     return parsed.data;
+  }
+
+  function shouldReplace(previous: StoredAnalysisSample, sample: AnalysisSample) {
+    if (previous.fen !== sample.fen || previous.historyDigest !== sample.historyDigest) {
+      throw new GameIntegrityError();
+    }
+    const previousRank = known.get(previous.profileId)?.rank;
+    if (previousRank === undefined) throw new GameIntegrityError();
+    return (
+      profiles.current.rank > previousRank ||
+      (profiles.current.rank === previousRank && sample.depth > previous.depth)
+    );
   }
 
   function id(input: unknown) {
@@ -149,25 +162,17 @@ export function createAnalysisService(
           }
         }
         await verifyHistory(tx, gameId, samples);
-        const retained: StoredAnalysisSample[] = [];
+        const locked = await tx.lockAnalysisSamples(
+          principal.userId,
+          gameId,
+          samples.map((sample) => sample.ply),
+        );
+        const retained = new Map(locked.map((row) => [row.ply, transport(row)]));
+        const changes: NewAnalysisRecord[] = [];
         for (const sample of samples) {
-          const previous = await tx.lockAnalysisSample(principal.userId, gameId, sample.ply);
-          if (previous) {
-            const previousSample = transport(previous);
-            if (previous.fen !== sample.fen || previous.historyDigest !== sample.historyDigest) {
-              throw new GameIntegrityError();
-            }
-            const previousRank = known.get(previous.profileId)?.rank;
-            if (previousRank === undefined) throw new GameIntegrityError();
-            if (
-              previousRank > profiles.current.rank ||
-              (previousRank === profiles.current.rank && previous.depth >= sample.depth)
-            ) {
-              retained.push(previousSample);
-              continue;
-            }
-          }
-          const saved = await tx.saveAnalysisSample({
+          const previous = retained.get(sample.ply);
+          if (previous && !shouldReplace(previous, sample)) continue;
+          changes.push({
             userId: principal.userId,
             gameId,
             ply: sample.ply,
@@ -180,12 +185,18 @@ export function createAnalysisService(
             mateWinner: sample.score.kind === "mate" ? sample.score.winner : null,
             mateMoves: sample.score.kind === "mate" ? sample.score.moves : null,
           });
-          retained.push(transport(saved));
+        }
+        if (changes.length > 0) {
+          const saved = await tx.saveAnalysisSamples(changes);
+          for (const row of saved) retained.set(row.ply, transport(row));
         }
         // Session expiry during sample-row waits rolls back the whole batch, including replacements.
         await requireActivePrincipal(tx, principal);
         await authorize(tx, principal, game);
-        return analysisWriteResponseSchema.parse({ gameId, samples: retained });
+        return analysisWriteResponseSchema.parse({
+          gameId,
+          samples: samples.map((sample) => retained.get(sample.ply)),
+        });
       });
     },
   };
