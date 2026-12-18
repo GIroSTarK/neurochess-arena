@@ -33,6 +33,57 @@ function billed(move: string) {
 }
 
 describe("headless AI vs AI", () => {
+  it.each(["accepted", "discarded"] as const)(
+    "polls an in-flight attempt through %s and recovers missed updates",
+    async (outcome) => {
+      const gate = gatedAdapter();
+      const api = await harness.start({ aiAdapters: { openai: withTurnCatalog(gate.adapter) } });
+      const { client } = await harness.client(api);
+      const { games } = client;
+      const { snapshot, controllerId } = await startGame(client, aiMatch);
+      const { gameId } = snapshot;
+      const original = await games.invocations(gameId);
+      const pending = games.turn(turnCommand(snapshot, controllerId), keys.white);
+      await Promise.race([gate.entered, pending]);
+      let previous: typeof original;
+      try {
+        previous = await games.pollInvocations(gameId, original);
+        expect(previous).toMatchObject({
+          version: 0,
+          turns: [{ attempts: [{ outcome: "in_flight" }] }],
+        });
+        expect(await games.pollInvocations(gameId, previous)).toBe(previous);
+        if (outcome === "discarded") {
+          await games.lifecycle(control(snapshot, "pause", controllerId));
+          previous = await games.pollInvocations(gameId, previous);
+          expect(previous).toMatchObject({
+            version: 1,
+            turns: [{ attempts: [{ outcome: "interrupted" }] }],
+          });
+        }
+      } finally {
+        gate.resolve({
+          ...output("e2e4"),
+          usage: { inputTokens: 10, outputTokens: 5, totalTokens: 15 },
+        });
+        if (outcome === "discarded") {
+          await expect(pending).rejects.toMatchObject({ code: "GAME_CONFLICT" });
+        } else await pending;
+      }
+      const final = await games.pollInvocations(gameId, previous);
+      expect(final).toMatchObject({
+        version: 1,
+        turns: [{ attempts: [{ outcome, usage: { totalTokens: 15 } }] }],
+      });
+      const full = await games.invocations(gameId);
+      expect(final).toEqual(full);
+      expect(await games.pollInvocations(gameId, original)).toEqual(full);
+      const latest = await games.pollInvocations(gameId, final);
+      expect(latest).toBe(final);
+      const details = await games.getDetails(gameId);
+      expect(operationalTotals(details, latest)).toEqual(operationalTotals(details, full));
+    },
+  );
   it("plays consecutive seats, pauses, steps once, resumes and exports the confirmed abort", async () => {
     const white = mockHttp([
       catalog(),
@@ -99,6 +150,8 @@ describe("headless AI vs AI", () => {
     expect(black.moveCalls).toBe(1);
     const paused = await games.lifecycle(control(current, "pause", controllerId));
     expect(await heartbeat()).toEqual(paused);
+    expect(await games.heartbeat(current, controllerId)).toEqual(paused);
+    expect(await games.heartbeat(paused, controllerId)).toBe(paused);
     expect((await games.invocations(gameId)).pauseReason).toBe("manual");
     const stepped = await play(paused, true);
     expect(stepped).toMatchObject({ state: "paused", version: paused.version + 1, legalMoves: [] });
@@ -117,6 +170,9 @@ describe("headless AI vs AI", () => {
     expect(aborted.pgn).toContain("1. e4 e5 2. Nf3 Nc6 *");
 
     const report = await games.invocations(gameId);
+    const repeated = await games.pollInvocations(gameId, report);
+    expect(repeated).toBe(report);
+    expect(moveCost(repeated, 1).amount).toBe("0.002400000000");
     expect(report.turns[0]?.attempts.map((a) => a.outcome)).toEqual(["model_invalid", "accepted"]);
     expect(acceptedAttempt(report, 1)).toMatchObject({
       provider: "openai",

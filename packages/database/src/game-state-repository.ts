@@ -12,6 +12,7 @@ import { roomHistoryAccess } from "./schema/shared-history.js";
 import { retainedRoomAccess } from "./shared-history-repository.js";
 
 export type StoredParticipant = typeof gameParticipants.$inferSelect;
+type NamedParticipant = StoredParticipant & { username: string | null };
 export type StoredHistoryGame = Pick<
   StoredGame,
   | "id"
@@ -24,7 +25,7 @@ export type StoredHistoryGame = Pick<
   | "terminationReason"
 > & {
   finishedAt: string;
-  participants: (StoredParticipant & { username: string | null })[];
+  participants: NamedParticipant[];
   room: StoredRoom | undefined;
 };
 export type NewGame = typeof games.$inferInsert;
@@ -48,11 +49,13 @@ export interface GameStateReader {
     before?: { finishedAt: string; gameId: string },
   ): Promise<StoredHistoryGame[]>;
   getGame(id: string): Promise<StoredGame | undefined>;
+  getGameRouting(id: string): Promise<Pick<StoredGame, "mode" | "isSandbox"> | undefined>;
   getPauseReason(
     gameId: string,
     version: number,
   ): Promise<typeof gameCommands.$inferSelect.pauseReason>;
   getParticipants(gameId: string): Promise<StoredParticipant[]>;
+  getRoomParticipants(gameId: string): Promise<NamedParticipant[]>;
   getMoves(gameId: string): Promise<StoredMove[]>;
   findUnfinishedGame(
     guestId: string,
@@ -84,6 +87,11 @@ type Executor = Pick<
 >;
 
 export function gameStateReaderFor(db: Pick<Executor, "select">): GameStateReader {
+  const namedParticipants = () =>
+    db
+      .select({ participant: gameParticipants, username: profiles.username })
+      .from(gameParticipants)
+      .leftJoin(profiles, eq(profiles.userId, gameParticipants.userId));
   return {
     async findAccountHistory(userId, limit, before) {
       const records = await db
@@ -115,16 +123,12 @@ export function gameStateReaderFor(db: Pick<Executor, "select">): GameStateReade
         .orderBy(sql`${games.updatedAt} desc nulls last`, sql`${games.id} desc nulls last`)
         .limit(limit);
       if (records.length === 0) return [];
-      const participants = await db
-        .select({ participant: gameParticipants, username: profiles.username })
-        .from(gameParticipants)
-        .leftJoin(profiles, eq(profiles.userId, gameParticipants.userId))
-        .where(
-          inArray(
-            gameParticipants.gameId,
-            records.map((game) => game.id),
-          ),
-        );
+      const participants = await namedParticipants().where(
+        inArray(
+          gameParticipants.gameId,
+          records.map((game) => game.id),
+        ),
+      );
       const roomRecords = await db
         .select()
         .from(rooms)
@@ -151,6 +155,13 @@ export function gameStateReaderFor(db: Pick<Executor, "select">): GameStateReade
       const [game] = await db.select().from(games).where(eq(games.id, id));
       return game;
     },
+    async getGameRouting(id) {
+      const [route] = await db
+        .select({ mode: games.mode, isSandbox: games.isSandbox })
+        .from(games)
+        .where(eq(games.id, id));
+      return route;
+    },
     async getPauseReason(gameId, version) {
       const [receipt] = await db
         .select({ reason: gameCommands.pauseReason })
@@ -164,6 +175,12 @@ export function gameStateReaderFor(db: Pick<Executor, "select">): GameStateReade
         .from(gameParticipants)
         .where(eq(gameParticipants.gameId, gameId))
         .orderBy(asc(gameParticipants.color)),
+    async getRoomParticipants(gameId) {
+      const seats = await namedParticipants()
+        .where(eq(gameParticipants.gameId, gameId))
+        .orderBy(asc(gameParticipants.color));
+      return seats.map(({ participant, username }) => ({ ...participant, username }));
+    },
     getMoves: (gameId) =>
       db.select().from(moves).where(eq(moves.gameId, gameId)).orderBy(asc(moves.ply)),
     async findUnfinishedGame(guestId, scope) {

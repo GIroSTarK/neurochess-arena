@@ -1,6 +1,11 @@
 import { z } from "zod";
 
-import { gameCommandIdentitySchema, gameIdSchema, gameVersionSchema } from "./game.js";
+import {
+  gameCommandIdentitySchema,
+  gameIdSchema,
+  gameSnapshotSchema,
+  gameVersionSchema,
+} from "./game.js";
 import { aiParametersSchema, aiProviderSchema, modelIdSchema } from "./provider.js";
 
 export const aiGameModeSchema = z.enum(["ai_vs_ai", "ai_vs_human"]);
@@ -48,6 +53,22 @@ export const aiControllerRequestSchema = z.discriminatedUnion("action", [
     action: z.literal("heartbeat"),
   }),
 ]);
+
+export const heartbeatVersionHeader = "x-neurochess-heartbeat-version";
+export const heartbeatVersionSchema = z
+  .string()
+  .regex(/^(0|[1-9]\d{0,15})$/)
+  .transform(Number)
+  .pipe(gameVersionSchema);
+export const heartbeatResponseSchema = z.union([
+  z.strictObject({
+    gameId: gameIdSchema,
+    version: gameVersionSchema,
+    state: z.enum(["active", "paused"]),
+  }),
+  gameSnapshotSchema,
+]);
+export type HeartbeatResponse = z.infer<typeof heartbeatResponseSchema>;
 
 export type AiGameMode = z.infer<typeof aiGameModeSchema>;
 export type AiSeat = z.infer<typeof aiSeatSchema>;

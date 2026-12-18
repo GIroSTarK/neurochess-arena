@@ -54,9 +54,10 @@ export class ControllerLease {
           action: "heartbeat",
         },
         signal,
+        snapshot,
       );
       if (!live(signal) || !store.getActivity().lease) return;
-      adopt(accepted);
+      if (accepted !== snapshot) adopt(accepted);
       if (store.getActivity().lease) this.schedule();
     } catch (error) {
       if (!live(signal)) return;

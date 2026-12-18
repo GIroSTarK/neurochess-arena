@@ -50,6 +50,7 @@ export async function lockPrincipal(
   tx: IdentityTransaction,
   principal: Principal,
 ): Promise<boolean> {
+  if (principal.kind === "guest") return Boolean(await tx.lockGuest(principal.guestSessionId));
   await lockIdentity(tx, principal);
   if (!(await activePrincipal(tx, principal))) return false;
   await requireGameProfile(tx, principal);

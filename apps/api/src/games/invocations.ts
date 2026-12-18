@@ -1,15 +1,83 @@
 import {
   type GameInvocations,
   type GameSnapshot,
+  type InvocationReport,
   invocationReportSchema,
+  invocationRevisionSchema,
+  pauseReasonSchema,
 } from "@neurochess/contracts";
-import type { AiExecutionReader, StoredModelInvocation } from "@neurochess/database";
+import type {
+  AiExecutionReader,
+  GameReader,
+  GameRepository,
+  StoredModelInvocation,
+} from "@neurochess/database";
 
+import type { Principal } from "../identity/principal.js";
+import { requireActivePrincipal } from "../identity/validity.js";
 import { readBilling, readCost } from "../pricing/persistence.js";
 
-import { GameIntegrityError } from "./errors.js";
+import { GameIntegrityError, GameRequestError } from "./errors.js";
+import { type AuthorizedGame, readAuthorizedGame, restorePosition } from "./restoration.js";
 
-export async function readInvocations(
+export function createInvocationReader(
+  repository: Pick<GameRepository, "read">,
+  sandboxEnabled: boolean,
+) {
+  function read<T>(
+    principal: Principal,
+    gameId: string,
+    project: (reader: GameReader, authorized: AuthorizedGame) => Promise<T>,
+  ) {
+    return repository.read(async (reader) => {
+      await requireActivePrincipal(reader, principal);
+      const stored = await reader.getGame(gameId);
+      if (!stored) throw new GameRequestError("NOT_FOUND");
+      const authorized = await readAuthorizedGame(reader, principal, stored, sandboxEnabled);
+      if (stored.mode === "human_vs_human") throw new GameRequestError("FORBIDDEN");
+      return project(reader, authorized);
+    });
+  }
+
+  async function pauseMetadata(
+    reader: GameReader,
+    { stored }: AuthorizedGame,
+  ): Promise<Pick<InvocationReport, "pauseReason">> {
+    if (stored.state !== "paused") return {};
+    const reason = await reader.getPauseReason(stored.id, stored.version);
+    return { pauseReason: pauseReasonSchema.parse(reason ?? "unknown") };
+  }
+
+  async function full(reader: GameReader, authorized: AuthorizedGame): Promise<InvocationReport> {
+    const { snapshot } = await restorePosition(reader, authorized);
+    const records = await readInvocations(reader, snapshot);
+    return { ...records, ...(await pauseMetadata(reader, authorized)) };
+  }
+
+  return {
+    invocations: (principal: Principal, gameId: string) => read(principal, gameId, full),
+    pollInvocations(principal: Principal, gameId: string, knownRevision?: string) {
+      return read(principal, gameId, async (reader, authorized) => {
+        const { id, version } = authorized.stored;
+        const revision = invocationRevisionSchema.parse(
+          await reader.getInvocationRevision(id, version),
+        );
+        const report =
+          revision === knownRevision
+            ? {
+                gameId: id,
+                version,
+                unchanged: true as const,
+                ...(await pauseMetadata(reader, authorized)),
+              }
+            : await full(reader, authorized);
+        return { revision, report };
+      });
+    },
+  };
+}
+
+async function readInvocations(
   reader: AiExecutionReader,
   snapshot: GameSnapshot,
 ): Promise<GameInvocations> {

@@ -18,12 +18,14 @@ import {
 
 export type CommandPreparationTransaction = IdentityTransaction &
   GameRestorationReader &
-  Pick<GameStateTransaction, "getGame" | "lockGame" | "hasCommand"> &
+  Pick<GameStateTransaction, "getGameRouting" | "lockGame" | "hasCommand"> &
   Pick<RoomTransaction, "lockSharedRooms">;
+
+export type CommandScope = "room" | "solo";
 
 export interface CommandPreparationOptions {
   readonly sandboxEnabled: boolean;
-  readonly allowRoomCommands: boolean;
+  readonly scope: CommandScope | undefined;
 }
 
 export async function lockGameCommand(
@@ -32,7 +34,11 @@ export async function lockGameCommand(
   identity: GameCommandIdentity,
   options: CommandPreparationOptions,
 ): Promise<AuthorizedGame> {
-  if ((await tx.getGame(identity.gameId))?.mode === "human_vs_human") await tx.lockSharedRooms();
+  const lockRoom =
+    options.scope === undefined
+      ? (await tx.getGameRouting(identity.gameId))?.mode === "human_vs_human"
+      : options.scope === "room";
+  if (lockRoom) await tx.lockSharedRooms();
   if (!(await lockPrincipal(tx, principal))) {
     throw new GameRequestError("UNAUTHORIZED");
   }
@@ -40,7 +46,8 @@ export async function lockGameCommand(
   await requireActivePrincipal(tx, principal);
   if (!stored) throw new GameRequestError("NOT_FOUND");
   const authorized = await readAuthorizedGame(tx, principal, stored, options.sandboxEnabled);
-  if (stored.mode === "human_vs_human" && !options.allowRoomCommands) {
+  // Routing can select a lock protocol, never authorize an ungated room write.
+  if (stored.mode === "human_vs_human" && !lockRoom) {
     throw new GameRequestError("FORBIDDEN");
   }
   // Accepted IDs span every command kind, including retries after completion.

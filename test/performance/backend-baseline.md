@@ -19,7 +19,7 @@ The runner prints the environment followed by three JSON summaries. Each series 
 ## Workload
 
 - One guest AI vs AI game and one private account vs guest room follow the same legal UCI sequence from the standard position. At each checkpoint the runner verifies that both positions match the independently restored game.
-- AI turn windows start at 0–19, 80–99 and 200–219 completed plies. All other operations repeat at the ending length. Intervening moves and extra lease renewals run outside the samples. The scripted adapter supplies one catalog and one accepted move per ply, calls both pre-dispatch checks and never sends a network request. Each attempt has no commentary or usage.
+- AI turn and room move windows start at 0–19, 80–99 and 200–219 completed plies. All other operations repeat at the ending length. Intervening moves and extra lease renewals run outside the samples. The scripted adapter supplies one catalog and one accepted move per ply, calls both pre-dispatch checks and never sends a network request. Each attempt has no commentary or usage.
 - HTTP uses Fastify injection with real authentication, PostgreSQL and serialization. Bytes count the uncompressed body. The AI turn also parses the returned snapshot to drive the next request. Heartbeats renew the active lease. Telemetry reads the full attempt history. Restore measures `restoreGame` alone on the UCI prefix.
 - WS measures one unchanged subscriber's server-side reconciliation from `refresh(true)` through authorization and serialization of the revision frame, after initial synchronization. The frame size excludes WebSocket framing. No socket network round trip, reconnect or 15-second timer wait is included.
 - Room analysis uploads the latest 21 or 32 synthetic samples for the owner, including the current position. A warm-up validates the upload. Before every measured write the runner removes only the samples of this fixture room, so each write inserts all rows. A separate pool holds the shared advisory lock until PostgreSQL reports at least 5 ms of waiting by a blocked writer.
@@ -101,3 +101,38 @@ On 2026-12-16 the same runner and environment measured `c9a8d4f` and the BE-02.0
 |         200–219 | 1382.85 / 1483.39 | 473.61 / 502.56 |    1322.70 |    424.30 | 194.37 / 214.12 | 4.96 / 219.71 |
 
 Each turn still made one scripted discovery and one inference across nine transactions. History reads fell from seven to two and SQL calls from 113 to 112. Five intermediate checks no longer replay moves. The two full restorations still hold the game lock, and p95 hold time rose slightly in the two longer windows. This guest workload excludes saved-key decryption and provider network latency.
+
+## Query and polling comparison
+
+On 2026-12-18 the runner measured `f94c50a` and the BE-05.01–03 changes on separate fresh test services. Both runs used the environment above, the same moves and 20 samples per series. The write probe times the game repository transaction from entry through commit acknowledgement, including lock waits. The room move probe uses the service directly with alternating account and guest participants.
+
+SQL counts include transaction control. At each checkpoint an AI turn went from 112 to 98 calls across nine transactions and WS reconciliation from 18 to 16 across two. Median room move calls fell from 18.5 to 18, with p95 unchanged at 20. The [HTTP regression tests](../../apps/api/test/game-polling.integration.test.ts) also check routing and name lookups.
+
+For unchanged positions, the comparison pairs the original full responses with the new opt-in polls. Bytes count uncompressed JSON bodies. Times are median / p95 in milliseconds. Invocation reads have no write transaction.
+
+| Ply | Operation   | Bytes before → after |       Wall before |     Wall after |      Write before |   Write after |
+| --: | ----------- | -------------------: | ----------------: | -------------: | ----------------: | ------------: |
+|  20 | heartbeat   |            2937 → 79 |   26.579 / 30.196 | 9.656 / 12.075 |   21.808 / 23.046 | 5.195 / 6.335 |
+|  20 | invocations |           10204 → 79 |   26.705 / 30.055 |  8.038 / 8.601 |                 — |             — |
+| 100 | heartbeat   |           12002 → 80 | 108.023 / 118.031 | 9.501 / 11.557 | 103.011 / 112.174 | 5.097 / 7.109 |
+| 100 | invocations |           50849 → 80 | 106.674 / 112.510 |  7.521 / 8.029 |                 — |             — |
+| 220 | heartbeat   |           24158 → 80 | 181.860 / 187.679 | 9.501 / 11.263 | 176.810 / 182.631 | 5.045 / 6.259 |
+| 220 | invocations |          112171 → 80 | 183.667 / 189.578 |  8.548 / 9.285 |                 — |             — |
+
+Heartbeat SQL calls fell from 19 to 17 and invocation reads from 15 to 13. Neither conditional hit reads moves. Computing the invocation revision still scans ordered turn and attempt metadata in PostgreSQL. A changed journal returns all attempts. The runner also measures the default full responses on the updated server for comparison.
+
+At 220 plies the updated full heartbeat and invocation reads still took 184.868 and 187.319 ms at the median. Fewer queries alone did not consistently reduce latency for operations that replay the whole position.
+
+## Full telemetry and rejected controller requests
+
+The review run on 2026-12-18 repeated the same workload with fresh test services before and after moving lease checks ahead of replay. Each cell gives median / p95 wall time in milliseconds over 20 requests. The four telemetry columns come from the second run. A miss supplies a valid but different revision for the same journal. The runner checks that both full v2 paths return identical bytes.
+
+| Ply |           Full v1 | Full v2, no revision |           v2 miss |         v2 hit | Rejected heartbeat before | Rejected heartbeat after |
+| --: | ----------------: | -------------------: | ----------------: | -------------: | ------------------------: | -----------------------: |
+|  20 |   27.224 / 33.275 |      27.949 / 33.437 |   28.288 / 32.583 |  8.026 / 9.132 |           24.981 / 31.106 |          10.016 / 12.438 |
+| 100 | 111.812 / 121.553 |    116.683 / 126.608 | 119.615 / 129.776 |  8.038 / 9.418 |         122.551 / 133.315 |           9.047 / 13.294 |
+| 220 | 197.505 / 209.201 |    206.415 / 219.810 | 201.423 / 218.120 | 8.837 / 10.289 |         210.705 / 227.090 |           8.814 / 10.395 |
+
+For this active guest game the full v1 read used 15 SQL calls. Both full v2 paths used 16. PostgreSQL computes the revision first, then the API reads turns and attempts again in the same read-only transaction. The extra query keeps one revision formula in PostgreSQL. A hit used 13 calls and skipped replay and report loading. The per-table test probe counts SELECT statements referencing each table through FROM or JOIN, including subqueries. These counts do not measure physical scans.
+
+With the wrong controller ID and no version header, the server returned `409 AI_CONTROLLER_LOST` in both runs. SQL calls fell from 16 to 15 and move-history reads from one to zero.

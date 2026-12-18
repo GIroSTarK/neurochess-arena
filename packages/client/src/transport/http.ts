@@ -45,6 +45,7 @@ export interface RequestOptions<Context> {
   readonly afterResponse?: VerifyIdentity;
   readonly successStatus?: number;
   readonly accept?: string;
+  readonly headers?: Readonly<Record<string, string>>;
   readonly timeoutMs?: number;
   readonly errorContext?: Context | undefined;
   readonly expectedAccount?: string | undefined;
@@ -192,6 +193,7 @@ export function createHttpRequest<Payload extends HttpErrorResponse, Context = n
         referrerPolicy: "no-referrer",
         headers: {
           accept: requestOptions.accept ?? "application/json",
+          ...requestOptions.headers,
           ...options.headers,
           ...(requestOptions.expectedAccount
             ? { "x-neurochess-expected-account": requestOptions.expectedAccount }

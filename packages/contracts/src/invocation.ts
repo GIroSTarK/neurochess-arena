@@ -11,7 +11,7 @@ import {
   tokenUsageSchema,
 } from "./provider.js";
 
-export const pauseReasonHeader = "X-Neurochess-Pause-Reason";
+export const pauseReasonHeader = "x-neurochess-pause-reason";
 export const pauseReasonSchema = z.enum([
   "manual",
   "provider_error",
@@ -108,6 +108,8 @@ export const gameInvocationsSchema = z.strictObject({
 });
 
 export const timedInvocationsMediaType = "application/vnd.neurochess.invocations.v2+json";
+export const invocationRevisionHeader = "x-neurochess-invocation-revision";
+export const invocationRevisionSchema = z.string().regex(/^[a-f0-9]{64}$/);
 const milliseconds = z.int().nonnegative();
 const invocationTimingSchema = z
   .strictObject({
@@ -131,6 +133,10 @@ const reportedTurnSchema = aiTurnRecordSchema.safeExtend({
 export const invocationReportSchema = gameInvocationsSchema.extend({
   turns: z.array(reportedTurnSchema),
 });
+export const invocationResponseSchema = z.union([
+  z.strictObject({ gameId: gameIdSchema, version: gameVersionSchema, unchanged: z.literal(true) }),
+  invocationReportSchema,
+]);
 
 export type InvocationTiming = z.infer<typeof invocationTimingSchema>;
 export type ModelInvocation = z.infer<typeof reportedAttemptSchema>;

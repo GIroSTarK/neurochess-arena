@@ -13,9 +13,14 @@ import {
   gameReplayResponseSchema,
   type GameSnapshot,
   gameSnapshotSchema,
+  gameVersionSchema,
   guestSessionResponseSchema,
+  heartbeatResponseSchema,
+  heartbeatVersionHeader,
   type InvocationReport,
-  invocationReportSchema,
+  invocationResponseSchema,
+  invocationRevisionHeader,
+  invocationRevisionSchema,
   type LifecycleCommand,
   lifecycleCommandSchema,
   type ModelDiscoveryRequest,
@@ -54,8 +59,18 @@ export interface AiApi extends GameCommandApi, Pick<PublicGameApi, "details" | "
     signal: AbortSignal,
   ): Promise<ModelDiscoveryResult>;
   create(this: void, configuration: AiGameConfiguration, signal: AbortSignal): Promise<GameDetails>;
-  invocations(this: void, gameId: string, signal: AbortSignal): Promise<InvocationReport>;
-  controller(this: void, command: AiControllerRequest, signal: AbortSignal): Promise<GameSnapshot>;
+  invocations(
+    this: void,
+    gameId: string,
+    signal: AbortSignal,
+    previous?: InvocationReport,
+  ): Promise<InvocationReport>;
+  controller(
+    this: void,
+    command: AiControllerRequest,
+    signal: AbortSignal,
+    current?: GameSnapshot,
+  ): Promise<GameSnapshot>;
   turn(
     this: void,
     command: AiControlledTurnCommand,
@@ -69,6 +84,8 @@ export function createGames(
   options: TransportOptions = {},
 ): AiApi & PublicGameApi {
   const request = createGameRequest(apiBaseUrl, options);
+  // Bind each revision to the exact report without keeping private data alive.
+  const revisions = new WeakMap<InvocationReport, string>();
   async function submit(
     path: "moves" | "lifecycle" | "ai-turn" | "controller",
     body: MoveCommand | LifecycleCommand | AiTurnRequest | AiControllerRequest,
@@ -132,8 +149,32 @@ export function createGames(
       }
       return snapshot;
     },
-    async controller(command, signal) {
-      return submit("controller", inputForGame(aiControllerRequestSchema, command), signal);
+    async controller(command, signal, current) {
+      const body = inputForGame(aiControllerRequestSchema, command);
+      if (body.action !== "heartbeat" || !current) return submit("controller", body, signal);
+      const { gameId } = body;
+      if (current.gameId !== gameId.toLowerCase()) throw new ApiFailure("malformed");
+      const result = await request(
+        gamePath(gameId) + "/controller",
+        heartbeatResponseSchema,
+        signal,
+        body,
+        {
+          errorContext: gameId,
+          headers: {
+            [heartbeatVersionHeader]: String(inputForGame(gameVersionSchema, current.version)),
+          },
+        },
+      );
+      if ("moves" in result) return snapshotFor(result, current.gameId);
+      if (
+        result.gameId !== current.gameId ||
+        result.version !== current.version ||
+        result.state !== current.state
+      ) {
+        throw new ApiFailure("malformed");
+      }
+      return current;
     },
     async replay(gameId, signal) {
       const replay = await request(
@@ -182,24 +223,37 @@ export function createGames(
       }
       return result;
     },
-    async invocations(gameId, signal) {
+    async invocations(gameId, signal, previous) {
+      const path = gamePath(gameId) + "/invocations";
+      const known = previous?.gameId === gameId.toLowerCase() ? revisions.get(previous) : undefined;
+      let revision: string | undefined;
       let pauseReason: PauseReason | undefined;
-      const result = await request(
-        gamePath(gameId) + "/invocations",
-        invocationReportSchema,
-        signal,
-        undefined,
-        {
-          errorContext: gameId,
-          accept: `${timedInvocationsMediaType}, application/json;q=0.9`,
-          onHeaders(headers) {
-            const value = headers.get(pauseReasonHeader);
-            if (value !== null) pauseReason = inputForGame(pauseReasonSchema, value);
-          },
+      const result = await request(path, invocationResponseSchema, signal, undefined, {
+        errorContext: gameId,
+        accept: `${timedInvocationsMediaType}, application/json;q=0.9`,
+        ...(known ? { headers: { [invocationRevisionHeader]: known } } : {}),
+        onHeaders(headers) {
+          const token = headers.get(invocationRevisionHeader);
+          if (token !== null) revision = inputForGame(invocationRevisionSchema, token);
+          const value = headers.get(pauseReasonHeader);
+          if (value !== null) pauseReason = inputForGame(pauseReasonSchema, value);
         },
-      );
+      });
       if (result.gameId !== gameId.toLowerCase()) throw new ApiFailure("malformed");
-      return pauseReason ? { ...result, pauseReason } : result;
+      if ("unchanged" in result) {
+        if (
+          !known ||
+          revision !== known ||
+          result.version !== previous?.version ||
+          pauseReason !== previous.pauseReason
+        ) {
+          throw new ApiFailure("malformed");
+        }
+        return previous;
+      }
+      const report = pauseReason ? { ...result, pauseReason } : result;
+      if (revision) revisions.set(report, revision);
+      return report;
     },
     async turn(command, credential, signal) {
       const source = inputForGame(providerCredentialSourceSchema, credential);

@@ -301,9 +301,9 @@ describe("current browser HTTP and WebSocket contracts", () => {
       headers: { cookie, origin: WEB_ORIGIN },
     });
     expect(response.headers["x-neurochess-pause-reason"]).toBe("provider_error");
-    expect(response.headers["access-control-expose-headers"]).toContain(
-      "X-Neurochess-Pause-Reason",
-    );
+    expect(
+      response.headers["access-control-expose-headers"]?.toString().toLowerCase().split(/,\s*/),
+    ).toContain("x-neurochess-pause-reason");
     const telemetry = body(response, 200, gameInvocationsSchema);
     const example = quotaTelemetry.turns[0]!;
     expect(telemetry).toStrictEqual({

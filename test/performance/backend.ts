@@ -8,7 +8,11 @@ import {
   gameInvocationsSchema,
   type GameSnapshot,
   gameSnapshotSchema,
+  heartbeatVersionHeader,
+  invocationReportSchema,
+  invocationRevisionHeader,
   roomServerMessageSchema,
+  timedInvocationsMediaType,
 } from "@neurochess/contracts";
 import { gameAnalysisSamples, lockSharedRooms } from "@neurochess/database";
 import { eq, sql } from "drizzle-orm";
@@ -25,7 +29,7 @@ import {
   whiteAi,
 } from "../../apps/api/test/ai-turn-helpers.js";
 import { analysisSample } from "../../apps/api/test/analysis-helpers.js";
-import { claimController, command, type TestApi } from "../../apps/api/test/helpers.js";
+import { claimController, command, type TestApi, WEB_ORIGIN } from "../../apps/api/test/helpers.js";
 import { createScriptedAdapter } from "../../apps/api/test/providers/scripted-adapter.js";
 import { turnCatalog } from "../../apps/api/test/providers/turn-catalog.js";
 import { RoomApiHarness } from "../../apps/api/test/room-api-helpers.js";
@@ -174,16 +178,24 @@ async function run(harness: RoomApiHarness) {
   const { gameId } = ai;
   const base = "/games/" + gameId;
   const controllerId = randomUUID();
+  const rejectedControllerId = randomUUID();
   await claimController(api, guest, ai, controllerId);
   let lastHeartbeat = performance.now();
-  const heartbeat = async () => {
-    const size = bytes(
-      await harness.post(api, guest.cookie, base + "/controller", {
-        gameId,
-        action: "heartbeat",
-        controllerId,
-      }),
-    );
+  const heartbeat = async (compact = false) => {
+    const response = await api.app.inject({
+      method: "POST",
+      url: base + "/controller",
+      payload: { gameId, action: "heartbeat", controllerId },
+      headers: {
+        cookie: guest.cookie,
+        origin: WEB_ORIGIN,
+        ...(compact ? { [heartbeatVersionHeader]: String(ai.version) } : {}),
+      },
+    });
+    const size = bytes(response);
+    if (compact) {
+      assert.deepEqual(response.json(), { gameId, version: ai.version, state: ai.state });
+    }
     lastHeartbeat = performance.now();
     return size;
   };
@@ -201,8 +213,8 @@ async function run(harness: RoomApiHarness) {
     assert.equal(ai.moves.length, adapter.moveCalls);
     return size;
   };
-  const telemetry = () =>
-    api.app.inject({ url: base + "/invocations", headers: { cookie: guest.cookie } });
+  const telemetry = (headers: Record<string, string> = {}) =>
+    api.app.inject({ url: base + "/invocations", headers: { cookie: guest.cookie, ...headers } });
   const { rows } = await api.database.db.execute(sql`show server_version`);
   console.log(
     JSON.stringify({
@@ -242,18 +254,68 @@ async function run(harness: RoomApiHarness) {
       maintainControl,
     );
     const control = await measure("heartbeat", heartbeat);
+    const compact = await measure("compact heartbeat", () => heartbeat(true));
+    const rejected = await measure(
+      "rejected heartbeat",
+      async () => {
+        const response = await harness.post(api, guest.cookie, base + "/controller", {
+          gameId,
+          action: "heartbeat",
+          controllerId: rejectedControllerId,
+        });
+        assert.equal(response.statusCode, 409);
+        assert.equal(aiErrorResponseSchema.parse(response.json()).code, "AI_CONTROLLER_LOST");
+        return response.rawPayload.byteLength;
+      },
+      maintainControl,
+    );
     assert.equal(gameInvocationsSchema.parse((await telemetry()).json()).turns.length, ply);
     const reads = await measure(
       "invocations",
       async () => bytes(await telemetry()),
       maintainControl,
     );
+    const full = await telemetry({ accept: timedInvocationsMediaType });
+    assert.equal(invocationReportSchema.parse(full.json()).turns.length, ply);
+    const revision = full.headers[invocationRevisionHeader];
+    assert(typeof revision === "string");
+    const miss = revision === "0".repeat(64) ? "1".repeat(64) : "0".repeat(64);
+    const measureReport = (name: string, headers: Record<string, string>) =>
+      measure(
+        name,
+        async () => {
+          const response = await telemetry({ accept: timedInvocationsMediaType, ...headers });
+          assert.equal(response.headers[invocationRevisionHeader], revision);
+          assert(response.rawPayload.equals(full.rawPayload));
+          return bytes(response);
+        },
+        maintainControl,
+      );
+    const initial = await measureReport("full v2 invocations", {});
+    const missed = await measureReport("v2 invocation miss", { [invocationRevisionHeader]: miss });
+    const polls = await measure(
+      "unchanged invocations",
+      async () => {
+        const response = await telemetry({
+          accept: timedInvocationsMediaType,
+          [invocationRevisionHeader]: revision,
+        });
+        assert.deepEqual(response.json(), { gameId, version: ai.version, unchanged: true });
+        return bytes(response);
+      },
+      maintainControl,
+    );
 
-    while (room.moves.length < ply) {
-      await maintainControl();
+    const roomMove = async () => {
       const player = room.turn === "white" ? owner : opponent;
       room = await games.move(player.principal, command(room, moves[room.moves.length]!));
+      return 0;
+    };
+    while (room.moves.length < ply - repetitions) {
+      await maintainControl();
+      await roomMove();
     }
+    const roomMoves = await measure("room move", roomMove, maintainControl);
     assert.equal(room.fen, ai.fen);
     await heartbeat();
     const ws = await reconciliation(api, owner.principal, room);
@@ -265,7 +327,25 @@ async function run(harness: RoomApiHarness) {
     bytes(await upload());
     await heartbeat();
     const analysis = await contendedAnalysis(room.gameId, upload);
-    console.log(JSON.stringify({ ply, metrics: [turns, aggregate, control, reads, ws, analysis] }));
+    console.log(
+      JSON.stringify({
+        ply,
+        metrics: [
+          turns,
+          aggregate,
+          control,
+          compact,
+          rejected,
+          reads,
+          initial,
+          missed,
+          polls,
+          roomMoves,
+          ws,
+          analysis,
+        ],
+      }),
+    );
   }
 }
 

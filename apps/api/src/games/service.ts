@@ -12,11 +12,10 @@ import {
   type GameReplayResponse,
   type GameSnapshot,
   type GameView,
-  type InvocationReport,
+  type HeartbeatResponse,
   isAiGameMode,
   type LifecycleCommand,
   type MoveCommand,
-  pauseReasonSchema,
   type UnfinishedGameDetails,
   type UnfinishedGameResponse,
 } from "@neurochess/contracts";
@@ -37,7 +36,7 @@ import { requireNoAiReservation } from "./ai-turn-reservation.js";
 import { authorizeGameControl, authorizeHumanSeat } from "./authorization.js";
 import { gameCapabilities } from "./capabilities.js";
 import { persistCommand, positionOf, transportSnapshot } from "./command-persistence.js";
-import { lockGameCommand, prepareGameCommand } from "./command-preparation.js";
+import { type CommandScope, lockGameCommand, prepareGameCommand } from "./command-preparation.js";
 import { participantsFor } from "./configuration.js";
 import {
   CONTROLLER_LEASE_MS,
@@ -48,10 +47,10 @@ import { createControllerService } from "./controller-service.js";
 import { GameConflictError, GameIntegrityError, GameRequestError } from "./errors.js";
 import { createHistoryReader } from "./history.js";
 import { createHistoryDeletion } from "./history-deletion.js";
-import { readInvocations } from "./invocations.js";
+import { createInvocationReader } from "./invocations.js";
 import { type GameRestorationReader, restoreAuthorizedGame } from "./restoration.js";
 
-export interface GameService {
+export interface GameService extends ReturnType<typeof createInvocationReader> {
   cleanupSharedRooms(): Promise<void>;
   deleteGame(
     principal: Principal,
@@ -64,23 +63,30 @@ export interface GameService {
     onCleanupFailure?: () => void,
   ): Promise<GameHistoryDeletedResponse>;
   history(principal: Principal, query: GameHistoryQuery): Promise<GameHistoryResponse>;
-  isSandboxGame(gameId: string): Promise<boolean>;
-  controller(principal: Principal, input: unknown): Promise<GameSnapshot>;
+  gameRouting(gameId: string): Promise<Pick<StoredGame, "mode" | "isSandbox"> | undefined>;
+  controller(
+    principal: Principal,
+    input: unknown,
+    knownVersion?: number,
+  ): Promise<HeartbeatResponse>;
   expireControllers(): Promise<void>;
   readonly sandboxEnabled: boolean;
   createSandbox(principal: Principal): Promise<GameSnapshot>;
   createAi(principal: Principal, configuration: unknown): Promise<GameDetails>;
   details(principal: Principal, gameId: string, projection?: "capabilities"): Promise<GameView>;
-  invocations(principal: Principal, gameId: string): Promise<InvocationReport>;
   unfinishedGame(principal: Principal): Promise<UnfinishedGameDetails>;
   snapshot(principal: Principal, gameId: string): Promise<GameSnapshot>;
-  move(principal: Principal, command: MoveCommand): Promise<GameSnapshot>;
+  move(principal: Principal, command: MoveCommand, scope?: CommandScope): Promise<GameSnapshot>;
   aiTurn(
     principal: Principal,
     command: unknown,
     access: ProviderOperationAccess,
   ): Promise<GameSnapshot>;
-  lifecycle(principal: Principal, command: LifecycleCommand): Promise<GameSnapshot>;
+  lifecycle(
+    principal: Principal,
+    command: LifecycleCommand,
+    scope?: CommandScope,
+  ): Promise<GameSnapshot>;
   unfinished(principal: Principal): Promise<UnfinishedGameResponse>;
   replay(principal: Principal, gameId: string): Promise<GameReplayResponse>;
   pgn(principal: Principal, gameId: string): Promise<GamePgnResponse>;
@@ -151,11 +157,15 @@ export function createGameService(
     return snapshot;
   }
 
-  async function mutate(principal: Principal, command: MoveCommand | LifecycleCommand) {
+  async function mutate(
+    principal: Principal,
+    command: MoveCommand | LifecycleCommand,
+    scope?: CommandScope,
+  ) {
     const result = await repository.write(async (tx) => {
       const restored = await prepareGameCommand(tx, principal, command, {
         sandboxEnabled,
-        allowRoomCommands: true,
+        scope,
       });
       const { stored } = restored;
       const commandId = command.commandId.toLowerCase();
@@ -297,8 +307,7 @@ export function createGameService(
     ...createHistoryDeletion(repository, options.roomEvents),
     cleanupSharedRooms: () => repository.cleanupSharedRooms(),
     history: createHistoryReader(repository),
-    isSandboxGame: (gameId) =>
-      repository.read(async (reader) => (await reader.getGame(gameId))?.isSandbox === true),
+    gameRouting: (gameId) => repository.read((reader) => reader.getGameRouting(gameId)),
     ...createControllerService(repository, {
       sandboxEnabled,
       controllerLeaseMs: leaseMs,
@@ -326,25 +335,14 @@ export function createGameService(
         return { game: { snapshot, configuration } };
       }),
     snapshot: readSnapshot,
-    invocations: (principal, gameId) =>
-      repository.read(async (reader) => {
-        await requireActivePrincipal(reader, principal);
-        const stored = await reader.getGame(gameId);
-        if (!stored) throw new GameRequestError("NOT_FOUND");
-        const { snapshot } = await restoreAuthorized(reader, principal, stored);
-        if (stored.mode === "human_vs_human") throw new GameRequestError("FORBIDDEN");
-        const records = await readInvocations(reader, snapshot);
-        if (snapshot.state !== "paused") return records;
-        const reason = await reader.getPauseReason(stored.id, snapshot.version);
-        return { ...records, pauseReason: pauseReasonSchema.parse(reason ?? "unknown") };
-      }),
+    ...createInvocationReader(repository, sandboxEnabled),
     move: mutate,
     aiTurn: createAiTurnExecutor({
       ...(options.operations ? { operations: options.operations } : {}),
       repository,
       adapters,
       lockCommand: (tx, principal, command) =>
-        lockGameCommand(tx, principal, command, { sandboxEnabled, allowRoomCommands: false }),
+        lockGameCommand(tx, principal, command, { sandboxEnabled, scope: "solo" }),
       useCredential,
     }),
     lifecycle: mutate,

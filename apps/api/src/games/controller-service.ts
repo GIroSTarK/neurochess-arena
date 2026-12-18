@@ -1,6 +1,10 @@
 import { randomUUID } from "node:crypto";
 
-import { aiControllerRequestSchema, type GameSnapshot, isAiGameMode } from "@neurochess/contracts";
+import {
+  aiControllerRequestSchema,
+  type HeartbeatResponse,
+  isAiGameMode,
+} from "@neurochess/contracts";
 import type { AiControllerCursor, ExpiredAiController, GameRepository } from "@neurochess/database";
 
 import type { Principal } from "../identity/principal.js";
@@ -15,7 +19,7 @@ import {
   requireController,
 } from "./controller-presence.js";
 import { AiTurnError, GameConflictError, GameIntegrityError, GameRequestError } from "./errors.js";
-import { restoreAuthorizedGame } from "./restoration.js";
+import { readAuthorizedGame, restoreAuthorizedGame, restorePosition } from "./restoration.js";
 
 export function createControllerService(
   repository: Pick<GameRepository, "write" | "expiredAiControllers">,
@@ -52,7 +56,11 @@ export function createControllerService(
   }
 
   return {
-    async controller(principal: Principal, input: unknown): Promise<GameSnapshot> {
+    async controller(
+      principal: Principal,
+      input: unknown,
+      knownVersion?: number,
+    ): Promise<HeartbeatResponse> {
       const parsed = aiControllerRequestSchema.safeParse(input);
       if (!parsed.success) throw new GameRequestError("INVALID_REQUEST");
       const command = parsed.data;
@@ -63,26 +71,20 @@ export function createControllerService(
         const stored = await tx.lockGame(command.gameId);
         await requireActivePrincipal(tx, principal);
         if (!stored) throw new GameRequestError("NOT_FOUND");
-        const { snapshot } = await restoreAuthorizedGame(
-          tx,
-          principal,
-          stored,
-          options.sandboxEnabled,
-        );
+        const authorized = await readAuthorizedGame(tx, principal, stored, options.sandboxEnabled);
         authorizeGameControl(principal, stored);
         if (!isAiGameMode(stored.mode)) throw new GameRequestError("FORBIDDEN");
-        if (stored.state !== "active" && stored.state !== "paused") {
-          throw new GameConflictError(snapshot);
+        if (
+          (stored.state !== "active" && stored.state !== "paused") ||
+          (command.action === "acquire" && command.expectedVersion !== stored.version)
+        ) {
+          throw new GameConflictError((await restorePosition(tx, authorized)).snapshot);
         }
         const controllerId = command.controllerId.toLowerCase();
         let previousExpiry: string | undefined;
         if (command.action === "heartbeat") {
           previousExpiry = await requireController(tx, stored.id, controllerId);
-          if (!(await tx.renewAiController(stored.id, controllerId, leaseMs))) {
-            throw new AiTurnError("AI_CONTROLLER_LOST");
-          }
         } else {
-          if (command.expectedVersion !== stored.version) throw new GameConflictError(snapshot);
           const lease = await tx.getAiController(stored.id);
           if (
             lease &&
@@ -102,14 +104,23 @@ export function createControllerService(
             throw new AiTurnError("AI_TURN_RECOVERY_REQUIRED");
           }
           if (initial || current) previousExpiry = lease.expiresAt;
+        }
+        // Reject competing controllers before replay, then start the new lease after replay.
+        const response =
+          command.action === "heartbeat" && knownVersion === stored.version
+            ? { gameId: stored.id, version: stored.version, state: stored.state }
+            : (await restorePosition(tx, authorized)).snapshot;
+        if (command.action === "acquire") {
           await tx.setAiController(stored.id, controllerId, leaseMs);
+        } else if (!(await tx.renewAiController(stored.id, controllerId, leaseMs))) {
+          throw new AiTurnError("AI_CONTROLLER_LOST");
         }
         await requireAiWriteAuthority(tx, principal, {
           gameId: stored.id,
           controllerId,
           previousExpiry,
         });
-        return snapshot;
+        return response;
       });
     },
     async expireControllers(): Promise<void> {

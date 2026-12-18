@@ -46,7 +46,22 @@ export async function readAuthorizedGame(
   stored: StoredGame,
   sandboxEnabled: boolean,
 ) {
-  const participants = await reader.getParticipants(stored.id);
+  return authorizeParticipants(
+    reader,
+    principal,
+    stored,
+    sandboxEnabled,
+    await reader.getParticipants(stored.id),
+  );
+}
+
+export async function authorizeParticipants(
+  reader: Pick<RoomReader, "hasRetainedRoomAccess" | "getRoom">,
+  principal: GameIdentity,
+  stored: StoredGame,
+  sandboxEnabled: boolean,
+  participants: StoredParticipant[],
+) {
   // Never reconstruct or disclose a private position before establishing access.
   authorizeGameRead(
     principal,
@@ -62,17 +77,17 @@ export async function readAuthorizedGame(
   }
   const room = stored.mode === "human_vs_human" ? await reader.getRoom(stored.id) : undefined;
   const configuration = configurationOf(stored, participants, room);
-  return { stored, participants, configuration, waiting: room?.state === "waiting" };
+  return { stored, participants, configuration, room };
 }
 
 export type AuthorizedGame = Awaited<ReturnType<typeof readAuthorizedGame>>;
 
 export async function restorePosition(
   reader: Pick<GameRestorationReader, "getMoves">,
-  { stored, participants, configuration, waiting }: AuthorizedGame,
+  { stored, participants, configuration, room }: AuthorizedGame,
 ): Promise<RestoredGame> {
   const moves = await reader.getMoves(stored.id);
-  if (waiting && moves.length !== 0) throw new GameIntegrityError();
+  if (room?.state === "waiting" && moves.length !== 0) throw new GameIntegrityError();
   const lifecycle = gameLifecycleSchema.safeParse({
     state: stored.state,
     result: stored.result,

@@ -2,6 +2,8 @@ import {
   type AiControlledTurnCommand,
   type AnalysisSample,
   expectedAccountSchema,
+  type GameSnapshot,
+  type InvocationReport,
   type ProfileUpdateRequest,
   type ProviderCredentialSource,
 } from "@neurochess/contracts";
@@ -106,6 +108,13 @@ export function createClient(options: ClientOptions) {
       move: withInput(games.move),
       lifecycle: withInput(games.lifecycle),
       controller: withInput(games.controller),
+      heartbeat(current: GameSnapshot, controllerId: string, signal = lifetime) {
+        return games.controller(
+          { action: "heartbeat", gameId: current.gameId, controllerId },
+          signal,
+          current,
+        );
+      },
       async turn(
         command: AiControlledTurnCommand,
         credential: ProviderCredentialSource,
@@ -114,6 +123,9 @@ export function createClient(options: ClientOptions) {
         return games.turn(command, credential, signal);
       },
       invocations: withInput(games.invocations),
+      pollInvocations(gameId: string, previous: InvocationReport, signal = lifetime) {
+        return games.invocations(gameId, signal, previous);
+      },
       replay: withInput(games.replay),
       pgn: withInput(games.pgn),
     },

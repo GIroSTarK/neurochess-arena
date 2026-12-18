@@ -5,12 +5,37 @@ import { sql } from "drizzle-orm";
 import { expect, it } from "vitest";
 
 import {
+  countReads,
   measure,
   measuredDatabase,
   measuredRepository,
   repetitions,
   summary,
 } from "../../../test/performance/backend-metrics.js";
+
+it("counts one SELECT per referenced table including joins and nested lease checks", async () => {
+  const connection = measuredDatabase();
+  try {
+    const repository = createGameRepository(connection);
+    const reads = await countReads(async () => {
+      await repository.write(async (tx) => {
+        await tx.getAiWriteAuthority(
+          { guestSessionId: randomUUID() },
+          { gameId: randomUUID(), controllerId: randomUUID() },
+        );
+        await tx.getInvocationRevision(randomUUID(), 0);
+      });
+    });
+    expect(reads).toMatchObject({
+      guest_sessions: 1,
+      ai_controllers: 1,
+      ai_turns: 1,
+      model_invocations: 1,
+    });
+  } finally {
+    await connection.close();
+  }
+});
 
 it("counts the measured transaction and excludes preparation queries", async () => {
   const connection = measuredDatabase();
@@ -33,6 +58,7 @@ it("counts the measured transaction and excludes preparation queries", async () 
     expect(result.sql).toEqual({ n: repetitions, median: 4, p95: 4 });
     expect(result.transactions).toEqual({ n: repetitions, median: 1, p95: 1 });
     expect(result.historyReads).toEqual(result.transactions);
+    expect(result.writeTransactionMs?.n).toBe(repetitions);
     expect(result.locks).toMatchObject([
       { lock: "rooms", acquireMs: { n: repetitions }, holdMs: { n: repetitions } },
     ]);

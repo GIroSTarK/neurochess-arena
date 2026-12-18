@@ -53,6 +53,74 @@ function harness(expectedIdentity = "guest") {
 }
 
 describe("standalone client", () => {
+  it("reuses only a matching invocation report from this client and falls back to full reads", async () => {
+    const { client, reply, fetch } = harness();
+    const header = "x-neurochess-invocation-revision";
+    const revision = "a".repeat(64);
+    const headers = { [header]: revision, "x-neurochess-pause-reason": "provider_error" };
+    const same = { gameId, version: 1, unchanged: true };
+    reply(quotaTelemetry, 200, headers);
+    const first = await client.games.invocations(gameId);
+    reply(same, 200, headers);
+    expect(await client.games.pollInvocations(gameId, first)).toBe(first);
+    expect(new Headers(fetch.mock.calls[1]?.[1]?.headers).get(header)).toBe(revision);
+    expect(first.pauseReason).toBe("provider_error");
+    for (const mismatch of [{ gameId: account }, { version: 0 }, { unchanged: false }]) {
+      reply({ ...same, ...mismatch }, 200, headers);
+      await expect(client.games.pollInvocations(gameId, first)).rejects.toMatchObject(malformed);
+    }
+    for (const invalid of [
+      { ...headers, [header]: "b".repeat(64) },
+      { [header]: revision },
+      { ...headers, "x-neurochess-pause-reason": "manual" },
+    ]) {
+      reply(same, 200, invalid);
+      await expect(client.games.pollInvocations(gameId, first)).rejects.toMatchObject(malformed);
+    }
+    const other = { gameId: account, version: 0, turns: [] };
+    reply(other);
+    expect(await client.games.pollInvocations(other.gameId, first)).toEqual(other);
+    expect(new Headers(fetch.mock.calls.at(-1)?.[1]?.headers).has(header)).toBe(false);
+    reply(same, 200, headers);
+    await expect(client.games.invocations(gameId)).rejects.toMatchObject(malformed);
+    const replacement = harness();
+    replacement.reply(quotaTelemetry);
+    const full = await replacement.client.games.pollInvocations(gameId, first);
+    expect(new Headers(replacement.fetch.mock.calls[0]?.[1]?.headers).has(header)).toBe(false);
+    expect(full).toEqual(quotaTelemetry);
+    replacement.reply(quotaTelemetry);
+    await replacement.client.games.pollInvocations(gameId, full);
+    expect(new Headers(replacement.fetch.mock.calls[1]?.[1]?.headers).has(header)).toBe(false);
+  });
+  it("keeps the acknowledged heartbeat position or adopts the server's complete revision in one request", async () => {
+    const { client, reply, fetch } = harness();
+    const current = gameSnapshotSchema.parse(initialGame);
+    const beat = () => client.games.heartbeat(current, controllerId);
+    const acknowledgement = { gameId, version: current.version, state: current.state };
+    reply(acknowledgement);
+    expect(await beat()).toBe(current);
+    expect(
+      new Headers(fetch.mock.calls[0]?.[1]?.headers).get("x-neurochess-heartbeat-version"),
+    ).toBe("0");
+    reply(pausedGame);
+    expect(await beat()).toEqual(pausedGame);
+    reply(initialGame);
+    expect(await beat()).toEqual(initialGame);
+    expect(fetch).toHaveBeenCalledTimes(3);
+    for (const invalid of [
+      { gameId: account },
+      { version: 1 },
+      { state: "paused" },
+      { unexpected: 1 },
+    ]) {
+      reply({ ...acknowledgement, ...invalid });
+      await expect(beat()).rejects.toMatchObject(malformed);
+    }
+    reply(acknowledgement);
+    await expect(
+      client.games.controller({ gameId, controllerId, action: "heartbeat" }),
+    ).rejects.toMatchObject(malformed);
+  });
   for (const Failure of [ApiFailure, RoomFailure]) {
     it("accepts named conflict details for " + Failure.name, () => {
       const currentSnapshot = gameSnapshotSchema.parse(pausedGame);

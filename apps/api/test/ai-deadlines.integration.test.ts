@@ -170,7 +170,7 @@ it.each([
   expect(gate.adapter.moveCalls).toBe(1);
 });
 
-it.each(["heartbeat", "acquire", "resume"] as const)(
+it.each(["heartbeat", "compact heartbeat", "acquire", "resume"] as const)(
   "cannot revive a controller if %s waits past its lease",
   async (action) => {
     const api = await harness.createApi({
@@ -199,12 +199,16 @@ it.each(["heartbeat", "acquire", "resume"] as const)(
         return;
       }
       await tx.select().from(aiControllers).where(eq(aiControllers.gameId, gameId)).for("update");
-      pending = service.controller(principal, {
-        action,
-        gameId,
-        controllerId,
-        ...(action === "acquire" ? { expectedVersion: 0 } : {}),
-      });
+      pending = service.controller(
+        principal,
+        {
+          action: action === "compact heartbeat" ? "heartbeat" : action,
+          gameId,
+          controllerId,
+          ...(action === "acquire" ? { expectedVersion: 0 } : {}),
+        },
+        action === "compact heartbeat" ? 0 : undefined,
+      );
       await waitPastDeadline(tx, '%"ai_controllers"%', deadline);
     });
     await expect(pending).rejects.toMatchObject({ code: "AI_CONTROLLER_LOST" });

@@ -12,9 +12,22 @@ interface Sample {
   sql: number;
   transactions: number;
   histories: number;
+  writes: number[];
+  reads?: Map<string, number>;
   locks: { name: string; acquire: number; hold: number }[];
 }
 const current = new AsyncLocalStorage<Sample>();
+
+// Count SELECT statements referencing each quoted table in Drizzle FROM/JOIN clauses,
+// including subqueries. This measures query shape, not physical PostgreSQL scans.
+export async function countReads(operation: () => Promise<void>) {
+  const reads = new Map<string, number>();
+  await current.run(
+    { sql: 0, transactions: 0, histories: 0, locks: [], writes: [], reads },
+    operation,
+  );
+  return Object.fromEntries(reads);
+}
 
 export function measuredDatabase() {
   const connection = integrationDatabase();
@@ -31,6 +44,15 @@ export function measuredDatabase() {
           sample.sql++;
           if (/^begin\b/i.test(text)) sample.transactions++;
           if (/\bfrom "moves"/i.test(text)) sample.histories++;
+          if (sample.reads && /^\s*select\b/i.test(text)) {
+            const tables = new Set<string>();
+            for (const match of text.matchAll(/\b(?:from|join)\s+"(\w+)"/gi)) {
+              tables.add(match[1]!);
+            }
+            for (const table of tables) {
+              sample.reads.set(table, (sample.reads.get(table) ?? 0) + 1);
+            }
+          }
         }
         return Reflect.apply(query, receiver, args);
       },
@@ -52,6 +74,7 @@ export function measuredRepository(repository: GameRepository): GameRepository {
         acquired.push({ name, start, end: performance.now() });
         return result;
       }
+      const started = performance.now();
       const result = await repository.write((tx) =>
         action({
           ...tx,
@@ -60,6 +83,7 @@ export function measuredRepository(repository: GameRepository): GameRepository {
         }),
       );
       const committed = performance.now();
+      sample.writes.push(committed - started);
       for (const { name, start, end } of acquired) {
         sample.locks.push({ name, acquire: end - start, hold: committed - end });
       }
@@ -94,7 +118,7 @@ export async function measure(
       await prepare?.();
       loop.enable();
       await delay(2);
-      const sample: Sample = { sql: 0, transactions: 0, histories: 0, locks: [] };
+      const sample: Sample = { sql: 0, transactions: 0, histories: 0, locks: [], writes: [] };
       const cpu = process.cpuUsage();
       const start = performance.now();
       const bytes = await current.run(sample, operation);
@@ -109,6 +133,7 @@ export async function measure(
     loop.disable();
   }
   const locks = results.flatMap((result) => result.locks);
+  const writes = results.flatMap((result) => result.writes);
   const metrics = (key: "elapsed" | "cpu" | "bytes" | "sql" | "transactions" | "histories") =>
     summary(results.map((result) => result[key]));
   assert(loop.count > 0);
@@ -124,6 +149,7 @@ export async function measure(
     bytes: metrics("bytes"),
     sql: metrics("sql"),
     transactions: metrics("transactions"),
+    writeTransactionMs: writes.length ? summary(writes) : undefined,
     historyReads: metrics("histories"),
     locks: Array.from(
       Map.groupBy(locks, (lock) => lock.name),

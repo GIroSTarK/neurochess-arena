@@ -54,6 +54,7 @@ export type NewAiTurnReservation = Pick<
 >;
 
 export interface AiExecutionReader {
+  getInvocationRevision(gameId: string, version: number): Promise<string>;
   getAiTurnReservation(gameId: string): Promise<StoredAiTurnReservation | undefined>;
   getAiTurns(gameId: string): Promise<StoredAiTurn[]>;
   getModelInvocations(gameId: string): Promise<StoredModelInvocation[]>;
@@ -92,6 +93,24 @@ type Executor = Pick<DatabaseConnection["db"], "select" | "insert" | "update" | 
 
 export function aiExecutionReaderFor(db: Pick<Executor, "select">): AiExecutionReader {
   return {
+    async getInvocationRevision(gameId, version) {
+      // Attempts are inserted once. Measurements and billing are finalized atomically
+      // with outcome changes, including interrupted -> discarded on an older turn.
+      const [row] = await db
+        .select({
+          revision: sql<string>`encode(sha256(convert_to(
+            concat_ws('|', ${gameId}::uuid, ${version}::bigint,
+              string_agg(concat_ws(':', ${aiTurns.id}, ${aiTurns.invalidOutputCount},
+                ${aiTurns.acceptedMovePly}, ${modelInvocations.id}, ${modelInvocations.outcome}),
+                ',' order by ${aiTurns.ply}, ${modelInvocations.attemptNumber})),
+            'UTF8')), 'hex')`,
+        })
+        .from(aiTurns)
+        .leftJoin(modelInvocations, eq(modelInvocations.turnId, aiTurns.id))
+        .where(eq(aiTurns.gameId, gameId));
+      if (!row) throw new Error("Missing invocation revision");
+      return row.revision;
+    },
     async getAiTurnReservation(gameId) {
       const [reservation] = await db
         .select()

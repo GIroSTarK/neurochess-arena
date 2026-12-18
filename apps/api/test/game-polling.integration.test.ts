@@ -1,0 +1,252 @@
+import { randomUUID } from "node:crypto";
+
+import { gameSnapshotSchema, timedInvocationsMediaType } from "@neurochess/contracts";
+import { aiControllers, guestSessions } from "@neurochess/database";
+import { eq, sql } from "drizzle-orm";
+import { afterEach, expect, it } from "vitest";
+
+import { countReads, measuredDatabase } from "../../../test/performance/backend-metrics.js";
+import { createRoomService } from "../src/rooms/service.js";
+
+import { control, createTestGameService } from "./ai-turn-helpers.js";
+import { claimController, command, createSandbox, submit, WEB_ORIGIN } from "./helpers.js";
+import { RoomApiHarness } from "./room-api-helpers.js";
+
+const harness = new RoomApiHarness(measuredDatabase);
+afterEach(() => harness.dispose());
+
+it("authorizes unchanged telemetry on every request without replaying moves or returning attempts", async () => {
+  const api = await harness.createApi();
+  const guest = await harness.guest(api);
+  const other = await harness.guest(api);
+  const {
+    snapshot: { gameId },
+  } = await harness.createGame(api, guest.cookie);
+  const header = "x-neurochess-invocation-revision";
+  const read = (revision?: string, cookie = guest.cookie, accept = timedInvocationsMediaType) =>
+    api.app.inject({
+      url: `/games/${gameId}/invocations`,
+      headers: {
+        cookie,
+        origin: WEB_ORIGIN,
+        accept,
+        ...(revision ? { [header]: revision } : {}),
+      },
+    });
+  const first = await read();
+  const revision = first.headers[header];
+  expect(first.json()).toEqual({ gameId, version: 0, turns: [] });
+  expect(first.headers["access-control-expose-headers"]?.toString().toLowerCase()).toContain(
+    header,
+  );
+  if (typeof revision !== "string") throw new Error("Missing telemetry revision");
+  const reads = await countReads(async () => {
+    const next = await read(revision);
+    expect(next.headers[header]).toBe(revision);
+    expect(next.json()).toEqual({ gameId, version: 0, unchanged: true });
+  });
+  expect(reads.moves).toBeUndefined();
+  // The revision query joins both tables. Loading the full report would read them again.
+  expect(reads).toMatchObject({ ai_turns: 1, model_invocations: 1 });
+  const legacy = await read(revision, guest.cookie, "application/json");
+  expect(legacy.statusCode).toBe(200);
+  expect(legacy.headers[header]).toBeUndefined();
+  expect(legacy.json()).toEqual(first.json());
+  expect((await read("malformed", guest.cookie, "application/json")).statusCode).toBe(400);
+  expect((await read(revision, other.cookie)).statusCode).toBe(404);
+  expect((await read("malformed")).statusCode).toBe(400);
+  expect((await read("0".repeat(64))).json()).toEqual(first.json());
+  const paused = await harness.post(api, guest.cookie, `/games/${gameId}/lifecycle`, {
+    action: "pause",
+    expectedVersion: 0,
+    commandId: randomUUID(),
+    gameId,
+  });
+  expect(paused.statusCode).toBe(200);
+  const changed = await read(revision);
+  expect(changed.json()).toEqual({ gameId, version: 1, turns: [] });
+  expect(changed.headers[header]).not.toBe(revision);
+  expect(changed.headers["x-neurochess-pause-reason"]).toBe("recovery");
+  const pausedPoll = await read(String(changed.headers[header]));
+  expect(pausedPoll.json()).toEqual({ gameId, version: 1, unchanged: true });
+  expect(pausedPoll.headers["x-neurochess-pause-reason"]).toBe("recovery");
+  await api.database.db
+    .update(guestSessions)
+    .set({ lastSeenAt: new Date(0), expiresAt: new Date(1) })
+    .where(eq(guestSessions.id, guest.id));
+  const expired = await read(String(changed.headers[header]));
+  expect(expired.statusCode).toBe(401);
+  expect(expired.headers[header]).toBeUndefined();
+});
+
+it("skips replay for matching heartbeats and rejected leases while preserving v1 snapshots", async () => {
+  const api = await harness.createApi({
+    repository: (repository) => ({ ...repository, expiredAiControllers: async () => [] }),
+  });
+  const guest = await harness.guest(api);
+  const other = await harness.guest(api);
+  const { snapshot } = await harness.createGame(api, guest.cookie);
+  const { gameId } = snapshot;
+  const controllerId = randomUUID();
+  const invalidClaim = await api.app.inject({
+    method: "POST",
+    url: `/games/${gameId}/controller`,
+    headers: { origin: WEB_ORIGIN, cookie: guest.cookie, "x-neurochess-heartbeat-version": "0" },
+    payload: { action: "acquire", expectedVersion: 0, gameId, controllerId: randomUUID() },
+  });
+  expect(invalidClaim.statusCode).toBe(400);
+  await claimController(api, guest, snapshot, controllerId);
+  const heartbeat = (version?: string, cookie = guest.cookie, id = controllerId) =>
+    api.app.inject({
+      method: "POST",
+      url: `/games/${gameId}/controller`,
+      headers: {
+        origin: WEB_ORIGIN,
+        cookie,
+        ...(version === undefined ? {} : { "x-neurochess-heartbeat-version": version }),
+      },
+      payload: { action: "heartbeat", gameId, controllerId: id },
+    });
+  const reads = await countReads(async () => {
+    const response = await heartbeat("0");
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({ gameId, version: 0, state: "active" });
+  });
+  expect(reads.moves).toBeUndefined();
+  expect((await heartbeat()).json()).toEqual(snapshot);
+  for (const invalid of ["1.2", "-1", "00", "9007199254740992"]) {
+    expect((await heartbeat(invalid)).statusCode).toBe(400);
+  }
+  expect((await heartbeat("0", other.cookie)).statusCode).toBe(404);
+  const paused = await harness.post(
+    api,
+    guest.cookie,
+    `/games/${gameId}/lifecycle`,
+    control(snapshot, "pause", controllerId),
+  );
+  expect(paused.statusCode).toBe(200);
+  expect((await heartbeat("0")).json()).toEqual(paused.json());
+  expect((await heartbeat("1")).json()).toEqual({ gameId, version: 1, state: "paused" });
+  const otherId = randomUUID();
+  const denied = await countReads(async () => {
+    for (const version of [undefined, "0", "1"]) {
+      const lost = await heartbeat(version, guest.cookie, otherId);
+      expect(lost.statusCode).toBe(409);
+      expect(lost.json()).toMatchObject({ code: "AI_CONTROLLER_LOST" });
+    }
+    const busy = await harness.post(api, guest.cookie, `/games/${gameId}/controller`, {
+      action: "acquire",
+      gameId,
+      controllerId: otherId,
+      expectedVersion: 1,
+    });
+    expect(busy.statusCode).toBe(409);
+    expect(busy.json()).toMatchObject({ code: "AI_CONTROLLER_BUSY" });
+  });
+  expect(denied.moves).toBeUndefined();
+  await api.database.db
+    .update(aiControllers)
+    .set({ expiresAt: sql`clock_timestamp() - interval '1 second'` })
+    .where(eq(aiControllers.gameId, gameId));
+  expect((await heartbeat("1")).json()).toMatchObject({ code: "AI_CONTROLLER_LOST" });
+  await api.repository.write((tx) =>
+    tx.reserveAiTurn({
+      gameId,
+      expectedVersion: 1,
+      commandId: randomUUID(),
+      reservationId: randomUUID(),
+    }),
+  );
+  const blocked = await countReads(async () => {
+    const recovery = await harness.post(api, guest.cookie, `/games/${gameId}/controller`, {
+      action: "acquire",
+      gameId,
+      controllerId: otherId,
+      expectedVersion: 1,
+    });
+    expect(recovery.statusCode).toBe(409);
+    expect(recovery.json()).toMatchObject({ code: "AI_TURN_RECOVERY_REQUIRED" });
+  });
+  expect(blocked.moves).toBeUndefined();
+});
+
+it("returns the full conflict snapshot on a compact heartbeat for a terminal game", async () => {
+  const api = await harness.createApi();
+  const guest = await harness.guest(api);
+  const { snapshot } = await harness.createGame(api, guest.cookie);
+  const { gameId } = snapshot;
+  const controllerId = randomUUID();
+  await claimController(api, guest, snapshot, controllerId);
+  const stopped = await harness.post(
+    api,
+    guest.cookie,
+    `/games/${gameId}/lifecycle`,
+    control(snapshot, "abort", controllerId),
+  );
+  expect(stopped.statusCode).toBe(200);
+  const terminal = gameSnapshotSchema.parse(stopped.json());
+  expect(terminal.state).toBe("aborted");
+  const result = await api.app.inject({
+    method: "POST",
+    url: `/games/${gameId}/controller`,
+    headers: {
+      origin: WEB_ORIGIN,
+      cookie: guest.cookie,
+      "x-neurochess-heartbeat-version": String(terminal.version),
+    },
+    payload: { action: "heartbeat", gameId, controllerId },
+  });
+  expect(result.statusCode).toBe(409);
+  expect(result.json()).toMatchObject({ code: "GAME_CONFLICT", currentSnapshot: terminal });
+});
+
+it("routes a guest command once and rechecks expiry at each lock and commit", async () => {
+  const api = await harness.createApi();
+  const guest = await harness.guest(api);
+  const sandbox = await createSandbox(api, guest);
+  const reads = await countReads(async () => {
+    const result = await submit(api, guest, command(sandbox, "e2e4"));
+    expect(result.statusCode).toBe(200);
+    expect(result.json()).toMatchObject({ version: 1, turn: "black" });
+  });
+  // Guest renewal lock, identity lock, post-identity, post-game and final checks.
+  expect(reads).toMatchObject({ guest_sessions: 5, games: 2 });
+});
+
+it("projects both current account names with the seats and reads room metadata once", async () => {
+  const { api, owner, invitation } = await harness.room();
+  const opponent = await harness.account(api);
+  const joined = await harness.join(api, opponent.cookie, invitation, randomUUID());
+  const rooms = createRoomService(api.repository);
+  const games = createTestGameService(api);
+  await expect(
+    games.move(owner.principal, command(joined.snapshot, "e2e4"), "solo"),
+  ).rejects.toMatchObject({ code: "FORBIDDEN" });
+  const reads = await countReads(async () => {
+    const view = await rooms.read(owner.principal, joined.snapshot.gameId);
+    expect(view.snapshot).toEqual(joined.snapshot);
+    expect(view.players).toEqual(joined.players);
+  });
+  // One profile check for gameplay eligibility and one join for both names.
+  expect(reads).toMatchObject({ rooms: 1, profiles: 2, game_participants: 1 });
+});
+
+it("routes an HTTP room move through the shared gate without a second mode lookup", async () => {
+  const { api, owner, invitation } = await harness.room();
+  const opponent = await harness.guest(api);
+  const { snapshot } = await harness.join(api, opponent.cookie, invitation, randomUUID());
+  const reads = await countReads(async () => {
+    const response = await harness.post(
+      api,
+      owner.cookie,
+      `/games/${snapshot.gameId}/moves`,
+      command(snapshot, "e2e4"),
+    );
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({
+      version: snapshot.version + 1,
+      moves: [{ uci: "e2e4" }],
+    });
+  });
+  expect(reads.games).toBe(2);
+});

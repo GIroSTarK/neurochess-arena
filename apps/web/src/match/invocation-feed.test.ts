@@ -19,6 +19,103 @@ afterEach(() => {
 });
 
 describe("InvocationFeed", () => {
+  it("serializes one full manual refresh behind an unchanged conditional poll", async () => {
+    const h = matchHarness(matchDetails("white"));
+    await h.enter();
+    await vi.advanceTimersByTimeAsync(0);
+    const records = h.store.get().invocations!;
+    const poll = Promise.withResolvers<GameInvocations>();
+    const full = Promise.withResolvers<GameInvocations>();
+    h.api.invocations
+      .mockClear()
+      .mockReturnValueOnce(poll.promise)
+      .mockReturnValueOnce(full.promise);
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(h.api.invocations.mock.calls[0]![2]).toBe(records);
+    const refresh = h.invocations.load();
+    const duplicate = h.invocations.load();
+    expect(h.store.get().invocationsLoading).toBe(true);
+    expect(h.api.invocations).toHaveBeenCalledOnce();
+    poll.resolve(records);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.api.invocations).toHaveBeenCalledTimes(2);
+    expect(h.api.invocations.mock.calls[1]![2]).toBeUndefined();
+    expect(h.store.get().invocationsLoading).toBe(true);
+    const updated = { ...records, pauseReason: "manual" as const };
+    full.resolve(updated);
+    await Promise.all([refresh, duplicate]);
+    expect(h.store.get().invocations).toBe(updated);
+    expect(h.store.getInvocations().phase).toBe("idle");
+  });
+
+  it("drops a queued manual read when the game lifetime ends", async () => {
+    const h = matchHarness();
+    await h.enter();
+    await vi.advanceTimersByTimeAsync(0);
+    const records = h.store.get().invocations!;
+    const poll = Promise.withResolvers<GameInvocations>();
+    h.api.invocations.mockClear().mockReturnValueOnce(poll.promise);
+    await vi.advanceTimersByTimeAsync(3000);
+    const refresh = h.invocations.load();
+    h.session.endLifetime();
+    poll.resolve(records);
+    await refresh;
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(h.api.invocations).toHaveBeenCalledOnce();
+    expect(h.store.get().invocations).toBeNull();
+  });
+
+  it("requires a full report after malformed telemetry until a successful replacement", async () => {
+    const h = matchHarness();
+    await h.enter();
+    await vi.advanceTimersByTimeAsync(0);
+    const records = h.store.get().invocations!;
+    const replacement = { ...records };
+    h.api.invocations
+      .mockClear()
+      .mockRejectedValueOnce(new ApiFailure("malformed"))
+      .mockRejectedValueOnce(new ApiFailure("network"))
+      .mockResolvedValue(replacement);
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(h.store.get().invocationsError).toBe(true);
+    expect(h.store.get().invocations).toBe(records);
+    await vi.advanceTimersByTimeAsync(9000);
+    expect(h.api.invocations.mock.calls.map((call) => call[2])).toEqual([
+      records,
+      undefined,
+      undefined,
+      replacement,
+    ]);
+    expect(h.store.get().invocations).toBe(replacement);
+    expect(h.store.get().invocationsError).toBe(false);
+  });
+
+  it("does not republish an unchanged idle report", async () => {
+    const h = matchHarness();
+    await h.enter();
+    await vi.advanceTimersByTimeAsync(0);
+    const before = h.store.getInvocations();
+    h.api.invocations.mockResolvedValueOnce(before.records!);
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(h.store.getInvocations()).toBe(before);
+  });
+
+  it("uses the full replacement already received by a poll that overlaps a refresh", async () => {
+    const h = matchHarness();
+    await h.enter();
+    await vi.advanceTimersByTimeAsync(0);
+    const replacement = { ...h.store.get().invocations!, pauseReason: "manual" as const };
+    const poll = Promise.withResolvers<GameInvocations>();
+    h.api.invocations.mockClear().mockReturnValueOnce(poll.promise);
+    await vi.advanceTimersByTimeAsync(3000);
+    const refresh = h.invocations.load();
+    poll.resolve(replacement);
+    await refresh;
+    expect(h.store.get().invocations).toBe(replacement);
+    expect(h.api.invocations).toHaveBeenCalledOnce();
+    expect(h.store.getInvocations().phase).toBe("idle");
+  });
+
   it("shows a lost 422 on a newer pause without authorizing another step", async () => {
     const h = matchHarness(matchDetails("black"));
     await h.enter();
@@ -240,6 +337,7 @@ describe("InvocationFeed", () => {
     const h = matchHarness(matchDetails("white"));
     await h.enter();
     h.api.lifecycle.mockClear();
+    const records = h.store.get().invocations;
     h.api.invocations.mockRejectedValueOnce(new RequestRateLimitFailure(30));
     await h.invocations.load();
     h.api.invocations.mockClear();
@@ -247,6 +345,7 @@ describe("InvocationFeed", () => {
     expect(h.api.invocations).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
     expect(h.api.invocations).toHaveBeenCalledOnce();
+    expect(h.api.invocations.mock.calls[0]![2]).toBe(records);
     expect(h.api.turn).not.toHaveBeenCalled();
     expect(h.api.lifecycle).not.toHaveBeenCalled();
   });
@@ -271,9 +370,11 @@ describe("InvocationFeed", () => {
       h.api.invocations.mockReturnValueOnce(retry.promise);
       await vi.advanceTimersByTimeAsync(3000);
       expect(h.store.get().invocationsError).toBe(true);
+      expect(h.api.invocations.mock.calls.at(-1)![2]).toBe(records);
       retry.resolve(records);
       await vi.advanceTimersByTimeAsync(0);
       expect(h.store.get().invocationsError).toBe(false);
+      expect(h.store.getInvocations().phase).toBe("idle");
       expect(loadingStates).not.toContain(true);
     } finally {
       unsubscribe();

@@ -12,6 +12,22 @@ afterEach(() => {
 });
 
 describe("ControllerLease", () => {
+  it("keeps the flow intact on a short acknowledgement and adopts a later revision", async () => {
+    const details = matchDetails("white");
+    const h = matchHarness(details);
+    h.keys();
+    await h.session.created(details);
+    const before = h.store.getFlow();
+    const changed = snapshot(["e2e4"]);
+    h.api.controller.mockResolvedValueOnce(h.store.snapshot()).mockResolvedValueOnce(changed);
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(h.api.controller.mock.calls.at(-1)![2]).toBe(details.snapshot);
+    expect(h.store.getFlow()).toBe(before);
+    h.seed(changed);
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(h.store.snapshot()).toBe(changed);
+  });
+
   it("releases human move availability immediately and ignores a late heartbeat", async () => {
     const details = matchDetails("white");
     const h = matchHarness(details);

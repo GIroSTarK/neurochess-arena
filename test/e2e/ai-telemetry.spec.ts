@@ -3,15 +3,25 @@ import {
   gameInvocationsSchema,
   gameSnapshotSchema,
   invocationReportSchema,
+  invocationRevisionHeader,
   timedInvocationsMediaType,
 } from "@neurochess/contracts";
-import type { Page } from "@playwright/test";
+import type { Page, Route } from "@playwright/test";
 
 import { expectArenaTransition, isArenaWide } from "./arena-layout";
 import { API_ORIGIN } from "./environment";
 import { activate, expect, square, test } from "./fixtures";
 import { captureIllustration } from "./screenshots";
 import { expectUnbrokenWords, setPseudoLocalization } from "./text-layout";
+
+// Commentary fixtures need a complete report even when intercepting a conditional poll.
+async function fetchCommentaryReport(route: Route) {
+  const headers = await route.request().allHeaders();
+  delete headers[invocationRevisionHeader];
+  const response = await route.fetch({ headers });
+  const records = invocationReportSchema.parse(await response.json());
+  return { response, records };
+}
 
 async function showCommentary(page: Page) {
   const tab = page.getByRole("tab", { name: /^Commentary/ });
@@ -82,10 +92,17 @@ test("responsive inspector retains one commentary dialog, separate selections an
     "**/invocations",
     async (route) => {
       const response = await route.fetch();
+      if (!release) {
+        expect(route.request().headers()[invocationRevisionHeader]).toBeDefined();
+        expect(await response.json()).toMatchObject({ unchanged: true });
+        await new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        await route.fulfill({ response });
+        return;
+      }
+      expect(route.request().headers()[invocationRevisionHeader]).toBeUndefined();
       const records = invocationReportSchema.parse(await response.json());
-      await new Promise<void>((resolve) => {
-        release = resolve;
-      });
       await route.fulfill({
         response,
         json: {
@@ -100,7 +117,7 @@ test("responsive inspector retains one commentary dialog, separate selections an
         },
       });
     },
-    { times: 1 },
+    { times: 2 },
   );
   await expect.poll(() => Boolean(release)).toBe(true);
   const comparison = page.getByRole("region", { name: "Compare models" });
@@ -459,8 +476,7 @@ for (const human of [undefined, "white", "black"] as const) {
     let hold = false;
     let releaseRecords: (() => void) | undefined;
     await page.route("**/invocations", async (route) => {
-      const response = await route.fetch();
-      const records = invocationReportSchema.parse(await response.json());
+      const { response, records } = await fetchCommentaryReport(route);
       if (hold) {
         await new Promise<void>((resolve) => {
           releaseRecords = resolve;
@@ -899,8 +915,7 @@ test("live details stay within the primary controls across tabs and long comment
   const longCommentary =
     "A longer explanation of the selected move and the current position. ".repeat(24);
   await page.route("**/invocations", async (route) => {
-    const response = await route.fetch();
-    const records = invocationReportSchema.parse(await response.json());
+    const { response, records } = await fetchCommentaryReport(route);
     await route.fulfill({
       response,
       json: {

@@ -15,6 +15,7 @@ import {
 } from "@neurochess/contracts";
 import type {
   GameRepository,
+  GameStateReader,
   GameStateTransaction,
   IdentityReader,
   IdentityTransaction,
@@ -29,7 +30,12 @@ import { authorizeGameControl, occupiesSeat, ownerOf, ownsGame } from "../games/
 import { gameCapabilities } from "../games/capabilities.js";
 import { persistCommand, positionOf, transportSnapshot } from "../games/command-persistence.js";
 import { GameConflictError, GameIntegrityError, GameRequestError } from "../games/errors.js";
-import { type GameRestorationReader, restoreAuthorizedGame } from "../games/restoration.js";
+import {
+  authorizeParticipants,
+  type GameRestorationReader,
+  restoreAuthorizedGame,
+  restorePosition,
+} from "../games/restoration.js";
 import type { AccountPrincipal, Principal } from "../identity/principal.js";
 import { lockPrincipal, requireActivePrincipal } from "../identity/validity.js";
 import type { RoomEvents } from "../realtime/room-events.js";
@@ -62,6 +68,13 @@ type RoomPrincipalReader = IdentityReader & Pick<RoomReader, "isVerifiedRoomAcco
 
 async function requireRoomPrincipal(reader: RoomPrincipalReader, principal: Principal) {
   await requireActivePrincipal(reader, principal);
+  await requireVerifiedAccount(reader, principal);
+}
+
+async function requireVerifiedAccount(
+  reader: Pick<RoomReader, "isVerifiedRoomAccount">,
+  principal: Principal,
+) {
   if (principal.kind === "account" && !(await reader.isVerifiedRoomAccount(principal.userId))) {
     throw new RoomRequestError("ROOM_ACCOUNT_UNVERIFIED");
   }
@@ -73,7 +86,7 @@ async function prepare(
 ) {
   await tx.lockSharedRooms();
   if (!(await lockPrincipal(tx, principal))) throw new GameRequestError("UNAUTHORIZED");
-  await requireRoomPrincipal(tx, principal);
+  await requireVerifiedAccount(tx, principal);
 }
 
 async function requireOperation(
@@ -104,22 +117,24 @@ async function requireFreeSlot(
 }
 
 async function project(
-  reader: GameRestorationReader & Pick<IdentityReader, "getAccountUsername">,
+  reader: GameRestorationReader & Pick<GameStateReader, "getRoomParticipants">,
   principal: Principal,
   stored: StoredGame,
 ): Promise<RoomView> {
   if (stored.mode !== "human_vs_human") throw new GameRequestError("NOT_FOUND");
-  const restored = await restoreAuthorizedGame(reader, principal, stored, false);
-  const room = await reader.getRoom(stored.id);
-  const seat = restored.participants.find((seat) => occupiesSeat(principal, seat));
+  const participants = await reader.getRoomParticipants(stored.id);
+  const authorized = await authorizeParticipants(reader, principal, stored, false, participants);
+  const restored = await restorePosition(reader, authorized);
+  const { room } = authorized;
+  const seat = participants.find((seat) => occupiesSeat(principal, seat));
   if (!room || !seat) throw new GameIntegrityError();
   const isOwner = ownsGame(principal, stored);
   const waiting = room.state === "waiting" && stored.state === "paused";
   const actions = gameCapabilities(principal, stored, restored, { sandboxEnabled: false });
   const players: Record<string, unknown> = {};
-  for (const seat of restored.participants) {
+  for (const seat of participants) {
     players[seat.color] = seat.userId
-      ? { kind: "account", username: await reader.getAccountUsername(seat.userId) }
+      ? { kind: "account", username: seat.username }
       : seat.guestSessionId
         ? { kind: "guest" }
         : room.state === "waiting" && seat.color !== room.ownerColor

@@ -107,6 +107,31 @@ test("compact controls keep status near the board and pacing changes never resum
   await stop(page);
 });
 
+test("an unchanged paused match renews control and polls attempts without transferring either history", async ({
+  page,
+}) => {
+  const { gameId } = await start(page, "quota-fixture");
+  const quota = page.getByText(/White · The provider reported a quota/).first();
+  await expect(quota).toBeVisible();
+  const { version } = await read(page, gameId);
+  const [beat, report] = await Promise.all([
+    page.waitForResponse(
+      (response) =>
+        response.url().endsWith(`/${gameId}/controller`) &&
+        response.request().headers()["x-neurochess-heartbeat-version"] === String(version),
+    ),
+    page.waitForResponse(
+      (response) =>
+        response.url().endsWith(`/${gameId}/invocations`) &&
+        Boolean(response.request().headers()["x-neurochess-invocation-revision"]),
+    ),
+  ]);
+  expect(await beat.json()).toEqual({ gameId, version, state: "paused" });
+  expect(await report.json()).toEqual({ gameId, version, unchanged: true });
+  await expect(quota).toBeVisible();
+  await stop(page);
+});
+
 test("public Arena completes a match, exposes private replay and PGN, and keeps the previous URL", async ({
   page,
   newContext,
