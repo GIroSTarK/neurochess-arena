@@ -1,0 +1,1 @@
+CREATE INDEX "room_creation_operations_game_idx" ON "room_creation_operations" USING btree ("game_id") WHERE "room_creation_operations"."game_id" is not null;

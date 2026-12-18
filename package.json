@@ -37,6 +37,7 @@
     "test:e2e": "playwright test",
     "test:performance": "playwright test --config playwright.performance.config.ts",
     "benchmark:backend": "node --conditions=development --import tsx test/performance/backend.ts",
+    "benchmark:sql": "node --conditions=development --import tsx test/performance/sql.ts",
     "test:integration": "vitest run --config vitest.integration.config.ts",
     "test:integration:all": "node --conditions=development --import tsx test/run-integration.ts",
     "test:architecture": "depcruise --config dependency-cruiser.config.mjs apps packages scripts && node scripts/check-architecture-fixture.mjs",

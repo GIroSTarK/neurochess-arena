@@ -184,6 +184,8 @@ async function sweepSharedRooms(connection: DatabaseConnection): Promise<void> {
     .innerJoin(games, eq(games.id, gameParticipants.gameId))
     .where(
       and(
+        // Bound the ordered guest index scan before looking up games for unrelated seats.
+        isNotNull(gameParticipants.guestSessionId),
         eq(games.mode, "human_vs_human"),
         inArray(games.state, ["completed", "aborted"]),
         notExists(retainedRoomAccess(db)),

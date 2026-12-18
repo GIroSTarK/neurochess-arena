@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, lte, notExists, type SQL, sql } from "drizzle-orm";
 
 import {
   type AiExecutionReader,
@@ -112,31 +112,47 @@ export function createGameRepository(connection: DatabaseConnection): GameReposi
   return {
     cleanupSharedRooms: () => cleanupSharedRooms(connection),
     getCurrentRoomAccess: (gameId, identity) => getCurrentRoomAccess(connection, gameId, identity),
-    expiredAiControllers: (after) =>
-      db
-        .select({
-          gameId: games.id,
-          // Preserve PostgreSQL microseconds across batches, including tied timestamps.
-          updatedAt: sql<string>`${games.updatedAt}::text`,
-          ownerGuestSessionId: games.ownerGuestSessionId,
-          ownerUserId: games.ownerUserId,
-        })
-        .from(games)
-        .leftJoin(aiControllers, eq(aiControllers.gameId, games.id))
-        .where(
-          and(
-            inArray(games.mode, ["ai_vs_ai", "ai_vs_human"]),
-            after
-              ? sql`(${games.updatedAt}, ${games.id}) > (${after.updatedAt}::timestamptz, ${after.gameId}::uuid)`
-              : undefined,
-            or(
-              lte(aiControllers.expiresAt, sql`clock_timestamp()`),
-              and(eq(games.state, "active"), isNull(aiControllers.gameId)),
+    expiredAiControllers(after) {
+      const batchSize = 100;
+      const batch = (...conditions: SQL[]) =>
+        db
+          .select({
+            id: games.id,
+            updatedAt: games.updatedAt,
+            ownerGuestSessionId: games.ownerGuestSessionId,
+            ownerUserId: games.ownerUserId,
+          })
+          .from(games)
+          .where(
+            and(
+              inArray(games.mode, ["ai_vs_ai", "ai_vs_human"]),
+              after
+                ? sql`(${games.updatedAt}, ${games.id}) > (${after.updatedAt}::timestamptz, ${after.gameId}::uuid)`
+                : undefined,
+              ...conditions,
             ),
-          ),
-        )
-        .orderBy(asc(games.updatedAt), asc(games.id))
-        .limit(100),
+          )
+          .orderBy(asc(games.updatedAt), asc(games.id))
+          .limit(batchSize);
+      // Expired leases include paused steps. Only active games need a missing-lease check.
+      const leases = () => db.select({ gameId: aiControllers.gameId }).from(aiControllers);
+      const expired = leases().where(lte(aiControllers.expiresAt, sql`clock_timestamp()`));
+      const missing = notExists(leases().where(eq(aiControllers.gameId, games.id)));
+      const candidates = batch(inArray(games.id, expired))
+        .unionAll(batch(eq(games.state, "active"), missing))
+        .as("candidates");
+      return db
+        .select({
+          gameId: candidates.id,
+          // Preserve PostgreSQL microseconds across batches, including tied timestamps.
+          updatedAt: sql<string>`${candidates.updatedAt}::text`,
+          ownerGuestSessionId: candidates.ownerGuestSessionId,
+          ownerUserId: candidates.ownerUserId,
+        })
+        .from(candidates)
+        .orderBy(asc(candidates.updatedAt), asc(candidates.id))
+        .limit(batchSize);
+    },
     async createGuest(tokenHash, ttlSeconds) {
       const [guest] = await db
         .insert(guestSessions)

@@ -84,6 +84,8 @@ The migration and constraint suites need `CREATEDB` on the disposable PostgreSQL
 
 Run `npm run benchmark:backend` separately after `npm run infra:test:up`. Use a dedicated loopback `TEST_DATABASE_URL` without URL options. Keep other suites and servers stopped during measurement. The runner applies migrations, plays synthetic games with scripted providers, prints one JSON record per checkpoint and cleans up its own fixtures. See the [workload, measurements and comparison procedure](../../test/performance/backend-baseline.md). This is a local comparison tool with no CI timing threshold.
 
+Under the same conditions, run `npm run benchmark:sql` for [PostgreSQL execution plans](../../test/performance/sql-plans.md). This requires `CREATEDB`. The runner migrates a fresh temporary database, loads synthetic data, prints JSON with timings, buffer usage and trigger costs, then drops the database.
+
 ## Browser tests
 
 For a release candidate, use the [MVP release acceptance checklist](../operations.md#mvp-release-acceptance) to combine this browser matrix with migrations, production artifacts, recovery, live-service and manual evidence. A green development harness alone does not establish release readiness.

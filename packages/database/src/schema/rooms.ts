@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { check, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { check, index, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 import { user } from "./auth.js";
 import { chessColor, games } from "./games.js";
@@ -57,6 +57,9 @@ export const roomCreationOperations = pgTable(
   },
   (table) => [
     uniqueIndex("room_creation_operations_id_unique").on(table.operationId),
+    index("room_creation_operations_game_idx")
+      .on(table.gameId)
+      .where(sql`${table.gameId} is not null`),
     check(
       "room_creation_operations_expiry_check",
       sql`${table.expiresAt} = ${table.issuedAt} + interval '10 minutes'`,

@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { integrationDatabase } from "../../../test/database.js";
 import {
+  aiControllers,
   aiTurnReservations,
   aiTurns,
   createGameRepository,
@@ -666,6 +667,37 @@ describe("reviewed PostgreSQL migration and structural constraints", () => {
     expect(rows[0]?.indexdef).toContain(
       "owner_user_id, updated_at DESC NULLS LAST, id DESC NULLS LAST",
     );
+  });
+
+  it("merges missing and expired AI leases in cursor order and skips paused games without a lease", async () => {
+    const repository = createGameRepository(database);
+    const candidate = async (state: "active" | "paused", lease: "expired" | "live" | "missing") => {
+      const id = randomUUID();
+      await database.db.insert(games).values({
+        ...gameValues((await guest()).id),
+        id,
+        mode: state === "active" ? "ai_vs_ai" : "ai_vs_human",
+        state,
+        updatedAt: sql`'2026-01-01T12:00:00.123456Z'::timestamptz`,
+      });
+      if (lease !== "missing") {
+        await database.db.insert(aiControllers).values({
+          gameId: id,
+          expiresAt: lease === "expired" ? new Date(0) : sql`now() + interval '1 day'`,
+        });
+      }
+      return id;
+    };
+    const expected = [
+      await candidate("active", "missing"),
+      await candidate("active", "expired"),
+      await candidate("paused", "expired"),
+    ].sort();
+    await candidate("paused", "missing");
+    await candidate("active", "live");
+    const batch = await repository.expiredAiControllers();
+    expect(batch.map(({ gameId }) => gameId)).toEqual(expected);
+    expect(await repository.expiredAiControllers(batch[0])).toEqual(batch.slice(1));
   });
 
   it.each([false, true])(

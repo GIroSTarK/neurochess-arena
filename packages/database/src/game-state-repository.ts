@@ -1,4 +1,4 @@
-import { and, asc, eq, exists, inArray, or, sql } from "drizzle-orm";
+import { and, asc, eq, exists, inArray, type SQL, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { removeAccountHistory } from "./account-removal.js";
@@ -94,33 +94,44 @@ export function gameStateReaderFor(db: Pick<Executor, "select">): GameStateReade
       .leftJoin(profiles, eq(profiles.userId, gameParticipants.userId));
   return {
     async findAccountHistory(userId, limit, before) {
+      // The modes are disjoint. Each side can start at its own account index.
+      const terminal = (mode: SQL, access: SQL) =>
+        db
+          .select()
+          .from(games)
+          .where(
+            and(
+              mode,
+              access,
+              eq(games.isSandbox, false),
+              inArray(games.state, ["completed", "aborted"]),
+              before
+                ? sql`(${games.updatedAt}, ${games.id}) < (${before.finishedAt}::timestamptz, ${before.gameId}::uuid)`
+                : undefined,
+            ),
+          );
+      const history = terminal(
+        inArray(games.mode, ["ai_vs_ai", "ai_vs_human"]),
+        eq(games.ownerUserId, userId),
+      )
+        .unionAll(
+          terminal(eq(games.mode, "human_vs_human"), exists(retainedRoomAccess(db, userId))),
+        )
+        .as("history");
       const records = await db
         .select({
-          id: games.id,
-          ownerUserId: games.ownerUserId,
-          ownerGuestSessionId: games.ownerGuestSessionId,
-          isSandbox: games.isSandbox,
-          mode: games.mode,
-          state: games.state,
-          result: games.result,
-          terminationReason: games.terminationReason,
-          finishedAt: sql<string>`to_char(${games.updatedAt} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
+          id: history.id,
+          ownerUserId: history.ownerUserId,
+          ownerGuestSessionId: history.ownerGuestSessionId,
+          isSandbox: history.isSandbox,
+          mode: history.mode,
+          state: history.state,
+          result: history.result,
+          terminationReason: history.terminationReason,
+          finishedAt: sql<string>`to_char(${history.updatedAt} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
         })
-        .from(games)
-        .where(
-          and(
-            eq(games.isSandbox, false),
-            or(
-              and(eq(games.ownerUserId, userId), inArray(games.mode, ["ai_vs_ai", "ai_vs_human"])),
-              and(eq(games.mode, "human_vs_human"), exists(retainedRoomAccess(db, userId))),
-            ),
-            inArray(games.state, ["completed", "aborted"]),
-            before
-              ? sql`(${games.updatedAt}, ${games.id}) < (${before.finishedAt}::timestamptz, ${before.gameId}::uuid)`
-              : undefined,
-          ),
-        )
-        .orderBy(sql`${games.updatedAt} desc nulls last`, sql`${games.id} desc nulls last`)
+        .from(history)
+        .orderBy(sql`${history.updatedAt} desc nulls last`, sql`${history.id} desc nulls last`)
         .limit(limit);
       if (records.length === 0) return [];
       const participants = await namedParticipants().where(

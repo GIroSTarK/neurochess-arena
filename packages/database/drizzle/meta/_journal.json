@@ -43,6 +43,13 @@
       "when": 1797464743216,
       "tag": "0005_private_analysis",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797618700490,
+      "tag": "0006_room_creation_game_index",
+      "breakpoints": true
     }
   ]
 }
