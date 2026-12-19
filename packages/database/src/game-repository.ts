@@ -12,7 +12,7 @@ import {
   type AnalysisTransaction,
   analysisTransactionFor,
 } from "./analysis-repository.js";
-import type { DatabaseConnection } from "./client.js";
+import type { DatabaseConnection, SelectExecutor } from "./client.js";
 import { type CredentialReader, credentialReaderFor } from "./credential-access-repository.js";
 import {
   type GameStateReader,
@@ -58,19 +58,14 @@ export type {
 } from "./ai-execution-repository.js";
 
 export interface GameReader
-  extends
-    IdentityReader,
-    GameStateReader,
-    AiExecutionReader,
-    CredentialReader,
-    RoomReader,
-    AnalysisReader {}
+  extends IdentityReader, GameStateReader, AiExecutionReader, RoomReader, AnalysisReader {}
 export interface GameTransaction
   extends
     GameReader,
     IdentityTransaction,
     GameStateTransaction,
     AiExecutionTransaction,
+    CredentialReader,
     RoomTransaction,
     AnalysisTransaction {}
 export interface AiControllerCursor {
@@ -81,6 +76,10 @@ export interface ExpiredAiController extends AiControllerCursor {
   readonly ownerGuestSessionId: string | null;
   readonly ownerUserId: string | null;
 }
+export type RunGameTransaction<Operations> = <T>(
+  action: (operations: Operations) => Promise<T>,
+) => Promise<T>;
+
 export interface GameRepository {
   getCurrentRoomAccess(
     gameId: string,
@@ -90,18 +89,15 @@ export interface GameRepository {
   expiredAiControllers(after?: AiControllerCursor): Promise<ExpiredAiController[]>;
   createGuest(tokenHash: string, ttlSeconds: number): Promise<StoredGuestSession>;
   renewGuest(tokenHash: string, ttlSeconds: number): Promise<StoredGuestSession | undefined>;
-  read<T>(action: (reader: GameReader) => Promise<T>): Promise<T>;
-  write<T>(action: (transaction: GameTransaction) => Promise<T>): Promise<T>;
+  read: RunGameTransaction<GameReader>;
+  write: RunGameTransaction<GameTransaction>;
 }
 
-function readerFor(
-  db: Pick<DatabaseConnection["db"], "select" | "insert" | "update" | "execute">,
-): GameReader {
+function readerFor(db: SelectExecutor): GameReader {
   return {
     ...identityReaderFor(db),
     ...gameStateReaderFor(db),
     ...aiExecutionReaderFor(db),
-    ...credentialReaderFor(db),
     ...roomReaderFor(db),
     ...analysisReaderFor(db),
   };

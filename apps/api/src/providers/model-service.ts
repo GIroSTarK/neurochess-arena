@@ -1,5 +1,9 @@
 import type { AiProvider, ModelDiscoveryResult } from "@neurochess/contracts";
-import type { GameRepository, IdentityTransaction } from "@neurochess/database";
+import type {
+  CredentialReader,
+  IdentityTransaction,
+  RunGameTransaction,
+} from "@neurochess/database";
 
 import type { CredentialCipher } from "../credentials/crypto.js";
 import {
@@ -21,8 +25,10 @@ export type ProviderModelService = (
   access: ProviderOperationAccess,
 ) => Promise<ModelDiscoveryResult>;
 
+type ModelDiscoveryTransaction = IdentityTransaction & CredentialReader;
+
 export function createProviderModelService(
-  repository: Pick<GameRepository, "write">,
+  repository: { write: RunGameTransaction<ModelDiscoveryTransaction> },
   options: {
     readonly aiAdapters: AiAdapters;
     readonly credentialCipher?: Pick<CredentialCipher, "decrypt">;
@@ -30,7 +36,10 @@ export function createProviderModelService(
   },
 ): ProviderModelService {
   const adapters = { ...options.aiAdapters };
-  const useCredential = createProviderCredentialAccess(repository, options.credentialCipher);
+  const useCredential = createProviderCredentialAccess<IdentityTransaction>(
+    repository,
+    options.credentialCipher,
+  );
 
   return async (principal, provider, access) => {
     const adapter = adapters[provider];

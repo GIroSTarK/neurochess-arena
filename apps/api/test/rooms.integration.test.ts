@@ -14,6 +14,8 @@ import {
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { readRoomCreationOperation } from "../../../test/room-creation-operations.js";
+
 import { command, WEB_ORIGIN } from "./helpers.js";
 import { RoomApiHarness } from "./room-api-helpers.js";
 
@@ -63,9 +65,7 @@ describe("private room HTTP admission", () => {
       expect(
         await api.repository.write((tx) => tx.getAiController(room.snapshot.gameId)),
       ).toBeUndefined();
-      const saved = await api.repository.read((reader) =>
-        reader.getRoomCreationOperation(owner.principal.userId),
-      );
+      const saved = await readRoomCreationOperation(api.database, owner.principal.userId);
       expect(saved).toMatchObject({
         operationId: operation.operationId,
         state: "consumed",
@@ -166,12 +166,11 @@ describe("private room HTTP admission", () => {
         reader.findUnfinishedAccountGame(owner.principal.userId),
       ),
     ).toBeUndefined();
-    expect(
-      await api.database.db
-        .select()
-        .from(roomCreationOperations)
-        .where(eq(roomCreationOperations.userId, owner.principal.userId)),
-    ).toHaveLength(1);
+    expect(await readRoomCreationOperation(api.database, owner.principal.userId)).toMatchObject({
+      operationId: second.operationId,
+      state: "pending",
+      gameId: null,
+    });
   });
 
   it("does not recreate a room when a lost creation response is retried after closure and physical cleanup", async () => {
@@ -207,11 +206,7 @@ describe("private room HTTP admission", () => {
     expect(fresh.statusCode).toBe(200);
     expect(roomIssuedResponseSchema.parse(fresh.json()).room.snapshot.gameId).not.toBe(gameId);
     expect((await harness.deleteAccount(api, owner)).statusCode).toBe(200);
-    expect(
-      await api.repository.read((reader) =>
-        reader.getRoomCreationOperation(owner.principal.userId),
-      ),
-    ).toBeUndefined();
+    expect(await readRoomCreationOperation(api.database, owner.principal.userId)).toBeUndefined();
     expect((await harness.post(api, owner.cookie, "/rooms", payload)).statusCode).toBe(401);
   });
 

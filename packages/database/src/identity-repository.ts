@@ -1,6 +1,6 @@
 import { and, eq, gt, sql } from "drizzle-orm";
 
-import type { DatabaseConnection } from "./client.js";
+import type { SelectExecutor } from "./client.js";
 import { session, user } from "./schema/auth.js";
 import { guestSessions } from "./schema/games.js";
 import { profiles } from "./schema/profiles.js";
@@ -13,12 +13,12 @@ export interface IdentityReader {
   getAccountUsername(userId: string): Promise<string | null>;
 }
 
-export interface IdentityTransaction extends IdentityReader {
+export interface IdentityLocks {
   lockGuest(id: string): Promise<StoredGuestSession | undefined>;
   lockAccount(id: string): Promise<void>;
 }
 
-type Executor = Pick<DatabaseConnection["db"], "select">;
+export interface IdentityTransaction extends IdentityReader, IdentityLocks {}
 
 export function activeGuestSession(id: string) {
   return and(eq(guestSessions.id, id), gt(guestSessions.expiresAt, sql`clock_timestamp()`));
@@ -33,7 +33,7 @@ export function activeAccountSession(userId: string, sessionId: string) {
   );
 }
 
-export function identityReaderFor(db: Executor): IdentityReader {
+export function identityReaderFor(db: SelectExecutor): IdentityReader {
   return {
     async getGuest(id) {
       const [guest] = await db.select().from(guestSessions).where(activeGuestSession(id));
@@ -56,7 +56,7 @@ export function identityReaderFor(db: Executor): IdentityReader {
   };
 }
 
-export function identityTransactionFor(tx: Executor): IdentityTransaction {
+export function identityTransactionFor(tx: SelectExecutor): IdentityTransaction {
   const reader = identityReaderFor(tx);
   return {
     ...reader,

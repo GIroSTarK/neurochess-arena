@@ -1,6 +1,6 @@
 import { and, asc, eq, gt, inArray, sql } from "drizzle-orm";
 
-import type { DatabaseConnection } from "./client.js";
+import type { DatabaseConnection, SelectExecutor } from "./client.js";
 import { gameAnalysisSamples } from "./schema/analysis.js";
 
 export type StoredAnalysisRecord = typeof gameAnalysisSamples.$inferSelect;
@@ -22,7 +22,7 @@ export interface AnalysisTransaction {
   saveAnalysisSamples(samples: NewAnalysisRecord[]): Promise<StoredAnalysisRecord[]>;
 }
 type Executor = Pick<DatabaseConnection["db"], "select" | "insert">;
-export function analysisReaderFor(db: Pick<Executor, "select">): AnalysisReader {
+export function analysisReaderFor(db: SelectExecutor): AnalysisReader {
   return {
     getAnalysisSamples: (userId, gameId, limit, afterPly) =>
       db

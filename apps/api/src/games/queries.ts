@@ -5,7 +5,7 @@ import {
   type UnfinishedGameDetails,
   type UnfinishedGameResponse,
 } from "@neurochess/contracts";
-import type { GameRepository } from "@neurochess/database";
+import type { RunGameTransaction } from "@neurochess/database";
 
 import type { Principal } from "../identity/principal.js";
 import { requireActivePrincipal } from "../identity/validity.js";
@@ -13,9 +13,10 @@ import { requireActivePrincipal } from "../identity/validity.js";
 import { gameCapabilities } from "./capabilities.js";
 import { GameRequestError } from "./errors.js";
 import { restoreAuthorizedGame } from "./restoration.js";
+import type { GameQueryReader } from "./transactions.js";
 
 export function createGameQueries(
-  repository: Pick<GameRepository, "read">,
+  repository: { read: RunGameTransaction<GameQueryReader> },
   sandboxEnabled: boolean,
 ) {
   function readDetails(

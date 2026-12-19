@@ -1,6 +1,6 @@
 import { and, asc, eq, exists, gt, inArray, lt, sql } from "drizzle-orm";
 
-import type { DatabaseConnection } from "./client.js";
+import type { GameWriteExecutor, SelectExecutor } from "./client.js";
 import { activeAccountSession, activeGuestSession } from "./identity-repository.js";
 import { session } from "./schema/auth.js";
 import {
@@ -60,12 +60,14 @@ export interface AiExecutionReader {
   getModelInvocations(gameId: string): Promise<StoredModelInvocation[]>;
 }
 
+export type AiWriteLease =
+  | { gameId: string; controllerId: string; previousExpiry?: string | undefined }
+  | { terminalExpiry: string };
+
 export interface AiExecutionTransaction extends AiExecutionReader {
   getAiWriteAuthority(
     identity: { userId: string; sessionId: string } | { guestSessionId: string },
-    lease:
-      | { gameId: string; controllerId: string; previousExpiry?: string | undefined }
-      | { terminalExpiry: string },
+    lease: AiWriteLease,
   ): Promise<{ controllerValid: boolean; username: string | null } | undefined>;
   getAiController(
     gameId: string,
@@ -89,9 +91,7 @@ export interface AiExecutionTransaction extends AiExecutionReader {
   linkAiTurnMove(turnId: string, ply: number): Promise<void>;
 }
 
-type Executor = Pick<DatabaseConnection["db"], "select" | "insert" | "update" | "delete">;
-
-export function aiExecutionReaderFor(db: Pick<Executor, "select">): AiExecutionReader {
+export function aiExecutionReaderFor(db: SelectExecutor): AiExecutionReader {
   return {
     async getInvocationRevision(gameId, version) {
       // Attempts are inserted once. Measurements and billing are finalized atomically
@@ -134,7 +134,7 @@ export function aiExecutionReaderFor(db: Pick<Executor, "select">): AiExecutionR
   };
 }
 
-export function aiExecutionTransactionFor(tx: Executor): AiExecutionTransaction {
+export function aiExecutionTransactionFor(tx: GameWriteExecutor): AiExecutionTransaction {
   return {
     ...aiExecutionReaderFor(tx),
     async getAiWriteAuthority(identity, lease) {

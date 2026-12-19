@@ -10,6 +10,12 @@ export interface DatabaseConnection {
   close(): Promise<void>;
 }
 
+export type SelectExecutor = Pick<DatabaseConnection["db"], "select">;
+export type GameWriteExecutor = Pick<
+  DatabaseConnection["db"],
+  "select" | "insert" | "update" | "delete"
+>;
+
 export function createDatabase(connectionString: string): DatabaseConnection {
   const pool = new Pool({ connectionString, connectionTimeoutMillis: 5_000 });
   pool.on("error", () => {

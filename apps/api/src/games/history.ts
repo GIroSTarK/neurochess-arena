@@ -4,15 +4,16 @@ import {
   type GameHistoryResponse,
   gameHistoryResponseSchema,
 } from "@neurochess/contracts";
-import type { GameRepository } from "@neurochess/database";
+import type { RunGameTransaction } from "@neurochess/database";
 
 import type { Principal } from "../identity/principal.js";
 import { requireActivePrincipal } from "../identity/validity.js";
 
 import { configurationOf } from "./configuration.js";
 import { GameIntegrityError, GameRequestError } from "./errors.js";
+import type { HistoryReader } from "./transactions.js";
 
-export function createHistoryReader(repository: Pick<GameRepository, "read">) {
+export function createHistoryReader(repository: { read: RunGameTransaction<HistoryReader> }) {
   return async function history(
     principal: Principal,
     input: GameHistoryQuery,

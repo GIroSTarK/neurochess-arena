@@ -1,25 +1,22 @@
 import { and, eq } from "drizzle-orm";
 
-import type { DatabaseConnection } from "./client.js";
+import type { SelectExecutor } from "./client.js";
 import { providerCredentials } from "./schema/credentials.js";
+
+export type StoredCredentialEnvelope = Pick<
+  typeof providerCredentials.$inferSelect,
+  "version" | "keyId" | "nonce" | "authTag" | "ciphertext"
+>;
 
 export interface CredentialReader {
   getProviderCredential(
     userId: string,
     credentialId: string,
     provider: string,
-  ): Promise<
-    | Pick<
-        typeof providerCredentials.$inferSelect,
-        "version" | "keyId" | "nonce" | "authTag" | "ciphertext"
-      >
-    | undefined
-  >;
+  ): Promise<StoredCredentialEnvelope | undefined>;
 }
 
-export function credentialReaderFor(
-  db: Pick<DatabaseConnection["db"], "select">,
-): CredentialReader {
+export function credentialReaderFor(db: SelectExecutor): CredentialReader {
   return {
     async getProviderCredential(userId, credentialId, provider) {
       const [record] = await db

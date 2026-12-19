@@ -1,9 +1,10 @@
 import { profileUsernameSchema } from "@neurochess/contracts";
-import type { AiExecutionTransaction } from "@neurochess/database";
+import type { AiExecutionTransaction, AiWriteLease } from "@neurochess/database";
 
 import type { Principal } from "../identity/principal.js";
 
 import { AiTurnError, GameRequestError } from "./errors.js";
+import type { AiWriteAuthority } from "./transactions.js";
 
 export const CONTROLLER_LEASE_MS = 15_000;
 
@@ -20,9 +21,9 @@ export async function requireController(
 }
 
 export async function requireAiWriteAuthority(
-  tx: Pick<AiExecutionTransaction, "getAiWriteAuthority">,
+  tx: AiWriteAuthority,
   principal: Principal,
-  lease: Parameters<AiExecutionTransaction["getAiWriteAuthority"]>[1],
+  lease: AiWriteLease,
 ) {
   const authority = await tx.getAiWriteAuthority(principal, lease);
   if (!authority) throw new GameRequestError("UNAUTHORIZED");

@@ -4,11 +4,7 @@ import type {
   InvocationTiming,
   NormalizedMoveResponse,
 } from "@neurochess/contracts";
-import type {
-  AiExecutionTransaction,
-  InvocationResult,
-  StoredModelInvocation,
-} from "@neurochess/database";
+import type { InvocationResult, StoredModelInvocation } from "@neurochess/database";
 
 import { observe, type Operations } from "../monitoring/operations.js";
 import { calculateCost } from "../pricing/calculator.js";
@@ -19,6 +15,7 @@ import { type ClassifiedAiResponse, decideAiOutcome } from "./ai-outcome-policy.
 import type { RecheckedAiExecution, ReservedAiExecution } from "./ai-turn-reservation.js";
 import { persistCommand } from "./command-persistence.js";
 import { GameIntegrityError } from "./errors.js";
+import type { AiOutcomeTransaction } from "./transactions.js";
 
 export interface ReceivedAiAttempt {
   readonly kind: "received";
@@ -89,11 +86,7 @@ export function invocationResult(
 }
 
 export async function commitAiAttempt(
-  tx: Parameters<typeof persistCommand>[0] &
-    Pick<
-      AiExecutionTransaction,
-      "finishModelInvocation" | "incrementAiInvalidCount" | "linkAiTurnMove"
-    >,
+  tx: AiOutcomeTransaction,
   options: {
     readonly command: AiControlledTurnCommand;
     readonly reserved: ReservedAiExecution;

@@ -2,7 +2,7 @@ import { and, asc, eq, exists, inArray, type SQL, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { removeAccountHistory } from "./account-removal.js";
-import type { DatabaseConnection } from "./client.js";
+import type { GameWriteExecutor, SelectExecutor } from "./client.js";
 import type { GamePositionUpdate, StoredGame, StoredMove } from "./game-records.js";
 import type { StoredRoom } from "./room-repository.js";
 import { gameCommands, gameParticipants, games, gameSlots, moves } from "./schema/index.js";
@@ -67,7 +67,6 @@ export interface GameStateReader {
 export interface GameStateTransaction extends GameStateReader {
   // Call under the requester's identity lock and the appropriate game/room write protocol.
   reserveGameSlot(reservation: GameSlotReservation): Promise<void>;
-  releaseGameSlots(gameId: string): Promise<void>;
   deleteAccountHistory(userId: string, gameId?: string): Promise<{ needsGuestCleanup: boolean }>;
   lockGame(id: string): Promise<StoredGame | undefined>;
   hasCommand(gameId: string, commandId: string): Promise<boolean>;
@@ -81,12 +80,7 @@ export interface GameStateTransaction extends GameStateReader {
   ): Promise<boolean>;
 }
 
-type Executor = Pick<
-  DatabaseConnection["db"],
-  "select" | "insert" | "update" | "delete" | "execute"
->;
-
-export function gameStateReaderFor(db: Pick<Executor, "select">): GameStateReader {
+export function gameStateReaderFor(db: SelectExecutor): GameStateReader {
   const namedParticipants = () =>
     db
       .select({ participant: gameParticipants, username: profiles.username })
@@ -225,7 +219,7 @@ export function gameStateReaderFor(db: Pick<Executor, "select">): GameStateReade
   };
 }
 
-export function gameStateTransactionFor(tx: Executor): GameStateTransaction {
+export function gameStateTransactionFor(tx: GameWriteExecutor): GameStateTransaction {
   const reader = gameStateReaderFor(tx);
   async function reserveGameSlot(input: GameSlotReservation) {
     const reservation = gameSlotReservationSchema.parse(input);
@@ -246,7 +240,6 @@ export function gameStateTransactionFor(tx: Executor): GameStateTransaction {
   return {
     ...reader,
     reserveGameSlot,
-    releaseGameSlots,
     deleteAccountHistory: (userId, gameId) => removeAccountHistory(tx, userId, gameId),
     async lockGame(id) {
       const [game] = await tx.select().from(games).where(eq(games.id, id)).for("update");

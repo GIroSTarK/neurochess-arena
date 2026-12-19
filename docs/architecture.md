@@ -99,7 +99,9 @@ The API's `identity` module defines a credential-free, server-derived `Principal
 
 PostgreSQL is the durable system of record. Drizzle ORM defines the schema in TypeScript and Drizzle Kit produces reviewed SQL migrations. Use the latest stable release line; do not base the MVP on Drizzle v1 beta/RC relations APIs.
 
-`packages/database/src/game-repository.ts` composes identity, game-state, AI-execution, credential-access, room, and analysis repositories on the same connection or transaction. Their interfaces live in the corresponding `*-repository.ts` modules; API helpers accept only the capabilities they need. Extracted capabilities do not start independent transactions. Read transactions use read-only `REPEATABLE READ`; writes use `READ COMMITTED` and the lock order below. `schema/ai-parameters.ts` supplies the shared participant/invocation parameter predicate while nullable rules and constraint names remain in `schema/games.ts`.
+The [game repository](../packages/database/src/game-repository.ts) composes identity, game-state, AI-execution, room and analysis operations on one connection. The [game service transaction types](../apps/api/src/games/transactions.ts) specify which operations each scenario can use. Helpers share the caller's transaction. Reads use read-only `REPEATABLE READ`. Writes use `READ COMMITTED` and the lock order below. Only the write boundary includes credential lookup so authorization and credential access share the same locks.
+
+`schema/ai-parameters.ts` supplies the shared participant/invocation parameter predicate while nullable rules and constraint names remain in `schema/games.ts`.
 
 The current durable records are defined in [the database schema](../packages/database/src/schema/index.ts):
 

@@ -1,5 +1,5 @@
 import type { GameSnapshot, LifecycleCommand, MoveCommand } from "@neurochess/contracts";
-import type { GameRepository } from "@neurochess/database";
+import type { RunGameTransaction } from "@neurochess/database";
 
 import type { Principal } from "../identity/principal.js";
 import { requireActivePrincipal } from "../identity/validity.js";
@@ -15,6 +15,7 @@ import {
 import { requireAiWriteAuthority } from "./controller-presence.js";
 import { GameIntegrityError, GameRequestError } from "./errors.js";
 import { applyLifecycle, type HumanCommandResult } from "./lifecycle.js";
+import type { HumanCommandTransaction } from "./transactions.js";
 
 function playHumanMove(
   principal: Principal,
@@ -28,7 +29,7 @@ function playHumanMove(
 }
 
 export function createHumanCommands(
-  repository: Pick<GameRepository, "write">,
+  repository: { write: RunGameTransaction<HumanCommandTransaction> },
   sandboxEnabled: boolean,
   roomEvents?: RoomEvents,
 ) {

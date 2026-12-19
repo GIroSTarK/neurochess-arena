@@ -13,7 +13,7 @@ import type {
   UnfinishedGameDetails,
   UnfinishedGameResponse,
 } from "@neurochess/contracts";
-import type { GameRepository, StoredGame } from "@neurochess/database";
+import type { StoredGame } from "@neurochess/database";
 
 import type { CredentialCipher } from "../credentials/crypto.js";
 import {
@@ -35,6 +35,7 @@ import { createHumanCommands } from "./human-commands.js";
 import { createInvocationReader } from "./invocations.js";
 import { createGameQueries } from "./queries.js";
 import { createReplayReader } from "./replay.js";
+import type { AiDispatchTransaction, GameServiceRepository } from "./transactions.js";
 
 export interface GameService extends ReturnType<typeof createInvocationReader> {
   cleanupSharedRooms(): Promise<void>;
@@ -79,10 +80,7 @@ export interface GameService extends ReturnType<typeof createInvocationReader> {
 }
 
 export function createGameService(
-  repository: Pick<
-    GameRepository,
-    "read" | "write" | "expiredAiControllers" | "cleanupSharedRooms"
-  >,
+  repository: GameServiceRepository,
   options: {
     readonly nodeEnv: "development" | "test" | "production";
     readonly sandboxEnabled: boolean;
@@ -108,7 +106,10 @@ export function createGameService(
       repository,
       sandboxEnabled,
       adapters: options.aiAdapters ?? {},
-      useCredential: createProviderCredentialAccess(repository, options.credentialCipher),
+      useCredential: createProviderCredentialAccess<AiDispatchTransaction>(
+        repository,
+        options.credentialCipher,
+      ),
       operations: options.operations,
     }),
     ...createControllerService(repository, {

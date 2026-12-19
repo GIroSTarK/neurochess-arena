@@ -4,7 +4,7 @@ import {
   type GameHistoryDeletedResponse,
   isAiGameMode,
 } from "@neurochess/contracts";
-import type { GameRepository } from "@neurochess/database";
+import type { GameRepository, RunGameTransaction } from "@neurochess/database";
 
 import type { Principal } from "../identity/principal.js";
 import { lockPrincipal, requireActivePrincipal } from "../identity/validity.js";
@@ -12,11 +12,13 @@ import type { RoomEvents } from "../realtime/room-events.js";
 
 import { GameRequestError } from "./errors.js";
 import { cleanupAfterCommit } from "./shared-room-cleanup.js";
+import type { HistoryDeletionTransaction } from "./transactions.js";
 
-export function createHistoryDeletion(
-  repository: Pick<GameRepository, "write" | "cleanupSharedRooms">,
-  events?: RoomEvents,
-) {
+interface HistoryDeletionRepository extends Pick<GameRepository, "cleanupSharedRooms"> {
+  write: RunGameTransaction<HistoryDeletionTransaction>;
+}
+
+export function createHistoryDeletion(repository: HistoryDeletionRepository, events?: RoomEvents) {
   async function remove(
     principal: Principal,
     gameId?: string,

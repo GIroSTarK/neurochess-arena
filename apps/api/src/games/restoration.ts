@@ -4,13 +4,7 @@ import {
   gameLifecycleSchema,
   type GameSnapshot,
 } from "@neurochess/contracts";
-import type {
-  GameStateReader,
-  RoomReader,
-  StoredGame,
-  StoredMove,
-  StoredParticipant,
-} from "@neurochess/database";
+import type { StoredGame, StoredMove, StoredParticipant } from "@neurochess/database";
 
 import type { GameIdentity } from "../identity/principal.js";
 
@@ -18,6 +12,12 @@ import { authorizeGameRead } from "./authorization.js";
 import { configurationOf } from "./configuration.js";
 import { GameIntegrityError } from "./errors.js";
 import { transportSnapshot } from "./snapshot.js";
+import type {
+  GameAuthorizationReader,
+  GameRestorationReader,
+  MoveReader,
+  RoomAccessReader,
+} from "./transactions.js";
 
 export interface RestoredGame {
   readonly game: ChessGame;
@@ -26,9 +26,6 @@ export interface RestoredGame {
   readonly participants: StoredParticipant[];
   readonly configuration: GameConfiguration | null;
 }
-
-export type GameRestorationReader = Pick<GameStateReader, "getParticipants" | "getMoves"> &
-  Pick<RoomReader, "hasRetainedRoomAccess" | "getRoom">;
 
 export async function restoreAuthorizedGame(
   reader: GameRestorationReader,
@@ -41,7 +38,7 @@ export async function restoreAuthorizedGame(
 }
 
 export async function readAuthorizedGame(
-  reader: Omit<GameRestorationReader, "getMoves">,
+  reader: GameAuthorizationReader,
   principal: GameIdentity,
   stored: StoredGame,
   sandboxEnabled: boolean,
@@ -56,7 +53,7 @@ export async function readAuthorizedGame(
 }
 
 export async function authorizeParticipants(
-  reader: Pick<RoomReader, "hasRetainedRoomAccess" | "getRoom">,
+  reader: RoomAccessReader,
   principal: GameIdentity,
   stored: StoredGame,
   sandboxEnabled: boolean,
@@ -83,7 +80,7 @@ export async function authorizeParticipants(
 export type AuthorizedGame = Awaited<ReturnType<typeof readAuthorizedGame>>;
 
 export async function restorePosition(
-  reader: Pick<GameRestorationReader, "getMoves">,
+  reader: MoveReader,
   { stored, participants, configuration, room }: AuthorizedGame,
 ): Promise<RestoredGame> {
   const moves = await reader.getMoves(stored.id);

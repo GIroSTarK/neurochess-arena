@@ -7,9 +7,8 @@ import {
   pauseReasonSchema,
 } from "@neurochess/contracts";
 import type {
-  AiExecutionReader,
-  GameReader,
-  GameRepository,
+  GameStateReader,
+  RunGameTransaction,
   StoredModelInvocation,
 } from "@neurochess/database";
 
@@ -19,15 +18,21 @@ import { readBilling, readCost } from "../pricing/persistence.js";
 
 import { GameIntegrityError, GameRequestError } from "./errors.js";
 import { type AuthorizedGame, readAuthorizedGame, restorePosition } from "./restoration.js";
+import type {
+  InvocationQueryReader,
+  InvocationReader,
+  InvocationRecordsReader,
+  InvocationReportReader,
+} from "./transactions.js";
 
 export function createInvocationReader(
-  repository: Pick<GameRepository, "read">,
+  repository: { read: RunGameTransaction<InvocationQueryReader> },
   sandboxEnabled: boolean,
 ) {
   function read<T>(
     principal: Principal,
     gameId: string,
-    project: (reader: GameReader, authorized: AuthorizedGame) => Promise<T>,
+    project: (reader: InvocationReader, authorized: AuthorizedGame) => Promise<T>,
   ) {
     return repository.read(async (reader) => {
       await requireActivePrincipal(reader, principal);
@@ -40,7 +45,7 @@ export function createInvocationReader(
   }
 
   async function pauseMetadata(
-    reader: GameReader,
+    reader: Pick<GameStateReader, "getPauseReason">,
     { stored }: AuthorizedGame,
   ): Promise<Pick<InvocationReport, "pauseReason">> {
     if (stored.state !== "paused") return {};
@@ -48,7 +53,10 @@ export function createInvocationReader(
     return { pauseReason: pauseReasonSchema.parse(reason ?? "unknown") };
   }
 
-  async function full(reader: GameReader, authorized: AuthorizedGame): Promise<InvocationReport> {
+  async function full(
+    reader: InvocationReportReader,
+    authorized: AuthorizedGame,
+  ): Promise<InvocationReport> {
     const { snapshot } = await restorePosition(reader, authorized);
     const records = await readInvocations(reader, snapshot);
     return { ...records, ...(await pauseMetadata(reader, authorized)) };
@@ -78,7 +86,7 @@ export function createInvocationReader(
 }
 
 async function readInvocations(
-  reader: AiExecutionReader,
+  reader: InvocationRecordsReader,
   snapshot: GameSnapshot,
 ): Promise<GameInvocations> {
   const turns = await reader.getAiTurns(snapshot.gameId);

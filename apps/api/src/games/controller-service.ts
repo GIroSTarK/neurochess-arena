@@ -5,7 +5,12 @@ import {
   type HeartbeatResponse,
   isAiGameMode,
 } from "@neurochess/contracts";
-import type { AiControllerCursor, ExpiredAiController, GameRepository } from "@neurochess/database";
+import type {
+  AiControllerCursor,
+  ExpiredAiController,
+  GameRepository,
+  RunGameTransaction,
+} from "@neurochess/database";
 
 import type { Principal } from "../identity/principal.js";
 import { lockIdentity, lockPrincipal, requireActivePrincipal } from "../identity/validity.js";
@@ -20,9 +25,14 @@ import {
 } from "./controller-presence.js";
 import { AiTurnError, GameConflictError, GameIntegrityError, GameRequestError } from "./errors.js";
 import { readAuthorizedGame, restoreAuthorizedGame, restorePosition } from "./restoration.js";
+import type { ControllerTransaction } from "./transactions.js";
+
+interface ControllerRepository extends Pick<GameRepository, "expiredAiControllers"> {
+  write: RunGameTransaction<ControllerTransaction>;
+}
 
 export function createControllerService(
-  repository: Pick<GameRepository, "write" | "expiredAiControllers">,
+  repository: ControllerRepository,
   options: {
     readonly sandboxEnabled: boolean;
     readonly controllerLeaseMs?: number;

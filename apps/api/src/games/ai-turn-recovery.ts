@@ -1,15 +1,12 @@
-import type { AiExecutionTransaction, GameStateTransaction } from "@neurochess/database";
-
 import type { Principal } from "../identity/principal.js";
 import { lockIdentity } from "../identity/validity.js";
 
 import { type AiAttemptState, invocationResult } from "./ai-turn-outcome.js";
 import { AiTurnError, GameConflictError, GameRequestError } from "./errors.js";
+import type { AiRecoveryTransaction } from "./transactions.js";
 
 export async function recoverAiExecution(
-  tx: Parameters<typeof lockIdentity>[0] &
-    Pick<GameStateTransaction, "lockGame"> &
-    Pick<AiExecutionTransaction, "finishModelInvocation" | "blockAiTurn">,
+  tx: AiRecoveryTransaction,
   principal: Principal,
   gameId: string,
   reservationId: string,

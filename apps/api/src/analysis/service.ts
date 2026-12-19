@@ -12,16 +12,21 @@ import {
   storedAnalysisSampleSchema,
 } from "@neurochess/contracts";
 import type {
-  GameRepository,
-  GameStateReader,
+  AnalysisReader,
+  AnalysisTransaction,
+  GameReader,
+  GameTransaction,
+  IdentityReader,
+  IdentityTransaction,
   NewAnalysisRecord,
-  RoomReader,
+  RunGameTransaction,
   StoredAnalysisRecord,
   StoredGame,
 } from "@neurochess/database";
 
 import { authorizeGameRead } from "../games/authorization.js";
 import { GameIntegrityError, GameRequestError } from "../games/errors.js";
+import type { MoveReader } from "../games/transactions.js";
 import type { AccountPrincipal, Principal } from "../identity/principal.js";
 import { lockPrincipal, requireActivePrincipal } from "../identity/validity.js";
 
@@ -31,8 +36,21 @@ import {
   analysisProfiles,
 } from "./profiles.js";
 
+type AnalysisAccessReader = Pick<GameReader, "getParticipants" | "hasRetainedRoomAccess">;
+type AnalysisGameReader = AnalysisAccessReader & Pick<GameReader, "getGame">;
+type AnalysisWriteTransaction = IdentityTransaction &
+  AnalysisGameReader &
+  MoveReader &
+  AnalysisTransaction &
+  Pick<GameTransaction, "lockSharedRooms" | "lockGame">;
+
+interface AnalysisRepository {
+  read: RunGameTransaction<IdentityReader & AnalysisGameReader & AnalysisReader>;
+  write: RunGameTransaction<AnalysisWriteTransaction>;
+}
+
 export function createAnalysisService(
-  repository: Pick<GameRepository, "read" | "write">,
+  repository: AnalysisRepository,
   profiles: AnalysisProfiles = analysisProfiles,
 ) {
   const known = new Map(profiles.known.map((profile) => [profile.id, profile]));
@@ -42,7 +60,7 @@ export function createAnalysisService(
   }
 
   async function authorize(
-    reader: Pick<GameStateReader, "getParticipants"> & Pick<RoomReader, "hasRetainedRoomAccess">,
+    reader: AnalysisAccessReader,
     principal: AccountPrincipal,
     game: StoredGame | undefined,
   ) {
@@ -202,11 +220,7 @@ export function createAnalysisService(
   };
 }
 
-async function verifyHistory(
-  reader: Pick<GameStateReader, "getMoves">,
-  gameId: string,
-  samples: AnalysisSample[],
-) {
+async function verifyHistory(reader: MoveReader, gameId: string, samples: AnalysisSample[]) {
   const history = await reader.getMoves(gameId);
   const lastPly = samples.at(-1)?.ply;
   if (lastPly === undefined) throw new GameRequestError("INVALID_REQUEST");

@@ -11,7 +11,7 @@ import {
   sql,
 } from "drizzle-orm";
 
-import type { DatabaseConnection } from "./client.js";
+import type { DatabaseConnection, SelectExecutor } from "./client.js";
 import type { GamePositionUpdate, StoredGame, StoredMove } from "./game-records.js";
 import { gameAnalysisSamples } from "./schema/analysis.js";
 import { gameSlots } from "./schema/game-slots.js";
@@ -19,18 +19,18 @@ import { gameParticipants, games, guestSessions, moves } from "./schema/games.js
 import { rooms } from "./schema/rooms.js";
 import { roomHistoryAccess } from "./schema/shared-history.js";
 
-type Executor = Pick<
-  DatabaseConnection["db"],
-  "select" | "insert" | "update" | "delete" | "execute"
->;
+export type HistoryRemovalExecutor = Pick<DatabaseConnection["db"], "select" | "delete">;
+export type AccountRemovalExecutor = Pick<DatabaseConnection["db"], "select" | "update" | "delete">;
 export type AbortSharedGame = (game: StoredGame, moves: StoredMove[]) => GamePositionUpdate;
 
 // Every shared writer enters this gate before taking any identity or game write lock.
-export async function lockSharedRooms(db: Pick<Executor, "execute">): Promise<void> {
+export async function lockSharedRooms(
+  db: Pick<DatabaseConnection["db"], "execute">,
+): Promise<void> {
   await db.execute(sql`select pg_advisory_xact_lock(1848788328, 4)`);
 }
 
-export function retainedRoomAccess(db: Pick<Executor, "select">, userId?: string) {
+export function retainedRoomAccess(db: SelectExecutor, userId?: string) {
   return db
     .select({ gameId: roomHistoryAccess.gameId })
     .from(roomHistoryAccess)
@@ -42,7 +42,7 @@ export function retainedRoomAccess(db: Pick<Executor, "select">, userId?: string
     );
 }
 
-function guestBindings(db: Pick<Executor, "select">) {
+function guestBindings(db: SelectExecutor) {
   return db
     .select({ id: gameParticipants.id })
     .from(gameParticipants)
@@ -54,7 +54,7 @@ function lockedGameIds(records: { id: string }[]) {
   return sql`any(${sql.param(records.map(({ id }) => id))}::uuid[])`;
 }
 
-async function removeAccessAndPurge(db: Executor, userId: string, ids: SQL) {
+async function removeAccessAndPurge(db: HistoryRemovalExecutor, userId: string, ids: SQL) {
   await db
     .delete(roomHistoryAccess)
     .where(and(eq(roomHistoryAccess.gameId, ids), eq(roomHistoryAccess.userId, userId)));
@@ -71,7 +71,11 @@ async function removeAccessAndPurge(db: Executor, userId: string, ids: SQL) {
     );
 }
 
-export async function removeRoomHistory(db: Executor, userId: string, gameId?: string) {
+export async function removeRoomHistory(
+  db: HistoryRemovalExecutor,
+  userId: string,
+  gameId?: string,
+) {
   const records = await db
     .select({ id: games.id, hasGuest: exists(guestBindings(db)).mapWith(Boolean) })
     .from(games)
@@ -100,7 +104,11 @@ export async function removeRoomHistory(db: Executor, userId: string, gameId?: s
   return { needsGuestCleanup: records.some((record) => record.hasGuest) };
 }
 
-export async function deleteAccountRooms(db: Executor, userId: string, abort: AbortSharedGame) {
+export async function deleteAccountRooms(
+  db: AccountRemovalExecutor,
+  userId: string,
+  abort: AbortSharedGame,
+) {
   const records = await db
     .select()
     .from(games)

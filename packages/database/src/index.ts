@@ -41,6 +41,7 @@ export {
   type GameRepository,
   type GameReader,
   type GameTransaction,
+  type RunGameTransaction,
   type StoredGuestSession,
   type StoredGame,
   type StoredParticipant,
@@ -82,8 +83,17 @@ export {
 } from "./credential-repository.js";
 export { gameAnalysisSamples } from "./schema/analysis.js";
 export { reconcileRestoredDatabase } from "./recovery-repository.js";
-export type { StoredAnalysisRecord, NewAnalysisRecord } from "./analysis-repository.js";
-export type { IdentityReader, IdentityTransaction } from "./identity-repository.js";
+export type {
+  AnalysisReader,
+  AnalysisTransaction,
+  StoredAnalysisRecord,
+  NewAnalysisRecord,
+} from "./analysis-repository.js";
+export type { IdentityLocks, IdentityReader, IdentityTransaction } from "./identity-repository.js";
 export type { GameStateReader, GameStateTransaction } from "./game-state-repository.js";
-export type { AiExecutionReader, AiExecutionTransaction } from "./ai-execution-repository.js";
-export type { CredentialReader } from "./credential-access-repository.js";
+export type {
+  AiExecutionReader,
+  AiExecutionTransaction,
+  AiWriteLease,
+} from "./ai-execution-repository.js";
+export type { CredentialReader, StoredCredentialEnvelope } from "./credential-access-repository.js";

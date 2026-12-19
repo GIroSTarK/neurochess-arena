@@ -1,7 +1,12 @@
 import { isDeepStrictEqual } from "node:util";
 
 import type { AiProvider, ProviderCredentialSource } from "@neurochess/contracts";
-import type { CredentialReader, GameRepository, GameTransaction } from "@neurochess/database";
+import type {
+  CredentialReader,
+  IdentityTransaction,
+  RunGameTransaction,
+  StoredCredentialEnvelope,
+} from "@neurochess/database";
 
 import type { Principal } from "../identity/principal.js";
 import type { ProviderRequestAccess } from "../providers/adapter.js";
@@ -11,12 +16,13 @@ import type { CredentialCipher } from "./crypto.js";
 export type ProviderOperationAccess = ProviderCredentialSource & { readonly signal: AbortSignal };
 export const credentialFailure = { ok: false, error: { code: "provider_auth" } } as const;
 
-type Envelope = NonNullable<Awaited<ReturnType<CredentialReader["getProviderCredential"]>>>;
-type ScopedAccess = ProviderOperationAccess & { readonly generation?: Envelope | null };
+type ScopedAccess = ProviderOperationAccess & {
+  readonly generation?: StoredCredentialEnvelope | null;
+};
 
-interface ProviderAuthorization {
-  lock(tx: GameTransaction): Promise<unknown>;
-  checkValidity(tx: GameTransaction): Promise<void>;
+interface ProviderAuthorization<Authority> {
+  readonly lock: (tx: Authority) => Promise<unknown>;
+  readonly checkValidity: (tx: Authority) => Promise<void>;
 }
 
 export async function pinTurnCredential(
@@ -31,18 +37,18 @@ export async function pinTurnCredential(
   return { ...source, generation: envelope ?? null };
 }
 
-export function createProviderCredentialAccess(
-  repository: Pick<GameRepository, "write">,
+export function createProviderCredentialAccess<Authority extends IdentityTransaction>(
+  repository: { write: RunGameTransaction<Authority & CredentialReader> },
   cipher?: Pick<CredentialCipher, "decrypt">,
 ) {
   return async function useCredential<T>(
     principal: Principal,
     provider: AiProvider,
     source: ScopedAccess,
-    authorization: ProviderAuthorization,
+    authorization: ProviderAuthorization<Authority>,
     operation: (input: ProviderRequestAccess) => Promise<T>,
   ): Promise<T | null> {
-    const authorize = async (tx: GameTransaction) => {
+    const authorize = async (tx: Authority & CredentialReader) => {
       await authorization.lock(tx);
       const envelope =
         "credentialId" in source && principal.kind === "account" && cipher
@@ -100,4 +106,6 @@ export function createProviderCredentialAccess(
   };
 }
 
-export type ProviderCredentialAccess = ReturnType<typeof createProviderCredentialAccess>;
+export type ProviderCredentialAccess<Authority extends IdentityTransaction> = ReturnType<
+  typeof createProviderCredentialAccess<Authority>
+>;

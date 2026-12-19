@@ -1,5 +1,5 @@
 import { profileUsernameSchema } from "@neurochess/contracts";
-import type { IdentityReader, IdentityTransaction } from "@neurochess/database";
+import type { IdentityLocks, IdentityReader, IdentityTransaction } from "@neurochess/database";
 
 import { GameRequestError } from "../games/errors.js";
 
@@ -57,10 +57,7 @@ export async function lockPrincipal(
   return true;
 }
 
-export async function lockIdentity(
-  tx: Pick<IdentityTransaction, "lockGuest" | "lockAccount">,
-  identity: GameIdentity,
-): Promise<void> {
+export async function lockIdentity(tx: IdentityLocks, identity: GameIdentity): Promise<void> {
   if (isGuestPrincipal(identity)) await tx.lockGuest(identity.guestSessionId);
   else if (identity.userId) await tx.lockAccount(identity.userId);
 }

@@ -14,6 +14,7 @@ import {
   roomViewSchema,
 } from "@neurochess/contracts";
 import type {
+  GameReader,
   GameRepository,
   GameStateReader,
   GameStateTransaction,
@@ -21,6 +22,7 @@ import type {
   IdentityTransaction,
   RoomReader,
   RoomTransaction,
+  RunGameTransaction,
   StoredGame,
   StoredParticipant,
   StoredRoom,
@@ -33,11 +35,16 @@ import { persistCommand } from "../games/command-persistence.js";
 import { GameConflictError, GameIntegrityError, GameRequestError } from "../games/errors.js";
 import {
   authorizeParticipants,
-  type GameRestorationReader,
   restoreAuthorizedGame,
   restorePosition,
 } from "../games/restoration.js";
 import { positionOf, transportSnapshot } from "../games/snapshot.js";
+import type {
+  CommandPersistenceTransaction,
+  MoveReader,
+  RoomAccessReader,
+  SlotCheckTransaction,
+} from "../games/transactions.js";
 import type { AccountPrincipal, Principal } from "../identity/principal.js";
 import { lockPrincipal, requireActivePrincipal } from "../identity/validity.js";
 import type { RoomEvents } from "../realtime/room-events.js";
@@ -73,26 +80,41 @@ function account(principal: Principal): AccountPrincipal {
   return principal;
 }
 
-type RoomPrincipalReader = IdentityReader & Pick<RoomReader, "isVerifiedRoomAccount">;
+type RoomAccountReader = Pick<RoomReader, "isVerifiedRoomAccount">;
+type RoomPrincipalReader = IdentityReader & RoomAccountReader;
+type RoomPreparationTransaction = IdentityTransaction &
+  RoomAccountReader &
+  Pick<RoomTransaction, "lockSharedRooms">;
+type RoomProjectionReader = RoomAccessReader &
+  MoveReader &
+  Pick<GameStateReader, "getRoomParticipants">;
+type RoomQueryReader = RoomPrincipalReader &
+  RoomProjectionReader &
+  Pick<GameReader, "findRoomInvitation" | "getGame">;
+type RoomWriteTransaction = IdentityTransaction &
+  RoomTransaction &
+  RoomProjectionReader &
+  SlotCheckTransaction &
+  CommandPersistenceTransaction &
+  Pick<GameStateTransaction, "getGame" | "insertGame" | "hasCommand" | "reserveGameSlot">;
+
+interface RoomRepository extends Pick<GameRepository, "getCurrentRoomAccess"> {
+  read: RunGameTransaction<RoomQueryReader>;
+  write: RunGameTransaction<RoomWriteTransaction>;
+}
 
 async function requireRoomPrincipal(reader: RoomPrincipalReader, principal: Principal) {
   await requireActivePrincipal(reader, principal);
   await requireVerifiedAccount(reader, principal);
 }
 
-async function requireVerifiedAccount(
-  reader: Pick<RoomReader, "isVerifiedRoomAccount">,
-  principal: Principal,
-) {
+async function requireVerifiedAccount(reader: RoomAccountReader, principal: Principal) {
   if (principal.kind === "account" && !(await reader.isVerifiedRoomAccount(principal.userId))) {
     throw new RoomRequestError("ROOM_ACCOUNT_UNVERIFIED");
   }
 }
 
-async function prepare(
-  tx: IdentityTransaction & Pick<RoomTransaction, "lockSharedRooms" | "isVerifiedRoomAccount">,
-  principal: Principal,
-) {
+async function prepare(tx: RoomPreparationTransaction, principal: Principal) {
   await tx.lockSharedRooms();
   if (!(await lockPrincipal(tx, principal))) throw new GameRequestError("UNAUTHORIZED");
   await requireVerifiedAccount(tx, principal);
@@ -109,9 +131,7 @@ async function requireOperation(
 }
 
 async function requireFreeSlot(
-  tx: RoomPrincipalReader &
-    GameRestorationReader &
-    Pick<GameStateTransaction, "findUnfinishedAccountGame" | "findUnfinishedGame" | "lockGame">,
+  tx: RoomPrincipalReader & SlotCheckTransaction,
   principal: Principal,
 ) {
   const occupied =
@@ -147,7 +167,7 @@ function roomPlayers(
 }
 
 async function project(
-  reader: GameRestorationReader & Pick<GameStateReader, "getRoomParticipants">,
+  reader: RoomProjectionReader,
   principal: Principal,
   stored: StoredGame,
 ): Promise<RoomView> {
@@ -188,10 +208,7 @@ function joinable(room: StoredRoom, stored: StoredGame | undefined): stored is S
   );
 }
 
-export function createRoomService(
-  repository: Pick<GameRepository, "read" | "write" | "getCurrentRoomAccess">,
-  events?: RoomEvents,
-): RoomService {
+export function createRoomService(repository: RoomRepository, events?: RoomEvents): RoomService {
   async function currentAccess(principal: Principal, gameId: string) {
     const access = await repository.getCurrentRoomAccess(gameId, principal);
     if (!access) throw new GameRequestError("UNAUTHORIZED");

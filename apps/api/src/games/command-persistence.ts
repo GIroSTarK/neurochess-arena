@@ -1,20 +1,13 @@
 import type { ChessSnapshot } from "@neurochess/chess";
 import { type GameSnapshot, isAiGameMode } from "@neurochess/contracts";
-import type {
-  AiExecutionTransaction,
-  GameStateTransaction,
-  NewGameCommand,
-  RoomTransaction,
-  StoredGame,
-} from "@neurochess/database";
+import type { NewGameCommand, StoredGame } from "@neurochess/database";
 
 import { GameIntegrityError } from "./errors.js";
 import { positionOf, transportSnapshot } from "./snapshot.js";
+import type { CommandPersistenceTransaction } from "./transactions.js";
 
 export async function persistCommand(
-  tx: Pick<GameStateTransaction, "appendCommand" | "appendMove" | "updatePosition"> &
-    Pick<AiExecutionTransaction, "invalidateAiExecution" | "clearAiController"> &
-    Pick<RoomTransaction, "setRoomInvitation">,
+  tx: CommandPersistenceTransaction,
   stored: StoredGame,
   commandId: string,
   kind: NewGameCommand["kind"],

@@ -11,6 +11,7 @@ import {
 import { eq, sql } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { readRoomCreationOperation } from "../../../test/room-creation-operations.js";
 import { createRoomService } from "../src/rooms/service.js";
 
 import { aiMatch, humanMatch } from "./ai-turn-helpers.js";
@@ -186,39 +187,53 @@ describe("private room admission transactions", () => {
     );
   });
 
-  it("rolls back creation and consumption if room insertion fails, leaving the same operation retryable", async () => {
-    const api = await harness.createAuthenticatedApi();
-    const owner = await harness.account(api);
-    const operation = await harness.operation(api, owner.cookie);
-    const failed = await harness.createAuthenticatedApi({
-      repository: (repository) => ({
-        ...repository,
-        write: (action) =>
-          repository.write((tx) =>
-            action({
-              ...tx,
-              async insertRoom(input) {
-                await tx.insertRoom(input);
-                throw new Error("fixture failure after insert");
-              },
-            }),
-          ),
-      }),
-    });
-    const payload = { operationId: operation.operationId, ownerColor: "white" };
-    expect((await harness.post(failed, owner.cookie, "/rooms", payload)).statusCode).toBe(500);
-    expect(
-      await api.repository.read((reader) =>
-        reader.findUnfinishedAccountGame(owner.principal.userId),
-      ),
-    ).toBeUndefined();
-    expect(
-      await api.repository.read((reader) =>
-        reader.getRoomCreationOperation(owner.principal.userId),
-      ),
-    ).toMatchObject({ state: "pending", gameId: null });
-    expect((await harness.post(api, owner.cookie, "/rooms", payload)).statusCode).toBe(200);
-  });
+  it.each(["insertRoom", "consumeRoomCreationOperation"] as const)(
+    "rolls back room creation after %s and leaves the same operation retryable",
+    async (failurePoint) => {
+      const api = await harness.createAuthenticatedApi();
+      const owner = await harness.account(api);
+      const operation = await harness.operation(api, owner.cookie);
+      let failedAfterWrite = false;
+      function failAfter(step: typeof failurePoint) {
+        if (step !== failurePoint) return;
+        failedAfterWrite = true;
+        throw new Error("fixture failure after write");
+      }
+      const failed = await harness.createAuthenticatedApi({
+        repository: (repository) => ({
+          ...repository,
+          write: (action) =>
+            repository.write((tx) =>
+              action({
+                ...tx,
+                async insertRoom(input) {
+                  await tx.insertRoom(input);
+                  failAfter("insertRoom");
+                },
+                async consumeRoomCreationOperation(...args) {
+                  await tx.consumeRoomCreationOperation(...args);
+                  failAfter("consumeRoomCreationOperation");
+                },
+              }),
+            ),
+        }),
+      });
+      const payload = { operationId: operation.operationId, ownerColor: "white" };
+      expect((await harness.post(failed, owner.cookie, "/rooms", payload)).statusCode).toBe(500);
+      expect(failedAfterWrite).toBe(true);
+      expect(
+        await api.repository.read((reader) =>
+          reader.findUnfinishedAccountGame(owner.principal.userId),
+        ),
+      ).toBeUndefined();
+      expect(await readRoomCreationOperation(api.database, owner.principal.userId)).toMatchObject({
+        operationId: operation.operationId,
+        state: "pending",
+        gameId: null,
+      });
+      expect((await harness.post(api, owner.cookie, "/rooms", payload)).statusCode).toBe(200);
+    },
+  );
 
   it("fences public joining after owner deletion without leaving seats, slots, access or a private snapshot", async () => {
     const { api, owner, invitation, room } = await harness.room();

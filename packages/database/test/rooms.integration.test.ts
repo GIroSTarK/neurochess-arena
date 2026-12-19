@@ -5,6 +5,10 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { integrationDatabase } from "../../../test/database.js";
 import {
+  readRoomCreationOperation,
+  seedRoomCreationOperation,
+} from "../../../test/room-creation-operations.js";
+import {
   authUsers,
   createGameRepository,
   gameParticipants,
@@ -166,7 +170,7 @@ describe("private room persistence foundations", () => {
   });
 
   it("bounds account creation operations and retains consumed/unavailable results after game cleanup", async () => {
-    const { database, repository, game, userId } = await fixture();
+    const { database, game, userId } = await fixture();
     const gameId = await game();
     const operationId = randomUUID();
     const issuedAt = new Date();
@@ -180,11 +184,9 @@ describe("private room persistence foundations", () => {
       ownerColor: "white" as const,
       gameId,
     };
-    await repository.write((tx) => tx.insertRoomCreationOperation(operation));
+    await seedRoomCreationOperation(database, operation);
     await expect(
-      repository.write((tx) =>
-        tx.insertRoomCreationOperation({ ...operation, operationId: randomUUID() }),
-      ),
+      seedRoomCreationOperation(database, { ...operation, operationId: randomUUID() }),
     ).rejects.toThrow();
     await expect(
       database.db.execute(
@@ -197,9 +199,7 @@ describe("private room persistence foundations", () => {
       ),
     ).rejects.toThrow();
     await database.db.delete(games).where(eq(games.id, gameId));
-    expect(
-      await repository.read((reader) => reader.getRoomCreationOperation(userId)),
-    ).toMatchObject({
+    expect(await readRoomCreationOperation(database, userId)).toMatchObject({
       operationId,
       state: "consumed",
       ownerColor: "white",
@@ -208,8 +208,6 @@ describe("private room persistence foundations", () => {
       expiresAt,
     });
     await database.db.delete(authUsers).where(eq(authUsers.id, userId));
-    expect(
-      await repository.read((reader) => reader.getRoomCreationOperation(userId)),
-    ).toBeUndefined();
+    expect(await readRoomCreationOperation(database, userId)).toBeUndefined();
   });
 });

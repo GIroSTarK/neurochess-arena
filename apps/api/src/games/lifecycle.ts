@@ -1,6 +1,6 @@
 import type { ChessSnapshot, DomainResult } from "@neurochess/chess";
 import { isAiGameMode, type LifecycleCommand } from "@neurochess/contracts";
-import type { AiExecutionTransaction, GameStateReader, NewGameCommand } from "@neurochess/database";
+import type { NewGameCommand } from "@neurochess/database";
 
 import type { Principal } from "../identity/principal.js";
 
@@ -8,6 +8,7 @@ import { authorizeGameControl, authorizeHumanSeat } from "./authorization.js";
 import type { PreparedGameCommand } from "./command-preparation.js";
 import { requireController } from "./controller-presence.js";
 import { GameRequestError } from "./errors.js";
+import type { LifecycleTransaction } from "./transactions.js";
 
 export interface HumanCommandResult {
   readonly accepted: DomainResult<ChessSnapshot>;
@@ -16,8 +17,7 @@ export interface HumanCommandResult {
 }
 
 export async function applyLifecycle(
-  tx: Pick<AiExecutionTransaction, "getAiController" | "clearAiController"> &
-    Pick<GameStateReader, "getPauseReason">,
+  tx: LifecycleTransaction,
   principal: Principal,
   { stored, participants, game, hasReservation }: PreparedGameCommand,
   command: LifecycleCommand,

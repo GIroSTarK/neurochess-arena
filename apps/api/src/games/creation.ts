@@ -7,7 +7,7 @@ import {
   type GameDetails,
   type GameSnapshot,
 } from "@neurochess/contracts";
-import type { GameRepository } from "@neurochess/database";
+import type { RunGameTransaction } from "@neurochess/database";
 
 import type { Principal } from "../identity/principal.js";
 import { lockPrincipal, requireActivePrincipal } from "../identity/validity.js";
@@ -16,9 +16,10 @@ import { participantsFor } from "./configuration.js";
 import { GameConflictError, GameIntegrityError, GameRequestError } from "./errors.js";
 import { restoreAuthorizedGame } from "./restoration.js";
 import { positionOf, transportSnapshot } from "./snapshot.js";
+import type { GameCreationTransaction } from "./transactions.js";
 
 export function createGameFactory(
-  repository: Pick<GameRepository, "write">,
+  repository: { write: RunGameTransaction<GameCreationTransaction> },
   options: { readonly sandboxEnabled: boolean; readonly controllerLeaseMs: number },
 ) {
   const { sandboxEnabled, controllerLeaseMs } = options;

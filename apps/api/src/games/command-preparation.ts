@@ -4,29 +4,14 @@ import {
   type LifecycleCommand,
   type MoveCommand,
 } from "@neurochess/contracts";
-import type {
-  AiExecutionReader,
-  GameStateTransaction,
-  IdentityTransaction,
-  RoomTransaction,
-  StoredAiTurnReservation,
-} from "@neurochess/database";
+import type { StoredAiTurnReservation } from "@neurochess/database";
 
 import type { Principal } from "../identity/principal.js";
 import { lockPrincipal, requireActivePrincipal } from "../identity/validity.js";
 
 import { AiTurnError, GameConflictError, GameRequestError } from "./errors.js";
-import {
-  type AuthorizedGame,
-  type GameRestorationReader,
-  readAuthorizedGame,
-  restorePosition,
-} from "./restoration.js";
-
-export type CommandPreparationTransaction = IdentityTransaction &
-  GameRestorationReader &
-  Pick<GameStateTransaction, "getGameRouting" | "lockGame" | "hasCommand"> &
-  Pick<RoomTransaction, "lockSharedRooms">;
+import { type AuthorizedGame, readAuthorizedGame, restorePosition } from "./restoration.js";
+import type { CommandLockTransaction, CommandPreparationTransaction } from "./transactions.js";
 
 export type CommandScope = "room" | "solo";
 
@@ -36,7 +21,7 @@ export interface CommandPreparationOptions {
 }
 
 export async function lockGameCommand(
-  tx: CommandPreparationTransaction,
+  tx: CommandLockTransaction,
   principal: Principal,
   identity: GameCommandIdentity,
   options: CommandPreparationOptions,
@@ -76,7 +61,7 @@ export function requireNoAiReservation(pending: StoredAiTurnReservation | undefi
 }
 
 export async function prepareGameCommand(
-  tx: CommandPreparationTransaction & Pick<AiExecutionReader, "getAiTurnReservation">,
+  tx: CommandPreparationTransaction,
   principal: Principal,
   command: MoveCommand | LifecycleCommand,
   options: CommandPreparationOptions,

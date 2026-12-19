@@ -1,6 +1,6 @@
 import { and, eq, gt, sql } from "drizzle-orm";
 
-import type { DatabaseConnection } from "./client.js";
+import type { DatabaseConnection, SelectExecutor } from "./client.js";
 import { account, session, user } from "./schema/auth.js";
 import { profiles } from "./schema/profiles.js";
 
@@ -12,7 +12,6 @@ interface ProfileChanges {
   readonly username?: string;
   readonly removeAvatar?: boolean;
 }
-type Executor = Pick<DatabaseConnection["db"], "select">;
 
 class ProfileSessionExpiredError extends Error {}
 
@@ -22,7 +21,7 @@ export class UsernameTakenError extends Error {
   }
 }
 
-async function readProfile(db: Executor, identity: ProfileIdentity) {
+async function readProfile(db: SelectExecutor, identity: ProfileIdentity) {
   const [record] = await db
     .select({
       username: profiles.username,

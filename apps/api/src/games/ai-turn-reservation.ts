@@ -8,35 +8,33 @@ import type {
   ChessColor,
   GameCommandIdentity,
 } from "@neurochess/contracts";
-import type { AiExecutionTransaction } from "@neurochess/database";
 
 import type { Principal } from "../identity/principal.js";
 import type { AiProviderAdapter } from "../providers/adapter.js";
 
 import { MAX_INVALID_OUTPUTS_PER_TURN } from "./ai-outcome-policy.js";
 import { authorizeGameControl } from "./authorization.js";
-import {
-  type CommandPreparationTransaction,
-  lockGameCommand,
-  requireNoAiReservation,
-} from "./command-preparation.js";
+import { lockGameCommand, requireNoAiReservation } from "./command-preparation.js";
 import { requireController } from "./controller-presence.js";
 import { AiTurnError, GameConflictError, GameIntegrityError, GameRequestError } from "./errors.js";
 import { type AuthorizedGame, restorePosition } from "./restoration.js";
+import type {
+  AiExecutionRecheckTransaction,
+  AiReservationTransaction,
+  CommandLockTransaction,
+  MoveReader,
+} from "./transactions.js";
 
 export type AiAdapters = Readonly<Partial<Record<AiProvider, AiProviderAdapter>>>;
 
 function lockAiCommand(
-  tx: CommandPreparationTransaction,
+  tx: CommandLockTransaction,
   principal: Principal,
   command: GameCommandIdentity,
   sandboxEnabled: boolean,
 ) {
   return lockGameCommand(tx, principal, command, { sandboxEnabled, scope: "solo" });
 }
-
-type AiExecutionRecheckTransaction = CommandPreparationTransaction &
-  Pick<AiExecutionTransaction, "getAiController" | "getAiTurnReservation">;
 
 function requireAiSeat(
   principal: Principal,
@@ -63,8 +61,7 @@ function prepareExecutionGame(restoredGame: ChessGame, step = false): ChessGame 
 }
 
 export async function reserveAiExecution(
-  tx: AiExecutionRecheckTransaction &
-    Pick<AiExecutionTransaction, "reserveAiTurn" | "getOrCreateAiTurn">,
+  tx: AiReservationTransaction,
   principal: Principal,
   command: AiControlledTurnCommand,
   options: {
@@ -166,7 +163,7 @@ export async function recheckAiExecution(
 }
 
 export async function restoreAiExecution(
-  tx: Pick<CommandPreparationTransaction, "getMoves">,
+  tx: MoveReader,
   { authorized, leaseExpiry, step }: Awaited<ReturnType<typeof recheckAiExecution>>,
 ) {
   const { game, snapshot } = await restorePosition(tx, authorized);

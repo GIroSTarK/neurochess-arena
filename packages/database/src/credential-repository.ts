@@ -1,6 +1,6 @@
 import { and, desc, eq, gt, sql } from "drizzle-orm";
 
-import type { DatabaseConnection } from "./client.js";
+import type { DatabaseConnection, SelectExecutor } from "./client.js";
 import { session, user } from "./schema/auth.js";
 import { providerCredentials } from "./schema/credentials.js";
 
@@ -8,7 +8,7 @@ interface CredentialIdentity {
   readonly userId: string;
   readonly sessionId: string;
 }
-type Transaction = Parameters<Parameters<DatabaseConnection["db"]["transaction"]>[0]>[0];
+type CredentialExecutor = Pick<DatabaseConnection["db"], "select" | "insert" | "delete" | "$count">;
 const metadata = {
   credentialId: providerCredentials.id,
   provider: providerCredentials.provider,
@@ -35,7 +35,7 @@ export interface CredentialRepository {
 }
 class CredentialSessionExpiredError extends Error {}
 
-async function valid(tx: Transaction, identity: CredentialIdentity) {
+async function valid(tx: SelectExecutor, identity: CredentialIdentity) {
   const [record] = await tx
     .select({ id: session.id })
     .from(session)
@@ -52,7 +52,7 @@ async function valid(tx: Transaction, identity: CredentialIdentity) {
 export function createCredentialRepository(database: DatabaseConnection): CredentialRepository {
   async function authorized<T>(
     identity: CredentialIdentity,
-    action: (tx: Transaction) => Promise<T>,
+    action: (tx: CredentialExecutor) => Promise<T>,
   ): Promise<T | undefined> {
     try {
       return await database.db.transaction(async (tx) => {

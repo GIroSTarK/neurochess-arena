@@ -1,22 +1,18 @@
 import { and, eq, inArray, isNull, ne, or } from "drizzle-orm";
 
-import type { DatabaseConnection } from "./client.js";
 import { user, verification } from "./schema/auth.js";
 import { games } from "./schema/games.js";
 import {
   type AbortSharedGame,
+  type AccountRemovalExecutor,
   deleteAccountRooms,
+  type HistoryRemovalExecutor,
   removeRoomHistory,
 } from "./shared-history-repository.js";
 
-type Executor = Pick<
-  DatabaseConnection["db"],
-  "select" | "insert" | "update" | "delete" | "execute"
->;
-
 // Both callers hold the shared-room gate and account lock; public deletion also supplies its session recheck.
 export async function removeAccountData<T>(
-  db: Executor,
+  db: AccountRemovalExecutor,
   userId: string,
   abort: AbortSharedGame,
   beforeIdentityRemoval: () => Promise<T>,
@@ -33,7 +29,11 @@ export async function removeAccountData<T>(
   return proof;
 }
 
-export async function removeAccountHistory(db: Executor, userId: string, gameId?: string) {
+export async function removeAccountHistory(
+  db: HistoryRemovalExecutor,
+  userId: string,
+  gameId?: string,
+) {
   const cleanup = await removeRoomHistory(db, userId, gameId);
   await db
     .delete(games)

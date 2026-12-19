@@ -7,7 +7,7 @@ import {
   type NormalizedMoveResponse,
   type ProviderFailure,
 } from "@neurochess/contracts";
-import type { GameRepository, GameTransaction } from "@neurochess/database";
+import type { RunGameTransaction } from "@neurochess/database";
 
 import {
   credentialFailure,
@@ -35,6 +35,12 @@ import {
 import { persistCommand } from "./command-persistence.js";
 import { requireAiWriteAuthority } from "./controller-presence.js";
 import { AiTurnError, GameIntegrityError, GameRequestError } from "./errors.js";
+import type {
+  AiDispatchTransaction,
+  AiExecutionRecheckTransaction,
+  AiTurnTransaction,
+  AiWriteAuthority,
+} from "./transactions.js";
 export { AiTurnError } from "./errors.js";
 
 export type { AiAdapters } from "./ai-turn-reservation.js";
@@ -56,9 +62,9 @@ function failedRequest(error: ProviderFailure, durationMs: number): NormalizedMo
 
 export function createAiTurnExecutor(options: {
   readonly operations?: Operations | undefined;
-  readonly repository: Pick<GameRepository, "write">;
+  readonly repository: { write: RunGameTransaction<AiTurnTransaction> };
   readonly adapters: AiAdapters;
-  readonly useCredential: ProviderCredentialAccess;
+  readonly useCredential: ProviderCredentialAccess<AiDispatchTransaction>;
   readonly sandboxEnabled: boolean;
 }) {
   const { repository, sandboxEnabled, operations, useCredential } = options;
@@ -85,11 +91,11 @@ export function createAiTurnExecutor(options: {
       await requireAiWriteAuthority(tx, principal, command);
       return { reserved, credential };
     });
-    const recheck = (tx: GameTransaction) =>
+    const recheck = (tx: AiExecutionRecheckTransaction) =>
       recheckAiExecution(tx, principal, command, reserved, sandboxEnabled);
     const authorization = {
       lock: recheck,
-      checkValidity: (tx: GameTransaction) => requireAiWriteAuthority(tx, principal, command),
+      checkValidity: (tx: AiWriteAuthority) => requireAiWriteAuthority(tx, principal, command),
     };
     function withCredential<T>(operation: (input: ProviderRequestAccess) => Promise<T>) {
       return useCredential(
