@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { buildApp } from "../app.js";
 import { AUTH_IP_HEADER } from "../auth/constants.js";
+import type { AccountAuth } from "../auth/service.js";
 
 import { ipBudgetKey, normalizedIp } from "./proxy.js";
 
@@ -19,7 +20,7 @@ describe("verified proxy boundary", () => {
     expect(ipBudgetKey("192.0.2.1")).not.toBe(ipBudgetKey("192.0.2.2"));
   });
   async function setup() {
-    const handle = vi.fn<(request: Request) => Promise<Response>>(async () => Response.json(null));
+    const handle = vi.fn<AccountAuth["handle"]>(async () => Response.json(null));
     const app = await buildApp({
       readiness: { check: async () => undefined },
       webOrigin: "https://arena.example.com",
@@ -42,8 +43,10 @@ describe("verified proxy boundary", () => {
       },
     });
     expect(response.statusCode).toBe(200);
-    expect(handle.mock.calls[0]?.[0].headers.get(AUTH_IP_HEADER)).toBe("2001:db8::1");
-    expect(handle.mock.calls[0]?.[0].url).toBe("https://api.example.com/api/auth/get-session");
+    expect(handle.mock.calls[0]?.[0].request.headers.get(AUTH_IP_HEADER)).toBe("2001:db8::1");
+    expect(handle.mock.calls[0]?.[0].request.url).toBe(
+      "https://api.example.com/api/auth/get-session",
+    );
   });
 
   it.each([undefined, "192.0.2.1, 192.0.2.2", "not-an-ip", "fe80::1%eth0"])(
@@ -91,6 +94,6 @@ describe("verified proxy boundary", () => {
       remoteAddress: "192.0.2.4",
       headers: { "x-forwarded-for": "172.30.0.2", forwarded: "for=192.0.2.99" },
     });
-    expect(handle.mock.calls[0]?.[0].headers.get(AUTH_IP_HEADER)).toBe("192.0.2.4");
+    expect(handle.mock.calls[0]?.[0].request.headers.get(AUTH_IP_HEADER)).toBe("192.0.2.4");
   });
 });

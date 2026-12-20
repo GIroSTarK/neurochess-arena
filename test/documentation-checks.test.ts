@@ -95,19 +95,21 @@ describe("documentation drift checks", () => {
 
   it("distinguishes the auth allowlist from the wildcard bridge", () => {
     const root = repository({
-      "apps/api/src/auth/routes.ts": [
-        'const emailRequests = { "/reset-password": reset };',
-        'const allowed = request.method === "GET" && path === "/get-session";',
-        'if (path.startsWith("/callback/")) callback();',
-      ].join("\n"),
+      "apps/api/src/auth/routes.ts": 'app.route({ url: "/api/auth/*", handler });',
       "docs/reference/http-api.md": [
         "`POST /api/auth/reset-password` and `GET /api/auth/get-session`",
         "`GET /api/auth/callback/google` and `GET /api/auth/callback/github`",
         "`POST /api/auth/delete-user`",
+        "`POST /api/auth/sign-out` and `POST /api/auth/delete-account`",
+        "`POST /api/auth/sign-in/email` and `POST /api/auth/sign-up/email`",
+        "`POST /api/auth/send-verification-email` and `GET /api/auth/verify-email`",
+        "`POST /api/auth/request-password-reset` and `GET /api/auth/sign-in/social`",
       ].join("\n"),
     });
     expect(checkDocumentation(root).errors).toEqual([
       "docs/reference/http-api.md:3: unknown route POST /api/auth/delete-user",
+      "docs/reference/http-api.md:7: unknown route GET /api/auth/sign-in/social",
+      "docs/reference/http-api.md: missing route POST /api/auth/sign-in/social",
     ]);
   });
 

@@ -1,11 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 
-import {
-  authEmailRequestSchema,
-  type AuthOAuthProvider,
-  authResetPasswordRequestSchema,
-  authSignInRequestSchema,
-} from "@neurochess/contracts";
+import type { AuthOAuthProvider } from "@neurochess/contracts";
 import {
   AccountDeletionSessionError,
   type AuthAccountActions,
@@ -26,15 +21,22 @@ import type { RoomEvents } from "../realtime/room-events.js";
 
 import { accountDeletion } from "./account-deletion.js";
 import type { AuthEmail, AuthEmailSender } from "./email.js";
-import { AUTH_BASE_PATH, type AuthEnvironment, authOptions } from "./options.js";
+import { accountIdByEmail, resetAccountId } from "./lookups.js";
+import type { AuthAction } from "./operations.js";
+import { type AuthEnvironment, authOptions } from "./options.js";
 import { verificationIdentity } from "./verification.js";
+
+export interface AuthInvocation {
+  readonly request: Request;
+  readonly action: AuthAction;
+}
 
 export interface AccountAuth {
   readonly baseURL: string;
   readonly emailEnabled?: boolean;
   readonly oauthProviders?: readonly AuthOAuthProvider[];
   handle(
-    request: Request,
+    input: AuthInvocation,
     onEmailDeliveryFailure?: () => void,
     onCleanupFailure?: () => void,
   ): Promise<Response>;
@@ -96,51 +98,30 @@ export function createAccountAuth(
       query: { disableCookieCache: true, disableRefresh: true },
     });
 
-  async function handleRequest(request: Request, onCleanupFailure?: () => void): Promise<Response> {
-    const path = new URL(request.url).pathname;
-    const deleting = path === `${AUTH_BASE_PATH}/delete-account`;
-    let userId: string | undefined;
-    if (request.method === "GET" && path === `${AUTH_BASE_PATH}/verify-email`) {
-      userId = (
-        await verificationIdentity(
-          new URL(request.url).searchParams.get("token") ?? "",
-          environment.BETTER_AUTH_SECRET,
-        )
-      )?.accountId;
+  async function resolveLockUserId({ action, request }: AuthInvocation) {
+    switch (action.kind) {
+      case "verify":
+        return (await verificationIdentity(action.token, environment.BETTER_AUTH_SECRET))
+          ?.accountId;
+      case "signOut":
+      case "deleteAccount":
+        return (await getSession(request.headers))?.user.id;
+      case "email":
+        return accountIdByEmail(auth, action.email);
+      case "reset":
+        return resetAccountId(auth, action.token);
+      case "plain":
+        return undefined;
     }
-    if (request.method === "POST" && (path === `${AUTH_BASE_PATH}/sign-out` || deleting)) {
-      userId = (await getSession(request.headers))?.user.id;
-    }
-    if (
-      sender &&
-      request.method === "POST" &&
-      (path === `${AUTH_BASE_PATH}/sign-in/email` ||
-        path === `${AUTH_BASE_PATH}/reset-password` ||
-        path === `${AUTH_BASE_PATH}/request-password-reset`)
-    ) {
-      const body: unknown = await request.clone().json();
-      const context = await auth.$context;
-      if (
-        path === `${AUTH_BASE_PATH}/sign-in/email` ||
-        path === `${AUTH_BASE_PATH}/request-password-reset`
-      ) {
-        const parsed = (
-          path.endsWith("/sign-in/email") ? authSignInRequestSchema : authEmailRequestSchema
-        ).safeParse(body);
-        if (parsed.success) {
-          userId = (await context.internalAdapter.findUserByEmail(parsed.data.email))?.user.id;
-        }
-      } else {
-        const parsed = authResetPasswordRequestSchema.safeParse(body);
-        if (parsed.success) {
-          userId = (
-            await context.internalAdapter.findVerificationValue(
-              `reset-password:${parsed.data.token}`,
-            )
-          )?.value;
-        }
-      }
-    }
+  }
+
+  async function handleRequest(
+    input: AuthInvocation,
+    onCleanupFailure?: () => void,
+  ): Promise<Response> {
+    const { request, action } = input;
+    const deleting = action.kind === "deleteAccount";
+    const userId = await resolveLockUserId(input);
     if (!userId) return auth.handler(request);
     try {
       const response = await withAuthUserLock(
@@ -166,10 +147,7 @@ export function createAccountAuth(
       return response;
     } catch (error) {
       if (error instanceof AuthTransactionFailure) return error.response;
-      if (
-        path === `${AUTH_BASE_PATH}/verify-email` &&
-        error instanceof AuthAccountUnavailableError
-      ) {
+      if (action.kind === "verify" && error instanceof AuthAccountUnavailableError) {
         return Response.json({ code: "INVALID_TOKEN" }, { status: 401 });
       }
       if (
@@ -201,10 +179,10 @@ export function createAccountAuth(
     baseURL: environment.BETTER_AUTH_URL,
     emailEnabled: Boolean(sender),
     oauthProviders: Object.keys(options.socialProviders) as AuthOAuthProvider[],
-    async handle(request, onEmailDeliveryFailure, onCleanupFailure) {
+    async handle(input, onEmailDeliveryFailure, onCleanupFailure) {
       await pruneCounters();
       const pending: AuthEmail[] = [];
-      const response = await delivery.run(pending, () => handleRequest(request, onCleanupFailure));
+      const response = await delivery.run(pending, () => handleRequest(input, onCleanupFailure));
       // Dispatch only after commit. Neither SMTP outcomes nor SMTP delays may
       // reveal which unauthenticated requests resulted in an email attempt.
       if (response.ok && sender && pending.length) {
@@ -215,9 +193,9 @@ export function createAccountAuth(
       // Better Auth's sign-out catches adapter deletion errors. Never acknowledge
       // revocation while the same server-side session can still authenticate.
       if (
-        new URL(request.url).pathname === `${AUTH_BASE_PATH}/sign-out` &&
+        input.action.kind === "signOut" &&
         response.ok &&
-        (await getSession(request.headers))
+        (await getSession(input.request.headers))
       ) {
         throw new Error("Session revocation failed");
       }

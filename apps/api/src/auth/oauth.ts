@@ -1,8 +1,6 @@
 import {
-  authEmailRequestSchema,
   authOAuthProviderSchema,
   authOAuthSignInRequestSchema,
-  authResetPasswordRequestSchema,
   safeProviderAvatar,
 } from "@neurochess/contracts";
 import type { BetterAuthPlugin } from "better-auth";
@@ -15,6 +13,9 @@ import {
 import { z } from "zod";
 
 import type { ApiEnvironment } from "../env.js";
+
+import { isOAuthOnlyEmail, isOAuthOnlyReset } from "./lookups.js";
+import { authOperations } from "./operations.js";
 
 const identitySchema = z.object({ email: z.email().max(254), emailVerified: z.literal(true) });
 const googleSubjectSchema = z.object({ sub: z.string().min(1).max(255).regex(/^\S+$/) });
@@ -108,7 +109,7 @@ export function oauthPolicy(): BetterAuthPlugin {
     hooks: {
       before: [
         {
-          matcher: (context) => context.path === "/sign-in/social",
+          matcher: (context) => context.path === authOperations.social.path,
           handler: createAuthMiddleware(async (context) => {
             await addOAuthServerContext({
               provider: authOAuthSignInRequestSchema.strip().parse(context.body).provider,
@@ -116,30 +117,21 @@ export function oauthPolicy(): BetterAuthPlugin {
           }),
         },
         {
-          matcher: (context) => context.path === "/request-password-reset",
+          matcher: (context) => context.path === authOperations.requestReset.path,
           handler: createAuthMiddleware(async (context) => {
-            const { email } = authEmailRequestSchema.parse(context.body);
-            const found = await context.context.internalAdapter.findUserByEmail(email, {
-              includeAccounts: true,
-            });
-            if (found && !found.accounts.some((account) => account.providerId === "credential")) {
+            const { email } = authOperations.requestReset.body.parse(context.body);
+            if (await isOAuthOnlyEmail(context.context, email)) {
               return context.json({ status: true });
             }
           }),
         },
         {
-          matcher: (context) => context.path === "/reset-password",
+          matcher: (context) => context.path === authOperations.reset.path,
           handler: createAuthMiddleware(async (context) => {
             // Better Auth would otherwise create a password login for an OAuth-only
             // user. Recovery must not become an implicit account-linking endpoint.
-            const { token } = authResetPasswordRequestSchema.parse(context.body);
-            const verification = await context.context.internalAdapter.findVerificationValue(
-              `reset-password:${token}`,
-            );
-            if (
-              verification &&
-              !(await context.context.internalAdapter.findCredentialAccount(verification.value))
-            ) {
+            const { token } = authOperations.reset.body.parse(context.body);
+            if (await isOAuthOnlyReset(context.context, token)) {
               throw new APIError("BAD_REQUEST", { code: "INVALID_TOKEN" });
             }
           }),

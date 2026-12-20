@@ -7,7 +7,7 @@ import {
   roomServerMessageSchema,
 } from "@neurochess/contracts";
 
-import { AUTH_BASE_PATH } from "../apps/api/src/auth/constants.js";
+import { authRoutes } from "../apps/api/src/auth/operations.js";
 
 const apiReference = "docs/reference/http-api.md";
 const httpMethods = new Set(["GET", "POST", "PUT", "PATCH", "DELETE"]);
@@ -47,21 +47,11 @@ export function routeInventory(root: string) {
     const source = readFileSync(file, "utf8");
     collectRoutes(source, routes);
     if (entry.name !== "auth") continue;
-    // The wildcard auth bridge admits only these explicit paths, email POSTs and provider callbacks.
-    for (const [, method, path] of source.matchAll(
-      /request\.method === "(GET|POST)" &&\s*path === "(\/[^"]+)"/g,
-    )) {
-      if (method && path) routes.add(`${method} ${AUTH_BASE_PATH}${path}`);
-    }
-    const emailTable = /const emailRequests = \{([^}]+)\}/.exec(source)?.[1] ?? "";
-    for (const [, path] of emailTable.matchAll(/"(\/[^"]+)":/g)) {
-      if (path) routes.add(`POST ${AUTH_BASE_PATH}${path}`);
-    }
-    if (source.includes('path.startsWith("/callback/")')) {
-      for (const provider of authOAuthProviderSchema.options) {
-        routes.add(`GET ${AUTH_BASE_PATH}/callback/${provider}`);
-      }
-    }
+    const allowlist = authRoutes({
+      emailEnabled: true,
+      oauthProviders: authOAuthProviderSchema.options,
+    });
+    for (const route of allowlist.keys()) routes.add(route);
   }
   return { routes, operational };
 }

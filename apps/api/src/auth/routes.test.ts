@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { buildApp } from "../app.js";
 
+import type { AccountAuth } from "./service.js";
+
 const apps: Awaited<ReturnType<typeof buildApp>>[] = [];
 const webOrigin = "http://localhost:5173";
 const baseURL = "http://localhost:3001";
@@ -10,17 +12,93 @@ afterEach(async () => {
   await Promise.all(apps.splice(0).map((app) => app.close()));
 });
 
-async function createApp(handle: (request: Request) => Promise<Response>, emailEnabled = false) {
+async function createApp(
+  handle: AccountAuth["handle"],
+  features: Pick<AccountAuth, "emailEnabled" | "oauthProviders"> = {},
+) {
   const app = await buildApp({
     readiness: { check: async () => undefined },
     webOrigin,
-    auth: { baseURL, handle, emailEnabled, resolve: async () => null },
+    auth: { baseURL, handle, ...features, resolve: async () => null },
   });
   apps.push(app);
   return app;
 }
 
 describe("auth HTTP bridge", () => {
+  it("keeps the wildcard closed to other methods, providers and callback paths", async () => {
+    const app = await createApp(async () => Response.json(null), {
+      emailEnabled: true,
+      oauthProviders: ["google"],
+    });
+    for (const [method, path] of [
+      ["GET", "sign-out"],
+      ["POST", "get-session"],
+      ["GET", "sign-in/email"],
+      ["POST", "verify-email"],
+      ["GET", "callback/github"],
+      ["GET", "callback/google/extra"],
+      ["POST", "callback/google"],
+      ["POST", "delete-user"],
+    ] as const) {
+      const response = await app.inject({
+        method,
+        url: `/api/auth/${path}`,
+        headers: { origin: webOrigin },
+        ...(method === "POST" ? { payload: {} } : {}),
+      });
+      expect(response.statusCode, `${method} ${path}`).toBe(404);
+      expect(response.json()).toMatchObject({ code: "AUTH_NOT_FOUND" });
+    }
+  });
+
+  it.each([
+    {
+      path: "sign-in/email",
+      payload: { email: "user@example.com", password: "fixture-password" },
+      action: { kind: "email", email: "user@example.com" },
+    },
+    {
+      path: "request-password-reset",
+      payload: { email: "user@example.com" },
+      action: { kind: "email", email: "user@example.com" },
+    },
+    {
+      path: "reset-password",
+      payload: { token: "reset-fixture", newPassword: "fixture-password" },
+      action: { kind: "reset", token: "reset-fixture" },
+    },
+    {
+      path: "verify-email?token=verification-fixture",
+      action: { kind: "verify", token: "verification-fixture" },
+    },
+    {
+      path: "sign-in/social",
+      payload: { provider: "google" },
+      action: { kind: "plain" },
+    },
+    { path: "sign-out", payload: {}, action: { kind: "signOut" } },
+  ])("uses only the intended account proof for $path", async ({ path, payload, action }) => {
+    let received: unknown;
+    const app = await createApp(
+      async (input) => {
+        received = { action: input.action, cookie: input.request.headers.get("cookie") };
+        return new Response(null, { status: 429 });
+      },
+      { emailEnabled: true, oauthProviders: ["google"] },
+    );
+    const response = await app.inject({
+      url: `/api/auth/${path}`,
+      headers: { origin: webOrigin, cookie: "account=fixture" },
+      ...(payload ? { method: "POST", payload } : { method: "GET" }),
+    });
+    expect(response.statusCode).toBe(429);
+    expect(received).toEqual({
+      action,
+      cookie: path === "sign-out" ? "account=fixture" : null,
+    });
+  });
+
   it.each([undefined, "guest", "not-an-id"])(
     "requires an account UUID for deletion before invoking auth (received %s)",
     async (expected) => {
@@ -48,7 +126,7 @@ describe("auth HTTP bridge", () => {
     const app = await createApp(
       async () =>
         Response.json({ code: "TOKEN_EXPIRED", message: "secret-canary" }, { status: 400 }),
-      true,
+      { emailEnabled: true },
     );
     for (const url of [
       "/api/auth/verify-email?token=secret-canary",
@@ -131,7 +209,7 @@ describe("auth HTTP bridge", () => {
 
   it("uses the configured origin and socket IP instead of client host/forwarding headers", async () => {
     let received: Request | undefined;
-    const app = await createApp(async (request) => {
+    const app = await createApp(async ({ request }) => {
       received = request;
       return Response.json(null);
     });

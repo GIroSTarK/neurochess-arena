@@ -15,7 +15,7 @@ import { z } from "zod";
 
 import type { AuthEmailSender } from "../../apps/api/src/auth/email.js";
 import { AUTH_IP_HEADER } from "../../apps/api/src/auth/options.js";
-import { createAccountAuth } from "../../apps/api/src/auth/service.js";
+import { type AuthInvocation, createAccountAuth } from "../../apps/api/src/auth/service.js";
 import type { RoomEvents } from "../../apps/api/src/realtime/room-events.js";
 
 import { API_ORIGIN, WEB_ORIGIN } from "./environment.js";
@@ -132,7 +132,11 @@ export function accountHarness(database: DatabaseConnection, roomEvents?: RoomEv
   return {
     auth: {
       ...auth,
-      async handle(request: Request, onFailure?: () => void) {
+      async handle(
+        { request, action }: AuthInvocation,
+        onFailure?: () => void,
+        onCleanupFailure?: () => void,
+      ) {
         const headers = new Headers(request.headers);
         const address = headers.get(AUTH_IP_HEADER) ?? "2001:db8::1";
         addresses.add(address);
@@ -146,8 +150,9 @@ export function accountHarness(database: DatabaseConnection, roomEvents?: RoomEv
             })
           : undefined;
         const response = await auth.handle(
-          new Request(request, { headers, ...(body ? { body } : {}) }),
+          { action, request: new Request(request, { headers, ...(body ? { body } : {}) }) },
           onFailure,
+          onCleanupFailure,
         );
         if (path === "/api/auth/sign-up/email" && response.ok) {
           const { user } = z

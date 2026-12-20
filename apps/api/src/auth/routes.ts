@@ -1,75 +1,43 @@
-import { createHash } from "node:crypto";
-
-import {
-  authAcceptedResponseSchema,
-  authDeleteAccountRequestSchema,
-  authEmailRequestSchema,
-  authEmptyRequestSchema,
-  type AuthErrorCode,
-  authErrorResponseSchema,
-  authOAuthCallbackQuerySchema,
-  authOAuthProviderSchema,
-  authOAuthSignInRequestSchema,
-  authOAuthSignInResponseSchema,
-  authRegistrationRequestSchema,
-  authResetPasswordRequestSchema,
-  authSessionResponseSchema,
-  authSignInRequestSchema,
-  authSignOutResponseSchema,
-  authVerificationQuerySchema,
-  expectedAccountIdSchema,
-  expectedAccountSchema,
-} from "@neurochess/contracts";
+import { type AuthErrorCode, authErrorResponseSchema } from "@neurochess/contracts";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 
 import { clientIp } from "../limits/proxy.js";
-import { authEmailAcceptedMessage, authErrorMessages } from "../locales/en.js";
+import { authErrorMessages } from "../locales/en.js";
 
+import { AUTH_BASE_PATH, AUTH_IP_HEADER } from "./constants.js";
 import { oauthAuthorizationEndpoints } from "./oauth.js";
-import { AUTH_BASE_PATH, AUTH_IP_HEADER } from "./options.js";
+import { type AuthOperation, authOperations, authRoutes } from "./operations.js";
 import type { AccountAuth } from "./service.js";
 
-const emailRequests = {
-  "/sign-up/email": authRegistrationRequestSchema,
-  "/sign-in/email": authSignInRequestSchema,
-  "/send-verification-email": authEmailRequestSchema,
-  "/request-password-reset": authEmailRequestSchema,
-  "/reset-password": authResetPasswordRequestSchema,
-};
-const statusResponseSchema = z.object({ status: z.literal(true) });
-const registrationResponseSchema = z.object({ token: z.null(), user: z.object({ id: z.uuid() }) });
-const signInResponseSchema = z.object({
-  token: z.string().min(1),
-  user: z.object({ id: z.uuid() }),
-});
 const libraryErrorSchema = z.object({ code: z.string() });
-const librarySessionSchema = z
-  .object({
-    user: authSessionResponseSchema.unwrap().shape.user,
-    session: z
-      .object({ id: z.uuid(), expiresAt: z.iso.datetime() })
-      .transform(({ id, expiresAt }) => ({
-        expiresAt,
-        // The random session UUID survives renewal. Only its purpose-specific digest leaves the API.
-        generation: createHash("sha256")
-          .update(`neurochess:session-generation:${id}`)
-          .digest("hex"),
-      })),
-  })
-  .nullable()
-  .pipe(authSessionResponseSchema);
 
-function emailRequest(path: string) {
-  return Object.hasOwn(emailRequests, path)
-    ? emailRequests[path as keyof typeof emailRequests]
-    : undefined;
+function authHeaders(request: FastifyRequest, operation: AuthOperation) {
+  const headers = new Headers();
+  for (const name of [
+    "origin",
+    "content-type",
+    "user-agent",
+    "sec-fetch-site",
+    "sec-fetch-mode",
+    "sec-fetch-dest",
+  ]) {
+    const value = request.headers[name];
+    if (typeof value === "string") headers.set(name, value);
+  }
+  // Email flows and OAuth initiation must not inherit another account's session.
+  if (operation.cookies && request.headers.cookie) headers.set("cookie", request.headers.cookie);
+  // Only the verified direct proxy may supply a client address.
+  headers.set(AUTH_IP_HEADER, clientIp(request));
+  return headers;
 }
 
 export async function registerAuthRoutes(
   app: FastifyInstance,
   options: { auth: AccountAuth; webOrigin: string },
 ) {
+  const routes = authRoutes(options.auth);
+  const operations = new WeakMap<FastifyRequest, AuthOperation>();
   const fail = (
     request: FastifyRequest,
     reply: FastifyReply,
@@ -77,9 +45,7 @@ export async function registerAuthRoutes(
     code?: AuthErrorCode,
   ) => {
     if (
-      options.auth.emailEnabled &&
-      request.method === "GET" &&
-      request.url.split("?")[0] === `${AUTH_BASE_PATH}/verify-email` &&
+      operations.get(request) === authOperations.verify &&
       request.headers.accept?.includes("text/html")
     ) {
       const safeCode =
@@ -96,13 +62,6 @@ export async function registerAuthRoutes(
     }
     return sendError(request, reply, status, code);
   };
-  const callbackProvider = (path: string) => {
-    if (!path.startsWith("/callback/")) return undefined;
-    const parsed = authOAuthProviderSchema.safeParse(path.slice("/callback/".length));
-    return parsed.success && options.auth.oauthProviders?.includes(parsed.data)
-      ? parsed.data
-      : undefined;
-  };
   const oauthFailure = (reply: FastifyReply, code: AuthErrorCode = "AUTH_OAUTH_FAILED") =>
     reply
       .code(303)
@@ -111,19 +70,10 @@ export async function registerAuthRoutes(
   app.addHook("onClose", async () => options.auth.close?.());
   app.addHook("onRequest", async (request, reply) => {
     reply.header("cache-control", "no-store").header("referrer-policy", "no-referrer");
-    const path = request.url.split("?")[0]?.slice(AUTH_BASE_PATH.length) ?? "";
-    const allowed =
-      (request.method === "GET" && path === "/get-session") ||
-      (request.method === "POST" && path === "/sign-out") ||
-      (request.method === "POST" && path === "/delete-account") ||
-      (request.method === "POST" &&
-        path === "/sign-in/social" &&
-        Boolean(options.auth.oauthProviders?.length)) ||
-      (request.method === "GET" && Boolean(callbackProvider(path))) ||
-      (options.auth.emailEnabled &&
-        ((request.method === "GET" && path === "/verify-email") ||
-          (request.method === "POST" && Boolean(emailRequest(path)))));
-    if (!allowed) return fail(request, reply, 404);
+    const path = request.url.split("?", 1)[0] ?? "";
+    const operation = routes.get(`${request.method} ${path}`);
+    if (!operation) return fail(request, reply, 404);
+    operations.set(request, operation);
     if (
       (request.headers.origin !== undefined && request.headers.origin !== options.webOrigin) ||
       (request.method === "POST" && request.headers.origin !== options.webOrigin)
@@ -138,92 +88,53 @@ export async function registerAuthRoutes(
     url: `${AUTH_BASE_PATH}/*`,
     bodyLimit: 16_384,
     async handler(request, reply) {
-      const path = request.url.split("?")[0]?.slice(AUTH_BASE_PATH.length) ?? "";
-      const isCallback = Boolean(callbackProvider(path));
-      const querySchema = isCallback
-        ? authOAuthCallbackQuerySchema
-        : path === "/verify-email"
-          ? authVerificationQuerySchema
-          : authEmptyRequestSchema;
-      const bodySchema =
-        path === "/sign-in/social"
-          ? authOAuthSignInRequestSchema
-          : path === "/delete-account"
-            ? authDeleteAccountRequestSchema
-            : (emailRequest(path) ?? authEmptyRequestSchema);
+      const operation = operations.get(request);
+      if (!operation) return fail(request, reply, 404);
+      const isCallback = operation.response === "callback";
+      const input = operation.input.safeParse({ query: request.query, body: request.body });
       if (
-        !querySchema.safeParse(request.query).success ||
-        (request.method === "POST" &&
-          (!request.headers["content-type"]?.match(/^application\/json(?:\s*;|$)/i) ||
-            !bodySchema.safeParse(request.body).success))
+        !input.success ||
+        (operation.method === "POST" &&
+          !request.headers["content-type"]?.match(/^application\/json(?:\s*;|$)/i))
       ) {
         if (isCallback) return oauthFailure(reply);
         return fail(request, reply, 400);
       }
-      if (
-        path === "/sign-in/social" &&
-        !options.auth.oauthProviders?.includes(
-          authOAuthSignInRequestSchema.parse(request.body).provider,
-        )
-      ) {
+      const { body, action, provider } = input.data;
+      if (provider && !options.auth.oauthProviders?.includes(provider)) {
         return fail(request, reply, 404);
       }
-      const headers = new Headers();
-      for (const name of [
-        "cookie",
-        "origin",
-        "content-type",
-        "user-agent",
-        "sec-fetch-site",
-        "sec-fetch-mode",
-        "sec-fetch-dest",
-      ]) {
-        const value = request.headers[name];
-        if (typeof value === "string") headers.set(name, value);
-      }
-      // Only the verified direct proxy may supply a client address.
-      headers.set(AUTH_IP_HEADER, clientIp(request));
-      // Email flows do not inherit another account's cookie. Only explicit sign-in
-      // creates a session; verification and password recovery never auto-sign in.
-      if (
-        path !== "/get-session" &&
-        path !== "/sign-out" &&
-        path !== "/delete-account" &&
-        !isCallback
-      ) {
-        headers.delete("cookie");
-      }
+      const headers = authHeaders(request, operation);
       try {
-        if (path === "/sign-out" || path === "/delete-account") {
-          const schema =
-            path === "/delete-account" ? expectedAccountIdSchema : expectedAccountSchema;
-          const expected = schema.safeParse(request.headers["x-neurochess-expected-account"]);
+        if (operation.expectedAccount) {
+          const expected = operation.expectedAccount.safeParse(
+            request.headers["x-neurochess-expected-account"],
+          );
           if (!expected.success) return await fail(request, reply, 400);
           if (expected.data !== undefined) {
             const account = await options.auth.resolve(headers);
             if (expected.data !== account?.userId) return await fail(request, reply, 401);
           }
         }
-        const body = request.method === "POST" ? bodySchema.parse(request.body) : undefined;
-        const libraryBody =
-          path === "/sign-in/social"
-            ? {
-                ...body,
-                disableRedirect: true,
-                callbackURL: `${options.webOrigin}/?auth=signed-in`,
-                newUserCallbackURL: `${options.webOrigin}/?auth=signed-in`,
-                errorCallbackURL: `${options.webOrigin}/?auth=oauth-error`,
-              }
-            : path === "/sign-up/email"
-              ? { ...body, name: "" }
-              : body;
+        const libraryBody = provider
+          ? {
+              provider,
+              disableRedirect: true,
+              callbackURL: `${options.webOrigin}/?auth=signed-in`,
+              newUserCallbackURL: `${options.webOrigin}/?auth=signed-in`,
+              errorCallbackURL: `${options.webOrigin}/?auth=oauth-error`,
+            }
+          : body;
         const logger = request.log;
         const response = await options.auth.handle(
-          new Request(`${options.auth.baseURL}${request.url}`, {
-            method: request.method,
-            headers,
-            ...(body ? { body: JSON.stringify(libraryBody) } : {}),
-          }),
+          {
+            action: action ?? { kind: "plain" },
+            request: new Request(`${options.auth.baseURL}${request.url}`, {
+              method: operation.method,
+              headers,
+              ...(libraryBody ? { body: JSON.stringify(libraryBody) } : {}),
+            }),
+          },
           () =>
             logger.warn(
               { event: "auth_email_delivery_failed" },
@@ -236,7 +147,7 @@ export async function registerAuthRoutes(
         const retryAfter =
           response.headers.get("retry-after") ?? response.headers.get("x-retry-after");
         if (retryAfter && /^\d+$/.test(retryAfter)) reply.header("retry-after", retryAfter);
-        if (isCallback) {
+        if (operation.response === "callback") {
           const location = response.headers.get("location");
           if (response.status >= 300 && response.status < 400 && location) {
             if (location === `${options.webOrigin}/?auth=signed-in`) {
@@ -258,12 +169,11 @@ export async function registerAuthRoutes(
           return await fail(request, reply, response.status, code);
         }
         const payload: unknown = await response.json();
-        let projected: unknown;
-        if (path === "/sign-in/social") {
-          const result = authOAuthSignInResponseSchema.strip().parse(payload);
-          const provider = authOAuthSignInRequestSchema.parse(request.body).provider;
+        if (operation === authOperations.social) {
+          const result = authOperations.social.response.parse(payload);
           const url = new URL(result.url);
           if (
+            !provider ||
             `${url.origin}${url.pathname}` !== oauthAuthorizationEndpoints[provider] ||
             url.username ||
             url.password ||
@@ -271,29 +181,14 @@ export async function registerAuthRoutes(
           ) {
             throw new Error("Invalid OAuth authorization destination");
           }
-          projected = result;
-        } else if (path === "/get-session") projected = librarySessionSchema.parse(payload);
-        else if (path === "/sign-out" || path === "/delete-account") {
-          projected = authSignOutResponseSchema.parse(payload);
-        } else if (path === "/sign-in/email") {
-          signInResponseSchema.parse(payload);
-          projected = { success: true };
-        } else {
-          if (path === "/sign-up/email") registrationResponseSchema.parse(payload);
-          else statusResponseSchema.parse(payload);
-          if (path === "/verify-email") {
-            return await reply
-              .code(303)
-              .header("location", `${options.webOrigin}/?auth=email-verified`)
-              .send();
-          }
-          projected =
-            path === "/reset-password"
-              ? { success: true }
-              : authAcceptedResponseSchema.parse({
-                  status: "accepted",
-                  message: authEmailAcceptedMessage,
-                });
+          return await reply.code(response.status).send(result);
+        }
+        const projected = operation.response.parse(payload);
+        if (operation === authOperations.verify) {
+          return await reply
+            .code(303)
+            .header("location", `${options.webOrigin}/?auth=email-verified`)
+            .send();
         }
         return await reply.code(response.status).send(projected);
       } catch {

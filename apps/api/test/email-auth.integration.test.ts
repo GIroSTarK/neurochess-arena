@@ -499,15 +499,18 @@ describe("verified email/password lifecycle", () => {
     const auth = createAccountAuth(database, environment, mailbox);
     try {
       const response = await auth.handle(
-        new Request(`${environment.BETTER_AUTH_URL}/api/auth/request-password-reset`, {
-          method: "POST",
-          headers: {
-            origin: environment.WEB_ORIGIN,
-            "content-type": "application/json",
-            "x-neurochess-client-ip": ip,
-          },
-          body: JSON.stringify({ email }),
-        }),
+        {
+          action: { kind: "email", email },
+          request: new Request(`${environment.BETTER_AUTH_URL}/api/auth/request-password-reset`, {
+            method: "POST",
+            headers: {
+              origin: environment.WEB_ORIGIN,
+              "content-type": "application/json",
+              "x-neurochess-client-ip": ip,
+            },
+            body: JSON.stringify({ email }),
+          }),
+        },
         () => {
           throw new Error("telemetry-secret-canary");
         },

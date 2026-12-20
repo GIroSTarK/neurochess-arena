@@ -6,6 +6,7 @@ import type { ApiEnvironment } from "../env.js";
 import { AUTH_BASE_PATH, AUTH_COOKIE_PREFIX, AUTH_IP_HEADER } from "./constants.js";
 import { authEmail, type AuthEmailSender } from "./email.js";
 import { discardedOAuthTokens, oauthPolicy, oauthProviders } from "./oauth.js";
+import { authRateLimits } from "./operations.js";
 import { accountBoundVerification } from "./verification.js";
 
 export type AuthEnvironment = Pick<
@@ -108,17 +109,7 @@ export function authOptions(environment: AuthEnvironment, sender?: AuthEmailSend
       window: 60,
       max: 100,
       storage: "database",
-      customRules: {
-        "/get-session": { window: 1, max: 60 },
-        "/sign-up/email": { window: 60, max: 3 },
-        "/sign-in/email": { window: 60, max: 10 },
-        "/delete-account": { window: 60, max: 3 },
-        "/send-verification-email": { window: 60, max: 3 },
-        "/request-password-reset": { window: 60, max: 3 },
-        "/reset-password": { window: 60, max: 10 },
-        "/sign-in/social": { window: 60, max: 10 },
-        "/callback/*": { window: 60, max: 30 },
-      },
+      customRules: authRateLimits,
     },
     advanced: {
       useSecureCookies: true,

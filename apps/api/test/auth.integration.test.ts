@@ -325,8 +325,9 @@ describe("PostgreSQL Better Auth foundation", () => {
       }
     }
     expect(await database.db.$count(authUsers, eq(authUsers.id, account.user.id))).toBe(1);
-    const disabledSignUp = await auth.handle(
-      new Request(`${environment.BETTER_AUTH_URL}/api/auth/sign-up/email`, {
+    const disabledSignUp = await auth.handle({
+      action: { kind: "plain" },
+      request: new Request(`${environment.BETTER_AUTH_URL}/api/auth/sign-up/email`, {
         method: "POST",
         headers: {
           origin: environment.WEB_ORIGIN,
@@ -339,7 +340,7 @@ describe("PostgreSQL Better Auth foundation", () => {
           password: "fixture-password-only",
         }),
       }),
-    );
+    });
     expect(disabledSignUp.status).toBeGreaterThanOrEqual(400);
     const options = authOptions(environment);
     expect(options.account.accountLinking).toEqual({
@@ -366,8 +367,9 @@ describe("PostgreSQL Better Auth foundation", () => {
       expect(response.statusCode).toBe(403);
       expect(response.headers["access-control-allow-origin"]).toBeUndefined();
     }
-    const untrusted = await auth.handle(
-      new Request(`${environment.BETTER_AUTH_URL}/api/auth/sign-out`, {
+    const untrusted = await auth.handle({
+      action: { kind: "signOut" },
+      request: new Request(`${environment.BETTER_AUTH_URL}/api/auth/sign-out`, {
         method: "POST",
         headers: {
           origin: "https://attacker.example",
@@ -377,7 +379,7 @@ describe("PostgreSQL Better Auth foundation", () => {
         },
         body: "{}",
       }),
-    );
+    });
     expect(untrusted.status).toBe(403);
     expect(await auth.resolve(new Headers({ cookie: account.cookie }))).toEqual({
       kind: "account",

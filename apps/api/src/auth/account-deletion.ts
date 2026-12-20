@@ -1,18 +1,19 @@
-import { authDeleteAccountRequestSchema } from "@neurochess/contracts";
 import { AccountDeletionSessionError, type AuthAccountActions } from "@neurochess/database";
 import type { BetterAuthPlugin } from "better-auth";
 import { APIError, createAuthEndpoint, sensitiveSessionMiddleware } from "better-auth/api";
 import { deleteSessionCookie } from "better-auth/cookies";
+
+import { authOperations } from "./operations.js";
 
 export function accountDeletion(actions?: AuthAccountActions): BetterAuthPlugin {
   return {
     id: "arena-account-deletion",
     endpoints: {
       deleteAccount: createAuthEndpoint(
-        "/delete-account",
+        authOperations.deleteAccount.path,
         {
-          method: "POST",
-          body: authDeleteAccountRequestSchema,
+          method: authOperations.deleteAccount.method,
+          body: authOperations.deleteAccount.body,
           use: [sensitiveSessionMiddleware],
         },
         async (context) => {

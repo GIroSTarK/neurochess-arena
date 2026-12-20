@@ -3,6 +3,9 @@ import { APIError, createAuthMiddleware } from "better-auth/api";
 import { verifyJWT } from "better-auth/crypto";
 import { z } from "zod";
 
+import { accountIdByEmail } from "./lookups.js";
+import { authOperations } from "./operations.js";
+
 const verificationIdentitySchema = z.object({ email: z.email(), accountId: z.uuid() });
 
 export async function verificationIdentity(token: string, secret: string) {
@@ -16,13 +19,14 @@ export function accountBoundVerification(): BetterAuthPlugin {
     hooks: {
       before: [
         {
-          matcher: (context) => context.path === "/verify-email",
+          matcher: (context) => context.path === authOperations.verify.path,
           handler: createAuthMiddleware(async (context) => {
-            const token = z.string().parse(context.query?.token);
+            const { token } = authOperations.verify.query.parse(context.query);
             const identity = await verificationIdentity(token, context.context.secret);
-            const found =
-              identity && (await context.context.internalAdapter.findUserByEmail(identity.email));
-            if (!identity || found?.user.id !== identity.accountId) {
+            if (
+              !identity ||
+              (await accountIdByEmail(context.context, identity.email)) !== identity.accountId
+            ) {
               throw new APIError("UNAUTHORIZED", { code: "INVALID_TOKEN" });
             }
           }),
