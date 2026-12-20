@@ -318,6 +318,22 @@ describe("documentation drift checks", () => {
     ]);
   });
 
+  it("requires a server example alongside the room subscription", () => {
+    const root = repository({
+      "apps/api/src/realtime/routes.ts": 'app.get("/rooms/realtime", upgrade);',
+      "docs/reference/http-api.md": [
+        "### Private room WebSocket protocol",
+        "`GET /rooms/realtime`",
+        "```json",
+        '{"protocol":1,"type":"subscribe","gameId":"22222222-2222-4222-8222-222222222222","expectedIdentity":"guest"}',
+        "```",
+      ].join("\n"),
+    });
+    expect(checkDocumentation(root).errors).toEqual([
+      "docs/reference/http-api.md: missing room server message example",
+    ]);
+  });
+
   it("reports missing local files with the referring file and line", () => {
     const root = repository({ "README.md": "# Project\n\n[Missing](docs/missing.md)\n" });
 

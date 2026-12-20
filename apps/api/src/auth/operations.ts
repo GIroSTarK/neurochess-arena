@@ -15,6 +15,7 @@ import {
   authSessionResponseSchema,
   authSignInRequestSchema,
   authSignOutResponseSchema,
+  authSuccessResponseSchema,
   authVerificationQuerySchema,
   expectedAccountIdSchema,
   expectedAccountSchema,
@@ -36,8 +37,9 @@ interface AuthInput {
   provider?: AuthOAuthProvider;
 }
 
-export interface AuthOperation {
-  method: "GET" | "POST";
+export type AuthOperation = (
+  { method: "GET"; query: z.ZodType } | { method: "POST"; body: z.ZodType }
+) & {
   path: string;
   feature?: "email" | "oauth";
   cookies?: true;
@@ -45,7 +47,7 @@ export interface AuthOperation {
   rateLimit?: { window: number; max: number };
   input: z.ZodType<AuthInput>;
   response: z.ZodType | "callback";
-}
+};
 
 const sessionResponse = z
   .object({
@@ -64,9 +66,9 @@ const sessionResponse = z
   .pipe(authSessionResponseSchema);
 const statusResponse = z.object({ status: z.literal(true) });
 const userSchema = z.object({ id: z.uuid() });
-const accepted = () =>
-  authAcceptedResponseSchema.parse({ status: "accepted", message: authEmailAcceptedMessage });
-const success = () => ({ success: true });
+const accepted = () => ({ status: "accepted" as const, message: authEmailAcceptedMessage });
+const success = () => ({ success: true as const });
+const acceptedStatus = statusResponse.transform(accepted).pipe(authAcceptedResponseSchema);
 
 function post<T extends object>(
   body: z.ZodType<T>,
@@ -122,21 +124,27 @@ export const authOperations = {
     ...post(authRegistrationRequestSchema, (body) => ({ body: { ...body, name: "" } })),
     feature: "email",
     rateLimit: { window: 60, max: 3 },
-    response: z.object({ token: z.null(), user: userSchema }).transform(accepted),
+    response: z
+      .object({ token: z.null(), user: userSchema })
+      .transform(accepted)
+      .pipe(authAcceptedResponseSchema),
   },
   signIn: {
     path: "/sign-in/email",
     ...post(authSignInRequestSchema, lockByEmail),
     feature: "email",
     rateLimit: { window: 60, max: 10 },
-    response: z.object({ token: z.string().min(1), user: userSchema }).transform(success),
+    response: z
+      .object({ token: z.string().min(1), user: userSchema })
+      .transform(success)
+      .pipe(authSuccessResponseSchema),
   },
   resend: {
     path: "/send-verification-email",
     ...post(authEmailRequestSchema),
     feature: "email",
     rateLimit: { window: 60, max: 3 },
-    response: statusResponse.transform(accepted),
+    response: acceptedStatus,
   },
   verify: {
     path: "/verify-email",
@@ -149,7 +157,7 @@ export const authOperations = {
     ...post(authEmailRequestSchema, lockByEmail),
     feature: "email",
     rateLimit: { window: 60, max: 3 },
-    response: statusResponse.transform(accepted),
+    response: acceptedStatus,
   },
   reset: {
     path: "/reset-password",
@@ -159,7 +167,7 @@ export const authOperations = {
     })),
     feature: "email",
     rateLimit: { window: 60, max: 10 },
-    response: statusResponse.transform(success),
+    response: statusResponse.transform(success).pipe(authSuccessResponseSchema),
   },
   social: {
     path: "/sign-in/social",

@@ -12,6 +12,7 @@
   },
   "include": [
     "scripts/check-docs.ts",
+    "scripts/openapi/**/*.ts",
     "scripts/monitoring/**/*.ts",
     "scripts/recovery/**/*.ts",
     "vitest.recovery.config.ts",

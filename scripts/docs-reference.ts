@@ -76,6 +76,7 @@ export function apiReferenceErrors(root: string, prose: string[], markdown: stri
   const lines = markdown.split(/\r?\n/);
   const section = prose.indexOf("### Private room WebSocket protocol");
   let hasSubscription = false;
+  let hasServerMessage = false;
   for (let i = section + 1; section >= 0 && i < lines.length && !prose[i]?.startsWith("#"); i++) {
     if (lines[i]?.trim() !== "```json") continue;
     const start = i;
@@ -91,6 +92,7 @@ export function apiReferenceErrors(root: string, prose: string[], markdown: stri
           continue;
         }
       } else if (i < lines.length && roomServerMessageSchema.safeParse(body).success) {
+        hasServerMessage = true;
         continue;
       }
     } catch {
@@ -98,8 +100,9 @@ export function apiReferenceErrors(root: string, prose: string[], markdown: stri
     }
     errors.push(`${apiReference}:${start + 1}: invalid room ${kind} example`);
   }
-  if (!hasSubscription && routes.has("GET /rooms/realtime")) {
-    errors.push(`${apiReference}: missing room subscription example`);
+  if (routes.has("GET /rooms/realtime")) {
+    if (!hasSubscription) errors.push(`${apiReference}: missing room subscription example`);
+    if (!hasServerMessage) errors.push(`${apiReference}: missing room server message example`);
   }
   return errors;
 }

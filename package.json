@@ -27,6 +27,8 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "docs:check": "node --conditions=development --import tsx scripts/check-docs.ts",
+    "api:spec": "node --conditions=development --import tsx scripts/openapi/generate.ts",
+    "api:spec:check": "npm run api:spec -- --check",
     "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc -b --pretty false",
     "test": "npm run test:unit && npm run test:integration:all && npm run test:architecture",
@@ -41,7 +43,7 @@
     "test:integration": "vitest run --config vitest.integration.config.ts",
     "test:integration:all": "node --conditions=development --import tsx test/run-integration.ts",
     "test:architecture": "depcruise --config dependency-cruiser.config.mjs apps packages scripts && node scripts/check-architecture-fixture.mjs",
-    "verify:static": "npm run format:check && npm run docs:check && npm run lint && npm run typecheck && npm run test:discovery",
+    "verify:static": "npm run format:check && npm run docs:check && npm run api:spec:check && npm run lint && npm run typecheck && npm run test:discovery",
     "verify": "npm run verify:static && npm test && npm run build",
     "smoke": "node scripts/smoke.mjs",
     "build:deployment:test": "docker build -f deploy/Dockerfile --target api --build-arg VITE_API_BASE_URL=https://localhost:8444 -t neurochess-api:p5-10 . && docker build -f deploy/Dockerfile --target web --build-arg VITE_API_BASE_URL=https://localhost:8444 -t neurochess-web:p5-10 .",
@@ -58,6 +60,7 @@
     "db:studio": "npm run db:studio --workspace @neurochess/database"
   },
   "devDependencies": {
+    "@apidevtools/swagger-parser": "13.1.0",
     "@axe-core/playwright": "4.14.1",
     "@eslint/js": "10.0.1",
     "@neurochess/tsc": "npm:typescript@7.0.2",
@@ -71,6 +74,7 @@
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.1",
+    "ajv": "8.20.0",
     "auth": "1.7.30",
     "concurrently": "10.1.0",
     "dependency-cruiser": "18.9.1",

@@ -45,6 +45,6 @@ Use relative Markdown links to repository files and heading anchors. When moving
 - Concrete test filenames and paths in current guides. Paths in prose and commands start at the repository root, including `./` paths. Paths starting with `../` and relative Markdown links resolve from the document's directory.
 - Windows Playwright image and server versions against `package-lock.json`, and the current Stockfish package and profile against the engine manifest.
 - Inline `GET`, `POST`, `PUT`, `PATCH` and `DELETE` method/path pairs in the API reference against literal and table-driven declarations in feature `routes.ts` files and the auth allowlist. The checker also validates references to probes and monitoring routes when present. Review the extractor when registration patterns change.
-- The required WebSocket subscription and any server message examples against shared schemas, plus named AI requests and the consistency of UUIDs and revisions across alternative walkthrough branches.
+- WebSocket examples against shared schemas, requiring both a subscription and a server message, plus named AI requests and the consistency of UUIDs and revisions across alternative walkthrough branches.
 
 These static checks do not contact external services or execute the documented game sequence. Review link destinations and behavior against the implementation and tests.

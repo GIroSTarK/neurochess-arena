@@ -120,8 +120,10 @@ Start sign-in at `/auth/sign-in`. See the [OAuth API](reference/http-api.md#goog
 | `npm run format`                | Rewrite files using Prettier                                                                                |
 | `npm run format:check`          | Verify Prettier formatting                                                                                  |
 | `npm run docs:check`            | Run [documentation checks](README.md#maintaining-the-documentation)                                         |
-| `npm run verify:static`         | Check formatting, documentation, lint and types                                                             |
-| `npm run verify`                | Run formatting, documentation, lint, types, tests, and build                                                |
+| `npm run api:spec`              | Generate and validate the [private OpenAPI document](reference/http-api.md#private-openapi-document)        |
+| `npm run api:spec:check`        | Regenerate OpenAPI and check the [reviewed digest](reference/testing.md#openapi-verification)               |
+| `npm run verify:static`         | Check formatting, documentation, OpenAPI, lint, types and test discovery                                    |
+| `npm run verify`                | Run static checks, tests and build                                                                          |
 | `npm run smoke`                 | Start and probe both built services                                                                         |
 | `npm run build:deployment:test` | Build API/Caddy images for the isolated production rehearsal                                                |
 | `npm run test:deployment`       | Rehearse actual production containers and all browser engines                                               |
@@ -179,7 +181,7 @@ npm test
 npm run build
 ```
 
-`npm run verify` also checks formatting and documentation. Add or update behavior tests at the affected boundary. Follow the [integration setup](reference/testing.md#postgresql-integration-tests) for disposable PostgreSQL and the [fresh-install procedure](reference/testing.md#fresh-install-and-migration-acceptance) for clean checkout, migration, browser and smoke checks. The [testing reference](reference/testing.md) covers unit environments, CI and release evidence.
+`npm run verify` also checks formatting, documentation, OpenAPI and test discovery. Add or update behavior tests at the affected boundary. Follow the [integration setup](reference/testing.md#postgresql-integration-tests) for disposable PostgreSQL and the [fresh-install procedure](reference/testing.md#fresh-install-and-migration-acceptance) for clean checkout, migration, browser and smoke checks. The [testing reference](reference/testing.md) covers unit environments, CI and release evidence.
 
 ## Migrations
 

@@ -76,6 +76,15 @@ jobs:
       - name: Verify workspace (integration runs in its own matrix)
         run: npm run verify:static && npm run test:unit && npm run test:architecture && npm run build
 
+      - name: Keep the validated client specification private
+        if: github.event.repository.private
+        uses: actions/upload-artifact@v7
+        with:
+          name: client-openapi
+          path: dist/openapi.json
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Smoke-test built services
         run: npm run smoke
 

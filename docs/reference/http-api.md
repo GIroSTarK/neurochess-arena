@@ -23,6 +23,12 @@ Treat a change as breaking if a supported request stops working or an existing r
 2. For an incompatible change, offer a parallel explicit HTTP version or opt-in projection and a separately negotiated room protocol where needed. Release a client that can reconnect and can fall back safely during rollback. Never probe support by repeating a write or paid inference.
 3. Keep both formats for at least the following web release and its rollback window. Retire the older one only after old tabs have a tested refresh path, pending commands can be reconciled, and rollback no longer requires it. Otherwise extend the overlap. Roll back the web first and retain API support for tabs already running the newer client.
 
+## Private OpenAPI document
+
+Run `npm run api:spec` to generate and validate `dist/openapi.json` locally. The OpenAPI 3.1 document covers production client HTTP operations with all configurable auth features enabled. The [auth allowlist](../../apps/api/src/auth/operations.ts) expands the Fastify wildcard into individual operations, including each OAuth callback. Probes, internal monitoring, development Sandbox and the [room WebSocket protocol](#private-room-websocket-protocol) are excluded. The API serves no Swagger UI or specification endpoint.
+
+Use the shared Zod validators for cross-field checks such as callback parameter exclusivity and game-state invariants. The document describes wire shapes. The [compatibility policy](#compatibility-and-rollout) and endpoint-specific recovery rules still apply. See [contract verification](testing.md#openapi-verification) when changing an operation.
+
 ## Common HTTP conventions
 
 Browser clients use `credentials: "include"`, validated JSON and page-memory request state. Mutating POSTs require `Content-Type: application/json` and an `Origin` exactly matching `WEB_ORIGIN`, including command-line clients. Use HTTPS for live credentials. The [local development exception](../development.md#environment-contract) permits HTTP on `localhost` with fixtures. Private responses are `Cache-Control: no-store`; callers must not persist credentials, session tokens or private game state in browser storage. Each endpoint's strict shared schema defines allowed fields; reject unknown fields rather than forwarding them.
@@ -325,7 +331,18 @@ The expectation only rejects identity mismatches. Cookie authority, account prec
 
 The single API process installs the subscription before reading its baseline, buffers a pending invalidation during reads, and publishes notifications only after command/deletion commits. Every 15 seconds, each connection checks its exact session and room access together with the revision, lifecycle, invitation availability, viewer and current player labels in one fresh SQL statement. An unchanged view skips move replay. New subscriptions and changed views require a full restoration and a fresh access check before delivery.
 
-Periodic reconciliation sends a changed view as a `snapshot` followed by `{ protocol: 1, type: "revision", gameId, version }`. Unchanged views still produce the revision signal. This recovers missed publications and fences idle sessions and access. Fence frames from prior connections, accept full views monotonically and compare the signal with the accepted snapshot version. A mismatch requires a fresh authenticated subscription. No event log or socket state survives restart.
+Periodic reconciliation sends a changed view as a `snapshot` followed by a revision signal. Unchanged views still produce the signal. For example, a server confirming version 3 sends
+
+```json
+{
+  "protocol": 1,
+  "type": "revision",
+  "gameId": "22222222-2222-4222-8222-222222222222",
+  "version": 3
+}
+```
+
+This recovers missed publications and fences idle sessions and access. Fence frames from prior connections, accept full views monotonically and compare the signal with the accepted snapshot version. A mismatch requires a fresh authenticated subscription. No event log or socket state survives restart.
 
 After its first snapshot, a connection receives `{ protocol: 1, type: "presence", gameId, sequence, online: { white, black } }`. Presence counts all synchronized connections for each seat; only the last departing tab marks that player offline. `sequence` increases on each changed presence frame within that connection and starts at one on reconnect; it is independent of the game revision. Vacant/disconnected seats are offline. Presence never pauses, aborts, or forfeits a game, releases its slot, renews a guest, or changes seat ownership. Clients must fence frames from previous connections and synchronize before interaction.
 
