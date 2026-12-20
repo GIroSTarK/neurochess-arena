@@ -1,7 +1,7 @@
+import type { GameCommandApi } from "@neurochess/client";
 import type { GameSnapshot } from "@neurochess/contracts";
 
 import { ApiFailure } from "../api/failures";
-import type { GameCommandApi } from "../api/game-command-api";
 
 import {
   type ArchiveFeedback,

@@ -144,6 +144,54 @@ describe("sandbox transport boundary", () => {
     );
   });
 
+  it("recognizes the proxy rejection only on a valid 400 response", async () => {
+    const payload = { code: "INVALID_REQUEST", message: "private-canary", requestId: "req-1" };
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(jsonResponse(payload, 400))
+      .mockResolvedValueOnce(jsonResponse(payload, 401))
+      .mockResolvedValueOnce(jsonResponse({ ...payload, unknown: true }, 400));
+    const api = createSandboxApi("https://api.example.test", { fetch });
+    const read = () => api.ready(new AbortController().signal);
+    const error: unknown = await read().catch((error: unknown) => error);
+    expect(error).toBeInstanceOf(ApiFailure);
+    expect(error).toMatchObject({
+      kind: "api",
+      status: 400,
+      code: "INVALID_REQUEST",
+      requestId: "req-1",
+    });
+    expect(JSON.stringify(error)).not.toContain("private-canary");
+    await expect(read()).rejects.toMatchObject({ kind: "malformed" });
+    await expect(read()).rejects.toMatchObject({ kind: "malformed" });
+  });
+
+  it.each([
+    [
+      "network",
+      async () => {
+        throw new Error("private-canary");
+      },
+    ],
+    ["malformed", async () => new Response("private-canary")],
+    ["malformed", async () => errorResponse("private-canary", 500)],
+    ["malformed", async () => jsonResponse({ secret: "private-canary" })],
+  ] as const)(
+    "reports a safe %s readiness failure without retrying (case %#)",
+    async (kind, reply) => {
+      const fetch = vi.fn<typeof globalThis.fetch>(reply);
+      const api = createSandboxApi("https://api.example.test", { fetch });
+      const error: unknown = await api
+        .ready(new AbortController().signal)
+        .catch((value: unknown) => value);
+      expect(error).toBeInstanceOf(ApiFailure);
+      expect(error).toMatchObject({ kind });
+      expect(String(error)).not.toContain("private-canary");
+      expect(JSON.stringify(error)).not.toContain("private-canary");
+      expect(fetch).toHaveBeenCalledOnce();
+    },
+  );
+
   it("accepts the not-ready contract for a 503 response", async () => {
     const api = createSandboxApi("http://localhost:3001", {
       fetch: vi.fn().mockResolvedValue(jsonResponse({ status: "not_ready" }, 503)),
@@ -344,42 +392,57 @@ describe("sandbox transport boundary", () => {
     }
   });
 
-  it("aborts on timeout without exposing exceptions", async () => {
-    vi.useFakeTimers();
-    try {
+  it.each([25, undefined])(
+    "aborts on timeout without exposing exceptions (timeoutMs = %s)",
+    async (timeoutMs) => {
+      vi.useFakeTimers();
+      try {
+        const fetch = vi.fn<typeof globalThis.fetch>(
+          (_input, init) =>
+            new Promise<Response>((_resolve, reject) => {
+              init?.signal?.addEventListener("abort", () =>
+                reject(new Error("secret-network-canary")),
+              );
+            }),
+        );
+        const api = createSandboxApi("http://localhost:3001", {
+          fetch,
+          ...(timeoutMs ? { timeoutMs } : {}),
+        });
+        const request = timeoutMs
+          ? api.create(new AbortController().signal)
+          : api.ready(new AbortController().signal);
+        const assertion = expect(request).rejects.toMatchObject({
+          kind: "timeout",
+          message: "timeout",
+        });
+        await vi.advanceTimersByTimeAsync((timeoutMs ?? 10_000) - 1);
+        expect(fetch.mock.calls[0]?.[1]?.signal?.aborted).toBe(false);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(fetch).toHaveBeenCalledOnce();
+        await assertion;
+        expect(vi.getTimerCount()).toBe(0);
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+
+  it.each(["create", "ready"] as const)(
+    "propagates %s cancellation and removes the timeout",
+    async (operation) => {
       const fetch = vi.fn<typeof globalThis.fetch>(
         (_input, init) =>
           new Promise<Response>((_resolve, reject) => {
-            init?.signal?.addEventListener("abort", () =>
-              reject(new Error("secret-network-canary")),
-            );
+            init?.signal?.addEventListener("abort", () => reject(new Error("cancelled")));
           }),
       );
-      const api = createSandboxApi("http://localhost:3001", { fetch, timeoutMs: 25 });
-      const request = api.create(new AbortController().signal);
-      const assertion = expect(request).rejects.toMatchObject({
-        kind: "timeout",
-        message: "timeout",
-      });
-      await vi.advanceTimersByTimeAsync(25);
-      await assertion;
-      expect(vi.getTimerCount()).toBe(0);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it("propagates cancellation and removes the timeout", async () => {
-    const fetch = vi.fn<typeof globalThis.fetch>(
-      (_input, init) =>
-        new Promise<Response>((_resolve, reject) => {
-          init?.signal?.addEventListener("abort", () => reject(new Error("cancelled")));
-        }),
-    );
-    const api = createSandboxApi("http://localhost:3001", { fetch });
-    const abort = new AbortController();
-    const request = api.create(abort.signal);
-    abort.abort();
-    await expect(request).rejects.toMatchObject({ kind: "cancelled" });
-  });
+      const api = createSandboxApi("http://localhost:3001", { fetch });
+      const abort = new AbortController();
+      const request = api[operation](abort.signal);
+      await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce());
+      abort.abort();
+      await expect(request).rejects.toMatchObject({ kind: "cancelled" });
+    },
+  );
 });

@@ -6,8 +6,7 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ApiFailure, RequestRateLimitFailure, RoomFailure } from "../api/failures";
-import type { RoomGameApi } from "../api/room-game-client";
-import type { RoomRealtime } from "../api/room-realtime-client";
+import type { RoomGameApi, RoomRealtime } from "../api/room-game-client";
 import { FOOLS_MATE, GAME_ID, snapshot } from "../test/fixtures";
 import { joinedRoom, waitingRoom } from "../test/rooms";
 

@@ -2,8 +2,8 @@ import type { AiGameConfiguration } from "@neurochess/contracts";
 import { useLayoutEffect, useRef } from "react";
 import { useLocation, useRevalidator } from "react-router";
 
-import { createAiApi } from "../api/ai-client";
-import type { PublicIdentity } from "../api/identity";
+import { createMatchApi } from "../api/ai-client";
+import { clientFor, type PublicIdentity } from "../api/identity";
 import { useAppRoute } from "../routing/route-context";
 import { useGameRouteController } from "../routing/use-game-route-controller";
 
@@ -52,7 +52,7 @@ export function MatchRoute({
   const { controller, stopped, departing, retry } = useGameRouteController(
     "arena",
     (navigation) =>
-      new MatchController(createAiApi(apiBaseUrl, { identity }), undefined, {
+      new MatchController(createMatchApi(clientFor(apiBaseUrl, identity)), undefined, {
         ...navigation,
         setup: (draft) => {
           pending.current = draft && !identity.signal.aborted ? { draft } : null;

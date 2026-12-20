@@ -228,7 +228,7 @@ export default {
     {
       name: "client-production-no-test-helpers",
       severity: "error",
-      from: { path: "(^|/)packages/client/", pathNot: "\\.test\\.ts$" },
+      from: { path: "(^|/)packages/client/", pathNot: "(^|/)packages/client/test/|\\.test\\.ts$" },
       to: { path: `${firstPartyTestModules}|(^|/)node_modules/vitest(/|$)` },
     },
     {
@@ -237,6 +237,13 @@ export default {
       severity: "error",
       from: { path: "(^|/)packages/client/src/(presentation|position|telemetry)\\.ts$" },
       to: { path: "(^|/)packages/client/src/(?!(position|telemetry)\\.ts$)" },
+    },
+    {
+      name: "client-compat-only-sandbox",
+      comment: "Public modes and transport tests use the typed client directly.",
+      severity: "error",
+      from: { pathNot: "(^|/)apps/web/src/api/sandbox-client\\.ts$" },
+      to: { path: "(^|/)packages/client/src/compat\\.ts$" },
     },
     {
       name: "client-public-entrypoints-only",

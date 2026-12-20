@@ -33,16 +33,10 @@ export function createAnalysisApi(
     signal: identity.signal,
     headers: {
       "x-neurochess-identity": "account",
-      ...(identity.expectedAccount
-        ? { "x-neurochess-expected-account": identity.expectedAccount }
-        : {}),
+      "x-neurochess-expected-account": identity.expectedAccount,
     },
     checkAccess() {
-      if (
-        identity.intent !== "account" ||
-        !identity.expectedAccount ||
-        identity.expectedAccount === "guest"
-      ) {
+      if (identity.intent !== "account") {
         throw new ApiFailure("local", "UNAUTHORIZED");
       }
     },
@@ -72,7 +66,7 @@ export function createAnalysisApi(
       );
       if (
         cursor !== undefined &&
-        (!query.cursor || !cursor.startsWith(id + "_" + (identity.expectedAccount ?? "") + "_"))
+        (!query.cursor || !cursor.startsWith(id + "_" + identity.expectedAccount + "_"))
       ) {
         throw malformed();
       }
@@ -94,7 +88,7 @@ export function createAnalysisApi(
       if (
         result.nextCursor &&
         (result.samples.length === 0 ||
-          result.nextCursor !== `${id}_${identity.expectedAccount ?? ""}_${previous}`)
+          result.nextCursor !== `${id}_${identity.expectedAccount}_${previous}`)
       ) {
         throw malformed();
       }
@@ -127,5 +121,3 @@ export function createAnalysisApi(
     },
   };
 }
-
-export type AnalysisApi = ReturnType<typeof createAnalysisApi>;

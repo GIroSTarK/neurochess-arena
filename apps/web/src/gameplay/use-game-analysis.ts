@@ -1,7 +1,6 @@
 import { useLayoutEffect, useMemo, useSyncExternalStore } from "react";
 
-import { createAnalysisApi } from "../api/analysis-client";
-import type { PublicIdentity } from "../api/identity";
+import { clientFor, type PublicIdentity } from "../api/identity";
 
 import { AnalysisBinding, type AnalysisPosition, type AnalysisSource } from "./analysis-binding";
 
@@ -15,7 +14,7 @@ export function useGameAnalysis<State>(
   const binding = useMemo(
     () =>
       new AnalysisBinding(source, select, {
-        api: identity?.intent === "account" ? createAnalysisApi(baseUrl, identity) : undefined,
+        api: identity?.intent === "account" ? clientFor(baseUrl, identity).analysis : undefined,
         signal: identity?.signal,
         authorize,
       }),

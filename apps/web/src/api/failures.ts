@@ -4,6 +4,5 @@ export {
   IdentityVerificationFailure,
   RequestFailure,
   RequestRateLimitFailure,
-  type ResponseMetadata,
   RoomFailure,
-} from "@neurochess/client/compat";
+} from "@neurochess/client";

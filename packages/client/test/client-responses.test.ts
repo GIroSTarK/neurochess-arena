@@ -6,17 +6,16 @@ import {
   pausedGame,
   quotaFailure,
   quotaTelemetry,
-} from "../../../../test/api-responses";
-import { jsonResponse } from "../test/fixtures";
+} from "../../../test/api-responses.js";
+import { jsonResponse } from "../../../test/http-fixtures.js";
 
-import { createAiApi } from "./ai-client";
+import { testClient } from "./fixtures.js";
 
-const origin = "https://api.example.test";
 const gameId = initialGame.gameId;
 const controllerId = "55555555-5555-4555-8555-555555555555";
 const signal = new AbortController().signal;
 
-describe("current API responses in the browser", () => {
+describe("current API responses in the typed client", () => {
   it("requests precise timing and rejects impossible or unexpected measurements", async () => {
     const turn = quotaTelemetry.turns[0]!;
     const read = (timing: unknown) => {
@@ -24,14 +23,14 @@ describe("current API responses in the browser", () => {
         ...quotaTelemetry,
         turns: [{ ...turn, attempts: [{ ...turn.attempts[0], timing }] }],
       };
-      return createAiApi(origin, {
+      return testClient({
         fetch: async (_, init) =>
           new Headers(init?.headers)
             .get("accept")
             ?.includes("application/vnd.neurochess.invocations.v2+json")
             ? Response.json(payload)
             : Response.json(quotaTelemetry),
-      }).invocations(gameId, signal);
+      }).games.invocations(gameId, signal);
     };
     const timing = { catalogMs: 3, inferenceMs: 0, turnElapsedMs: 12 };
     expect((await read(timing)).turns[0]?.attempts[0]).toMatchObject({ timing });
@@ -47,12 +46,12 @@ describe("current API responses in the browser", () => {
 
   it("validates pause metadata separately from the v1 JSON shape", async () => {
     const read = (reason: string) =>
-      createAiApi(origin, {
+      testClient({
         fetch: async () =>
           Response.json(quotaTelemetry, {
             headers: { "X-Neurochess-Pause-Reason": reason },
           }),
-      }).invocations(gameId, signal);
+      }).games.invocations(gameId, signal);
     await expect(read("invalid_parameters")).resolves.toEqual({
       ...quotaTelemetry,
       pauseReason: "invalid_parameters",
@@ -61,7 +60,7 @@ describe("current API responses in the browser", () => {
   });
   it("separates transport failure, application throttling and provider quota without retrying", async () => {
     const discover = async (fetch: typeof globalThis.fetch) =>
-      createAiApi(origin, { fetch }).discover({ provider: "openai", apiKey: "fixture" }, signal);
+      testClient({ fetch }).providers.discover({ provider: "openai", apiKey: "fixture" }, signal);
     const transport = vi.fn<typeof fetch>().mockRejectedValue(new TypeError("offline"));
     await expect(discover(transport)).rejects.toMatchObject({ kind: "network" });
     expect(transport).toHaveBeenCalledOnce();
@@ -90,15 +89,17 @@ describe("current API responses in the browser", () => {
       .fn<typeof globalThis.fetch>()
       .mockResolvedValueOnce(jsonResponse(pausedGame))
       .mockResolvedValueOnce(jsonResponse(quotaTelemetry));
-    const api = createAiApi(origin, { fetch });
+    const api = testClient({ fetch });
     const command = {
       gameId,
       commandId: quotaTelemetry.turns[0]!.attempts[0]!.commandId,
       controllerId,
       expectedVersion: 0,
     };
-    await expect(api.turn(command, { apiKey: "fixture" }, signal)).resolves.toEqual(pausedGame);
-    await expect(api.invocations(gameId, signal)).resolves.toEqual(quotaTelemetry);
+    await expect(api.games.turn(command, { apiKey: "fixture" }, signal)).resolves.toEqual(
+      pausedGame,
+    );
+    await expect(api.games.invocations(gameId, signal)).resolves.toEqual(quotaTelemetry);
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 
@@ -147,9 +148,9 @@ describe("current API responses in the browser", () => {
       const fetch = vi
         .fn<typeof globalThis.fetch>()
         .mockResolvedValue(jsonResponse(example, status));
-      const api = createAiApi(origin, { fetch });
+      const api = testClient({ fetch });
       await expect(
-        api.turn(
+        api.games.turn(
           {
             gameId,
             controllerId,
@@ -165,8 +166,8 @@ describe("current API responses in the browser", () => {
   );
 
   it("rejects even a valid conflict body on a read that cannot return a snapshot conflict", async () => {
-    const api = createAiApi(origin, { fetch: async () => jsonResponse(failures.conflict, 409) });
-    await expect(api.details(gameId, signal)).rejects.toMatchObject({
+    const api = testClient({ fetch: async () => jsonResponse(failures.conflict, 409) });
+    await expect(api.games.getDetails(gameId, signal)).rejects.toMatchObject({
       kind: "malformed",
       currentSnapshot: undefined,
     });

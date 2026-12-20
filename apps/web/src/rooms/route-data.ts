@@ -1,10 +1,11 @@
+import { createClient, RoomFailure } from "@neurochess/client";
 import { chessColorSchema, type RoomView } from "@neurochess/contracts";
 import { replace } from "react-router";
 import { z } from "zod";
 
 import { ApiFailure, RequestRateLimitFailure } from "../api/failures";
+import { clientFor } from "../api/identity";
 import { discoverUnfinishedGame } from "../api/public-game-client";
-import { createRoomApi, RoomFailure } from "../api/room-client";
 import type { AppRouteContext } from "../routing/route-context";
 import {
   protectedLoader,
@@ -81,6 +82,11 @@ export function roomRouteData(
   }: Pick<AppRouteContext, "apiBaseUrl" | "runtime" | "navigation">,
   bootstrap?: RoomInvitationEntry,
 ) {
+  // Public invitation resolution is also available before sign-in or onboarding.
+  const resolveInvitation = (invitation: string, signal: AbortSignal) =>
+    createClient({ origin: apiBaseUrl, expectedIdentity: "guest", signal }).rooms.resolve(
+      invitation,
+    );
   const memory = new RoomEntryMemory(bootstrap?.read() ?? null);
   bootstrap?.retire();
   let generation: number | null = null;
@@ -162,7 +168,7 @@ export function roomRouteData(
         if (kind === "join") {
           const invitation = parseInvitation(input, window.location.origin);
           if (invitation) {
-            const response = await createRoomApi(apiBaseUrl).resolve(invitation, signal);
+            const response = await resolveInvitation(invitation, signal);
             if (!cancelled() && memory.getSnapshot().input === input) {
               const { issue } = memory.getSnapshot();
               memory.update({
@@ -172,7 +178,11 @@ export function roomRouteData(
             }
           }
         } else if (identity) {
-          const existing = await discoverUnfinishedGame(apiBaseUrl, identity, signal);
+          const existing = await discoverUnfinishedGame(
+            clientFor(apiBaseUrl, identity),
+            identity.intent,
+            signal,
+          );
           return cancelled() ? cancelledResult() : result(existing?.snapshot.gameId ?? null);
         }
         return cancelled() ? cancelledResult() : result();
@@ -222,7 +232,7 @@ export function roomRouteData(
           memory.update({ issue: "invalid", resolution: null });
           return null;
         }
-        const response = await createRoomApi(apiBaseUrl).resolve(invitation, signal);
+        const response = await resolveInvitation(invitation, signal);
         if (!cancelled()) memory.update({ resolution: response.status, issue: null });
         return null;
       }
@@ -234,11 +244,11 @@ export function roomRouteData(
         memory.update({ issue: "access" });
         return null;
       }
-      const api = createRoomApi(apiBaseUrl, { identity });
+      const { auth, rooms } = clientFor(apiBaseUrl, identity);
       if (input.intent === "create" || input.intent === "retry-create") {
         if (input.intent === "create") {
           if (pending) return null;
-          const operation = await api.operation(signal);
+          const operation = await rooms.operation(signal);
           if (cancelled()) return null;
           pending = {
             kind: "create",
@@ -251,7 +261,7 @@ export function roomRouteData(
           return null;
         }
         memory.update({ pending: "create", issue: null });
-        const issued = await api.create(
+        const issued = await rooms.create(
           { operationId: pending.operationId, ownerColor: pending.ownerColor },
           signal,
         );
@@ -282,11 +292,11 @@ export function roomRouteData(
       memory.update({ pending: "join", issue: null });
       const command = pending;
       if (!command.bootstrapped) {
-        await api.bootstrap(signal);
+        await auth.bootstrapGuest(signal);
         if (cancelled()) return null;
         command.bootstrapped = true;
       }
-      const room = await api.join(
+      const room = await rooms.join(
         { invitation: command.invitation, commandId: command.commandId },
         signal,
       );

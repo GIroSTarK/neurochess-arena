@@ -1,9 +1,6 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import { GAME_ID, OTHER_GAME_ID } from "../test/fixtures";
-import { joinedRoom, roomSession } from "../test/rooms";
-
-import { createRoomRealtime } from "./room-realtime-client";
+import { ACCOUNT, GAME_ID, joined, OTHER_GAME_ID, testClient } from "./fixtures.js";
 
 class Socket extends EventTarget {
   send = vi.fn();
@@ -16,20 +13,19 @@ class Socket extends EventTarget {
     );
   }
 }
-afterEach(() => vi.unstubAllGlobals());
+
 async function harness() {
   const socket = new Socket();
-  const factory = vi.fn(() => socket as unknown as WebSocket);
+  const factory = vi.fn(() => socket);
   const abort = new AbortController();
   const lost = vi.fn();
-  const identity = {
-    intent: "account" as const,
-    expectedAccount: roomSession.user.id,
+  const client = testClient({
+    origin: "https://api.example.com",
+    expectedIdentity: ACCOUNT,
     signal: abort.signal,
-    verify: async () => undefined,
-    lost,
-  };
-  const client = createRoomRealtime("https://api.example.com", identity, factory);
+    onAccessLost: lost,
+    createSocket: factory,
+  }).rooms;
   const handlers = { message: vi.fn(), disconnected: vi.fn() };
   const close = client.connect(GAME_ID, handlers);
   await Promise.resolve();
@@ -40,19 +36,14 @@ describe("validated room realtime client", () => {
   it("rejects an invalid account subscription synchronously without reconnecting", () => {
     const createSocket = vi.fn<() => WebSocket>();
     const verify = vi.fn<() => Promise<void>>();
-    const client = createRoomRealtime(
-      "https://api.example.test",
-      {
-        intent: "account",
-        expectedAccount: "bad-account",
-        signal: new AbortController().signal,
-        verify,
-      },
-      createSocket,
-    );
     const disconnected = vi.fn();
-    expect(() => client.connect(GAME_ID, { message: vi.fn(), disconnected })).toThrow(
-      expect.objectContaining({ name: "ApiFailure", kind: "malformed" }),
+    expect(() =>
+      testClient({ expectedIdentity: "bad-account", verify, createSocket }).rooms.connect(GAME_ID, {
+        message: vi.fn(),
+        disconnected,
+      }),
+    ).toThrow(
+      expect.objectContaining({ name: "ApiFailure", kind: "local", code: "INVALID_REQUEST" }),
     );
     expect(verify).not.toHaveBeenCalled();
     expect(createSocket).not.toHaveBeenCalled();
@@ -65,13 +56,13 @@ describe("validated room realtime client", () => {
       protocol: 1,
       type: "subscribe",
       gameId: GAME_ID,
-      expectedIdentity: roomSession.user.id,
+      expectedIdentity: ACCOUNT,
     });
-    h.socket.frame({ protocol: 1, type: "snapshot", room: joinedRoom() });
+    h.socket.frame({ protocol: 1, type: "snapshot", room: joined });
     expect(h.handlers.message).toHaveBeenCalledWith({
       protocol: 1,
       type: "snapshot",
-      room: joinedRoom(),
+      room: joined,
     });
     h.close();
   });
@@ -82,7 +73,7 @@ describe("validated room realtime client", () => {
     {
       protocol: 1,
       type: "snapshot",
-      room: { ...joinedRoom(), snapshot: { ...joinedRoom().snapshot, fen: "bad" } },
+      room: { ...joined, snapshot: { ...joined.snapshot, fen: "bad" } },
     },
   ])("rejects malformed or cross-game frames without forwarding data: %j", async (frame) => {
     const h = await harness();
@@ -94,7 +85,7 @@ describe("validated room realtime client", () => {
   it("retires every socket callback on departure or identity loss", async () => {
     const h = await harness();
     h.abort.abort();
-    h.socket.frame({ protocol: 1, type: "snapshot", room: joinedRoom() });
+    h.socket.frame({ protocol: 1, type: "snapshot", room: joined });
     h.socket.dispatchEvent(new Event("close"));
     expect(h.handlers.message).not.toHaveBeenCalled();
     expect(h.handlers.disconnected).not.toHaveBeenCalled();
@@ -105,7 +96,7 @@ describe("validated room realtime client", () => {
     h.socket.frame({ protocol: 1, type: "access_lost" });
     expect(h.handlers.message).toHaveBeenCalledWith({ protocol: 1, type: "access_lost" });
     expect(h.lost).toHaveBeenCalledOnce();
-    h.socket.frame({ protocol: 1, type: "snapshot", room: joinedRoom() });
+    h.socket.frame({ protocol: 1, type: "snapshot", room: joined });
     expect(h.handlers.message).toHaveBeenCalledOnce();
   });
 });

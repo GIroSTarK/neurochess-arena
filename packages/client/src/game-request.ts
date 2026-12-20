@@ -26,7 +26,7 @@ export function createGameRequest(apiBaseUrl: string, options: TransportOptions)
       isFailure: (error): error is ApiFailure | AiRequestFailure =>
         error instanceof ApiFailure || error instanceof AiRequestFailure,
       fromResponse(error, gameId: string | undefined, metadata) {
-        if (error.code === "UNAUTHORIZED" || error.code === "PROFILE_REQUIRED") identity?.lost?.();
+        if (error.code === "UNAUTHORIZED" || error.code === "PROFILE_REQUIRED") identity.lost?.();
         if (!("message" in error)) return new AiRequestFailure(error.code, metadata);
         return new ApiFailure("api", error.code, {
           metadata,

@@ -1,17 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { GAME_ID, jsonResponse, requestBody } from "../test/fixtures";
+import { jsonResponse, requestBody } from "../../../test/http-fixtures.js";
 
-import { createCredentialApi } from "./credential-client";
-import type { PublicIdentity } from "./identity";
+import { ACCOUNT, GAME_ID, testClient } from "./fixtures.js";
 
 const signal = () => new AbortController().signal;
-const identity = (): PublicIdentity => ({
-  intent: "account",
-  expectedAccount: GAME_ID,
-  signal: signal(),
-  verify: async () => undefined,
-});
 const metadata = {
   credentialId: GAME_ID,
   provider: "openai",
@@ -21,10 +14,10 @@ const metadata = {
 };
 
 describe("credential HTTP boundary", () => {
-  it("rejects invalid credential identifiers locally", () => {
+  it("rejects invalid credential identifiers locally", async () => {
     const fetch = vi.fn<typeof globalThis.fetch>();
-    const api = createCredentialApi("https://api.example.test", identity(), fetch);
-    expect(() => api.revoke("invalid", signal())).toThrow(
+    const api = testClient({ expectedIdentity: ACCOUNT, fetch }).credentials;
+    await expect(api.revoke("invalid", signal())).rejects.toThrow(
       expect.objectContaining({ kind: "local", code: "CREDENTIAL_INVALID_REQUEST" }),
     );
     expect(fetch).not.toHaveBeenCalled();
@@ -36,11 +29,10 @@ describe("credential HTTP boundary", () => {
   ])(
     "rejects secret-bearing or malformed metadata without exposing validation details",
     async (payload) => {
-      const api = createCredentialApi(
-        "https://api.example.test",
-        identity(),
-        vi.fn().mockResolvedValue(jsonResponse(payload)),
-      );
+      const api = testClient({
+        expectedIdentity: ACCOUNT,
+        fetch: async () => jsonResponse(payload),
+      }).credentials;
       const error: unknown = await api.list(signal()).catch((error: unknown) => error);
       expect(error).toMatchObject({ code: "CREDENTIAL_UNAVAILABLE" });
       expect(JSON.stringify(error)).not.toContain("private-canary");
@@ -51,7 +43,7 @@ describe("credential HTTP boundary", () => {
     const fetch = vi
       .fn<typeof globalThis.fetch>()
       .mockImplementation(async () => jsonResponse({ status: "deleted" }));
-    const api = createCredentialApi("https://api.example.test", identity(), fetch);
+    const api = testClient({ expectedIdentity: ACCOUNT, fetch }).credentials;
     await api.revoke(GAME_ID, signal());
     await api.clear(signal());
     expect(fetch.mock.calls.map(([, init]) => JSON.parse(requestBody(init)) as unknown)).toEqual([
@@ -59,7 +51,7 @@ describe("credential HTTP boundary", () => {
       { confirm: true },
     ]);
     for (const [, init] of fetch.mock.calls) {
-      expect(new Headers(init?.headers).get("x-neurochess-expected-account")).toBe(GAME_ID);
+      expect(new Headers(init?.headers).get("x-neurochess-expected-account")).toBe(ACCOUNT);
       expect(init).toMatchObject({
         credentials: "include",
         cache: "no-store",
@@ -83,11 +75,11 @@ describe("credential HTTP boundary", () => {
             });
           }),
       );
-      const api = createCredentialApi(
-        "https://api.example.test",
-        { ...identity(), verify: () => verification.promise },
+      const api = testClient({
+        expectedIdentity: ACCOUNT,
+        verify: () => verification.promise,
         fetch,
-      );
+      }).credentials;
       const pending = expect(api.list(signal())).rejects.toMatchObject({
         code: "CREDENTIAL_UNAVAILABLE",
       });
@@ -109,20 +101,13 @@ describe("credential HTTP boundary", () => {
   it("blocks guests before dispatch and discards a late old-account list", async () => {
     const pending = Promise.withResolvers<Response>();
     const fetch = vi.fn<typeof globalThis.fetch>(() => pending.promise);
-    await expect(
-      createCredentialApi(
-        "https://api.example.test",
-        { ...identity(), intent: "guest" },
-        fetch,
-      ).list(signal()),
-    ).rejects.toMatchObject({ kind: "local", code: "CREDENTIAL_UNAUTHORIZED" });
+    await expect(testClient({ fetch }).credentials.list(signal())).rejects.toMatchObject({
+      kind: "local",
+      code: "CREDENTIAL_UNAUTHORIZED",
+    });
     expect(fetch).not.toHaveBeenCalled();
     const owner = new AbortController();
-    const api = createCredentialApi(
-      "https://api.example.test",
-      { ...identity(), signal: owner.signal },
-      fetch,
-    );
+    const api = testClient({ expectedIdentity: ACCOUNT, signal: owner.signal, fetch }).credentials;
     const result = api.list(signal());
     await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce());
     owner.abort();
@@ -131,10 +116,10 @@ describe("credential HTTP boundary", () => {
   });
   it("invalidates identity on unauthorized metadata and discards server prose", async () => {
     const lost = vi.fn();
-    const api = createCredentialApi(
-      "https://api.example.test",
-      { ...identity(), lost },
-      vi
+    const api = testClient({
+      expectedIdentity: ACCOUNT,
+      onAccessLost: lost,
+      fetch: vi
         .fn()
         .mockResolvedValue(
           jsonResponse(
@@ -142,7 +127,7 @@ describe("credential HTTP boundary", () => {
             401,
           ),
         ),
-    );
+    }).credentials;
     const error: unknown = await api.list(signal()).catch((error: unknown) => error);
     expect(lost).toHaveBeenCalledOnce();
     expect(error).toMatchObject({ kind: "api", code: "CREDENTIAL_UNAUTHORIZED", status: 401 });

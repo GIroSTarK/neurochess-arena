@@ -125,6 +125,11 @@ const fixtures = [
     rule: "ai-setup-no-sandbox",
   },
   { path: "apps/api/forbidden-chess-internal-import.ts", rule: "chess-public-entrypoint-only" },
+  { path: "apps/web/src/match/forbidden-compat-import.ts", rule: "client-compat-only-sandbox" },
+  {
+    path: "packages/client/src/forbidden-compat-import.test.ts",
+    rule: "client-compat-only-sandbox",
+  },
   { path: "packages/client/forbidden-api-import.ts", rule: "client-only-contracts" },
   { path: "packages/client/forbidden-database-import.ts", rule: "client-only-contracts" },
   { path: "packages/client/forbidden-react-import.ts", rule: "client-only-contracts" },

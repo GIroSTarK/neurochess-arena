@@ -1,30 +1,15 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { GAME_ID, jsonResponse } from "../test/fixtures";
+import { jsonResponse } from "../../../test/http-fixtures.js";
+import { AccountFailure, ApiFailure, CredentialFailure } from "../src/index.js";
 
-import { createAiApi } from "./ai-client";
-import { AccountFailure, createAuthApi } from "./auth-client";
-import { createCredentialApi, CredentialFailure } from "./credential-client";
-import { ApiFailure } from "./failures";
-import { createPublicGameApi } from "./public-game-client";
-import { createSandboxApi } from "./sandbox-client";
+import { ACCOUNT, GAME_ID, testClient } from "./fixtures.js";
 
-const origin = "https://api.example.test";
 const clients = [
-  {
-    name: "Sandbox",
-    request: (fetch: typeof globalThis.fetch, signal: AbortSignal) =>
-      createSandboxApi(origin, { fetch }).ready(signal),
-    unavailable: { kind: "network" },
-    malformed: { kind: "malformed" },
-    timeout: { kind: "timeout" },
-    cancelled: { kind: "cancelled" },
-    failure: ApiFailure,
-  },
   {
     name: "AI",
     request: (fetch: typeof globalThis.fetch, signal: AbortSignal) =>
-      createAiApi(origin, { fetch }).invocations(GAME_ID, signal),
+      testClient({ fetch }).games.invocations(GAME_ID, signal),
     unavailable: { kind: "network" },
     malformed: { kind: "malformed" },
     timeout: { kind: "timeout" },
@@ -34,7 +19,7 @@ const clients = [
   {
     name: "public game",
     request: (fetch: typeof globalThis.fetch, signal: AbortSignal) =>
-      createPublicGameApi(origin, { fetch }).unfinished(signal),
+      testClient({ fetch }).games.unfinished(signal),
     unavailable: { kind: "network" },
     malformed: { kind: "malformed" },
     timeout: { kind: "timeout" },
@@ -44,7 +29,7 @@ const clients = [
   {
     name: "account",
     request: (fetch: typeof globalThis.fetch, signal: AbortSignal) =>
-      createAuthApi(origin, { fetch }).session(signal),
+      testClient({ fetch }).auth.session(signal),
     unavailable: { kind: "network", code: "AUTH_UNAVAILABLE" },
     malformed: { kind: "malformed", code: "AUTH_UNAVAILABLE" },
     timeout: { kind: "timeout", code: "AUTH_UNAVAILABLE" },
@@ -54,16 +39,7 @@ const clients = [
   {
     name: "credential",
     request: (fetch: typeof globalThis.fetch, signal: AbortSignal) =>
-      createCredentialApi(
-        origin,
-        {
-          intent: "account",
-          expectedAccount: GAME_ID,
-          signal: new AbortController().signal,
-          verify: async () => undefined,
-        },
-        fetch,
-      ).list(signal),
+      testClient({ fetch, expectedIdentity: ACCOUNT }).credentials.list(signal),
     unavailable: { kind: "network", code: "CREDENTIAL_UNAVAILABLE" },
     malformed: { kind: "malformed", code: "CREDENTIAL_UNAVAILABLE" },
     timeout: { kind: "timeout", code: "CREDENTIAL_UNAVAILABLE" },

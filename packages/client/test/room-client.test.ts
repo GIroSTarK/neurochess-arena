@@ -1,24 +1,16 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { GAME_ID, jsonResponse, requestBody, requestPath } from "../test/fixtures";
-import { INVITATION, roomSession, waitingRoom } from "../test/rooms";
+import { jsonResponse, requestBody, requestPath } from "../../../test/http-fixtures.js";
 
-import { createRoomApi } from "./room-client";
-
+import { ACCOUNT, GAME_ID, INVITATION, testClient, waitingRoom } from "./fixtures.js";
 const signal = () => new AbortController().signal;
-const identity = () => ({
-  intent: "account" as const,
-  expectedAccount: roomSession.user.id,
-  signal: signal(),
-  verify: async () => undefined,
-});
 
 describe("room HTTP client", () => {
   it("sends invitation secrets only in validated POST bodies with cookie authority", async () => {
     const fetch = vi
       .fn<typeof globalThis.fetch>()
       .mockResolvedValue(jsonResponse({ status: "joinable" }));
-    const api = createRoomApi("https://api.example.test", { fetch, identity: identity() });
+    const api = testClient({ expectedIdentity: ACCOUNT, fetch }).rooms;
     await expect(api.resolve(INVITATION, signal())).resolves.toEqual({ status: "joinable" });
     const [url, init] = fetch.mock.calls[0]!;
     expect(requestPath(url)).toBe("/rooms/invitations/resolve");
@@ -30,9 +22,7 @@ describe("room HTTP client", () => {
       referrerPolicy: "no-referrer",
     });
     expect(JSON.parse(requestBody(init))).toEqual({ invitation: INVITATION });
-    expect(new Headers(init?.headers).get("x-neurochess-expected-account")).toBe(
-      roomSession.user.id,
-    );
+    expect(new Headers(init?.headers).get("x-neurochess-expected-account")).toBe(ACCOUNT);
     await expect(api.resolve("unsafe", signal())).rejects.toMatchObject({ kind: "malformed" });
     expect(fetch).toHaveBeenCalledTimes(1);
   });
@@ -41,7 +31,7 @@ describe("room HTTP client", () => {
     const fetch = vi
       .fn<typeof globalThis.fetch>()
       .mockResolvedValue(jsonResponse({ room: waitingRoom("black"), invitation: INVITATION }));
-    const api = createRoomApi("https://api.example.test", { fetch, identity: identity() });
+    const api = testClient({ expectedIdentity: ACCOUNT, fetch }).rooms;
     await expect(
       api.create({ operationId: GAME_ID, ownerColor: "black" }, signal()),
     ).resolves.toMatchObject({ room: { ownerColor: "black" } });
@@ -66,21 +56,19 @@ describe("room HTTP client", () => {
     expect(JSON.stringify(error)).not.toMatch(/private-canary|AAAAAAAAAA/);
   });
 
-  it("fences replies after identity loss and rejects private work without an identity", async () => {
+  it("fences replies after identity loss and rejects room creation by a guest", async () => {
     const response = Promise.withResolvers<Response>();
     const lifetime = new AbortController();
     const fetch = vi.fn<typeof globalThis.fetch>(() => response.promise);
-    const api = createRoomApi("https://api.example.test", {
-      fetch,
-      identity: { ...identity(), signal: lifetime.signal },
-    });
+    const api = testClient({ expectedIdentity: ACCOUNT, fetch, signal: lifetime.signal }).rooms;
     const command = { invitation: INVITATION, commandId: GAME_ID };
     const join = api.join(command, signal());
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce());
     lifetime.abort();
     response.resolve(jsonResponse(waitingRoom()));
     await expect(join).rejects.toMatchObject({ kind: "cancelled" });
     await expect(
-      createRoomApi("https://api.example.test", { fetch }).join(command, signal()),
+      testClient({ fetch }).rooms.create({ operationId: GAME_ID, ownerColor: "white" }, signal()),
     ).rejects.toMatchObject({ kind: "local", code: "UNAUTHORIZED" });
   });
 });

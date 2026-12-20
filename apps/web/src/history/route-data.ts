@@ -7,7 +7,7 @@ import { z } from "zod";
 
 import { ApiFailure } from "../api/failures";
 import { accountIdSchema } from "../api/identifier-schemas";
-import { createPublicGameApi } from "../api/public-game-client";
+import { clientFor } from "../api/identity";
 import { FencedResults } from "../routing/fenced-results";
 import type { AppRouteContext } from "../routing/route-context";
 import {
@@ -82,10 +82,7 @@ export function historyRouteData({
     const signal = AbortSignal.any([request.signal, identity.signal]);
     try {
       const page = await waitForRouteResult(
-        createPublicGameApi(apiBaseUrl, { identity }).history(
-          { limit: 20, ...parsed.data },
-          signal,
-        ),
+        clientFor(apiBaseUrl, identity).history.list({ limit: 20, ...parsed.data }, signal),
         signal,
       );
       return request.signal.aborted ? null : result(signal.aborted ? null : page);
@@ -110,9 +107,9 @@ export function historyRouteData({
           return result({ error: "rejected" });
         }
         const signal = AbortSignal.any([scope.signal, identity.signal]);
-        const api = createPublicGameApi(apiBaseUrl, { identity });
+        const api = clientFor(apiBaseUrl, identity).history;
         if (input.intent === "delete-game") await api.deleteGame(input.gameId, signal);
-        else await api.clearHistory(signal);
+        else await api.clear(signal);
         if (signal.aborted) return null;
         pages.invalidate();
         return result({ success: input.intent === "delete-game" ? "game" : "history" });

@@ -1,4 +1,4 @@
-// Synthetic wire examples shared by Fastify, schema and browser tests. Keep these
+// Synthetic wire examples shared by Fastify, schema and client tests. Keep these
 // independent of the serializers so a coordinated change cannot silently rewrite them.
 export const initialGame = {
   gameId: "11111111-1111-4111-8111-111111111111",

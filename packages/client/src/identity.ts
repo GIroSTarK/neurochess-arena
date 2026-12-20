@@ -4,7 +4,7 @@ export type VerifyIdentity = (signal: AbortSignal) => Promise<void>;
 
 export interface PublicIdentity {
   readonly intent: "account" | "guest";
-  readonly expectedAccount?: string;
+  readonly expectedAccount: string;
   readonly signal: AbortSignal;
   verify(this: void, signal?: AbortSignal): Promise<void>;
   lost?(): void;
@@ -41,24 +41,18 @@ export async function waitForVerification(
 
 export interface TransportOptions {
   readonly fetch?: typeof fetch;
-  readonly identity?: PublicIdentity;
+  readonly identity: PublicIdentity;
 }
 
 export function identityOptions({ identity, fetch }: TransportOptions) {
   return {
     ...(fetch ? { fetch } : {}),
     headers: {
-      "x-neurochess-identity": identity?.intent ?? "guest",
-      ...(identity?.intent === "account" && !identity.expectedAccount
-        ? {}
-        : { "x-neurochess-expected-account": identity?.expectedAccount ?? "guest" }),
+      "x-neurochess-identity": identity.intent,
+      "x-neurochess-expected-account": identity.expectedAccount,
     },
-    ...(identity
-      ? {
-          signal: identity.signal,
-          beforeRequest: identity.verify,
-          afterResponse: identity.verify,
-        }
-      : {}),
+    signal: identity.signal,
+    beforeRequest: identity.verify,
+    afterResponse: identity.verify,
   };
 }

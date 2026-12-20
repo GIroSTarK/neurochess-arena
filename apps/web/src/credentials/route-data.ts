@@ -1,12 +1,9 @@
 import { credentialSaveRequestSchema } from "@neurochess/contracts";
 import { z } from "zod";
 
-import {
-  createCredentialApi,
-  credentialError,
-  type CredentialFailure,
-} from "../api/credential-client";
+import { credentialError, type CredentialFailure } from "../api/credential-client";
 import { accountIdSchema, credentialIdSchema } from "../api/identifier-schemas";
+import { clientFor } from "../api/identity";
 import { FencedResults } from "../routing/fenced-results";
 import type { AppRouteContext } from "../routing/route-context";
 import {
@@ -73,7 +70,7 @@ export function credentialRouteData({
     const signal = AbortSignal.any([request.signal, identity.signal]);
     try {
       const metadata = await waitForRouteResult(
-        createCredentialApi(apiBaseUrl, identity).list(signal),
+        clientFor(apiBaseUrl, identity).credentials.list(signal),
         signal,
       );
       return request.signal.aborted
@@ -104,7 +101,7 @@ export function credentialRouteData({
         const signal = AbortSignal.any([scope.signal, identity.signal]);
         const cancelled = () => signal.aborted;
         if (cancelled()) return null;
-        const api = createCredentialApi(apiBaseUrl, identity);
+        const api = clientFor(apiBaseUrl, identity).credentials;
         if (input.intent === "save") {
           const value = credentialSaveRequestSchema.safeParse({
             credentialId: input.credentialId,

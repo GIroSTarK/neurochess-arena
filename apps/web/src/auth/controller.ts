@@ -335,13 +335,15 @@ export class AccountController {
     ]);
     const cancelled = () => signal.aborted;
     await this.refresh();
-    if (cancelled() || this.state.phase !== "account") throw new AccountFailure("cancelled");
+    if (cancelled() || this.state.phase !== "account" || !this.state.session) {
+      throw new AccountFailure("cancelled");
+    }
     try {
       await this.api.saveProfile(
         value,
         !this.state.profile?.completed && value.username !== undefined,
         signal,
-        this.state.session?.user.id,
+        this.state.session.user.id,
       );
       if (cancelled()) throw new AccountFailure("cancelled");
       this.cancelCheck();

@@ -1,14 +1,12 @@
-import type { AiGameConfiguration, ModelDiscoveryResult } from "@neurochess/contracts";
+import type { AiGameConfiguration } from "@neurochess/contracts";
 import { describe, expect, it, vi } from "vitest";
 
-import { createWebI18n } from "../i18n";
-import { GAME_ID, jsonResponse, OTHER_GAME_ID, requestBody, snapshot } from "../test/fixtures";
+import { jsonResponse, requestBody } from "../../../test/http-fixtures.js";
+import { ApiFailure } from "../src/index.js";
 
-import { createAiApi } from "./ai-client";
-import { aiRequestMessage, providerFailureMessage } from "./ai-messages";
-import { ApiFailure } from "./sandbox-client";
+import { ACCOUNT, afterE4, GAME_ID, initial, OTHER_GAME_ID, testClient } from "./fixtures.js";
 
-const apiKey = "web-key-sentinel";
+const apiKey = "client-key-sentinel";
 const configuration: AiGameConfiguration = {
   mode: "ai_vs_human",
   seats: {
@@ -25,15 +23,26 @@ const command = {
 const signal = () => new AbortController().signal;
 
 describe("AI HTTP client", () => {
+  it.each(["provider_auth", "provider_quota", "provider_timeout"])(
+    "returns the normalized %s discovery error",
+    async (code) => {
+      const response = { ok: false, error: { code } };
+      const client = testClient({ fetch: async () => Response.json(response) });
+      await expect(client.providers.discover({ provider: "openai", apiKey })).resolves.toEqual(
+        response,
+      );
+    },
+  );
+
   it("sends only the selected saved reference for discovery and inference", async () => {
     const credentialId = "61111111-1111-4111-8111-111111111111";
     const fetch = vi
       .fn<typeof globalThis.fetch>()
       .mockResolvedValueOnce(jsonResponse({ ok: true, models: [] }))
-      .mockResolvedValueOnce(jsonResponse(snapshot(["e2e4"])));
-    const api = createAiApi("https://api.example.test", { fetch });
-    await api.discover({ provider: "openai", credentialId }, signal());
-    await api.turn(command, { credentialId }, signal());
+      .mockResolvedValueOnce(jsonResponse(afterE4));
+    const api = testClient({ expectedIdentity: ACCOUNT, fetch });
+    await api.providers.discover({ provider: "openai", credentialId }, signal());
+    await api.games.turn(command, { credentialId }, signal());
     expect(JSON.parse(requestBody(fetch.mock.calls[0]?.[1]))).toEqual({
       provider: "openai",
       credentialId,
@@ -48,13 +57,14 @@ describe("AI HTTP client", () => {
       requested.resolve();
       return response.promise;
     });
-    const api = createAiApi("https://api.example.test", {
+    const api = testClient({
       fetch,
-      identity: { intent: "account", signal: lifetime.signal, verify: async () => undefined },
+      expectedIdentity: ACCOUNT,
+      signal: lifetime.signal,
     });
-    await api.bootstrap(signal());
+    await api.auth.bootstrapGuest(signal());
     expect(fetch).not.toHaveBeenCalled();
-    const pending = api.unfinished(signal());
+    const pending = api.games.unfinished(signal());
     await requested.promise;
     expect(fetch).toHaveBeenCalledOnce();
     expect(new Headers(fetch.mock.calls[0]?.[1]?.headers).get("x-neurochess-identity")).toBe(
@@ -66,13 +76,13 @@ describe("AI HTTP client", () => {
   });
 
   it("requires explicit bootstrap and transmits keys only in discovery and inference bodies", async () => {
-    const details = { configuration, snapshot: snapshot() };
+    const details = { configuration, snapshot: initial };
     const calls: { url: string; body: unknown; init: RequestInit | undefined }[] = [];
     const responses = [
       { status: "ready" },
       { ok: true, models: [] },
       details,
-      snapshot(["e2e4"]),
+      afterE4,
       details,
       { game: details },
       { gameId: GAME_ID, version: 0, turns: [] },
@@ -86,15 +96,15 @@ describe("AI HTTP client", () => {
       const result = responses.shift();
       return jsonResponse(result, calls.length === 3 ? 201 : 200);
     });
-    const api = createAiApi("https://api.example.test", { fetch });
+    const api = testClient({ fetch });
     expect(fetch).not.toHaveBeenCalled();
-    await api.bootstrap(signal());
-    await api.discover({ provider: "openai", apiKey }, signal());
-    await api.create(configuration, signal());
-    await api.turn(command, { apiKey }, signal());
-    await api.details(GAME_ID, signal());
-    await api.unfinished(signal());
-    await api.invocations(GAME_ID, signal());
+    await api.auth.bootstrapGuest(signal());
+    await api.providers.discover({ provider: "openai", apiKey }, signal());
+    await api.games.create(configuration, signal());
+    await api.games.turn(command, { apiKey }, signal());
+    await api.games.getDetails(GAME_ID, signal());
+    await api.games.unfinished(signal());
+    await api.games.invocations(GAME_ID, signal());
     expect(calls.map((call) => new URL(call.url).pathname)).toEqual([
       "/guest-session",
       "/providers/models",
@@ -124,13 +134,13 @@ describe("AI HTTP client", () => {
     { name: "query string", origin: "https://api.example.test?apiKey=secret" },
     { name: "non-root path", origin: "https://api.example.test/path" },
   ])("rejects unsafe credential destination: $name", ({ origin }) => {
-    expect(() => createAiApi(origin)).toThrow(ApiFailure);
+    expect(() => testClient({ origin })).toThrow(ApiFailure);
   });
 
   it("rejects malformed requests without retaining keys in validation errors", async () => {
     const fetch = vi.fn();
-    const api = createAiApi("http://localhost:3001", { fetch });
-    const failure: unknown = await api
+    const api = testClient({ origin: "http://localhost:3001", fetch });
+    const failure: unknown = await api.games
       .turn({ ...command, commandId: apiKey }, { apiKey }, signal())
       .catch((error: unknown) => error);
     expect(failure).toMatchObject({ kind: "malformed" });
@@ -176,10 +186,10 @@ describe("AI HTTP client", () => {
       expected: { kind: "malformed" },
     },
   ])("preserves only safe errors: $name", async ({ payload, status, expected }) => {
-    const api = createAiApi("https://api.example.test", {
+    const api = testClient({
       fetch: vi.fn().mockResolvedValue(jsonResponse(payload, status)),
     });
-    const error: unknown = await api
+    const error: unknown = await api.games
       .turn(command, { apiKey }, signal())
       .catch((error: unknown) => error);
     expect(error).toMatchObject(expected);
@@ -191,8 +201,8 @@ describe("AI HTTP client", () => {
     { name: "accepted response", conflict: false },
     { name: "conflict response", conflict: true },
   ])("rejects another game's snapshot: $name", async ({ conflict }) => {
-    const foreign = snapshot([], { gameId: OTHER_GAME_ID });
-    const api = createAiApi("https://api.example.test", {
+    const foreign = { ...initial, gameId: OTHER_GAME_ID };
+    const api = testClient({
       fetch: vi.fn().mockResolvedValue(
         jsonResponse(
           conflict
@@ -207,7 +217,7 @@ describe("AI HTTP client", () => {
         ),
       ),
     });
-    await expect(api.turn(command, { apiKey }, signal())).rejects.toMatchObject({
+    await expect(api.games.turn(command, { apiKey }, signal())).rejects.toMatchObject({
       kind: "malformed",
     });
   });
@@ -229,8 +239,8 @@ describe("AI HTTP client", () => {
             );
           }),
       );
-      const api = createAiApi("https://api.example.test", { fetch });
-      const pending = expect(api.turn(command, { apiKey }, signal())).rejects.toMatchObject({
+      const api = testClient({ fetch });
+      const pending = expect(api.games.turn(command, { apiKey }, signal())).rejects.toMatchObject({
         kind: "timeout",
       });
       await vi.advanceTimersByTimeAsync(10_000);
@@ -251,32 +261,15 @@ describe("AI HTTP client", () => {
           init?.signal?.addEventListener("abort", () => reject(new Error(apiKey)), { once: true });
         }),
     );
-    const api = createAiApi("https://api.example.test", { fetch });
+    const api = testClient({ fetch });
     const owner = new AbortController();
-    const pending = api.turn(command, { apiKey }, owner.signal);
+    const pending = api.games.turn(command, { apiKey }, owner.signal);
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce());
     owner.abort(apiKey);
     await expect(pending).rejects.toMatchObject({ kind: "cancelled" });
-    await expect(api.turn(command, { apiKey }, owner.signal)).rejects.toMatchObject({
+    await expect(api.games.turn(command, { apiKey }, owner.signal)).rejects.toMatchObject({
       kind: "cancelled",
     });
     expect(fetch).toHaveBeenCalledTimes(1);
-  });
-
-  it("delivers normalized provider codes to the localization boundary", async () => {
-    const t = createWebI18n().t;
-    for (const code of ["provider_auth", "provider_quota", "provider_timeout"] as const) {
-      const response: ModelDiscoveryResult = { ok: false, error: { code } };
-      const api = createAiApi("https://api.example.test", {
-        fetch: vi.fn().mockResolvedValue(jsonResponse(response)),
-      });
-      const result = await api.discover({ provider: "openai", apiKey }, signal());
-      expect(result).toEqual(response);
-      if (result.ok) throw new Error("Expected failure");
-      expect(providerFailureMessage(result.error, t)).not.toContain("provider.");
-      expect(providerFailureMessage(result.error, t)).not.toContain(apiKey);
-    }
-    expect(aiRequestMessage("AI_KEY_REQUIRED", t)).toBe(
-      "Re-enter the API key for this seat to continue.",
-    );
   });
 });

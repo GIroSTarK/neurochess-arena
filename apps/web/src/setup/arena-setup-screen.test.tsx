@@ -1,3 +1,4 @@
+import { createClient } from "@neurochess/client";
 import {
   aiGameConfigurationSchema,
   type CredentialMetadata,
@@ -8,7 +9,7 @@ import userEvent from "@testing-library/user-event";
 import { StrictMode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { createAiApi } from "../api/ai-client";
+import { createMatchApi } from "../api/ai-client";
 import { createSessionCredentials } from "../api/session-credentials";
 import { deferred, setupModels } from "../test/ai-setup";
 import {
@@ -54,7 +55,14 @@ function fixture(models = setupModels, saved?: readonly CredentialMetadata[]) {
   const setupScreen = (choices = saved) => (
     <StrictMode>
       <ArenaSetupScreen
-        api={createAiApi("https://api.example.test", { fetch })}
+        api={createMatchApi(
+          createClient({
+            origin: "https://api.example.test",
+            expectedIdentity: saved ? GAME_ID : "guest",
+            signal: lifetime.signal,
+            fetch,
+          }),
+        )}
         credentials={credentials}
         entry={{ existingGameId: null, issue: null }}
         onRetry={vi.fn()}

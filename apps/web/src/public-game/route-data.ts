@@ -1,9 +1,8 @@
 import { isAiGameMode, type RoomView } from "@neurochess/contracts";
 import type { LoaderFunctionArgs, ShouldRevalidateFunctionArgs } from "react-router";
 
-import { createCredentialApi } from "../api/credential-client";
-import { createPublicGameApi, discoverUnfinishedGame } from "../api/public-game-client";
-import { createRoomGameApi } from "../api/room-game-client";
+import { clientFor } from "../api/identity";
+import { discoverUnfinishedGame } from "../api/public-game-client";
 import type { CredentialCatalogState } from "../credentials/catalog";
 import { isAccessFailure } from "../gameplay/failures";
 import type { MatchRouteEntry } from "../match/route-data";
@@ -51,10 +50,11 @@ function entryLoader(context: PublicGameContext, kind: "setup" | "game", rooms?:
       if (target.kind === "game" && navigation.hasHandoff(url)) {
         return result({ kind: "handoff", gameId: target.gameId });
       }
+      const client = clientFor(apiBaseUrl, identity);
       let entry: PublicGameEntry;
       try {
         if (kind === "setup") {
-          const game = await discoverUnfinishedGame(apiBaseUrl, identity, signal);
+          const game = await discoverUnfinishedGame(client, identity.intent, signal);
           entry = {
             kind: "setup",
             existingGameId: game?.snapshot.gameId ?? null,
@@ -62,15 +62,12 @@ function entryLoader(context: PublicGameContext, kind: "setup" | "game", rooms?:
             issue: null,
           };
         } else if (target.kind === "game") {
-          const details = await createPublicGameApi(apiBaseUrl, { identity }).details(
-            target.gameId,
-            signal,
-          );
+          const details = await client.games.getDetails(target.gameId, signal);
           entry =
             details.configuration?.mode === "human_vs_human"
               ? {
                   kind: "room",
-                  room: await createRoomGameApi(apiBaseUrl, identity).read(target.gameId, signal),
+                  room: await client.rooms.read(target.gameId, signal),
                 }
               : { kind: "game", gameId: target.gameId, details };
         } else return null;
@@ -94,7 +91,7 @@ function entryLoader(context: PublicGameContext, kind: "setup" | "game", rooms?:
       let credentials: CredentialCatalogState | null = null;
       if (identity.intent === "account" && needsCredentials) {
         try {
-          const metadata = await createCredentialApi(apiBaseUrl, identity).list(signal);
+          const metadata = await client.credentials.list(signal);
           credentials = { phase: "ready", credentials: metadata.credentials };
         } catch {
           credentials = { phase: "error", credentials: [] };

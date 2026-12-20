@@ -11,6 +11,8 @@ export {
   RequestRateLimitFailure,
   RoomFailure,
 } from "./errors.js";
+export type { GameCommandApi } from "./game-command-api.js";
+export type { AiApi } from "./games.js";
 export { AiRequestFailure } from "./game-request.js";
 export type { VerifyIdentity } from "./identity.js";
 export { type RoomHandlers, type RoomSocket } from "./transport/websocket.js";

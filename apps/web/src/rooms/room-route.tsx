@@ -2,9 +2,8 @@ import type { RoomView } from "@neurochess/contracts";
 import { useLayoutEffect } from "react";
 import { useRevalidator } from "react-router";
 
-import type { PublicIdentity } from "../api/identity";
-import { createRoomGameApi } from "../api/room-game-client";
-import { createRoomRealtime } from "../api/room-realtime-client";
+import { clientFor, type PublicIdentity } from "../api/identity";
+import { roomGameApi } from "../api/room-game-client";
 import { PageContext } from "../routing/route-context";
 import { useGameRouteController } from "../routing/use-game-route-controller";
 import { RouteNotice } from "../shell/route-notice";
@@ -30,11 +29,10 @@ export function RoomRoute({
   const revalidator = useRevalidator();
   const { controller, stopped, departing, retry } = useGameRouteController(
     "arena",
-    () =>
-      new RoomController(
-        createRoomGameApi(apiBaseUrl, identity),
-        createRoomRealtime(apiBaseUrl, identity),
-      ),
+    () => {
+      const client = clientFor(apiBaseUrl, identity);
+      return new RoomController(roomGameApi(client), client.rooms);
+    },
     (owner) => {
       if (room) owner.enter(room, takeInvitation?.(room.snapshot.gameId));
       else if (accessLost) owner.revokeAccess();

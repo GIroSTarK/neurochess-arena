@@ -21,7 +21,7 @@ import {
 } from "@neurochess/contracts";
 import type { z } from "zod";
 
-import { RequestFailure, RequestRateLimitFailure, type ResponseMetadata } from "./errors.js";
+import { RequestFailure, type ResponseMetadata } from "./errors.js";
 import type { TransportOptions } from "./identity.js";
 import { apiOrigin, createHttpRequest, type HttpFailureKind, validated } from "./transport/http.js";
 
@@ -38,16 +38,11 @@ export class AccountFailure extends RequestFailure {
   }
 }
 
-export function accountError(error: unknown): AccountErrorCode {
-  if (error instanceof RequestRateLimitFailure) return "AUTH_RATE_LIMITED";
-  return error instanceof AccountFailure ? error.code : "AUTH_UNAVAILABLE";
-}
-
-export function createAuthApi(apiBaseUrl: string, options: TransportOptions = {}) {
+export function createAuthApi(apiBaseUrl: string, options: TransportOptions) {
   const { identity } = options;
   const request = createHttpRequest({
     baseUrl: apiOrigin(apiBaseUrl, () => new AccountFailure("AUTH_INVALID_REQUEST")),
-    ...(identity ? { signal: identity.signal } : {}),
+    signal: identity.signal,
     ...(options.fetch ? { fetch: options.fetch } : {}),
     errors: {
       schema: authErrorResponseSchema.or(profileErrorResponseSchema),
@@ -56,7 +51,7 @@ export function createAuthApi(apiBaseUrl: string, options: TransportOptions = {}
       isFailure: (error): error is AccountFailure => error instanceof AccountFailure,
       fromResponse(error, _, metadata) {
         if (error.code === "AUTH_UNAUTHORIZED" || error.code === "PROFILE_UNAUTHORIZED") {
-          identity?.lost?.();
+          identity.lost?.();
         }
         return new AccountFailure(error.code, "api", metadata);
       },
@@ -66,14 +61,12 @@ export function createAuthApi(apiBaseUrl: string, options: TransportOptions = {}
     return validated(schema, value, () => new AccountFailure("AUTH_INVALID_REQUEST"));
   }
   // Session observation must work during verification. Sign-out and deletion end the observed session.
-  const beforeExit = identity ? { beforeRequest: identity.verify } : {};
-  const profileChecks = identity
-    ? { beforeRequest: identity.verify, afterResponse: identity.verify }
-    : {};
+  const beforeExit = { beforeRequest: identity.verify };
+  const profileChecks = { ...beforeExit, afterResponse: identity.verify };
   return {
     session: (signal: AbortSignal) =>
       request("/api/auth/get-session", authSessionResponseSchema, signal),
-    profile: (signal: AbortSignal, expectedAccount?: string) =>
+    profile: (signal: AbortSignal, expectedAccount: string) =>
       request("/profile", profileResponseSchema, signal, undefined, {
         expectedAccount,
         ...profileChecks,
@@ -82,7 +75,7 @@ export function createAuthApi(apiBaseUrl: string, options: TransportOptions = {}
       value: ProfileUpdateRequest,
       onboarding: boolean,
       signal: AbortSignal,
-      expectedAccount?: string,
+      expectedAccount: string,
     ) =>
       request(
         onboarding ? "/profile/onboarding" : "/profile",
@@ -161,5 +154,3 @@ export function createAuthApi(apiBaseUrl: string, options: TransportOptions = {}
     },
   };
 }
-
-export type AuthApi = ReturnType<typeof createAuthApi>;

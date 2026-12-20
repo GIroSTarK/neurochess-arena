@@ -2,8 +2,7 @@ import type { AuthSessionResponse, ProfileResponse } from "@neurochess/contracts
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { AccountFailure, type AuthApi } from "../api/auth-client";
-import { createCredentialApi } from "../api/credential-client";
-import { createPublicGameApi } from "../api/public-game-client";
+import { clientFor } from "../api/identity";
 import { jsonResponse } from "../test/fixtures";
 
 import { AccountController } from "./controller";
@@ -42,10 +41,9 @@ describe("page account identity", () => {
     const identity = controller.identity();
     const origin = "https://api.example.test";
     const fetch = async () => jsonResponse({ code, message: "Denied", requestId: "req-a" }, status);
+    const client = clientFor(origin, identity, fetch);
     const request =
-      code === "CREDENTIAL_UNAUTHORIZED"
-        ? createCredentialApi(origin, identity, fetch).list(identity.signal)
-        : createPublicGameApi(origin, { identity, fetch }).unfinished(identity.signal);
+      code === "CREDENTIAL_UNAUTHORIZED" ? client.credentials.list() : client.games.unfinished();
 
     await expect(request).rejects.toMatchObject({ kind: "api", code, status, requestId: "req-a" });
     expect(identity.signal.aborted).toBe(true);

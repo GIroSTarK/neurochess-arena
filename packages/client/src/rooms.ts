@@ -1,6 +1,5 @@
 import {
   createRoomRequestSchema,
-  guestSessionResponseSchema,
   roomCreationOperationSchema,
   roomErrorResponseSchema,
   roomIssuedResponseSchema,
@@ -28,7 +27,7 @@ function roomData<T>(read: () => T): T {
   }
 }
 
-export function createRoomApi(baseUrl: string, options: TransportOptions = {}) {
+export function createRoomApi(baseUrl: string, options: TransportOptions) {
   const { identity } = options;
   const request = createHttpRequest({
     baseUrl: apiOrigin(baseUrl, () => new RoomFailure("malformed")),
@@ -38,7 +37,7 @@ export function createRoomApi(baseUrl: string, options: TransportOptions = {}) {
       failure: (kind) => new RoomFailure(kind),
       isFailure: (error): error is RoomFailure => error instanceof RoomFailure,
       fromResponse(error, _, metadata) {
-        if (error.code === "UNAUTHORIZED" || error.code === "PROFILE_REQUIRED") identity?.lost?.();
+        if (error.code === "UNAUTHORIZED" || error.code === "PROFILE_REQUIRED") identity.lost?.();
         return new RoomFailure("api", error.code, {
           metadata,
           currentSnapshot:
@@ -49,19 +48,19 @@ export function createRoomApi(baseUrl: string, options: TransportOptions = {}) {
       },
     },
   });
-  function requireIdentity(account = false) {
-    if (!identity || (account && identity.intent !== "account")) {
+  function requireAccount() {
+    if (identity.intent !== "account") {
       throw new RoomFailure("local", "UNAUTHORIZED");
     }
   }
 
   return {
     async operation(this: void, signal: AbortSignal) {
-      requireIdentity(true);
+      requireAccount();
       return request("/rooms/creation-operation", roomCreationOperationSchema, signal, {});
     },
     async create(this: void, input: z.infer<typeof createRoomRequestSchema>, signal: AbortSignal) {
-      requireIdentity(true);
+      requireAccount();
       const body = validated(createRoomRequestSchema, input);
       const issued = await request("/rooms", roomIssuedResponseSchema, signal, body);
       roomData(() => roomViewFor(issued.room));
@@ -82,14 +81,7 @@ export function createRoomApi(baseUrl: string, options: TransportOptions = {}) {
         validated(roomResolutionRequestSchema, { invitation }),
       );
     },
-    async bootstrap(signal: AbortSignal) {
-      requireIdentity();
-      if (identity?.intent === "guest") {
-        await request("/guest-session", guestSessionResponseSchema, signal, {});
-      }
-    },
     async join(this: void, input: z.infer<typeof roomJoinRequestSchema>, signal: AbortSignal) {
-      requireIdentity();
       const room = await request(
         "/rooms/join",
         roomViewSchema,
@@ -102,5 +94,3 @@ export function createRoomApi(baseUrl: string, options: TransportOptions = {}) {
     },
   };
 }
-
-export type RoomApi = ReturnType<typeof createRoomApi>;

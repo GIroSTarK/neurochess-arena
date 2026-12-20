@@ -1,36 +1,31 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { initialTarget } from "../test/analysis";
-import { requestPath } from "../test/fixtures";
+import { requestPath } from "../../../test/http-fixtures.js";
+import { AnalysisProfileObsolete, ApiFailure } from "../src/index.js";
 
-import { AnalysisProfileObsolete, createAnalysisApi } from "./analysis-client";
-import { ApiFailure } from "./failures";
+import { ACCOUNT as account, initial, testClient } from "./fixtures.js";
 
-const gameId = initialTarget.gameId;
-const account = "30c898bd-d430-4c9e-bd9e-1f44bd7a8fab";
+const gameId = initial.gameId;
 const sample = {
   ply: 0,
-  fen: initialTarget.fen,
-  historyDigest: initialTarget.historyDigest,
-  profileId: initialTarget.profileId,
+  fen: initial.fen,
+  historyDigest: "c562a09adf818d7f7223abf87a2269ecbfd58b5bf3660bcda356df2eb6cbdff5",
+  profileId: "fixture-v1",
   depth: 8,
   durationMs: 50,
   score: { kind: "cp" as const, value: 20 },
 };
 const retained = { ...sample, recordedAt: "2026-10-11T00:00:00.000Z" };
-const identity = () => ({
-  intent: "account" as const,
-  expectedAccount: account,
-  signal: new AbortController().signal,
-  verify: () => Promise.resolve(),
-});
+function analysis(fetch: typeof globalThis.fetch, signal = new AbortController().signal) {
+  return testClient({ expectedIdentity: account, fetch, signal }).analysis;
+}
 
 describe("private analysis transport", () => {
   it("uses account fencing, private reads and scalar-only writes", async () => {
     const fetcher = vi
       .fn<typeof fetch>()
       .mockResolvedValue(Response.json({ gameId, samples: [retained] }));
-    const api = createAnalysisApi("http://localhost:3001", identity(), fetcher);
+    const api = analysis(fetcher);
     const result = await api.write(gameId, [sample], new AbortController().signal);
     expect(result.samples).toEqual([retained]);
     const [url, request] = fetcher.mock.calls[0]!;
@@ -51,9 +46,7 @@ describe("private analysis transport", () => {
       { gameId, samples: [{ ...retained, ply: 1 }] },
       { gameId, samples: [{ ...retained, historyDigest: "a".repeat(64) }] },
     ]) {
-      const api = createAnalysisApi("http://localhost:3001", identity(), async () =>
-        Response.json(payload),
-      );
+      const api = analysis(async () => Response.json(payload));
       await expect(api.write(gameId, [sample], new AbortController().signal)).rejects.toMatchObject(
         { kind: "malformed" },
       );
@@ -62,11 +55,7 @@ describe("private analysis transport", () => {
 
   it("rejects guest persistence before transport and fences identity changes", async () => {
     const fetcher = vi.fn<typeof fetch>();
-    const api = createAnalysisApi(
-      "http://localhost:3001",
-      { ...identity(), intent: "guest" },
-      fetcher,
-    );
+    const api = testClient({ fetch: fetcher }).analysis;
     await expect(api.read(gameId, undefined, new AbortController().signal)).rejects.toMatchObject({
       kind: "local",
       code: "UNAUTHORIZED",
@@ -74,13 +63,12 @@ describe("private analysis transport", () => {
     expect(fetcher).not.toHaveBeenCalled();
     let finish!: (value: Response) => void;
     const abort = new AbortController();
-    const late = createAnalysisApi(
-      "http://localhost:3001",
-      { ...identity(), signal: abort.signal },
+    const late = analysis(
       () =>
         new Promise((resolve) => {
           finish = resolve;
         }),
+      abort.signal,
     );
     const pending = late.read(gameId, undefined, new AbortController().signal);
     await vi.waitFor(() => expect(finish).toBeTypeOf("function"));
@@ -90,7 +78,7 @@ describe("private analysis transport", () => {
   });
 
   it("requires reload for obsolete profiles and redacts arbitrary failures", async () => {
-    const api = createAnalysisApi("http://localhost:3001", identity(), async () =>
+    const api = analysis(async () =>
       Response.json(
         { code: "profile_obsolete", currentProfileId: "next-v2", requestId: "test" },
         { status: 409 },
@@ -99,7 +87,7 @@ describe("private analysis transport", () => {
     await expect(api.write(gameId, [sample], new AbortController().signal)).rejects.toBeInstanceOf(
       AnalysisProfileObsolete,
     );
-    const broken = createAnalysisApi("http://localhost:3001", identity(), async () => {
+    const broken = analysis(async () => {
       throw new Error("private payload");
     });
     await expect(broken.read(gameId, undefined, new AbortController().signal)).rejects.toEqual(
@@ -113,9 +101,7 @@ describe("private analysis transport", () => {
       `${gameId}_${gameId}_0`,
       `${gameId}_${account}_0`,
     ]) {
-      const api = createAnalysisApi("http://localhost:3001", identity(), async () =>
-        Response.json({ gameId, samples: [retained], nextCursor }),
-      );
+      const api = analysis(async () => Response.json({ gameId, samples: [retained], nextCursor }));
       await expect(
         api.read(gameId, `${gameId}_${account}_0`, new AbortController().signal),
       ).rejects.toMatchObject({ kind: "malformed" });

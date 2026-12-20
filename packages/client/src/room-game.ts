@@ -10,13 +10,11 @@ import {
 import type { z } from "zod";
 
 import { ApiFailure, RoomFailure } from "./errors.js";
-import type { GameCommandApi } from "./game-command-api.js";
 import { inputForGame, roomViewFor, snapshotFor } from "./game-validation.js";
-import { createGames } from "./games.js";
 import { identityOptions, type PublicIdentity } from "./identity.js";
 import { apiOrigin, createHttpRequest } from "./transport/http.js";
 
-export interface RoomGameApi extends Pick<GameCommandApi, "move" | "lifecycle" | "replay" | "pgn"> {
+interface RoomOperations {
   read(this: void, gameId: string, signal: AbortSignal): Promise<RoomView>;
   invitation(
     this: void,
@@ -29,7 +27,7 @@ export function createRoomOperations(
   baseUrl: string,
   identity: PublicIdentity,
   fetcher?: typeof fetch,
-): Pick<RoomGameApi, "read" | "invitation"> {
+): RoomOperations {
   const base = apiOrigin(baseUrl, () => new ApiFailure("malformed"));
   const options = { identity, ...(fetcher ? { fetch: fetcher } : {}) };
   const roomRequest = createHttpRequest({
@@ -87,25 +85,5 @@ export function createRoomOperations(
       }
       return issued;
     },
-  };
-}
-
-export function createRoomGameApi(
-  baseUrl: string,
-  identity: PublicIdentity,
-  fetcher?: typeof fetch,
-): RoomGameApi {
-  const games = createGames(baseUrl, { identity, ...(fetcher ? { fetch: fetcher } : {}) });
-  return {
-    ...createRoomOperations(baseUrl, identity, fetcher),
-    move: games.move,
-    async lifecycle(command, signal) {
-      if (command.action !== "resign" && command.action !== "abort") {
-        throw new ApiFailure("malformed");
-      }
-      return games.lifecycle(command, signal);
-    },
-    replay: games.replay,
-    pgn: games.pgn,
   };
 }

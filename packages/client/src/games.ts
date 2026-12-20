@@ -79,10 +79,7 @@ export interface AiApi extends GameCommandApi, Pick<PublicGameApi, "details" | "
   ): Promise<GameSnapshot>;
 }
 
-export function createGames(
-  apiBaseUrl: string,
-  options: TransportOptions = {},
-): AiApi & PublicGameApi {
+export function createGames(apiBaseUrl: string, options: TransportOptions): AiApi & PublicGameApi {
   const request = createGameRequest(apiBaseUrl, options);
   // Bind each revision to the exact report without keeping private data alive.
   const revisions = new WeakMap<InvocationReport, string>();
@@ -109,9 +106,9 @@ export function createGames(
     return result;
   }
   return {
-    ...createHistory(request, options.identity?.intent === "account"),
+    ...createHistory(request, options.identity.intent === "account"),
     async bootstrap(signal) {
-      if (options.identity?.intent === "account") {
+      if (options.identity.intent === "account") {
         const scope = AbortSignal.any([signal, options.identity.signal]);
         await waitForVerification(options.identity.verify, scope, "beforeRequest");
         if (scope.aborted) throw new ApiFailure("cancelled");
@@ -198,7 +195,7 @@ export function createGames(
     },
     async discover(input, signal) {
       const body = inputForGame(modelDiscoveryRequestSchema, input);
-      if (options.identity?.intent === "guest" && "credentialId" in body) {
+      if (options.identity.intent === "guest" && "credentialId" in body) {
         throw new ApiFailure("local", "UNAUTHORIZED");
       }
       const result = await request("/providers/models", modelDiscoveryResultSchema, signal, body, {
@@ -257,7 +254,7 @@ export function createGames(
     },
     async turn(command, credential, signal) {
       const source = inputForGame(providerCredentialSourceSchema, credential);
-      if (options.identity?.intent === "guest" && "credentialId" in source) {
+      if (options.identity.intent === "guest" && "credentialId" in source) {
         throw new ApiFailure("local", "UNAUTHORIZED");
       }
       const body = inputForGame(aiTurnRequestSchema, {

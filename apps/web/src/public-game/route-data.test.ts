@@ -1,4 +1,4 @@
-import type { GameDetails } from "@neurochess/contracts";
+import { type GameDetails, gameViewMediaType } from "@neurochess/contracts";
 import { type LoaderFunction, type RouteObject, RouterContextProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -210,6 +210,7 @@ describe("public game entry loaders", () => {
       },
     });
     const request = http.fetch.mock.calls.find(([url]) => requestPath(url).endsWith("/details"));
+    expect(new Headers(request?.[1]?.headers).get("accept")).toContain(gameViewMediaType);
     expect(new Headers(request?.[1]?.headers).get("x-neurochess-expected-account")).toBe(
       OTHER_GAME_ID,
     );

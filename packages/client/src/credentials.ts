@@ -11,7 +11,7 @@ import {
 } from "@neurochess/contracts";
 import type { z } from "zod";
 
-import { RequestFailure, RequestRateLimitFailure, type ResponseMetadata } from "./errors.js";
+import { RequestFailure, type ResponseMetadata } from "./errors.js";
 import type { PublicIdentity } from "./identity.js";
 import { apiOrigin, createHttpRequest, type HttpFailureKind, validated } from "./transport/http.js";
 
@@ -24,10 +24,6 @@ export class CredentialFailure extends RequestFailure {
     super(kind, code, metadata);
   }
 }
-export function credentialError(error: unknown): CredentialFailure["code"] {
-  if (error instanceof RequestRateLimitFailure) return "RATE_LIMITED";
-  return error instanceof CredentialFailure ? error.code : "CREDENTIAL_UNAVAILABLE";
-}
 
 export function createCredentialApi(
   apiBaseUrl: string,
@@ -38,15 +34,9 @@ export function createCredentialApi(
     baseUrl: apiOrigin(apiBaseUrl, () => new CredentialFailure("CREDENTIAL_INVALID_REQUEST")),
     fetch: fetcher,
     signal: identity.signal,
-    headers: identity.expectedAccount
-      ? { "x-neurochess-expected-account": identity.expectedAccount }
-      : {},
+    headers: { "x-neurochess-expected-account": identity.expectedAccount },
     checkAccess() {
-      if (
-        identity.intent !== "account" ||
-        !identity.expectedAccount ||
-        identity.expectedAccount === "guest"
-      ) {
+      if (identity.intent !== "account") {
         throw new CredentialFailure("CREDENTIAL_UNAUTHORIZED");
       }
     },
@@ -68,7 +58,6 @@ export function createCredentialApi(
     return validated(schema, value, () => new CredentialFailure("CREDENTIAL_INVALID_REQUEST"));
   }
   return {
-    signal: identity.signal,
     async list(this: void, signal: AbortSignal) {
       const result = await request("/credentials", credentialListResponseSchema, signal);
       const ids = new Set(result.credentials.map((row) => row.credentialId.toLowerCase()));
@@ -107,4 +96,3 @@ export function createCredentialApi(
       ),
   };
 }
-export type CredentialApi = ReturnType<typeof createCredentialApi>;

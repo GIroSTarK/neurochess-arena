@@ -1,8 +1,7 @@
 import type { GameSnapshot, MoveCommand, RoomServerMessage, RoomView } from "@neurochess/contracts";
 
 import { ApiFailure, RequestRateLimitFailure } from "../api/failures";
-import type { RoomGameApi } from "../api/room-game-client";
-import type { RoomRealtime } from "../api/room-realtime-client";
+import type { RoomGameApi, RoomRealtime } from "../api/room-game-client";
 import { ArchiveController } from "../gameplay/archive";
 import { isAccessFailure } from "../gameplay/failures";
 import { browserPgnDelivery, type PgnDelivery } from "../gameplay/pgn";

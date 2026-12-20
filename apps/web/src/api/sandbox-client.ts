@@ -1,3 +1,11 @@
+import type { GameCommandApi } from "@neurochess/client";
+import {
+  createHttpRequest,
+  pgnFor,
+  replayFor,
+  snapshotFor,
+  validated,
+} from "@neurochess/client/compat";
 import {
   createGameRequestSchema,
   gameErrorResponseSchema,
@@ -16,9 +24,6 @@ import {
 import type { z } from "zod";
 
 import { ApiFailure } from "./failures";
-import type { GameCommandApi } from "./game-command-api";
-import { pgnFor, replayFor, snapshotFor } from "./game-validation";
-import { createHttpRequest, validated } from "./http";
 export { ApiFailure, type ApiFailureKind } from "./failures";
 
 export interface SandboxApi extends GameCommandApi {

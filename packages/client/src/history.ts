@@ -1,7 +1,6 @@
 import {
   gameDeleteRequestSchema,
   type GameDetails,
-  gameDetailsSchema,
   gameHistoryClearRequestSchema,
   type GameHistoryDeletedResponse,
   gameHistoryDeletedResponseSchema,
@@ -20,12 +19,7 @@ import type { createGameRequest } from "./game-request.js";
 import { detailsFor, gamePath, inputForGame } from "./game-validation.js";
 
 export interface PublicGameApi {
-  details(
-    this: void,
-    gameId: string,
-    signal: AbortSignal,
-    projection?: "capabilities",
-  ): Promise<GameView>;
+  details(this: void, gameId: string, signal: AbortSignal): Promise<GameView>;
   unfinished(this: void, signal: AbortSignal): Promise<GameDetails | null>;
   history(this: void, query: GameHistoryQuery, signal: AbortSignal): Promise<GameHistoryResponse>;
   deleteGame(this: void, gameId: string, signal: AbortSignal): Promise<GameHistoryDeletedResponse>;
@@ -37,18 +31,12 @@ export function createHistory(
   account: boolean,
 ): PublicGameApi {
   return {
-    async details(gameId, signal, projection) {
+    async details(gameId, signal) {
       return detailsFor(
-        await request(
-          gamePath(gameId) + "/details",
-          projection ? gameViewSchema : gameDetailsSchema,
-          signal,
-          undefined,
-          {
-            errorContext: gameId,
-            ...(projection ? { accept: `${gameViewMediaType}, application/json;q=0.9` } : {}),
-          },
-        ),
+        await request(gamePath(gameId) + "/details", gameViewSchema, signal, undefined, {
+          errorContext: gameId,
+          accept: `${gameViewMediaType}, application/json;q=0.9`,
+        }),
         gameId.toLowerCase(),
       );
     },

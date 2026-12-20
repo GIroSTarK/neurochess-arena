@@ -76,7 +76,7 @@ export function createClient(options: ClientOptions) {
       social: withInput(auth.social),
       resend: withInput(auth.resend),
       forgot: withInput(auth.forgot),
-      async reset(token: string, newPassword: string, signal = lifetime) {
+      async reset(this: void, token: string, newPassword: string, signal = lifetime) {
         return auth.reset(token, newPassword, signal);
       },
       signOut: operation((signal) => auth.signOut(signal, account())),
@@ -101,9 +101,7 @@ export function createClient(options: ClientOptions) {
     games: {
       create: withInput(games.create),
       unfinished: operation(games.unfinished),
-      getDetails: withInput((gameId: string, signal) =>
-        games.details(gameId, signal, "capabilities"),
-      ),
+      getDetails: withInput(games.details),
       getSnapshot: withInput(games.snapshot),
       move: withInput(games.move),
       lifecycle: withInput(games.lifecycle),
@@ -116,6 +114,7 @@ export function createClient(options: ClientOptions) {
         );
       },
       async turn(
+        this: void,
         command: AiControlledTurnCommand,
         credential: ProviderCredentialSource,
         signal = lifetime,
@@ -144,10 +143,15 @@ export function createClient(options: ClientOptions) {
       connect: realtime.connect,
     },
     analysis: {
-      async read(gameId: string, cursor?: string, signal = lifetime) {
+      async read(this: void, gameId: string, cursor?: string, signal = lifetime) {
         return analysis.read(gameId, cursor, signal);
       },
-      async write(gameId: string, samples: readonly AnalysisSample[], signal = lifetime) {
+      async write(
+        this: void,
+        gameId: string,
+        samples: readonly AnalysisSample[],
+        signal = lifetime,
+      ) {
         return analysis.write(gameId, samples, signal);
       },
     },
