@@ -14,7 +14,9 @@ import type {
   RunGameTransaction,
 } from "@neurochess/database";
 
-export type MoveReader = Pick<GameStateReader, "getMoves">;
+import type { Operations } from "../monitoring/operations.js";
+
+export type MoveReader = Pick<GameStateReader, "getMoves"> & { readonly operations?: Operations };
 export type RoomAccessReader = Pick<RoomReader, "hasRetainedRoomAccess" | "getRoom">;
 export type GameAuthorizationReader = RoomAccessReader & Pick<GameStateReader, "getParticipants">;
 export type GameRestorationReader = GameAuthorizationReader & MoveReader;

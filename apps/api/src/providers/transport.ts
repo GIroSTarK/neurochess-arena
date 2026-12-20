@@ -3,6 +3,8 @@ import { performance } from "node:perf_hooks";
 import type { ProviderFailure } from "@neurochess/contracts";
 import { z } from "zod";
 
+import { observe, type Operations } from "../monitoring/operations.js";
+
 const MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
 const timeoutCauseSchema = z.object({
   cause: z.object({
@@ -29,8 +31,13 @@ const invalidResponse = {
 
 // A catalog may span several pages. Exclude the authorization gap between them.
 export class ProviderRequestTimer {
+  private readonly operations: Operations | undefined;
   private started: number | null = null;
   private elapsed: number | null = null;
+
+  constructor(operations?: Operations) {
+    this.operations = operations;
+  }
 
   start() {
     this.started = performance.now();
@@ -38,8 +45,10 @@ export class ProviderRequestTimer {
 
   stop() {
     if (this.started === null) return;
-    this.elapsed = (this.elapsed ?? 0) + Math.max(0, performance.now() - this.started);
+    const duration = Math.max(0, performance.now() - this.started);
+    this.elapsed = (this.elapsed ?? 0) + duration;
     this.started = null;
+    observe(this.operations, (sink) => sink.duration("providerRequest", duration));
   }
 
   durationMs() {

@@ -1,3 +1,5 @@
+import { performance } from "node:perf_hooks";
+
 import { type ChessGame, restoreGame } from "@neurochess/chess";
 import {
   type GameConfiguration,
@@ -7,6 +9,7 @@ import {
 import type { StoredGame, StoredMove, StoredParticipant } from "@neurochess/database";
 
 import type { GameIdentity } from "../identity/principal.js";
+import { observe } from "../monitoring/operations.js";
 
 import { authorizeGameRead } from "./authorization.js";
 import { configurationOf } from "./configuration.js";
@@ -91,10 +94,12 @@ export async function restorePosition(
     terminationReason: stored.terminationReason,
   });
   if (!lifecycle.success) throw new GameIntegrityError();
+  const started = performance.now();
   const restored = restoreGame({
     moves: moves.map((move) => move.uci),
     lifecycle: lifecycle.data,
   });
+  observe(reader.operations, (sink) => sink.duration("gameRestore", performance.now() - started));
   if (!restored.ok) throw new GameIntegrityError();
   const domain = restored.value.snapshot();
   if (domain.fen !== stored.fen || domain.pgn !== stored.pgn) throw new GameIntegrityError();

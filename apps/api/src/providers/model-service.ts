@@ -18,6 +18,7 @@ import { lockPrincipal, requireActivePrincipal } from "../identity/validity.js";
 import type { Operations } from "../monitoring/operations.js";
 
 import { discoverModels } from "./discovery.js";
+import { ProviderRequestTimer } from "./transport.js";
 
 export type ProviderModelService = (
   principal: Principal,
@@ -53,7 +54,7 @@ export function createProviderModelService(
     const result = await useCredential(principal, provider, access, authorization, (resolved) =>
       discoverModels(
         adapter?.provider === provider ? adapter : undefined,
-        resolved,
+        { ...resolved, requestTimer: new ProviderRequestTimer(options.operations) },
         options.operations,
       ),
     );

@@ -1,4 +1,4 @@
-import { performance } from "node:perf_hooks";
+import { monitorEventLoopDelay, performance } from "node:perf_hooks";
 
 import {
   type OperationCounter,
@@ -6,7 +6,12 @@ import {
   type OperationGauge,
   operationGaugeNames,
   operationsSnapshotSchema,
+  type OperationTiming,
+  operationTimingNames,
   type ProviderFailure,
+  type TimedOperationsSnapshot,
+  timedOperationsSnapshotSchema,
+  timingBoundsMs,
 } from "@neurochess/contracts";
 
 export function createOperations() {
@@ -21,7 +26,36 @@ export function createOperations() {
   const started = performance.now();
   gauges.processStartedSeconds = Date.now() / 1000;
   let previousUtilization = performance.eventLoopUtilization();
+  const timings = Object.fromEntries(
+    operationTimingNames.map((name) => [
+      name,
+      { totalMs: 0, buckets: Array<number>(timingBoundsMs.length + 1).fill(0) },
+    ]),
+  ) as TimedOperationsSnapshot["timings"];
+  let loop: ReturnType<typeof monitorEventLoopDelay> | undefined;
+  let smtpPending = 0;
+  let smtpFailures = 0;
   return {
+    start() {
+      loop = monitorEventLoopDelay({ resolution: 10 });
+      loop.enable();
+    },
+    stop() {
+      loop?.disable();
+      loop = undefined;
+    },
+    duration(name: OperationTiming, ms: number) {
+      if (!Object.hasOwn(timings, name) || !Number.isFinite(ms) || ms < 0) return;
+      const series = timings[name];
+      const bin = timingBoundsMs.findIndex((upper) => ms <= upper);
+      const index = bin < 0 ? timingBoundsMs.length : bin;
+      series.buckets[index] = Math.min(Number.MAX_SAFE_INTEGER, (series.buckets[index] ?? 0) + 1);
+      series.totalMs = Math.min(Number.MAX_SAFE_INTEGER, series.totalMs + ms);
+    },
+    smtp(pending: number, failed = false) {
+      if (Number.isSafeInteger(pending) && pending >= 0) smtpPending = pending;
+      if (failed) smtpFailures = Math.min(Number.MAX_SAFE_INTEGER, smtpFailures + 1);
+    },
     increment(name: OperationCounter, amount = 1) {
       if (!Object.hasOwn(counters, name) || !Number.isFinite(amount) || amount < 0) return;
       counters[name] = Math.min(Number.MAX_SAFE_INTEGER, counters[name] + amount);
@@ -44,6 +78,18 @@ export function createOperations() {
         counters: { ...counters },
         gauges: { ...gauges },
       });
+    },
+    timedSnapshot() {
+      const { counters, gauges } = this.snapshot();
+      const sample = timedOperationsSnapshotSchema.parse({
+        protocol: 2,
+        counters: { ...counters, smtpFailures },
+        gauges: { ...gauges, smtpPending },
+        eventLoopDelayMaxMs: loop?.count ? loop.max / 1e6 : null,
+        timings,
+      });
+      loop?.reset();
+      return sample;
     },
   };
 }

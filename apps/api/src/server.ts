@@ -16,6 +16,7 @@ import { createGameService } from "./games/service.js";
 import { createGuestService } from "./guests/service.js";
 import { loadRootEnvironment } from "./load-root-environment.js";
 import { createLoggerOptions } from "./logger.js";
+import { monitorGameRepository } from "./monitoring/game-repository.js";
 import { createOperations } from "./monitoring/operations.js";
 import { createProfileService } from "./profiles/service.js";
 import { createAnthropicAdapter } from "./providers/anthropic.js";
@@ -31,9 +32,9 @@ async function main(): Promise<void> {
   loadRootEnvironment();
   const environment = parseApiEnvironment(process.env);
   const database = createDatabase(environment.DATABASE_URL);
-  const repository = createGameRepository(database);
-  const roomEvents = createRoomEvents();
   const operations = createOperations();
+  const repository = monitorGameRepository(createGameRepository(database), operations);
+  const roomEvents = createRoomEvents();
   const guests = createGuestService(repository, environment.GUEST_SESSION_TTL_SECONDS);
   const aiAdapters = {
     openai: createOpenAiAdapter(),
@@ -55,7 +56,12 @@ async function main(): Promise<void> {
     analysis: createAnalysisService(repository),
     webOrigin: environment.WEB_ORIGIN,
     ...(environment.TRUSTED_PROXY_IP ? { trustedProxyIp: environment.TRUSTED_PROXY_IP } : {}),
-    auth: createAccountAuth(database, environment, createAuthEmailSender(environment), roomEvents),
+    auth: createAccountAuth(
+      database,
+      environment,
+      createAuthEmailSender(environment, operations),
+      roomEvents,
+    ),
     profiles: createProfileService(createProfileRepository(database)),
     credentials: createCredentialService(createCredentialRepository(database), credentialCipher),
     rooms: createRoomService(repository, roomEvents),

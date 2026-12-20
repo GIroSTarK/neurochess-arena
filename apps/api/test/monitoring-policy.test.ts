@@ -1,3 +1,4 @@
+import { operationTimingNames, timingBoundsMs } from "@neurochess/contracts";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -5,6 +6,7 @@ import {
   deriveSignals,
   ociAlarms,
   ociMetrics,
+  parseSnapshot,
   renderDashboard,
 } from "../../../scripts/monitoring/policy.ts";
 import { createOperations } from "../src/monitoring/operations.js";
@@ -31,6 +33,79 @@ const signals = () =>
   });
 
 describe("private operational alert policy", () => {
+  it("compares only completed interval samples and exports a fixed set of timing fields", () => {
+    const ops = createOperations();
+    ops.duration("gameRestore", 500);
+    ops.smtp(1, true);
+    const before = ops.timedSnapshot();
+    for (const name of operationTimingNames) {
+      for (let i = 0; i < 19; i++) ops.duration(name, 1.5);
+      ops.duration(name, 100);
+    }
+    ops.smtp(3, true);
+    const current = ops.timedSnapshot();
+    current.eventLoopDelayMaxMs = 30;
+    const result = deriveSignals(current, before, { now: at, backup, backupMaxAgeSeconds: 3600 });
+    expect(result).toMatchObject({ smtpPending: 3, smtpFailures: 1, eventLoopDelayMaxMs: 30 });
+    const { active } = createAlertEvaluator()(result, at);
+    const metrics = ociMetrics("fixture", result, active, at);
+    expect(metrics.length).toBeLessThanOrEqual(50);
+    expect(metrics.map((entry) => entry.name)).toEqual(
+      expect.arrayContaining([
+        "Heartbeat",
+        "smtpFailures",
+        "smtpPending",
+        "eventLoopDelayMaxMs",
+        "controllerSweepFailures",
+      ]),
+    );
+    for (const name of operationTimingNames) {
+      expect(result[`${name}Count`]).toBe(20);
+      expect(result[`${name}MeanMs`]).toBe(6.425);
+      expect(result[`${name}P95Ms`]).toBe(2);
+      expect(metrics.find((entry) => entry.name === `${name}P95Ms`)?.datapoints[0]?.value).toBe(2);
+    }
+    expect(renderDashboard(result, active, at)).toContain("p95");
+    expect(metrics.every((metric) => Object.keys(metric.dimensions).length === 1)).toBe(true);
+    expect(JSON.stringify(current).length).toBeLessThan(32768);
+    expect(deriveSignals(current, current, { now: at }).gameRestoreMeanMs).toBeUndefined();
+    expect(deriveSignals(current, current, { now: at }).gameRestoreCount).toBe(0);
+  });
+
+  it("omits missing windows, handles restarts and validates fixed bucket bounds", () => {
+    const ops = createOperations();
+    const before = ops.timedSnapshot();
+    for (const ms of timingBoundsMs) ops.duration("gameRestore", ms);
+    const current = ops.timedSnapshot();
+    expect(current.timings.gameRestore.buckets).toEqual([...timingBoundsMs.map(() => 1), 0]);
+    for (const previous of [null, ops.snapshot()]) {
+      const baseline = deriveSignals(current, previous, { now: at });
+      expect(baseline.apiAvailable).toBe(1);
+      expect(baseline.gameRestoreCount).toBeUndefined();
+      expect(baseline.smtpFailures).toBeUndefined();
+    }
+    expect(
+      deriveSignals(current, before, { now: at, intervalSeconds: 91 }).gameRestoreCount,
+    ).toBeUndefined();
+    const restart = createOperations();
+    restart.duration("gameRestore", 3.5);
+    const next = restart.timedSnapshot();
+    next.gauges.processStartedSeconds = current.gauges.processStartedSeconds + 1;
+    expect(deriveSignals(next, current, { now: at })).toMatchObject({
+      restarted: 1,
+      gameRestoreCount: 1,
+      gameRestoreMeanMs: 3.5,
+      gameRestoreP95Ms: 4,
+    });
+    Object.assign(next.timings, { "private-canary": current.timings.aiTurn });
+    Object.assign(next.timings.aiTurn, { token: "private-canary" });
+    expect(JSON.stringify(parseSnapshot(next))).not.toContain("canary");
+    next.timings.gameRestore.buckets.push(1);
+    expect(parseSnapshot(next)).toBeNull();
+    current.timings.gameRestore.buckets[0] = -1;
+    expect(parseSnapshot(current)).toBeNull();
+  });
+
   it("reports failed controller sweeps only over intervals with a baseline", () => {
     const before = healthy();
     const current = structuredClone(before);

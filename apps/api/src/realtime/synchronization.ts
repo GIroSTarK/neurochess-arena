@@ -1,15 +1,18 @@
+import { performance } from "node:perf_hooks";
 import { isDeepStrictEqual } from "node:util";
 
 import type { RoomServerMessage, RoomView } from "@neurochess/contracts";
 
 import { GameRequestError } from "../games/errors.js";
 import type { Principal } from "../identity/principal.js";
+import { observe, type Operations } from "../monitoring/operations.js";
 import { RoomRequestError } from "../rooms/errors.js";
 import type { RoomProjection, RoomService } from "../rooms/service.js";
 
 import type { RoomPresence } from "./presence.js";
 
 interface SynchronizationOptions {
+  operations?: Operations | undefined;
   rooms: RoomService;
   principal: Principal;
   gameId: string;
@@ -53,6 +56,7 @@ export function createRoomSynchronization(options: SynchronizationOptions) {
       while (pending && !isStopped()) {
         pending = false;
         const reconcile = reconciliationPending;
+        const started = performance.now();
         reconciliationPending = false;
         timer = setTimeout(() => close(1013), options.deliveryMs);
         timer.unref();
@@ -97,12 +101,11 @@ export function createRoomSynchronization(options: SynchronizationOptions) {
           }
           lastPresence = presenceProjection;
         }
-        if (
-          reconcile &&
-          last &&
-          !send({ protocol: 1, type: "revision", gameId, version: last.version })
-        ) {
-          return;
+        if (reconcile && last) {
+          if (!send({ protocol: 1, type: "revision", gameId, version: last.version })) return;
+          observe(options.operations, (sink) =>
+            sink.duration("roomReconciliation", performance.now() - started),
+          );
         }
         clearTimeout(timer);
       }

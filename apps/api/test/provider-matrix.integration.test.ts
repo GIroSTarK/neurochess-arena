@@ -12,6 +12,8 @@ import {
   type GameSnapshot,
   gameSnapshotSchema,
   invocationReportSchema,
+  timedOperationsMediaType,
+  timedOperationsSnapshotSchema,
 } from "@neurochess/contracts";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -184,6 +186,17 @@ async function complete(configuration: AiGameConfiguration) {
     (ply) => configuration.seats[ply % 2 ? "white" : "black"].type === "ai",
   );
   expect(records.turns.map((turn) => turn.acceptedMovePly)).toEqual(aiPlies);
+  const operations = await api.app.inject({
+    url: "/internal/operations",
+    headers: { accept: timedOperationsMediaType },
+  });
+  const { timings } = timedOperationsSnapshotSchema.parse(operations.json());
+  expect(timings.aiTurn.buckets.reduce((sum, n) => sum + n)).toBe(aiPlies.length);
+  expect(timings.providerRequest.buckets.reduce((sum, n) => sum + n)).toBe(aiPlies.length * 2);
+  expect(timings.databaseLock.totalMs).toBeGreaterThan(0);
+  for (const value of [snapshot.gameId, snapshot.fen, PROVIDER_KEY, "Viewer note", guest.id]) {
+    expect(operations.body).not.toContain(value);
+  }
   for (const turn of records.turns) {
     const configured = configuration.seats[turn.color] as AiSeat;
     expect(turn.attempts).toHaveLength(1);

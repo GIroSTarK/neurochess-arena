@@ -16,7 +16,7 @@ import {
   type ProviderOperationAccess,
 } from "../credentials/provider-access.js";
 import type { Principal } from "../identity/principal.js";
-import type { Operations } from "../monitoring/operations.js";
+import { observe, type Operations } from "../monitoring/operations.js";
 import { pinPricing } from "../pricing/calculator.js";
 import { pricingColumns } from "../pricing/persistence.js";
 import { AI_MOVE_INSTRUCTIONS, type ProviderRequestAccess } from "../providers/adapter.js";
@@ -112,7 +112,7 @@ export function createAiTurnExecutor(options: {
 
   async function prepareModel({ reserved, withCredential }: Execution) {
     const started = performance.now();
-    const catalog = new ProviderRequestTimer();
+    const catalog = new ProviderRequestTimer(operations);
     const {
       adapter,
       selected: { seat },
@@ -191,7 +191,7 @@ export function createAiTurnExecutor(options: {
     { attempt, model, catalogMs }: InFlight,
     turnStarted: number,
   ): Promise<ReceivedAiAttempt> {
-    const inference = new ProviderRequestTimer();
+    const inference = new ProviderRequestTimer(operations);
     let response: NormalizedMoveResponse;
     if (model.kind === "failed") {
       response = model.failure;
@@ -283,6 +283,8 @@ export function createAiTurnExecutor(options: {
     } catch (error) {
       await recoverExecution(execution, state, error);
       throw error;
+    } finally {
+      observe(operations, (sink) => sink.duration("aiTurn", performance.now() - turnStarted));
     }
     // The invalid-parameter pause has committed. There is no uncertain execution to recover.
     throw new AiTurnError("AI_PARAMETERS_INVALID");

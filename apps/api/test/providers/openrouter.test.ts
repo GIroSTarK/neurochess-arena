@@ -2,6 +2,7 @@ import { performance } from "node:perf_hooks";
 
 import { describe, expect, it, vi } from "vitest";
 
+import { createOperations } from "../../src/monitoring/operations.js";
 import { createOpenRouterAdapter } from "../../src/providers/openrouter.js";
 import { unknownOpenRouterCapabilities } from "../../src/providers/openrouter-capabilities.js";
 import { ProviderRequestTimer } from "../../src/providers/transport.js";
@@ -24,7 +25,8 @@ const input = () => contractInput(openRouterFixture);
 describe("OpenRouter discovery", () => {
   it("sums only dispatched catalog pages, including a failed page after reauthorization", async () => {
     let now = 0;
-    const requestTimer = new ProviderRequestTimer();
+    const operations = createOperations();
+    const requestTimer = new ProviderRequestTimer(operations);
     const http = mockHttp([
       () => {
         now += 8;
@@ -47,6 +49,9 @@ describe("OpenRouter discovery", () => {
       });
       expect(result).toMatchObject({ ok: false, error: { reason: "network" } });
       expect(requestTimer.durationMs()).toBe(20);
+      const { providerRequest } = operations.timedSnapshot().timings;
+      expect(providerRequest.totalMs).toBe(20);
+      expect(providerRequest.buckets.reduce((sum, n) => sum + n)).toBe(2);
     } finally {
       clock.mockRestore();
     }

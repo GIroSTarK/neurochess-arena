@@ -1,10 +1,14 @@
 import nodemailer from "nodemailer";
 
 import type { ApiEnvironment } from "../env.js";
+import { observe, type Operations } from "../monitoring/operations.js";
 
 import type { AuthEmailSender } from "./email.js";
 
-export function createAuthEmailSender(environment: ApiEnvironment): AuthEmailSender | undefined {
+export function createAuthEmailSender(
+  environment: ApiEnvironment,
+  operations?: Operations,
+): AuthEmailSender | undefined {
   if (environment.AUTH_EMAIL_TRANSPORT === "disabled") return undefined;
   const transport = nodemailer.createTransport({
     host: environment.SMTP_HOST,
@@ -26,14 +30,22 @@ export function createAuthEmailSender(environment: ApiEnvironment): AuthEmailSen
     disableFileAccess: true,
     disableUrlAccess: true,
   });
+  let pending = 0;
   return {
     async send(message) {
+      pending++;
+      observe(operations, (sink) => sink.smtp(pending));
+      let failed = false;
       try {
         const result = await transport.sendMail({ ...message, from: environment.AUTH_EMAIL_FROM });
         if (!result.accepted.includes(message.to) || result.rejected.length) throw new Error();
       } catch {
+        failed = true;
         // SMTP errors can embed credentials, recipients and message content.
         throw new Error("Authentication email delivery failed");
+      } finally {
+        pending--;
+        observe(operations, (sink) => sink.smtp(pending, failed));
       }
     },
   };

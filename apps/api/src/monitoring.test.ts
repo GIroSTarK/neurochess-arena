@@ -10,6 +10,28 @@ afterEach(async () => {
 });
 
 describe("private operational signals", () => {
+  it("keeps v1 strict and negotiates bounded timing data only on loopback", async () => {
+    const app = await buildApp({
+      readiness: { check: async () => undefined },
+      webOrigin: "http://localhost:5173",
+    });
+    apps.push(app);
+    const url = "/internal/operations";
+    const headers = { accept: "application/vnd.neurochess.operations.v2+json" };
+    const legacy = await app.inject(url);
+    expect(operationsSnapshotSchema.safeParse(legacy.json()).success).toBe(true);
+    const current = await app.inject({ url, headers });
+    expect(current.statusCode).toBe(200);
+    expect(current.headers["content-type"]).toContain(headers.accept);
+    expect(current.json()).toMatchObject({
+      protocol: 2,
+      gauges: { smtpPending: 0 },
+      counters: { smtpFailures: 0 },
+      timings: { gameRestore: { totalMs: 0 } },
+    });
+    expect((await app.inject({ url, headers, remoteAddress: "192.0.2.1" })).statusCode).toBe(404);
+  });
+
   it("keeps liveness and gameplay HTTP available when sampling fails", async () => {
     const app = await buildApp({
       readiness: {

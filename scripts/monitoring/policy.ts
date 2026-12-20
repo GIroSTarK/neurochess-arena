@@ -27,10 +27,26 @@ const gauges = [
   "poolWaiting",
   "roomConnections",
 ] as const;
+const timingLabels = {
+  gameRestore: "Chess replay",
+  aiTurn: "Reserved AI turn",
+  providerRequest: "Provider HTTP request",
+  databaseLock: "Database lock acquisition",
+  roomReconciliation: "Periodic room reconciliation",
+};
+type Stage = keyof typeof timingLabels;
+const stages = Object.keys(timingLabels) as Stage[];
+type Timings = Record<Stage, { totalMs: number; buckets: number[] }>;
+
 export interface Snapshot {
-  protocol: 1;
-  counters: Record<(typeof counters)[number], number> & { controllerSweepFailures?: number };
-  gauges: Record<(typeof gauges)[number], number>;
+  protocol: 1 | 2;
+  counters: Record<(typeof counters)[number], number> & {
+    controllerSweepFailures?: number;
+    smtpFailures?: number;
+  };
+  gauges: Record<(typeof gauges)[number], number> & { smtpPending?: number };
+  eventLoopDelayMaxMs?: number | null;
+  timings?: Timings;
 }
 function record(value: unknown): Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value)
@@ -45,9 +61,31 @@ function finite(value: unknown): value is number {
     value <= Number.MAX_SAFE_INTEGER
   );
 }
+function count(value: unknown): value is number {
+  return finite(value) && Number.isSafeInteger(value);
+}
+
+// The standalone collector has no workspace dependencies. Protocol 2 fixes the
+// first upper bound at 0.25 ms, doubling 20 times, then one overflow bin.
+const boundsMs = Array.from({ length: 21 }, (_, index) => 2 ** (index - 2));
+function parseTimings(value: unknown): Timings | null {
+  const input = record(value);
+  const timings = {} as Timings;
+  for (const name of stages) {
+    const { totalMs, buckets } = record(input[name]);
+    if (!finite(totalMs) || !Array.isArray(buckets) || buckets.length !== boundsMs.length + 1) {
+      return null;
+    }
+    const bins = Array.from<unknown>(buckets);
+    if (!bins.every(count) || !count(bins.reduce((sum, n) => sum + n))) return null;
+    timings[name] = { totalMs, buckets: bins };
+  }
+  return timings;
+}
+
 export function parseSnapshot(value: unknown): Snapshot | null {
   const root = record(value);
-  if (root.protocol !== 1) return null;
+  if (root.protocol !== 1 && root.protocol !== 2) return null;
   const c = record(root.counters),
     g = record(root.gauges);
   if (!counters.every((key) => finite(c[key])) || !gauges.every((key) => finite(g[key]))) {
@@ -55,8 +93,8 @@ export function parseSnapshot(value: unknown): Snapshot | null {
   }
   if (Number(g.databaseReady) > 1 || Number(g.eventLoopUtilization) > 1) return null;
   // Reconstruct only fixed numeric fields, discarding all other input before retention/export.
-  return {
-    protocol: 1,
+  const snapshot: Snapshot = {
+    protocol: root.protocol,
     counters: {
       ...Object.fromEntries(counters.map((key) => [key, c[key]])),
       ...(finite(c.controllerSweepFailures)
@@ -65,6 +103,55 @@ export function parseSnapshot(value: unknown): Snapshot | null {
     } as Snapshot["counters"],
     gauges: Object.fromEntries(gauges.map((key) => [key, g[key]])) as Snapshot["gauges"],
   };
+  if (root.protocol === 2) {
+    const timings = parseTimings(root.timings);
+    const delay = root.eventLoopDelayMaxMs;
+    if (
+      !timings ||
+      !count(c.smtpFailures) ||
+      !count(g.smtpPending) ||
+      (delay !== null && !finite(delay))
+    ) {
+      return null;
+    }
+    snapshot.timings = timings;
+    snapshot.counters.smtpFailures = c.smtpFailures;
+    snapshot.gauges.smtpPending = g.smtpPending;
+    snapshot.eventLoopDelayMaxMs = delay;
+  }
+  return snapshot;
+}
+
+function timingFields<T>(values: (name: Stage) => [T, T, T]) {
+  const fields = {} as Record<`${Stage}${"Count" | "MeanMs" | "P95Ms"}`, T>;
+  for (const name of stages) {
+    const [count, mean, p95] = values(name);
+    fields[`${name}Count`] = count;
+    fields[`${name}MeanMs`] = mean;
+    fields[`${name}P95Ms`] = p95;
+  }
+  return fields;
+}
+
+function timingSignals(
+  current: Timings | undefined,
+  previous: Timings | undefined,
+  restarted: boolean,
+) {
+  return timingFields<number | undefined>((name) => {
+    if (!current || !previous) return [undefined, undefined, undefined];
+    const totalMs = current[name].totalMs - (restarted ? 0 : previous[name].totalMs);
+    const bins = current[name].buckets.map(
+      (n, i) => n - (restarted ? 0 : (previous[name].buckets[i] ?? 0)),
+    );
+    if (totalMs < 0 || bins.some((n) => n < 0)) return [undefined, undefined, undefined];
+    const samples = bins.reduce((sum, n) => sum + n);
+    if (!samples) return [0, undefined, undefined];
+    let remaining = Math.ceil(samples * 0.95);
+    const index = bins.findIndex((n) => (remaining -= n) <= 0);
+    // The overflow bin has no finite upper bound.
+    return [samples, totalMs / samples, boundsMs[index]];
+  });
 }
 interface Context {
   now: number;
@@ -89,6 +176,13 @@ export function deriveSignals(current: unknown, previous: unknown, context: Cont
     sample && before && counterWindowAvailable
       ? Math.max(0, sample.counters[key] - (restarted ? 0 : before.counters[key]))
       : 0;
+  const optionalDelta = (key: "controllerSweepFailures" | "smtpFailures") => {
+    const value = sample?.counters[key];
+    const baseline = before?.counters[key];
+    return counterWindowAvailable && value !== undefined && baseline !== undefined
+      ? Math.max(0, value - (restarted ? 0 : baseline))
+      : undefined;
+  };
   const backup = record(context.backup);
   const completed = typeof backup.completedAt === "string" ? Date.parse(backup.completedAt) : NaN;
   const started =
@@ -123,16 +217,15 @@ export function deriveSignals(current: unknown, previous: unknown, context: Cont
       ? delta("httpDurationMs") / delta("httpResponses")
       : 0,
     analysisFailures: delta("analysisFailures"),
-    controllerSweepFailures:
-      counterWindowAvailable &&
-      sample?.counters.controllerSweepFailures !== undefined &&
-      before?.counters.controllerSweepFailures !== undefined
-        ? Math.max(
-            0,
-            sample.counters.controllerSweepFailures -
-              (restarted ? 0 : before.counters.controllerSweepFailures),
-          )
-        : undefined,
+    controllerSweepFailures: optionalDelta("controllerSweepFailures"),
+    smtpFailures: optionalDelta("smtpFailures"),
+    smtpPending: sample?.gauges.smtpPending,
+    eventLoopDelayMaxMs: sample?.eventLoopDelayMaxMs ?? undefined,
+    ...timingSignals(
+      sample?.timings,
+      counterWindowAvailable ? before?.timings : undefined,
+      restarted,
+    ),
     providerFailures: delta("providerTimeouts") + delta("providerUnavailable"),
     providerTimeouts: delta("providerTimeouts"),
     providerAuth: delta("providerAuth"),
@@ -319,6 +412,14 @@ const labels: Record<keyof Signals, string> = {
   meanHttpLatencyMs: "Mean HTTP latency (ms)",
   analysisFailures: "Analysis persistence failures",
   controllerSweepFailures: "Failed AI controller sweeps",
+  smtpFailures: "Failed SMTP deliveries",
+  smtpPending: "Pending SMTP deliveries",
+  eventLoopDelayMaxMs: "Maximum event-loop delay (ms)",
+  ...timingFields<string>((name) => [
+    `${timingLabels[name]} count`,
+    `${timingLabels[name]} mean (ms)`,
+    `${timingLabels[name]} p95 upper bound (ms)`,
+  ]),
   providerFailures: "Provider infrastructure failures",
   providerTimeouts: "Provider timeouts",
   providerAuth: "Provider authentication failures",
@@ -393,6 +494,8 @@ export function renderDashboard(
     .join("");
   return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><title>Private arena operations</title><style>body{font:18px system-ui;max-width:900px;margin:2rem auto;padding:1rem;background:#111827;color:#f9fafb}table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:.4rem;border-bottom:1px solid #64748b}li{margin:.5rem 0}</style><h1>Private arena operations</h1><p>Snapshot: ${new Date(now).toISOString()}. Stale after 90 seconds. Counters describe the last collection interval; first collection establishes a baseline.</p><p>Cloud export: ${exportAvailable ? "available" : "unavailable — inspect collector/IAM/OCI ingestion"}.</p><h2>Alerts</h2><ul>${states}</ul><h2>Current signals</h2><table><tbody>${rows}</tbody></table></html>`;
 }
+// Keep the atomic OCI request within 50 streams, including heartbeat and alarms.
+const localOnly = new Set(stages.flatMap((name) => [`${name}Count`, `${name}MeanMs`]));
 export function ociMetrics(
   compartmentId: string,
   signals: Signals,
@@ -403,7 +506,7 @@ export function ociMetrics(
     Heartbeat: 1,
     ...Object.fromEntries(
       (Object.keys(labels) as (keyof Signals)[])
-        .filter((name) => measurementAvailable(name, signals))
+        .filter((name) => !localOnly.has(name) && measurementAvailable(name, signals))
         .map((name) => [name, signals[name]]),
     ),
     ...Object.fromEntries(

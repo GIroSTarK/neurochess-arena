@@ -1,6 +1,6 @@
 import { createServer, type Socket } from "node:net";
 
-export async function createSmtpMailbox(reject = false) {
+export async function createSmtpMailbox(reject = false, beforeAccept?: () => Promise<void>) {
   const messages: string[] = [];
   const connections = new Set<Socket>();
   const server = createServer((socket) => {
@@ -22,7 +22,8 @@ export async function createSmtpMailbox(reject = false) {
           else {
             messages.push(data.join("\r\n"));
             data = undefined;
-            socket.write("250 queued\r\n");
+            if (beforeAccept) void beforeAccept().then(() => socket.write("250 queued\r\n"));
+            else socket.write("250 queued\r\n");
           }
         } else if (/^DATA$/i.test(line)) {
           data = [];

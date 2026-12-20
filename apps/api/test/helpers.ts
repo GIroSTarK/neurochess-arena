@@ -23,6 +23,7 @@ import type { AiAdapters } from "../src/games/ai-turn.js";
 import { createGameService } from "../src/games/service.js";
 import { createGuestService, GUEST_COOKIE_NAME } from "../src/guests/service.js";
 import type { GuestPrincipal } from "../src/identity/principal.js";
+import { monitorGameRepository } from "../src/monitoring/game-repository.js";
 import { createOperations } from "../src/monitoring/operations.js";
 import { createProfileService } from "../src/profiles/service.js";
 import { createProviderModelService } from "../src/providers/model-service.js";
@@ -59,6 +60,7 @@ export class ApiHarness {
       ttlSeconds?: number;
       repository?: (repository: GameRepository) => GameRepository;
       logger?: BuildAppOptions["logger"];
+      operations?: BuildAppOptions["operations"];
       aiAdapters?: AiAdapters;
       providerTimeouts?: { discoveryMs?: number; turnMs?: number };
       auth?: (database: DatabaseConnection, roomEvents: RoomEvents) => AccountAuth;
@@ -70,10 +72,10 @@ export class ApiHarness {
     } = {},
   ): Promise<TestApi> {
     const database = this.openDatabase();
-    const original = createGameRepository(database);
+    const operations = options.operations ?? createOperations();
+    const original = monitorGameRepository(createGameRepository(database), operations);
     const repository = options.repository?.(original) ?? original;
     const roomEvents = createRoomEvents();
-    const operations = createOperations();
     const guests = createGuestService(repository, options.ttlSeconds ?? 86_400);
     const aiAdapters = options.aiAdapters ?? {};
     const credentialCipher =

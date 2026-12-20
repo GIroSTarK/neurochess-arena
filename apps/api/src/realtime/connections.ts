@@ -219,6 +219,7 @@ export function createRoomConnections(
           }
           gameId = parsed.data.gameId.toLowerCase();
           synchronization = createRoomSynchronization({
+            operations,
             rooms,
             principal,
             gameId,

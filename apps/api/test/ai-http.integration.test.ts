@@ -25,6 +25,7 @@ import { eq, inArray } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createLoggerOptions } from "../src/logger.js";
+import { createOperations } from "../src/monitoring/operations.js";
 
 import { aiMatch, control, output, turnCommand } from "./ai-turn-helpers.js";
 import {
@@ -210,6 +211,49 @@ describe("private terminal AI HTTP reads", () => {
 });
 
 describe("protected discovery and ordinary AI HTTP operations", () => {
+  it("commits a legal move once even when timing and counter updates throw", async () => {
+    const operations = createOperations();
+    const fail = vi.fn(() => {
+      throw new Error("private-monitor-canary");
+    });
+    operations.duration = fail;
+    operations.increment = fail;
+    const adapter = createScriptedAdapter({
+      provider: "openai",
+      models: [catalog()],
+      moves: [
+        ({ requestTimer }) => {
+          requestTimer?.start();
+          requestTimer?.stop();
+          return output("e2e4");
+        },
+      ],
+    });
+    const api = await harness.createApi({ operations, aiAdapters: { openai: adapter } });
+    const guest = await harness.guest(api);
+    const { snapshot } = await createControlledGame(api, guest);
+    const url = `/games/${snapshot.gameId}`;
+    const result = await post(api, guest, url + "/ai-turn", {
+      ...turnCommand(snapshot, snapshot.gameId),
+      apiKey,
+    });
+    expect(result.statusCode).toBe(200);
+    expect(result.body).not.toContain("canary");
+    expect(gameSnapshotSchema.parse(result.json())).toMatchObject({
+      version: snapshot.version + 1,
+      moves: [{ uci: "e2e4" }],
+    });
+    expect(
+      gameInvocationsSchema.parse((await get(api, guest, url + "/invocations")).json()),
+    ).toMatchObject({
+      turns: [{ attempts: [{ outcome: "accepted" }] }],
+    });
+    expect(adapter.moveCalls).toBe(1);
+    for (const name of ["databaseLock", "gameRestore", "aiTurn", "providerRequest"]) {
+      expect(fail).toHaveBeenCalledWith(name, expect.any(Number));
+    }
+  });
+
   it("recovers a lost 422 after a provider pause on the same ply, including across restart", async () => {
     const adapter = createScriptedAdapter({
       provider: "openai",
