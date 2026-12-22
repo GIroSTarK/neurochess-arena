@@ -34,9 +34,9 @@ Quiet is minimal. It uses calm colors, a readable board and smooth motion.
 
 ## Settling the details
 
-Check the choices on one screen before writing them down: a live AI versus AI game at 1440px and 390px. It is the flagship screen, it contains most of the components and it has the most information to fit around the board.
+Settle them with HTML mockups of one screen: a live AI versus AI game at 1440px and 390px. It is the flagship screen, it contains most of the components and it has the most information to fit around the board. Make two or three variants of Quiet that differ in composition, not only in color. Mockups are throwaway and stay outside `apps/web/src`.
 
-Use realistic content:
+Use the same realistic content in every variant:
 
 - a middlegame position with the last move marked and one side in check;
 - two long model names from different providers;
@@ -44,7 +44,7 @@ Use realistic content:
 - an evaluation, latency, tokens and cost, with one cost unavailable;
 - the same screen paused after a provider failure.
 
-A viewer should see at a glance whose turn it is, who stands better and how each model explained its last move. Then record the answers here and remove this section.
+A viewer should see at a glance whose turn it is, who stands better and how each model explained its last move. The owner chooses a variant. Check it on AI setup, which is mostly forms and lists, then record the answers here and remove this section.
 
 | Section         | Open questions                                                                                          |
 | --------------- | ------------------------------------------------------------------------------------------------------- |

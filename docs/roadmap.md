@@ -50,8 +50,8 @@ On 2026-10-26, the deployment owner confirmed [MVP release acceptance](operation
 The work happens on the `frontend-redesign` branch. `master` keeps the released interface until the last item. Take the items in order. The first three produce decisions and documents, and implementation starts after them. Check a screen item when its screens work in the browser at desktop and phone sizes, their tests pass and the documents match the code.
 
 - [x] Choose the scope and the [technology stack](decisions/0024-frontend-rewrite.md).
-- [ ] Design and approve the [architecture](architecture/browser.md#what-the-architecture-step-decides): module boundaries, route tree, state ownership and session lifecycles.
-- [ ] Settle the [Quiet design system](design-system.md#settling-the-details): palette, sizes, motion and piece set, checked on a live AI versus AI game.
+- [ ] Choose the look of [Quiet](design-system.md#settling-the-details) from mockups of a live AI versus AI game, check it on AI setup and record the palette, sizes, motion and piece set.
+- [ ] Design and approve the [architecture](architecture/browser.md#what-the-architecture-step-decides) with the chosen screens in view: module boundaries, route tree, state ownership and session lifecycles.
 - [ ] Lay the foundation. Remove the previous frontend, including its Stockfish, license and legal files outside `src/`, then add the stack with Storybook, tests and the commit hook. Build the theme, shared components, page shell, identity observation and routing.
 - [ ] AI versus AI from setup through live play and key recovery to replay, including analysis, telemetry and PGN.
 - [ ] AI versus human with either color, including promotion and resignation.
