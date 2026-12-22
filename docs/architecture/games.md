@@ -4,22 +4,20 @@ The [architecture overview](../architecture.md) maps the components and durable 
 
 ## Game command model
 
-For a human move, lifecycle action or AI turn, the server processes an existing game command in this order.
+The [game service](../../apps/api/src/games/service.ts) uses shared [command preparation](../../apps/api/src/games/command-preparation.ts) in the caller's transaction. For a human move, lifecycle action or AI turn, follow this order.
 
-1. Resolve the requester, take the applicable [locks](../architecture.md#transaction-and-lock-order), recheck the session and restore the authorized game. Reject disallowed modes before disclosing conflicts.
-2. Check `expectedVersion` and the game-scoped `commandId`. A stale or future version or an already accepted ID returns `409 GAME_CONFLICT` with the current authorized snapshot. This includes retries after the turn changed or the game ended, even if the payload changed.
-3. For a fresh command, check lifecycle, seat or owner authority, turn and any required controller or reservation. The deterministic engine decides move legality and adjudication.
-4. Commit the accepted command receipt, position, result, revision and any move atomically. Release all slots on a terminal transition. An AI turn also has separate [dispatch and outcome checks](#ai-turns).
+1. Resolve the requester and take the [locks](../architecture.md#transaction-and-lock-order) in order, starting with the shared-room gate for rooms, then identity and game. Recheck the session and authorize the stored game and seats. Reject disallowed modes and any room command missing the gate before disclosing conflicts.
+2. Check `expectedVersion` and the game-scoped `commandId` across command kinds. A stale or future version or an already accepted ID returns `409 GAME_CONFLICT` with the current authorized snapshot restored under lock. This includes retries after the turn changed or the game ended, even if the payload changed.
+3. For a fresh command, restore the position and check lifecycle, seat or owner authority, turn and any required controller. A pending AI reservation blocks Resume and new AI turns. Other commands cannot reuse the reserved `commandId`. The deterministic engine decides move legality and adjudication.
+4. Commit the accepted command receipt, position, result, revision and any move atomically. Release all slots on a terminal transition. Human moves and lifecycle actions each use one write transaction. Publish room changes only after commit. AI turns have separate [reservation, dispatch and outcome checks](#ai-turns).
+
+The HTTP routing read uses the immutable Sandbox marker and mode to select identity handling and lock order. Direct human commands look up the mode when needed. AI execution uses solo scope. Routing alone never grants access.
 
 Game creation, [room creation and admission](rooms.md#shared-room-persistence-and-access), and [controller acquisition and heartbeats](../reference/http-api.md#arena-controller-api) use their own request identities and retry rules. In particular, a successful join retry can return the existing seat.
 
 The opt-in [game capabilities](../reference/http-api.md#game-capabilities) projection uses the authorized restored position, participants and any AI reservation in the same read-only transaction. It shares owner and human-seat checks with commands and supplies the common actions in each room view. It grants no authority, claims no lease and never interrupts execution.
 
-`games/service.ts` composes the game service. `queries.ts` uses only the repository's read boundary. `replay.ts` uses the same authorized snapshot reader for terminal replay and PGN. `creation.ts` owns AI and Sandbox creation. `human-commands.ts` runs moves and lifecycle actions in one write transaction per command, delegates lifecycle rules to `lifecycle.ts` and publishes room changes after commit.
-
-In `games/command-preparation.ts`, `lockGameCommand` accepts the caller's transaction, a `GameCommandIdentity` (`gameId`, `expectedVersion`, `commandId`) and the server's Sandbox and room policy. The HTTP routing read selects the identity path and lock order from the immutable Sandbox marker and mode. Direct human commands look up that mode if needed. AI execution uses solo scope. `lockGameCommand` takes the room gate → identity → game locks as applicable, rechecks the session, authorizes the stored game and seats, and rejects any room command without the gate before checking revision and receipts. Conflicts restore the current authorized snapshot under those locks.
-
-`prepareGameCommand` takes the full move or lifecycle command, restores the position and checks for a pending AI reservation. Resume and a new AI turn share the same reservation check. Other commands cannot reuse the reserved command ID. AI execution chooses when to restore within each transaction.
+Game queries use the repository's read-only boundary. Terminal replay and PGN share the same authorized snapshot reader.
 
 Reconstruct the chess engine from the ordered, persisted UCI moves starting at the standard initial position. Current FEN alone cannot restore repetition history. Keep FEN, PGN, result, and termination reason consistent with this history; evaluate the [product's automatic draw policy](../product.md#automatic-draw-policy) before allowing another turn.
 

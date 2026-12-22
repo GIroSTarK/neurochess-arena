@@ -100,7 +100,7 @@ Start sign-in at `/auth/sign-in`. See the [OAuth API](reference/http-api.md#goog
 | Command                         | Purpose                                                                                                     |
 | ------------------------------- | ----------------------------------------------------------------------------------------------------------- |
 | `npm run dev`                   | Build shared packages, watch them, and run both applications                                                |
-| `npm run build:packages`        | Compile contracts, chess and database packages. `predev` runs this automatically.                           |
+| `npm run build:packages`        | Compile contracts, client, chess and database packages. `predev` runs this automatically.                   |
 | `npm run build`                 | Build shared packages, the API, and the Vite production bundle                                              |
 | `npm start`                     | Run the built API and web preview                                                                           |
 | `npm run lint`                  | Run ESLint with zero warnings                                                                               |

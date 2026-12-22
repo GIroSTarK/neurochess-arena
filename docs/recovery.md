@@ -40,7 +40,14 @@ oci os object-lifecycle-policy put --namespace-name YOUR_NAMESPACE \
 
 This replaces the policy for that dedicated bucket: inspect the existing policy first. The job checks private access, disabled versioning and the exact enabled seven-day rule before uploading. It checks the complete bounded object inventory and refuses to exceed **8 GiB** in this bucket. Dumps, ciphertext and readback are each capped at **1 GiB**, with a ten-minute deadline per subprocess and a 35-minute service deadline. Reserve at least 3 GiB of staging capacity. These are deliberate MVP limits; a larger database needs a reviewed capacity and recovery-target decision, not a removed limit. OCI's current Always Free allowance is 20 GB across the tenancy's object storage; confirm remaining aggregate capacity, requests and actual console pricing before activation. The bucket cap cannot measure unrelated tenancy usage. [OCI quotas](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm), [lifecycle policy and permissions](https://docs.oracle.com/en-us/iaas/Content/Object/Tasks/usinglifecyclepolicies.htm).
 
-Copy `deploy/recovery/backup.example.json` to `/etc/neurochess/backup.json`, mode 0600. Set the actual PostgreSQL container name, namespace and bucket. Keep the database/role `neurochess`; this uses the container's local socket with the existing application role, without putting a database password in a process argument. Put the public recipient at the configured path. The root/operator-owned service needs Docker administration; filesystem hardening does not make Docker socket access unprivileged.
+For a new backup job, copy `deploy/recovery/backup.example.json` to `/etc/neurochess/backup.json`, mode 0600. Set the production PostgreSQL container name, namespace and bucket. Keep `role` set to `neurochess` in both cases.
+
+- **On first installation**, set `database` to `neurochess`.
+- **After [promoting a recovered volume](#promote-the-recovered-volume)**, set `database` to the exact `nc_restore_*` name returned by the restore command. A separate `neurochess` database can still exist on that volume.
+
+Verify that the container mounts the selected production volume and that `database` matches the API's database name. Never print `DATABASE_URL`. Put the public recipient at the configured path.
+
+The job uses the container's local socket so no database password appears in process arguments. The root/operator-owned service needs Docker administration. Filesystem hardening does not make Docker socket access unprivileged.
 
 ```sh
 node scripts/recovery/run.ts backup /etc/neurochess/backup.json

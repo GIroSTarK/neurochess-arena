@@ -209,7 +209,9 @@ The [identity rules](#common-http-conventions) apply according to the stored gam
 
 Use a new command UUID for each move or lifecycle action and reuse the identical command for retries. The body game ID must match the path. After read authorization, stale/future versions and duplicate accepted IDs (including changed payloads or command kinds) return `409 GAME_CONFLICT` with `currentSnapshot`. A creation blocked by an occupied slot returns that same envelope. Refresh client state from that snapshot. Never automatically apply a stale move or user action to a new version. Versions advance once per accepted command, including the terminal command. Lifecycle commands add no move. A duplicate terminal command still returns a conflict snapshot. A fresh terminal or paused move returns `409 INVALID_GAME_STATE`. Illegal moves return `422`. Malformed requests return `400`.
 
-Missing or expired sessions receive `401`. Inaccessible games receive `404` without a snapshot. Replay and PGN reject unfinished games with `409 INVALID_GAME_STATE`. Reads verify complete accepted history without changing lifecycle. A lost acknowledgement requires [command reconciliation](../architecture/games.md#game-command-model).
+Missing or expired sessions receive `401`. Inaccessible games receive `404` without a snapshot. Replay and PGN reject unfinished games with `409 INVALID_GAME_STATE`. Reads verify complete accepted history without changing lifecycle.
+
+After a lost acknowledgement, follow the [client reconciliation and retry rules](frontend-integration.md#reconciliation-and-retries) for that operation. The [server command model](../architecture/games.md#game-command-model) defines when a competing or repeated command conflicts.
 
 ### Game capabilities
 

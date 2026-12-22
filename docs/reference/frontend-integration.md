@@ -45,7 +45,8 @@ Pass a request-specific `AbortSignal` as the final argument to cancel one operat
 
 ### Account and guest entry
 
-- Use `auth.register({ email, password })`, `auth.resend(email)`, then the email verification link and `auth.signIn({ email, password })`. Registration and verification create no session. For recovery use `auth.forgot(email)` and `auth.reset(token, newPassword)`. Scrub the reset fragment before router startup. Destroy the token after use or departure. Follow the [email flow](http-api.md#emailpassword-api).
+- Call `auth.register({ email, password })` to request a verification email. The [acknowledgement](http-api.md#email-delivery-setup) confirms receipt of the request. If no email arrives after a minute, call `auth.resend(email)` only when the user requests another link. After following the verification link, sign in with `auth.signIn({ email, password })`. Registration and verification create no session.
+- For [password recovery](http-api.md#emailpassword-api), use `auth.forgot(email)` and `auth.reset(token, newPassword)`. Scrub the reset fragment before router startup. Destroy the token after use or departure.
 - For Google or GitHub, navigate in the same browser to the validated URL returned by `auth.social("google")` or `auth.social("github")`. Check the [callback outcome](http-api.md#google-and-github-oauth) and observe the session again. Recreate the client after any identity change. Guest games stay separate.
 - For an account, call `profiles.get()`. If incomplete, use `profiles.onboard({ username })` before game or provider operations. Use `profiles.update({ username })` or `profiles.update({ avatar: "remove" })` for edits. Render usernames as text and use the [avatar fallback](http-api.md#profile-api).
 - Read `games.unfinished()` at Arena entry or `games.getDetails(gameId)` at `/games/<uuid>`. Never bootstrap, pause or acquire during discovery. A first guest read can return 401. Treat that as no known guest game, retire the rejected lifetime and start a fresh guest lifetime for explicit entry. Do not use that shortcut for an account or to recover a lost seat.
@@ -117,11 +118,18 @@ On an active human turn, offer only `current.legalMoves`. If a promotion has sev
 2. Scrub the fragment before routing and hold the invitation only in memory. `rooms.resolve(invitation)` is anonymous and read-only. On explicit Join use a verified, onboarded account or bootstrap a guest first. Call `rooms.join({ invitation, commandId: crypto.randomUUID() })`. Admission consumes the invitation, seats the opposite color and starts White. Clear the code on success, exit, pagehide or identity change. Never pass it through sign-in redirects.
 3. Both clients enter the private game URL. Read `rooms.read(gameId)` and call `rooms.connect(gameId, { message, disconnected }, signal)`. Save the returned close function. The client sends the [protocol 1 subscription](http-api.md#private-room-websocket-protocol) with the observed identity. Disconnection leaves the game state unchanged.
 4. Enable actions only after the current socket's first full `snapshot`. Adopt full `snapshot` and `update` views monotonically, including equal-version player anonymization. Follow the latest viewer capabilities. Compare `revision.version` with the accepted version. Track `presence.sequence` separately per connection, starting over on reconnect. Presence grants no permissions.
-5. Use HTTP `games.move` for the viewer's turn, self-resignation after join or confirmed owner `abort` while waiting or joined. There is no room Pause, Resume, AI lease or disconnect forfeiture. Completion or closure releases the occupied slots. Close the subscription on departure.
+5. Use the latest synchronized `room` for [HTTP game commands](http-api.md#shared-game-routes).
+   - On the viewer's turn, submit a legal move with `games.move({ ...commandFor(room.snapshot), move })`.
+   - After joining, either player can confirm resignation, even off-turn. Use `games.lifecycle({ ...commandFor(room.snapshot), action: "resign", losingColor: room.viewer.color })`.
+   - Only the owner can confirm closure of a waiting or joined room. Use `games.lifecycle({ ...commandFor(room.snapshot), action: "abort" })`.
+
+There is no room Pause, Resume, AI lease or disconnect forfeiture. Completion or closure releases the occupied slots. Close the subscription on departure.
 
 `createClient` rejects an invalid `expectedIdentity` synchronously. An invalid game ID or subscription identity makes `rooms.connect` throw `ApiFailure("malformed")` synchronously, before opening a socket. Catch it at the call site, clear the connection timer and correct the input. The client skips `disconnected` in this case. Do not schedule a reconnect.
 
-Start a 10-second connection timer before verification. After the first valid frame, reset a 45-second inactivity timer on each message. On timeout, disconnect, malformed frame, server error or revision mismatch, retire the socket, clear presence and disable commands. Retain the authorized board while reconnecting. Use one retry path, since an `error` frame also triggers `disconnected`. Retry after 250 ms, 1 s, 2 s, 5 s and 10 s. Reset only on a fresh full snapshot or explicit Retry after exhaustion. The server reconciles every 15 seconds. On `access_lost`, clear the private view and stop. See [room reconnection](../architecture/rooms.md#browser-room-reconnection).
+Follow the [room timeouts and retry schedule](../architecture/rooms.md#browser-room-reconnection). Start the connection timer before `rooms.connect` so it covers identity verification. Switch to the inactivity timer on the first valid frame and reset it on each subsequent message.
+
+On timeout, disconnect, malformed frame, server error or revision mismatch, retire the socket, clear presence and disable commands. Keep the last authorized board visible. Use one retry path because an `error` frame also triggers `disconnected`. Reset the retry count only on a fresh `snapshot` or explicit Retry after exhaustion. Never resubmit commands on reconnect. On `access_lost`, clear the private view and stop.
 
 ## Reconciliation and retries
 
