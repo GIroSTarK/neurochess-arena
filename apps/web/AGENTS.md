@@ -1,0 +1,43 @@
+# Frontend instructions
+
+These rules add to the [repository instructions](../../AGENTS.md). Read them before changing anything under `apps/web`.
+
+## Where the work stands
+
+[Phase 6](../../docs/roadmap.md#phase-6--frontend-redesign) replaces the interface on the `frontend-redesign` branch. Take the first unchecked item unless the user asks for another.
+
+The user approves the architecture and the Quiet design system before any application code is written. Until then, change documents only. Prototypes stay outside `src/`.
+
+All of `src/` is written again, including the logic without React. So are the Stockfish, license and legal files beside it. Do not move or copy modules, styles or component structure from the previous frontend. Until the foundation item removes that version, it is still in the tree. Take behavior from the documents and open the old code only when they leave a question open. Its tests show which failure cases matter. After the removal, read it at commit `67b790a`, for example with `git show 67b790a:apps/web/src/match/session.test.ts`.
+
+## What to read
+
+Read only what the task needs.
+
+| Question                                                   | Source                                                                    |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------- |
+| How does this screen or control behave?                    | [Interaction contract](../../docs/interaction.md)                         |
+| How does it look?                                          | [Design system](../../docs/design-system.md)                              |
+| Where does this code belong, and who owns the state?       | [Browser architecture](../../docs/architecture/browser.md)                |
+| Which library do I use for this?                           | [ADR-0024](../../docs/decisions/0024-frontend-rewrite.md#stack)           |
+| How do I call the API, recover or retry?                   | [Frontend integration](../../docs/reference/frontend-integration.md)      |
+| Who may do this, and in which mode?                        | [Product specification](../../docs/product.md)                            |
+| Which URL, page rule or performance budget applies?        | [Browser reference](../../docs/reference/browser.md)                      |
+| May I add another library, and which defaults must change? | [Dependency limits](../../docs/architecture/browser.md#dependency-limits) |
+
+## Rules
+
+- Call the API only through `@neurochess/client`. Never resend a gameplay command automatically.
+- Rendering, window focus, route loading and cache refetching never start a gameplay command.
+- Keep provider keys, passwords, reset tokens and invitation codes in page memory. They never enter a Zustand store, query keys, mutation variables, router state, URLs, storage, DevTools or logs.
+- Style with semantic theme roles. Add a missing color or size to the theme first.
+- Route every visible string through the localization layer.
+- Find elements in tests by role and accessible name.
+
+## Finishing a roadmap item
+
+1. Use the screen in the browser at 1440px and 390px, including with the keyboard.
+2. Cover the logic with unit tests, the components with stories and the flow with a browser test. Reuse the scenario from `test/e2e` when one exists.
+3. Update the document that owns any rule you changed.
+4. Run the [verification baseline](../../docs/development.md#verification).
+5. Check the item in the roadmap.

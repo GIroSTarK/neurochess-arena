@@ -7,14 +7,14 @@ Neurochess Arena's documentation separates product requirements, system contract
 | Task                                       | Reading path                                                                                                                                                                           |
 | ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Run the project locally                    | [Quick start](../README.md#quick-start) → [environment and contributor guide](development.md)                                                                                          |
-| Understand the product                     | [Product specification](product.md) → [design system](design-system.md)                                                                                                                |
+| Understand the product                     | [Product specification](product.md) → [interaction contract](interaction.md) → [design system](design-system.md)                                                                       |
 | Understand the system                      | [Architecture overview](architecture.md) → the relevant subsystem contract below                                                                                                       |
 | Integrate a frontend                       | [Typed client and gameplay walkthrough](reference/frontend-integration.md) → [HTTP and WebSocket API](reference/http-api.md)                                                           |
 | Integrate or change an endpoint            | [HTTP and WebSocket API](reference/http-api.md) → shared schemas in [packages/contracts](../packages/contracts/src/index.ts)                                                           |
 | Add or change a model adapter              | [Provider reference](reference/providers.md) → [provider architecture](architecture/providers.md)                                                                                      |
 | Configure local email or OAuth             | [Account services](development.md#local-account-services) → [auth endpoints](reference/http-api.md#account-session-foundation)                                                         |
 | Change or upgrade the schema               | [Migration workflow](development.md#migrations) → [compatibility by migration](reference/migrations.md) → [upgrade tests](reference/testing.md#fresh-install-and-migration-acceptance) |
-| Change a browser flow                      | [Browser development](reference/browser.md) → [browser architecture](architecture/browser.md) → [design system](design-system.md)                                                      |
+| Build or change a screen                   | [Frontend instructions](../apps/web/AGENTS.md) → [interaction contract](interaction.md) → [browser architecture](architecture/browser.md) → [design system](design-system.md)          |
 | Run tests or prepare release evidence      | [Testing guide](reference/testing.md) → [release acceptance](operations.md#mvp-release-acceptance)                                                                                     |
 | Deploy or roll back a release              | [Production operations](operations.md)                                                                                                                                                 |
 | Restore data or replace a failed host      | [Backup and recovery](recovery.md)                                                                                                                                                     |
@@ -26,7 +26,7 @@ Neurochess Arena's documentation separates product requirements, system contract
 
 The [architecture overview](architecture.md) owns component boundaries, the data map, and cross-system authority. Detailed contracts live in:
 
-- [Browser routing and state](architecture/browser.md)
+- [Browser structure, routing and state](architecture/browser.md)
 - [Games, commands, AI turns, and recovery](architecture/games.md)
 - [Identity and credentials](architecture/identity-and-credentials.md)
 - [Private rooms and realtime delivery](architecture/rooms.md)
@@ -35,7 +35,7 @@ The [architecture overview](architecture.md) owns component boundaries, the data
 
 ## Maintaining the documentation
 
-Update the document that owns the rule, then link to it from other guides. Product behavior belongs in the product specification. API payloads and usage belong in the reference; operational commands belong in the runbooks. Keep implementation progress in the roadmap and execution evidence in the change, CI, or private release record. Use Git history for routine edit dates. Keep explicit dates for decisions, external observations and milestone evidence.
+Update the document that owns the rule, then link to it from other guides. Product behavior belongs in the product specification, interface behavior in the interaction contract and appearance in the design system. API payloads and usage belong in the reference; operational commands belong in the runbooks. Keep implementation progress in the roadmap and execution evidence in the change, CI, or private release record. Use Git history for routine edit dates. Keep explicit dates for decisions, external observations and milestone evidence.
 
 Preserve accepted ADRs as historical decisions. A later decision can supersede or extend part of an earlier one; add a forward pointer so a reader can find the current contract. Routine dependency pins belong with their manifest and current reference, rather than in a rewritten historical decision.
 

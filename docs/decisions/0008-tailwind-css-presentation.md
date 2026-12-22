@@ -3,6 +3,8 @@
 **Status:** Accepted  
 **Date:** 2026-09-03
 
+**Scope update (2026-12-23):** [ADR-0024](0024-frontend-rewrite.md) adds Class Variance Authority for variants and shadcn/ui on Base UI for primitives. The semantic theme, the single stylesheet and the disabled Tailwind defaults below remain binding.
+
 ## Context
 
 The web app styled the sandbox with one hand-written stylesheet: design tokens as `--nc-*` custom properties, BEM-style component classes, and media queries. Every new component required naming classes, keeping selectors in sync with markup, and re-deriving responsive and state rules by hand. The [design system](../design-system.md) defines a fixed semantic palette, type scale, geometry, and motion contract, and forbids hardcoded colors in components. Upcoming milestones add configuration forms, tabs, telemetry tables, and dialogs, which multiplies that maintenance cost.

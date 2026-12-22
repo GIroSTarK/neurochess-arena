@@ -6,6 +6,8 @@
 
 **Scope update (2026-10-27):** [ADR-0018](0018-private-room-lifecycle-and-shared-retention.md) scopes paused recovery below to AI/Sandbox; human rooms synchronize without changing lifecycle. Canonical paths and browser lifetime boundaries remain binding. The staged loader/action migration is complete. See [browser routing](../architecture/browser.md#browser-routing) for the current contract.
 
+**Scope update (2026-12-23):** [ADR-0024](0024-frontend-rewrite.md) replaces React Router with TanStack Router and rewrites the frontend. The router library, loader/action ownership and controller placement below describe the previous frontend. Canonical paths, history behavior, lifetime boundaries, secret handling and the exclusion of server rendering remain binding.
+
 ## Context
 
 Native page navigation and query-addressed games obscure route ownership and couple browser transitions to controller lifetimes. Navigation must preserve private authorization, immediate cleanup during pending transitions, and the credential owner of a newly started game. Optional development routes must retain request and build isolation.

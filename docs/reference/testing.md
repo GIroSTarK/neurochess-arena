@@ -144,8 +144,8 @@ status is tracked in the [roadmap](../roadmap.md#phase-5--analysis-polish-and-re
 | Physical Android Chrome     | The same mobile journeys, on-screen keyboard/viewport resizing, downloads, background throttling and analysis recovery, zoom and TalkBack                                                                     |
 | Desktop Chrome/Edge/Firefox | Current branded versions, real zoom and keyboard journeys, available NVDA/JAWS/Narrator checks on Windows                                                                                                     |
 
-Use the [accessibility acceptance checklist](../design-system.md#accessibility-and-acceptance)
-and [validation limits](../design-system.md#validation-limits). Mobile engine emulation and root-text
+Use the [accessibility acceptance checklist](../interaction.md#accessibility-and-acceptance)
+and [validation limits](../interaction.md#validation-limits). Mobile engine emulation and root-text
 enlargement do not verify Safari/iOS hardware, OS zoom or virtual keyboards. Live OAuth,
 SMTP and production TLS/proxy checks remain separate release gates.
 
@@ -262,7 +262,7 @@ To reproduce an E2E shard, run `npm run test:e2e -- --project=firefox-desktop --
 
 Each E2E matrix job uses its own runner-temporary output directory including the project and shard. Completed browser runs upload `e2e-durations-<project>-shard-<shard>`; failed runs also upload `e2e-failures-<project>-shard-<shard>` with only failure PNGs and the duration report. Both Playwright configurations reject `.only` in CI. Each successful performance job requires all four nonempty reports and retains `performance-<project>` with `measurements.json`, `long-replay.json`, `wasm-memory.json`, and `lifetimes.json`. All artifacts expire after seven days. Raw logs, failure-context files, downloads and authentication state are excluded from uploads.
 
-Automated checks do not certify screen-reader behavior, physical devices or branded Safari/Edge installations. Consult the [current validation limits](../design-system.md#validation-limits) for remaining coverage gaps. Report each run in the change summary, PR, or CI; update that section only when a gap changes.
+Automated checks do not certify screen-reader behavior, physical devices or branded Safari/Edge installations. Consult the [current validation limits](../interaction.md#validation-limits) for remaining coverage gaps. Report each run in the change summary, PR, or CI; update that section only when a gap changes.
 
 ### Account lifecycle acceptance
 

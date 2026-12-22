@@ -71,7 +71,7 @@ The pure `games/ai-outcome-policy.ts` receives a `ClassifiedAiResponse` and sele
 
 [Conditional telemetry reads](../reference/http-api.md#polling-invocations) recheck session, profile, game access and seats in the same read-only snapshot as the revision and any full report. PostgreSQL computes the revision over the game ID and version, ordered turn identities, invalid counts, accepted plies and attempt identities and outcomes. Measurements and cost become final atomically with the outcome. Any future independent updates to report fields must also invalidate the revision. A match skips move replay and report loading. A mismatch runs the full read.
 
-Lifecycle commands interrupt unfinished attempts while invalidating reservations. A late result can finalize only its own attempt as discarded. It cannot alter a counter or canonical outcome. Unresolved dispatches retain unknown duration and usage. The browser refreshes private details during unfinished games and on explicit refresh, including after completion. Lifetime, game ID and revision fence late reads. See the [telemetry accounting rules](providers.md#telemetry-and-cost) and [commentary and inspector behavior](../design-system.md#layout-and-hierarchy).
+Lifecycle commands interrupt unfinished attempts while invalidating reservations. A late result can finalize only its own attempt as discarded. It cannot alter a counter or canonical outcome. Unresolved dispatches retain unknown duration and usage. The browser refreshes private details during unfinished games and on explicit refresh, including after completion. Lifetime, game ID and revision fence late reads. See the [telemetry accounting rules](providers.md#telemetry-and-cost) and [commentary and telemetry display rules](../interaction.md#game-screens).
 
 ### AI turns
 
@@ -107,7 +107,7 @@ On re-entry to an unfinished **AI game** at `/games/<uuid>`, the committed brows
 
 AI-versus-human setup assigns the owner only to the selected human color and requires a credential only for the opponent. Switching a seat to human cancels its discovery and clears its key and AI selections. The public match controller uses the shared HTTP move command, board, promotion, and private replay path. It waits on human turns and dispatches one AI turn after an accepted human move; AI White opens when the human chooses Black. The initial board orientation follows the human color. A paused step is available only on an AI turn.
 
-Unacknowledged human moves follow the [Sandbox web client's uncertain-command policy](browser.md#sandbox-web-client). Recovery fences unresolved work with a versioned pause before explicit continuation. Only the human seat has a confirmed resignation action, including paused and off-turn positions; a conflicting revision requires a new decision instead of automatically resubmitting resignation. No room transport is used for this mode.
+Unacknowledged human moves follow the [uncertain-command rules](browser.md#uncertain-commands). Recovery fences unresolved work with a versioned pause before explicit continuation. Only the human seat has a confirmed resignation action, including paused and off-turn positions; a conflicting revision requires a new decision instead of automatically resubmitting resignation. No room transport is used for this mode.
 
 Human moves use the same authoritative command path without a provider call. For online games, the accepted state is broadcast to both room participants over WebSocket. Reconnecting clients fetch a full snapshot before processing later events.
 

@@ -1,6 +1,6 @@
-# MVP roadmap
+# Roadmap
 
-**All six phases are complete.** The [three game modes](product.md#game-modes) let people watch two AI models compete, play against an AI, or invite another person to a private online game.
+**The MVP is complete and Phase 6 is in progress.** Phases 0–5 delivered the [three game modes](product.md#game-modes): watch two AI models compete, play against an AI, or invite another person to a private online game. Phase 6 gives them a new interface.
 
 ## Phase 0 — Repository foundation
 
@@ -44,3 +44,21 @@
 - [x] Prepare production deployment, security controls, monitoring, backups, and recovery.
 
 On 2026-10-26, the deployment owner confirmed [MVP release acceptance](operations.md#mvp-release-acceptance) for [neurochess-arena.com](https://neurochess-arena.com) and [api.neurochess-arena.com](https://api.neurochess-arena.com).
+
+## Phase 6 — Frontend redesign
+
+The work happens on the `frontend-redesign` branch. `master` keeps the released interface until the last item. Take the items in order. The first three produce decisions and documents, and implementation starts after them. Check a screen item when its screens work in the browser at desktop and phone sizes, their tests pass and the documents match the code.
+
+- [x] Choose the scope and the [technology stack](decisions/0024-frontend-rewrite.md).
+- [ ] Design and approve the [architecture](architecture/browser.md#what-the-architecture-step-decides): module boundaries, route tree, state ownership and session lifecycles.
+- [ ] Settle the [Quiet design system](design-system.md#settling-the-details): palette, sizes, motion and piece set, checked on a live AI versus AI game.
+- [ ] Lay the foundation. Remove the previous frontend, including its Stockfish, license and legal files outside `src/`, then add the stack with Storybook, tests and the commit hook. Build the theme, shared components, page shell, identity observation and routing.
+- [ ] AI versus AI from setup through live play and key recovery to replay, including analysis, telemetry and PGN.
+- [ ] AI versus human with either color, including promotion and resignation.
+- [ ] Accounts: registration, sign-in, email verification, password reset, onboarding, profile and account deletion.
+- [ ] Saved provider keys.
+- [ ] Private rooms: creation, invitation, joining, live play, reconnection and replay.
+- [ ] Private history with deletion.
+- [ ] Error, unavailable, legal and license pages.
+- [ ] Development Sandbox: a new screen or a decision to retire it.
+- [ ] Release: the full browser matrix, performance budgets, [release acceptance](operations.md#mvp-release-acceptance) and the merge into `master`.

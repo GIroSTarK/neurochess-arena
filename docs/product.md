@@ -367,9 +367,9 @@ Under the [room lifecycle](#room-lifecycle-and-permissions), waiting reserves th
 
 ## Localization and responsive design
 
-English is the only shipped MVP locale, but user-facing strings must use a localization layer from the beginning. The interface is desktop-first and fully usable on smartphones. The visual direction is a dark, futuristic AI arena with a highly legible chessboard and accessible controls.
+English is the only shipped MVP locale, but user-facing strings must use a localization layer from the beginning. The interface is desktop-first and fully usable on smartphones, with a highly legible chessboard and accessible controls in any visual design.
 
-The [design system](design-system.md) defines the refined sci-fi visual language, semantic tokens, component states, responsive layouts, and accessibility rules. It guides implementation of the existing MVP scope.
+The [interaction contract](interaction.md) defines interface behavior, copy and accessibility. The [design system](design-system.md) defines the visual direction, theme roles and layout.
 
 ## MVP acceptance criteria
 
@@ -382,7 +382,7 @@ The MVP is ready when:
 5. Replay, Stockfish analysis, telemetry, and PGN export work for completed saved games.
 6. Session-only and saved API keys meet the security rules in ADR-0004.
 7. Automated tests cover the critical chess, provider, authorization, persistence, and realtime flows.
-8. The application has a polished, coherent, accessible dark UI and no known release-blocking defects.
+8. The application has a polished, coherent, accessible UI and no known release-blocking defects.
 
 The [release acceptance checklist](operations.md#mvp-release-acceptance) maps these criteria to automated evidence and live/manual checks for an identified release candidate.
 

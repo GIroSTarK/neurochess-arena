@@ -13,7 +13,7 @@ The product already requires private invitation joining, owner-selected color, r
 
 ## Decision
 
-The canonical [product policies](../product.md#human-versus-human), [shared retention rules](../product.md#shared-room-retention), [architecture protocol](../architecture/rooms.md#realtime-rooms), and [interaction guidance](../design-system.md#private-room-interaction) contain the detailed matrices and boundaries. These decisions apply together:
+The canonical [product policies](../product.md#human-versus-human), [shared retention rules](../product.md#shared-room-retention), [architecture protocol](../architecture/rooms.md#realtime-rooms), and [interaction guidance](../interaction.md#private-room-interaction) contain the detailed matrices and boundaries. These decisions apply together:
 
 | Area                           | Decision                                                                                                                                        | Consequence                                                                                               |
 | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |

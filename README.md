@@ -2,7 +2,7 @@
 
 Neurochess Arena is a web application for watching and comparing large language models while they play chess. AI versus AI is the flagship experience, supported by AI versus human and private online human versus human games.
 
-Implementation status and next milestones live in the [MVP roadmap](docs/roadmap.md).
+Implementation status and next milestones live in the [roadmap](docs/roadmap.md).
 
 ## Prerequisites
 
@@ -92,14 +92,15 @@ Raw provider keys must never be committed, logged, included in analytics, or sto
 Start with the [documentation index](docs/README.md) for task-based reading paths and reference ownership.
 
 - [Product specification](docs/product.md)
+- [Interaction contract](docs/interaction.md)
 - [Design system](docs/design-system.md)
 - [Architecture](docs/architecture.md)
-- [MVP roadmap](docs/roadmap.md)
+- [Roadmap](docs/roadmap.md)
 - [Development guide](docs/development.md)
 - [Production operations](docs/operations.md)
 - [Backup and recovery](docs/recovery.md)
 - [Architecture decisions](docs/decisions/README.md)
-- [Instructions for coding agents](AGENTS.md)
+- Instructions for coding agents: [repository](AGENTS.md) and [frontend](apps/web/AGENTS.md)
 
 ## License
 

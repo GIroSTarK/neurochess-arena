@@ -146,12 +146,11 @@ Start sign-in at `/auth/sign-in`. See the [OAuth API](reference/http-api.md#goog
 - Production API modules in `apps/api/src` and operational scripts in `scripts/monitoring` and `scripts/recovery` cannot import first-party test support: app/package `test/` or `src/test/` directories, root `test/` or `test-fixtures/`, or `*.test.*` files. Colocated tests and each production area's own `test/` helpers are excluded from those production categories.
 - Deployment rehearsals and the architecture fixture runner are outside the production operational category; they and API tests may use test infrastructure, including database helpers.
 - `packages/client` exposes the [frontend integration API](reference/frontend-integration.md). Only the [Sandbox adapter](../apps/web/src/api/sandbox-client.ts) may import shared transport and validation primitives from `@neurochess/client/compat`. Production code uses Web APIs, `@neurochess/contracts` and Zod. The [Node consumer](../test-fixtures/client-node/consumer.ts) checks the public import without DOM types during `npm run typecheck`.
-- Production modules in `arena/`, `board/`, `ui/`, `shell/` and `analysis/` may import pure position and telemetry helpers from `@neurochess/client/presentation`. They cannot import the transport entrypoints.
+- Presentation and browser analysis modules may import pure position and telemetry helpers from `@neurochess/client/presentation`. They cannot import the transport entrypoints.
 - `packages/contracts` and `packages/chess` are infrastructure-independent leaves.
 - `packages/database` is server-only and does not depend on application code.
 - Product packages expose explicit entrypoints; consumers must not deep-import their source files.
-- Web features may import other features only through the paths declared in `dependency-cruiser.config.mjs`; route-tree and shared onboarding composition belong in `app/`.
-- Keep routing services in `routing/` and page-shell presentation in `shell/`, following the enforced [routing boundaries](architecture/browser.md#browser-routing).
+- The architecture step of [Phase 6](roadmap.md#phase-6--frontend-redesign) defines the module boundaries of the new web app. Until the foundation step replaces them, `dependency-cruiser.config.mjs` still enforces the per-feature lists of the previous frontend.
 
 Use kebab-case filenames throughout `apps/web`, including React components and hooks (`match-screen.tsx`, `use-sandbox.ts`). Keep exported React component names in PascalCase and hooks in camelCase. Colocate tests with the matching filename and `.test.ts` or `.test.tsx` suffix; dotted suite qualifiers such as `controller.commands.test.ts` remain supported.
 

@@ -13,7 +13,7 @@ All three public modes require live evaluation and private post-game graphs. Bro
 
 ## Decision
 
-The [analysis architecture](../architecture/analysis.md#stockfish-worker) owns the profile, resource limits, sample contract, scheduling, and deletion protocol. The [product policy](../product.md#stockfish-analysis) and [presentation rules](../design-system.md#stockfish-analysis) define what viewers see.
+The [analysis architecture](../architecture/analysis.md#stockfish-worker) owns the profile, resource limits, sample contract, scheduling, and deletion protocol. The [product policy](../product.md#stockfish-analysis) and [presentation rules](../interaction.md#stockfish-analysis) define what viewers see.
 
 - Self-host the pinned `stockfish@19.0.0` lite single-threaded WASM distribution, lazily loaded in at most one worker per mounted game view. Use one fixed, versioned profile across devices; no CDN execution, server analysis, threaded fallback, or automatic full-engine download. The maintainer describes the lite single-threaded build as smaller and independent of cross-origin isolation, with weaker analysis than the full engine. This is a compatibility choice, not measured Arena performance evidence. [Build guidance](https://github.com/nmrugg/stockfish.js#the-engines)
 - Analyze the initial position and every accepted move prefix asynchronously, prioritizing the displayed position while reserving bounded work for historical gaps. Analysis failure cannot block rendering, commands, recovery, or replay. Never feed scores, lines, or engine moves to an LLM or the command service.

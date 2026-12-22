@@ -29,6 +29,7 @@ Architecture decision records (ADRs) capture decisions that are consequential, c
 | [0021](0021-project-license-and-source-distribution.md)         | Accepted | GPL-3.0-only project license, retained third-party terms and matching web source downloads                                                          |
 | [0022](0022-restored-password-invalidation.md)                  | Accepted | Invalidate superseded passwords during offline database recovery                                                                                    |
 | [0023](0023-development-migration-baseline.md)                  | Accepted | One-time pre-release migration reset with a forward-only journal grouped by dependency                                                              |
+| [0024](0024-frontend-rewrite.md)                                | Accepted | Frontend rewritten from scratch on TanStack Router, Query and Form, Zustand and shadcn/ui on Base UI                                                |
 
 ## Status values
 

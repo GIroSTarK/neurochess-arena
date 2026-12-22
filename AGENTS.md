@@ -10,7 +10,9 @@ Rules below always apply. Before a material change, read the sources and section
 
 - `docs/product.md`: game behavior, permissions, and MVP scope.
 - `docs/architecture.md`: component boundaries and data map, linking to detailed subsystem contracts in `docs/architecture/`.
-- `docs/design-system.md`: presentation, UI interaction, and accessibility.
+- `apps/web/AGENTS.md`: frontend rules and the state of the redesign. Read it before any work under `apps/web`; it is not always loaded automatically.
+- `docs/interaction.md`: UI behavior, recovery, keyboard play, copy, and accessibility in any visual design.
+- `docs/design-system.md`: visual design, theme roles, and layout.
 - `docs/development.md`: setup, environment, migrations, and contributor workflow; API, provider, browser, and testing details live in `docs/reference/`.
 - `docs/operations.md`, `docs/recovery.md`, and `docs/credential-rotation.md`: deployment, recovery, and offline credential maintenance.
 - `docs/roadmap.md`: delivery order and milestone status, when planning work or assessing progress.
@@ -27,7 +29,7 @@ Use Context7 first when external library or framework documentation is needed. P
 ## Technical baseline
 
 - Use npm workspaces and TypeScript throughout the product code.
-- Web: React with Vite. Presentation uses Tailwind CSS utilities and the semantic theme in `apps/web/src/styles.css`; do not add component stylesheets or re-enable the default Tailwind palette.
+- Web: React with Vite and the stack selected in `docs/decisions/0024-frontend-rewrite.md`. Presentation uses Tailwind CSS utilities and the semantic theme in `apps/web/src/styles.css`; do not add component stylesheets or re-enable the default Tailwind palette.
 - API: Fastify.
 - Persistence: PostgreSQL with the latest stable Drizzle ORM release. Do not adopt Drizzle beta or release-candidate APIs without a new ADR.
 - Authentication: Better Auth with email/password, Google, and GitHub.
@@ -81,7 +83,7 @@ Do not add JSDoc to every function, method, hook, or component by default. Add J
 
 ## UI and accessibility
 
-- Follow the dark, futuristic AI-arena direction without sacrificing chessboard readability.
+- Follow the visual direction recorded in `docs/design-system.md` and keep the chessboard readable in any design.
 - Build desktop-first, but keep all MVP game flows usable on mobile.
 - Keep user-facing strings out of domain and transport code and route them through the localization layer.
 - English is the initial locale. Do not hardcode layouts that prevent longer translated text.
@@ -107,7 +109,7 @@ Do not claim a command passed if it is not configured or was not run.
 - Update the relevant canonical document only when its contract or instructions change, or a documented claim needs correction. A fix that restores already-documented behavior does not require a documentation edit.
 - Keep implementation progress in `docs/roadmap.md`, updating it at milestones. Other documents link there instead of repeating status or per-PR implementation checkpoints.
 - Add an ADR for a consequential, difficult-to-reverse decision; do not rewrite an accepted ADR as though the old decision never existed.
-- Keep the validation limits section in `docs/design-system.md` limited to current coverage gaps and verification boundaries; update it only when those change. Record per-change commands, results, and evidence in the change summary, PR, or CI, not as an accumulating documentation log.
+- Keep the validation limits section in `docs/interaction.md` limited to current coverage gaps and verification boundaries; update it only when those change. Record per-change commands, results, and evidence in the change summary, PR, or CI, not as an accumulating documentation log.
 - Keep docs concise and current. Link to a canonical explanation instead of duplicating it.
 
 ## MVP exclusions

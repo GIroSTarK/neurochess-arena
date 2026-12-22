@@ -1,12 +1,14 @@
 # Browser architecture
 
-The [architecture overview](../architecture.md) defines system boundaries. This contract owns routing, browser lifetimes, and shared game presentation; server authority remains in the game and identity contracts.
+**Status:** Requirements for the [Phase 6](../roadmap.md#phase-6--frontend-redesign) frontend. Its structure is not designed yet. The architecture step adds the design here before implementation starts.
+
+The [architecture overview](../architecture.md) defines system boundaries. This contract owns the structure of the web app, routing, browser lifetimes and state ownership. Server authority remains in the game and identity contracts. [ADR-0024](../decisions/0024-frontend-rewrite.md) selects the tools. The previous frontend's version of this contract is in Git history at commit `67b790a`.
 
 ## Web application
 
 Responsibilities:
 
-- render the dark, responsive arena UI;
+- render the arena UI on desktop and mobile;
 - collect provider/model/parameter configuration;
 - hold session-only provider keys in memory;
 - initiate exactly one AI turn at a time;
@@ -17,41 +19,69 @@ Responsibilities:
 
 The client is not authoritative for legal moves, game results, authorization, participant identity, or room state.
 
+## What the architecture step decides
+
+- Module boundaries, public interfaces and dependency directions, with the `dependency-cruiser.config.mjs` rules that check them.
+- The TanStack Router route tree, with the access check, reads and code splitting of each route.
+- Which state lives in Query, Zustand, React and isolated page memory.
+- The lifecycle of AI and room sessions, from entry through recovery to departure.
+
+The sections below are fixed inputs. They come from the product, the API and ADR-0024. The design has to satisfy them and can change how they are divided between modules.
+
+## Agreed responsibilities
+
+| Part         | Responsibility                                                                                                                                                                                                                                                 |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| User session | Observes the account and session generation. Binds the client and the private cache to the current identity.                                                                                                                                                   |
+| Router       | Selects the page, checks access and starts reads. Shares query options with components and keeps no second copy of a private resource in route data.                                                                                                           |
+| Query        | Owns freshness and reuse of page data. Removes private data on deletion, sign-out, identity change or access loss, because marking it stale is not enough. Rejects late responses.                                                                             |
+| Game session | Sends AI turns one at a time and keeps control of the tab. Handles Pause and Stop separately and schedules polling and recovery.                                                                                                                               |
+| Zustand      | Publishes the accepted position and execution state. The board, controls and panels subscribe narrowly, so a telemetry update never replays a piece's movement.                                                                                                |
+| UI           | Passes on the user's intent. Next move needs the current `capabilities.canStep`, ready keys, no unresolved operation and a suitable recovery state. The session secures control of the tab before sending. Availability can change without a new game version. |
+| Board        | Receives the position, legal moves and orientation as properties. Keeps the accepted position until the server answers.                                                                                                                                        |
+
+Rendering, window focus, route preloading and cache refetching never start a command.
+
+These rules apply across the parts:
+
+- **Modules.** A feature exposes a public interface. Other features never import its internal files.
+- **Secrets.** Raw provider keys live only in isolated page memory. Keep them out of Zustand, query and mutation caches, DevTools, URLs, logs, diagnostics and storage. Saved-key metadata is not a secret and follows the [credential rules](identity-and-credentials.md#credential-lifecycle). The same key owner continues from a confirmed Start into the game, and leaving the page ends it.
+- **Telemetry.** Pass the original report object of the same client instance to `games.pollInvocations`, because the client [ties the revision to that object](../reference/frontend-integration.md#telemetry-and-cost). Use the public presentation functions for panels. Totals for the whole game do not depend on the selected ply.
+- **Uncertain results.** After a lost reply to an AI turn or Next move in an open game, stop scheduling and heartbeats. Reconcile and pause only when the user chooses **Synchronize and pause**. After a lost reply to Start, check `games.unfinished()`. Never repeat these operations automatically. The [recovery matrix](../reference/frontend-integration.md#reconciliation-and-retries) covers every operation.
+- **Private rooms.** Send commands over HTTP and receive synchronization and presence over WebSocket. After a reconnect, wait for the full snapshot of the current connection. Access loss stops reconnecting and clears private state. Follow the [room protocol](../reference/frontend-integration.md#private-human-versus-human).
+- **Analysis.** Stockfish runs in its own worker under the [current profile](analysis.md#engine-and-analysis-profile). A score never decides a result or reaches a model. In replay the position, commentary and score share one selected ply.
+
+## Identity lifetimes
+
+Observe the session as the [identity contract](identity-and-credentials.md#authentication-and-guest-sessions) requires. A new sign-in is a new authority, even to the same account. A renewed expiry or a profile refresh keeps the current one.
+
+- When the authority changes, end everything private that belongs to the old one at once: requests, sockets, timers, keys, caches and visible screens. Do not wait for the next identity to resolve.
+- A late response from the old authority cannot restore any of it.
+- Pages that need no identity, such as Page unavailable and the enabled Sandbox, never start session observation.
+- Sign-out, profile changes and account deletion carry the displayed account, so a replaced identity rejects them. Cancellation never proves that the server did not commit.
+
+Only the non-secret `neurochess.account-intent` marker reaches browser storage.
+
 ## Browser routing
 
-The web source separates `app/` startup wiring, route composition, and error boundaries from `routing/` runtime services, navigation, game lifetimes, URL builders, route-data helpers, context, and effects. `shell/` owns page landmarks, navigation presentation, notices, static screens, and document metadata. Routing cannot import application composition or the shell; the shell cannot import application wiring, APIs, or features. Feature routes may use the shared `app/public-page.tsx` guard but cannot import other application wiring.
+[ADR-0017](../decisions/0017-data-router-and-canonical-game-paths.md) fixes the canonical paths and lifetime boundaries. The app is a static client without server rendering. The [route reference](../reference/browser.md#browser-routes) owns the paths, parameter validation and history semantics.
 
-[ADR-0017](../decisions/0017-data-router-and-canonical-game-paths.md) adopts one React Router Data-mode browser router, constructed before React render from explicit route objects in `app/routes.tsx`. Vite remains the bundler; there is no Framework-mode plugin or server rendering. Shared mode layouts span setup and game leaves. Route metadata selects the default page. On `/games/:gameId`, an authorized AI view highlights Arena and `RoomRoute` overrides the page context to highlight Private rooms. Sandbox highlights its own entry on `/sandbox/games/:gameId`.
+- An accepted Start changes the address while the same session keeps its page-memory keys, without another entry read or recovery pause.
+- Leaving a game ends its session at once, even while the destination is still loading. A canceled departure does not restart it and needs explicit recovery.
+- Validate URL parameters before any request. Invalid targets show Page unavailable without starting identity observation.
+- Remove auth fragments, callback fields and room invitations from the address before the router reads it. Keep them only in page memory. Destroy a reset token on success, departure or pagehide, and follow the [invitation policy](../product.md#invitations-and-entry).
+- Use router navigation for internal links. OAuth departure to a validated URL, fatal reload, native hash focus and file delivery remain browser operations.
+- Route errors show only localized, bounded copy. A fatal module or render failure offers reload and working navigation.
 
-Auth, Profile, Credentials, History, and Arena own their route components and route data; `app/routes.tsx` assembles them. Profile owns account settings, onboarding, and deletion presentation. The shared identity/onboarding guard is application composition in `app/public-page.tsx`, so Auth never imports other features. Dependency rules permit cross-feature imports only through the explicitly declared paths in `dependency-cruiser.config.mjs`.
+An explicit page change focuses the main content. An accepted Start keeps [board focus](../interaction.md#focus-during-commands). Recovery and routine updates move neither focus nor scroll. Back and Forward restore scroll positions held in memory, without storing private paths.
 
-Navigation reads Sandbox availability from the route context, including loading and error branches; screens do not pass the flag through their presentation props. Isolated screen fixtures provide the same context without running public loaders.
+### Game entry
 
-`routing/route-context.ts` owns page metadata and the `AppPage` type; `routing/route-navigation.ts` owns `GameTarget`. Auth callback parsing, scrubbing, and page-memory reset input remain in `auth/auth-entry.ts`. Router construction and identity subscriptions remain in `app/router.tsx`.
+`/` looks for an unfinished game. `/games/:gameId` reads its private details. The authorized server mode in that response selects the AI game or the human room. Entry reads never bootstrap a guest or issue a gameplay command.
 
-`routing/route-data.ts` shares protected-loader failure handling, duplicate-safe strict form parsing, action cancellation scopes, expected-account checks, and self-POST revalidation. Features retain their endpoint validation and error policies. `routing/fenced-results.ts` clears issued metadata/history references and fences reads begun before an acknowledged mutation; credential saves retain already-issued metadata while fencing earlier reads. Named account and credential UUID schemas in `api/identifier-schemas.ts` derive from their own transport contracts.
+Opening an unfinished AI game sends one versioned recovery pause. It is the only command that opening a page may send. It starts after the page has committed, never from a route loader or a preload. React StrictMode replays effects in development, so the first cleanup must cancel the work before the pause is sent. A room synchronizes [over its socket](rooms.md#browser-room-reconnection) instead. A terminal game loads replay and telemetry without credentials or control.
 
-The root does not request identity. `routing/route-runtime.ts` owns one account service for the public branch, and `AccountApplication` provides its observed state around an outlet. Every public leaf loader resolves identity through the same deduplicated service; it cannot rely on a parent loader running first. Identity loaders return only an access code and generation. Session/profile projections and safe return destinations stay in page memory. Sandbox and unavailable routes remain outside this service. Game loaders reject invalid parameters, legacy entry queries, and mixed targets before any identity request.
-
-Identity invalidation synchronously clears the values already issued to router loader/action/fetcher caches and aborts the old authority. Generation guards hide private screens immediately, including during a pending navigation; guarded revalidation waits for identity resolution. Same-identity profile refreshes retain the generation and live controller. Email lifecycle, OAuth initiation, sign-out, and explicit guest continuation use route actions. Acknowledgements use fetchers and bounded outcome/field codes; successful destination changes replace history. Sign-out submits the displayed account expectation and rejects a replacement identity. A pending navigation cancels obsolete auth submissions without treating cancellation as proof that the server did not commit.
-
-`RouteRuntime.result` only fences and clears generation-scoped data. Public loaders opt into onboarding invalidation with `publicResult`; account settings opt into live profile updates with `profileResult`. Separate typed `IssuedResults` weak registries retain neither private results nor callbacks strongly. The router and these registries share each `ScopedRouteData` wrapper by identity, so clearing it reaches every cache alias immediately. Onboarding completion also rejects late gated results in the same generation; incidental `access` or `profile` fields in generic results select no policy.
-
-For the [public modes](../product.md#game-modes), loaders in `public-game/route-data.ts` own unfinished-game discovery at `/` and private details at `/games/:gameId`, together with applicable masked credential metadata. `public-game/public-game-route.tsx` selects the AI or room route from the authorized entry; `match` and `rooms` retain their controllers and recovery policies without importing this selector or each other. Requests use the route and identity cancellation signals, and results share the runtime's generation fence. Loaders never bootstrap a guest or issue gameplay commands. The setup form consumes discovery; the match owner consumes committed details and performs one versioned recovery pause for an unfinished AI game. A creation handoff reuses the existing owner without a details read or recovery. Terminal entry reads replay and telemetry within the feature lifetime without requesting credentials or acquiring control. Human rooms use their own synchronized controller as described under [realtime rooms](rooms.md#realtime-rooms).
-
-The [typed client](../reference/frontend-integration.md) implements details, unfinished-game lookup, history, AI operations, room HTTP and WebSocket traffic, account services and private analysis. The [web binding](../../apps/web/src/api/identity.ts) connects `createClient` to the observed account or guest, its cancellation signal and access checks. The [account service](../../apps/web/src/api/auth-client.ts) observes sessions independently and binds profile and exit requests to the displayed account. The web app owns guest discovery policy, routing, identity observation, credential lifetime, controllers and retries.
-
-Same-game action revalidation skips the entry read while identity changes and explicit revalidation still read. Ordinary revalidated details cannot restart recovery, replace an accepted controller snapshot, or reset keys. A fresh access denial clears the private view; an explicit retry after an entry failure or canceled departure reads again before entering. Telemetry polling, replay selection, PGN delivery, provider discovery and all gameplay writes remain controller-owned.
-
-History uses one account/profile-gated loader for entry and cursor fetchers, with generation-scoped results. Deletion actions validate confirmation, intent, game UUID where applicable, and the displayed account expectation before calling the existing API. Confirmed deletion clears every issued History page and fences older reads; the screen resets its pagination fetcher before revalidating. Confirmation and cursor navigation remain local UI state. Failed acknowledgements require explicit retry or refresh, and cancellation never proves that a server write stopped. `history/route-data.ts` serves entry and cursor reads. Older/Newer use a fetcher and page-local cursor stack at `/history`. `history/use-history.ts` coordinates the UI and router. Leaving resets pagination.
-
-Account settings project the account service's validated profile through a scoped loader. Profile changes, avatar removal and confirmed account deletion use validated fetcher actions with the displayed account expectation. Same-identity profile observation updates the projection without ending gameplay; onboarding completion replaces the page with the allowlisted return destination. Deletion retains the account transition service's immediate privacy cleanup, recent-sign-in requirement and distinct confirmed/unconfirmed outcomes, including before onboarding.
-
-The router's pending-destination subscription ends gameplay lifetimes immediately. A short-lived memory-only handoff allows controller-accepted creation or discovered recovery to update the address without another entry read or pause; ordinary revalidation does not recreate the owner. Navigation to another game, departure, identity invalidation, and pagehide still clear requests, timers, keys, and private views. Canceled departure leaves controls stopped until explicit recovery. Route errors expose only localized bounded copy; fatal module/render failures offer reload and usable navigation. Auth fragments/callback fields are scrubbed before constructing the router, with reset tokens retained only in the bootstrap closure and destroyed on success, departure, or pagehide. Internal links use router navigation; validated OAuth departure, fatal reload, native hash focus, and file delivery remain browser operations.
-
-Explicit page changes focus main content; creation preserves accepted-Start board focus. Initial recovery, routine game updates, and revalidation do not move focus or scroll. Back/Forward restores bounded in-memory scroll coordinates keyed by router entry keys, without persisting private paths.
-
-New pages extend this route tree and its feature-owned loader/action modules; they do not add path dispatch, browser history subscriptions, or initial-fetch effects. Bootstrap invitation sanitization is a narrow exception: it captures native fragment arrivals before the router can retain a secret, preserves the router's history index, and hands the value only to bounded entry memory; it never selects a route. Route adapters require the shared runtime/navigation context and committed entry data. Gameplay controllers expose entry and lifetime cleanup, keeping only command recovery and feature reads whose lifetime requires them. Isolated presentation fixtures supply routing context without mounting public loaders. Follow the [route extension procedure](../reference/browser.md#extending-routes).
+A repeated entry read cannot restart recovery, replace a newer accepted snapshot or reset keys. A fresh access denial clears the private view. A page restored from the back/forward cache observes identity again and recovers by mode.
 
 ## HTTP transport
 
@@ -61,48 +91,76 @@ Sandbox and account requests use ten seconds. Credential transport starts its te
 
 The [client identity module](../../packages/client/src/identity.ts) defines the request context. Sandbox and AI clients implement the shared `GameCommandApi`. The [client validator](../../packages/client/src/game-validation.ts) checks snapshots, replay positions and PGN game identity. The FEN presentation parser checks display syntax without generating moves or adjudicating games.
 
-## Sandbox web client
+## AI game session
 
-The application shell separates the AI Arena (`/`) from Sandbox (`/sandbox`). The [environment contract](../development.md#environment-contract) defines the public build inputs, including `SANDBOX_ENABLED`. The flag controls navigation, screen mounting, and a build-time import boundary: disabled builds omit the Sandbox client; enabled builds load it lazily on the Sandbox route, keeping navigation and a localized loading notice visible while it downloads. API authorization remains authoritative. Router navigation ends the Sandbox controller's lifetime before a pending destination finishes loading; returning uses the existing paused-recovery flow. Shared mode route layouts select explicit controller entries from validated route parameters and handle navigation callbacks; controllers do not read location, change history, or subscribe to navigation.
+The session holds complete accepted snapshots, page-memory credentials and one unresolved inference at a time. It never advances the board speculatively. Pause, Stop and human resignation do not wait for a running AI turn, and an accepted one invalidates it. The speed setting delays the next AI request after the previous complete response. AI seats remain read-only to human commands.
 
-Sandbox leaf loaders in `sandbox/route-data.ts` read readiness alongside guest-authorized unfinished discovery or the validated game snapshot. They remain behind the same lazy build boundary as `sandbox/sandbox-route.tsx`, outside account session observation. An absent guest is an empty entry; only explicit Start bootstraps one. Loaders never issue lifecycle commands. After commit, `useSandbox` seeds the shared controller without repeating those reads and performs versioned paused recovery. Creation pushes the game path; discovery replaces the entry path. Both handoffs retain the owner and skip another entry read. Revalidation updates readiness and revokes denied access without replacing accepted gameplay or uncertain commands. Failed entry retries and persisted `pageshow` read through the loader before recovery.
+A new game is already active, so an accepted Start begins continuous play without Resume. From a paused game, Resume sends one lifecycle command before continuous play. Next move requests one eligible AI turn with `step: true`.
 
-`apps/web/src/api/sandbox-client.ts` declares Sandbox endpoints and error mapping. It is the only consumer of the shared transport and validators in `@neurochess/client/compat`. See [HTTP transport](#http-transport) for cancellation, validation and client deadlines.
+A lost acknowledgement blocks dispatch until synchronization and a versioned pause establish a safe revision. On `GAME_CONFLICT` the client adopts the authorized snapshot and retires the rejected command. A new Stop or resignation requires fresh confirmation.
 
-The sandbox controller owns gameplay commands, reconciliation, replay/export, and complete accepted snapshots. `sandbox/sandbox-screen.tsx` connects it through `useSandbox`, while `sandbox/presentation.ts` and `sandbox/status-presentation.ts` project accepted state into board, participant, and status data. The `Sandbox`-prefixed adapters in `sandbox/panels` translate commands into presentation callbacks. `shell/app-shell.tsx` owns shared page landmarks; `arena` owns layout, reusable panels, and result formatting. Architecture checks prevent arena, board, and UI production components from importing sandbox state/controllers or the HTTP client. A different mode supplies its own adapter and authorized actions; a presentation callback never grants server authority.
+Only explicit recovery can issue a new Pause against a later revision. It retries an unresolved Pause verbatim at the same revision, then sends a controller-free Pause if the ordinary Pause succeeded or conflicted. Recovery stops on a terminal snapshot or after three attempts. After three conflicts the next Pause requires an explicit retry.
 
-`gameplay/` owns shared snapshot helpers, failure classification, `OperationGate`, and PGN delivery. Sandbox and Arena both use its `ArchiveController`, which depends on the replay/PGN API and a small typed store interface. Replay and export have independent request slots, tied to the loaded terminal game and revision; replay compares the full accepted snapshot, and PGN checks game ID, revision, and canonical text before delivery. Mode owners cancel archive requests on lifetime or revision changes and clear private state on access loss. Dependency rules keep feature owners out of `gameplay/`; production bundles retain the shared core while excluding disabled `sandbox/` and `api/sandbox-client.ts` code. `GameSession` remains Sandbox-owned.
+Published state never contains raw credentials. A revision change drops replay and export data of the old revision and keeps telemetry until its next read. Ending the session clears all private state together.
 
-The shared inspector renders only the supplied panels. Sandbox provides Moves and guidance. AI games and private rooms supply mode-specific panels following the [inspector contract](../design-system.md#layout-and-hierarchy).
+The [AI rematch](../product.md#ai-rematch) hands a one-use configuration draft to setup, which checks it against a new catalog for each seat. Entry errors or an existing unfinished game take priority over the draft.
 
-React subscribes through `useSyncExternalStore`; square selection, focus, orientation, and promotion remain separate component state. Presentation projections do not cache private snapshots or merge partial revisions. Only `legalMoves` supplies selectable sources, destinations, and promotion suffixes. A synchronous guard serializes creation, moves, and lifecycle commands before React can render pending feedback. Commands use the actual snapshot revision and a fresh UUID, and responses must belong to the current game/request generation without regressing the accepted revision.
+Setup and gameplay treat `PROFILE_REQUIRED` as access loss. Cancel pending work and clear page-owned credentials and private data. Late responses cannot restore them. Account identity resolution still owns the onboarding flow.
 
-Client flow, replay, and export state use discriminated unions. The store accepts complete typed substates instead of partial field patches, publishing phase, snapshot, and pending-command changes atomically. Changing the accepted game or revision, or clearing access, clears its private replay and export state in the same notification.
+## Uncertain commands
 
-- Creation and discovery follow the loader and handoff rules above. Readiness does not imply Sandbox availability.
+These rules cover human moves and lifecycle commands in AI versus human games and in Sandbox. Only `legalMoves` supplies selectable sources, destinations and promotion suffixes. Accept one creation, move or lifecycle command at a time, even before React renders the pending state. Commands use the actual snapshot revision and a fresh UUID. Responses must belong to the current game and request and never return to an older revision.
+
 - Creation conflicts recover the authorized game paused. Command conflicts replace the complete snapshot and invalidate stale selection/promotion without automatically repeating a user command.
 - Rejected moves synchronize with an authorized GET before permitting another move. A failed synchronization keeps the board inspectable and movement blocked.
 - Network, timeout, server, or malformed-response failures retain the original command and fetch the authorized snapshot. An unchanged revision cannot prove that the original request will not commit; new moves remain blocked. Explicit retry reuses the identical UUID, revision, and UCI. A newer revision makes that old command unable to commit, so the returned position can be adopted safely.
 - Access failures on loaded games clear the snapshot and require explicit action before another guest bootstrap. No game state is persisted in browser storage.
 
-The web localization layer uses bundled, typed i18next/react-i18next English resources with English fallback. Metadata, configuration errors, the failure screen that an error boundary shows when rendering throws, controls, board descriptions, and one polite atomic live region use the catalog; a caught exception is reported to React but never rendered. There is no language selector or browser-language detection. The [design guide](../design-system.md#keyboard-and-chess-interaction) defines grid/dialog semantics and focus behavior; the [browser tests](../reference/testing.md#browser-tests) exercise the real guest-command flow.
+## Sandbox web client
 
-Recovery sends the same versioned pause command as the Pause control. It reconciles active conflict snapshots with at most three automatic attempts, then requires Retry recovery. An uncertain pause keeps its original command for explicit retry. No recovered active snapshot enables play; an already-paused game needs no write, and Resume is always explicit. Snapshot/discovery GETs never change game lifecycle. URL navigation cancels obsolete requests, clears private view state, and resolves the target through guest authorization.
+The development Sandbox stays outside account observation and has its own guest identity. The [environment contract](../development.md#environment-contract) defines `SANDBOX_ENABLED`, which controls navigation, screen mounting and a build-time import boundary. Disabled builds omit the Sandbox client. Enabled builds load it on demand. API authorization remains authoritative. One Sandbox adapter declares its endpoints and is the only consumer of `@neurochess/client/compat`.
 
-Terminal replay and PGN use the same authorized full-history verification as snapshots. Replay returns the terminal snapshot and initial FEN; a separate client cursor selects the displayed verified FEN/SAN/UCI without modifying the accepted snapshot. Export returns the verified canonical PGN in JSON. Copy and UTF-8 file download use identical text, with a selectable-text clipboard fallback. These endpoints reject unfinished games; access loss clears loaded private data. There are no provider adapters, rooms, or WebSockets in this flow.
+Reads at entry never create a guest or change a game. Only explicit Start bootstraps one. Commands follow the [uncertain-command rules](#uncertain-commands).
 
-## AI match controller
+Recovery sends the same versioned pause command as the Pause control. It reconciles active conflict snapshots with at most three automatic attempts, then requires Retry recovery. An uncertain pause keeps its original command for explicit retry. No recovered active snapshot enables play; an already-paused game needs no write, and Resume is always explicit.
 
-On `GAME_CONFLICT` the client adopts the authorized snapshot and retires the rejected command. A new Stop or resignation requires fresh confirmation. Only explicit recovery can issue a new Pause against a later revision. It retries an unresolved Pause verbatim at the same revision, then sends a controller-free Pause if the ordinary Pause succeeded or conflicted. Recovery stops on a terminal snapshot or after three attempts. After three conflicts the next Pause requires an explicit retry.
+Terminal replay and PGN use the same authorized full-history verification as snapshots. A separate client cursor selects the displayed position without modifying the accepted snapshot. Copy and UTF-8 file download use identical canonical text, with a selectable-text clipboard fallback. These endpoints reject unfinished games. Access loss clears loaded private data. This flow has no providers, rooms or WebSockets.
 
-The AI `match` controller holds complete accepted snapshots, page-memory credentials, and one unresolved inference identity at a time. It never advances the board speculatively. Pause, Stop, and human resignation use a separate lifecycle request lane; accepted controls invalidate pending inference. The speed setting delays the next AI request after the previous complete response. A lost acknowledgement blocks dispatch until synchronization and a versioned pause establish a safe revision. AI seats remain read-only to human commands. The [AI rematch](../product.md#ai-rematch) hands a one-use configuration draft to setup. The setup controller reconciles it against a new catalog for each seat. Entry errors or an existing unfinished game take priority over the draft.
+## Localization
 
-The [match controller](../../apps/web/src/match/controller.ts) starts work only on explicit entry, after [composition](../../apps/web/src/match/composition.ts) finishes. Injecting credential ownership and PGN delivery lets session tests run without a DOM. Controller tests also cover browser-owned credential cleanup.
+English is bundled and typed, with English fallback. Metadata, configuration errors, the failure screen that an error boundary shows when rendering throws, controls, board descriptions and one polite atomic live region use the catalog. A caught exception is reported to React but never rendered. There is no language selector or browser-language detection.
 
-React receives a stable snapshot of complete game, seat, invocation and archive state, including move availability and pending actions. Raw credentials stay outside published state. A revision change clears replay and export atomically while retaining telemetry and its move count until the next read. Ending the session clears all private state together.
+## Test levels
 
-The creation handoff starts continuous play without Resume because the new game is already active. From a paused game, Resume sends one lifecycle command before continuous play. Next move requests one eligible AI turn with `step: true`.
+| Level                              | Examples of what it proves                                                                                                                                    |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Vitest in Node.js                  | A lost reply or a reopened game never causes a second paid request. Late responses of another session are rejected                                            |
+| Storybook with Vitest Browser Mode | Piece selection, promotion, key recovery, a provider pause and a missing score, including focus. Stories use synthetic data                                   |
+| Playwright Test                    | Complete flows of the three modes, an account change, competing tabs, and loss and recovery of the WebSocket                                                  |
+| Accessibility and performance      | axe-core, manual keyboard and screen-reader checks, phone sizes and the [browser budgets](../reference/browser.md#responsive-layouts-and-performance-budgets) |
 
-The [match screen](../../apps/web/src/match/match-screen.tsx) owns subscriptions, credential reconciliation, orientation, focus and route composition. [Presentation](../../apps/web/src/match/presentation.ts) derives localized board, player, status, result and recovery information without DOM access or side effects. Keep AI controls in the match feature and shared labels in the neutral `arena.*` and `players.*` namespaces.
+The [testing reference](../reference/testing.md) owns the commands and the release matrix.
 
-Arena setup and gameplay treat `PROFILE_REQUIRED` as access loss. Pending work is canceled, page-owned credentials and private data are cleared, and late responses cannot restore them. Entry loaders classify this response as denied access; account identity resolution still owns the onboarding flow.
+## Dependency limits
+
+Check these before adding a runtime dependency, and measure the build afterwards:
+
+- The [production content security policy](../../deploy/Caddyfile) allows styles and scripts only from the web origin. A library that inserts a `<style>` or `<script>` element at runtime does not work, and static hosting cannot supply a per-request nonce.
+- Initial JavaScript and CSS stay within the [300 KiB gzip budget](../reference/browser.md#responsive-layouts-and-performance-budgets).
+- The license must allow distribution with a GPL-3.0-only application under the [licensing policy](../licensing.md). Add each bundled package, font or artwork to the [third-party notices](../../THIRD_PARTY_NOTICES.md) with its source archive.
+- Nothing loads from a third-party origin at runtime.
+
+### Library defaults to change
+
+The chosen libraries work within these limits after the following changes. The list comes from their documentation and source, and the foundation step confirms it in a production build.
+
+| Library          | Default                                                                    | Required here                                                                                |
+| ---------------- | -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| TanStack Query   | Retries a failed read three times                                          | Turn automatic retries off. Offer an explicit retry and respect `retryAfterSeconds`          |
+| TanStack Query   | Pauses work while the browser is offline and sends it after reconnecting   | Set `networkMode: "always"`, so no command leaves later than the user expects                |
+| TanStack Query   | Keeps the variables of a mutation in its cache                             | Never pass a provider key, password, reset token or invitation as a variable                 |
+| TanStack Router  | Keeps preloaded route data for 30 seconds                                  | Set `defaultPreloadStaleTime: 0`, so Query alone decides freshness                           |
+| Base UI          | Inserts a `<style>` in scroll areas and aligned select popups              | Wrap the app in `CSPProvider` with `disableStyleElements` and style these parts in the theme |
+| shadcn/ui Charts | Inserts a `<style>` when the configuration gives a series a color or theme | Leave both out and take series colors from the theme                                         |
+| Motion           | `AnimatePresence` inserts a `<style>` in `popLayout` mode                  | Do not use that mode                                                                         |
+| Motion           | Ignores the reduced-motion preference                                      | Set `reducedMotion="user"` for the whole app                                                 |
