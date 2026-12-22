@@ -25,8 +25,6 @@ const input = () => contractInput(openRouterFixture);
 describe("OpenRouter discovery", () => {
   it("sums only dispatched catalog pages, including a failed page after reauthorization", async () => {
     let now = 0;
-    const operations = createOperations();
-    const requestTimer = new ProviderRequestTimer(operations);
     const http = mockHttp([
       () => {
         now += 8;
@@ -39,6 +37,8 @@ describe("OpenRouter discovery", () => {
     ]);
     const clock = vi.spyOn(performance, "now").mockImplementation(() => now);
     try {
+      const operations = createOperations();
+      const requestTimer = new ProviderRequestTimer(operations);
       const result = await createOpenRouterAdapter(http.transport).listModels({
         ...input(),
         requestTimer,
