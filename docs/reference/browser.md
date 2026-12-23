@@ -30,7 +30,7 @@ and provider arrangements. These static documents are not application routes.
 
 ### Extending routes
 
-The [browser architecture](../architecture/browser.md) will define the route tree. These rules hold for every route:
+The [browser architecture](../architecture/browser.md#route-tree-and-reads) defines the route tree and entry reads for the redesign. Apply the following rules to every route.
 
 1. Match path segments case-sensitively and give the page its own metadata. Keep literal build gates around development features.
 2. Validate URL parameters before any request. Keep secrets, private records and return destinations out of router state.

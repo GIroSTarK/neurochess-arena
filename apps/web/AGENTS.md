@@ -6,7 +6,7 @@ These rules add to the [repository instructions](../../AGENTS.md). Read them bef
 
 [Phase 6](../../docs/roadmap.md#phase-6--frontend-redesign) replaces the interface on the `frontend-redesign` branch. Take the first unchecked item unless the user asks for another.
 
-The user approves the Quiet design system and then the architecture before any application code is written. Until then, change documents only. Prototypes stay outside `src/`.
+The user has approved the [Quiet design system](../../docs/design-system.md#quiet) and the [browser architecture](../../docs/architecture/browser.md). Follow both during implementation. Prototypes stay outside `src/`.
 
 All of `src/` is written again, including the logic without React. So are the Stockfish, license and legal files beside it. Do not move or copy modules, styles or component structure from the previous frontend. Until the foundation item removes that version, it is still in the tree. Take behavior from the documents and open the old code only when they leave a question open. Its tests show which failure cases matter. After the removal, read it at commit `67b790a`, for example with `git show 67b790a:apps/web/src/match/session.test.ts`.
 

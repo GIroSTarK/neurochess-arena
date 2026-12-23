@@ -36,7 +36,9 @@ Follow the [telemetry accounting contract](architecture/providers.md#telemetry-a
 
 Treat both seats equally and put White before Black in reading order. Keep the provider, credential, discovery and model fields of a seat together. Advanced parameters are optional and start collapsed. Show guest saving guidance once, while every session-key field keeps its lifetime explanation.
 
-Keep each seat's inputs mounted when the layout or mode changes, so its page-memory key, model and parameters survive. If the design collapses a finished seat, mask its key, show its color and model, and offer a way to reopen it. When validation blocks Start for a collapsed seat, open that seat automatically.
+Keep both seat forms mounted. Layout changes preserve all entries. When a mode or color change [turns an AI seat into a human seat](architecture/games.md#human-turns), clear only that seat's AI settings, tab key or saved-key selection and model list. Switching it back to AI requires choosing a source and loading models again. Preserve the other AI seat's entries.
+
+If the design collapses a finished seat, mask its key, show its color and model, and offer a way to reopen it. When validation blocks Start for a collapsed seat, open that seat automatically.
 
 ### Development Sandbox
 
