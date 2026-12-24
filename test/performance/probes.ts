@@ -6,7 +6,6 @@ export interface WorkerMeasurements {
   peak: number;
   startupMs: number[];
   searches: { start: number; end: number | null }[];
-  paints: number[];
 }
 
 declare global {
@@ -24,7 +23,6 @@ export async function instrument(page: Page) {
       peak: 0,
       startupMs: [],
       searches: [],
-      paints: [],
     };
     window.arenaMeasurements = metrics;
     const NativeWorker = window.Worker;
@@ -63,14 +61,6 @@ export async function instrument(page: Page) {
         super.terminate();
       }
     };
-    new MutationObserver((records) => {
-      if (records.some((record) => record.attributeName === "data-fen")) {
-        const updated = performance.now();
-        requestAnimationFrame(() =>
-          requestAnimationFrame(() => metrics.paints.push(performance.now() - updated)),
-        );
-      }
-    }).observe(document, { attributes: true, subtree: true, attributeFilter: ["data-fen"] });
   });
 }
 

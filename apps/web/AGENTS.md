@@ -8,7 +8,9 @@ These rules add to the [repository instructions](../../AGENTS.md). Read them bef
 
 The user has approved the [Quiet design system](../../docs/design-system.md#quiet) and the [browser architecture](../../docs/architecture/browser.md). Follow both during implementation. Prototypes stay outside `src/`.
 
-All of `src/` is written again, including the logic without React. So are the Stockfish integration, license pages and legal pages beside it. The packaging takes the engine sources, notices and manifests from [`vendor/stockfish`](../../vendor/stockfish/REBUILD.md) at the repository root. Keep those files, because the [server profiles](../../docs/architecture/analysis.md#engine-and-analysis-profile) and the license depend on them. Build the rest from the documents. Do not read the previous frontend or its unit tests on `master` or in Git history, and do not carry over its modules, styles, wording or component structure. When the documents leave a question open, ask the user and record the answer in the document that owns it.
+All of `src/` is written again, including the logic without React. So are the Stockfish integration, license pages and legal pages beside it. The packaging takes the engine sources, notices and manifests from [`vendor/stockfish`](../../vendor/stockfish/REBUILD.md) at the repository root. Keep those files, because the [server profiles](../../docs/architecture/analysis.md#engine-and-analysis-profile) and the license depend on them.
+
+Design the interface and its tests from scratch using the approved documents. Do not consult the previous frontend, its unit tests, E2E scenarios, browser performance tests or page helpers, including on `master` or in Git history. Do not carry over their structure, copy, selectors, layout measurements or test cases. When the documents leave a question open, ask the user and record the answer in the document that owns it.
 
 ## What to read
 
@@ -37,7 +39,7 @@ Read only what the task needs.
 ## Finishing a roadmap item
 
 1. Use the screen in the browser at 1440px and 390px, including with the keyboard.
-2. Cover the logic with unit tests, the components with stories and the flow with a browser test. Reuse the scenario and fixtures from `test/e2e` when they exist, without the old page helpers, markup selectors or layout measurements.
+2. Cover logic with unit tests and components with stories. For each screen, derive new Playwright scenarios in `test/e2e/` from the user goal, permissions, failure modes and recovery rules. Use the [isolated test server](../../docs/reference/testing.md#test-server-and-artifacts) for setup.
 3. Update the document that owns any rule you changed.
 4. Run the [verification baseline](../../docs/development.md#verification).
 5. Check the item in the roadmap.

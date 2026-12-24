@@ -49,7 +49,7 @@ On 2026-10-26, the deployment owner confirmed [MVP release acceptance](operation
 
 The work happens on the `frontend-redesign` branch. `master` keeps the released interface until the last item. Take the items in order. The first three produce decisions and documents, and implementation starts after them. Check a screen item when its screens work in the browser at desktop and phone sizes, their tests pass and the documents match the code.
 
-The branch has no web app until the foundation item is done. Until then `npm run build` covers the packages and the API, while `npm start`, `npm run smoke`, the browser suites and the production images cannot run. The suites in `test/e2e` were written for the previous interface. Each screen item adapts the scenarios it needs.
+The branch has no web app until the foundation item is done. Until then `npm run build` covers the packages and the API, while `npm start`, `npm run smoke` and the production images require the new web build. The previous E2E and browser performance scenarios have been removed. Write new E2E tests with each screen and new production measurements against the [performance budgets](reference/browser.md#responsive-layouts-and-performance-budgets). Both Playwright commands require matching tests and fail on empty suites.
 
 - [x] Choose the scope and the [technology stack](decisions/0024-frontend-rewrite.md).
 - [x] Choose the look of [Quiet](design-system.md#quiet) from mockups of a live AI versus AI game, check it on AI setup and record the palette, sizes, motion and piece set.

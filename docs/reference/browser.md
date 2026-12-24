@@ -108,10 +108,9 @@ lifetimes and private persistence. The web app follows these rules when it uses 
 - Analysis never sends game commands, calls a provider, looks for games or grants access.
   Engine Retry and saving Retry stay separate from provider recovery.
 
-Run `npm run test:e2e -- test/e2e/evaluation.spec.ts` for the five-project browser
-acceptance of all public modes, private saved replay, independent room samples,
-worker failure and unsaved-result recovery. Provider fixtures assert that their
-chess context contains no analysis, opponent commentary or identities.
+Verify analysis in all public modes and private replay, including independent samples
+for each room participant and recovery after a worker or save failure. Check that
+provider requests exclude analysis, opponent commentary and identities.
 
 The web build verifies and emits the [current lite single-threaded engine](../architecture/analysis.md#engine-and-analysis-profile) under `<base>/engines/<profileId>/`. Its `index.html` links the manifest, exact source archive, embedded network, notices and rebuild instructions from `vendor/stockfish`. Ordinary application entry does not fetch the engine. Builds consume the verified package files directly.
 The source rebuild separately pins Emscripten and Terser through the manifest and
@@ -125,39 +124,36 @@ the [licensing policy](../licensing.md) covers rebuilds and public source/notice
 
 Cover the protocol, scheduler, lifetimes and distribution files with unit tests. Test
 the real engine in an isolated production build, including a non-root asset base,
-JS/WASM failures, explicit Retry, and verified no-move checkmate. The performance suite opens an authorized
-private game directly at its canonical path on the API-allowed origin and verifies
-the board position. Production application routes use the domain root.
+JS/WASM failures, explicit Retry and verified no-move checkmate. Verify the board
+position when opening an authorized private game at its canonical path on the
+API-allowed origin. Production application routes use the domain root.
 WASM load rejection may surface only through
 the bounded initialization timeout in the upstream loader.
 
 ### Responsive layouts and performance budgets
 
-Run `npm run test:e2e -- test/e2e/responsive-analysis.spec.ts --workers=1` for entry,
-live analysis, credential recovery, replay/Events, history, account and credential
-settings, and room invitation/replay layouts. The desktop and touch projects together
-cover 320, 390, 768, 1024 and 1440 CSS px, long model/credential/participant labels,
-expanded translations and 200% root text. The short-viewport check verifies focused
-fields and actions remain reachable; it does not emulate an operating-system keyboard.
+Apply the [accessibility and acceptance requirements](../interaction.md#accessibility-and-acceptance)
+to each screen. Test desktop and touch layouts at 320, 390, 768, 1024 and 1440 CSS px,
+with long labels, expanded translations and 200% text. Verify that focused fields and
+actions remain reachable in short viewports. Check on-screen keyboards separately on
+physical devices.
 
 The web build uses `apps/web/build.ts` to set production mode before Vite resolves
 the shared API environment. This keeps development React out of production web
 artifacts even when the API's `NODE_ENV` is `development` or `test`.
 
-Run `npm run test:performance` separately from integration and other browser suites:
-they share the disposable database and ports. It builds a temporary production web
-artifact through the same build entry, serves
-it with Vite preview solely as a test harness, and uses the real application/API,
-injected provider transports and packaged Stockfish. It does not exercise production
-hosting or call paid providers. CI runs each viewport project in its own performance
-job with one Playwright worker, independently of the browser shards, and retains only
-allowlisted numeric measurements and asset names.
+Write new Playwright measurements under `test/performance/` for the production web
+build. Run `npm run test:performance` separately from integration and E2E because
+they share the disposable database and ports. The runner builds a temporary web
+artifact and serves it with Vite preview. Use the real API, injected provider
+transports and packaged Stockfish. CI runs each viewport project with one worker.
+Retain only allowlisted numeric measurements and asset names.
 
-CI reports the size of JavaScript and CSS requested on initial load of `/` without
-enforcing a size limit. In `measurements.json`, `entryBytes` totals the uncompressed
-files and `entryGzipBytes` sums their individually gzipped sizes.
+Report the size of JavaScript and CSS requested on initial load of `/` without
+enforcing a size limit. In `measurements.json`, use `entryBytes` for the uncompressed
+total and `entryGzipBytes` for the sum of individually gzipped sizes.
 
-The Chromium lab profile enforces the following budgets.
+Apply these budgets to the Chromium lab profile.
 
 | Measurement                                                           | Budget                                                                                         |
 | --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
@@ -179,15 +175,14 @@ Timing and CPU limits include headroom for the CI runner. They detect regression
 in this lab profile. Performance on physical devices may vary. Investigate changed artifacts,
 environment and repeated measurements before changing a budget.
 
-Reports are printed to the command output and written under the configured Playwright
-performance output directory (by default the OS temporary directory). Gzip sizes are
-computed comparisons. Preview can negotiate compression with the browser. Resource Timing
-records the WASM transfer separately. A separate memory-only test wraps WASM
-instantiation to read exported memory sizes, because the CDP JavaScript heap excludes
-WASM linear memory. Timing and CPU runs use untouched engine assets. These memory
-figures exclude browser/native overhead and do not replace the profile's verified
-[compiled maximum](../architecture/analysis.md#engine-and-analysis-profile). CPU sampling reduces the profile to numeric active/elapsed
-time; raw stacks, UCI, private game content, cookies and keys are not retained.
+Write reports to the configured Playwright output directory (by default in the OS
+temporary directory). Gzip sizes are computed comparisons. Record WASM transfer
+separately with Resource Timing. Measure exported WASM linear memory separately from
+the CDP JavaScript heap. Keep engine assets unchanged for timing and CPU runs.
+These figures exclude browser/native overhead and complement the profile's
+[compiled maximum](../architecture/analysis.md#engine-and-analysis-profile).
+Keep only numeric active and elapsed CPU times. Discard raw stacks, UCI, private
+game content, cookies and keys.
 
 Delayed and rejected JS/WASM loads must leave moves, terminal replay and explicit
 analysis Retry usable. Repeated in-app mount/dispose and injected visibility events

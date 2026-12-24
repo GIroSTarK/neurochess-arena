@@ -32,8 +32,6 @@ export default defineConfig({
     },
     {
       name: "chromium-mobile",
-      // Desktop projects cover lease timing; both touch projects retain recovery journeys.
-      grepInvert: /@controller-protocol/,
       use: { ...devices["Pixel 7"], viewport: { width: 390, height: 844 } },
     },
     {
@@ -46,7 +44,6 @@ export default defineConfig({
     },
     {
       name: "webkit-mobile",
-      grepInvert: /@controller-protocol/,
       use: { ...devices["iPhone 13"], viewport: { width: 390, height: 844 } },
     },
   ],
