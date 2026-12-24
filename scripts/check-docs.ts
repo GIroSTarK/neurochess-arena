@@ -52,7 +52,7 @@ function documentationFiles(root: string) {
     }
   }
   visit(root);
-  const rebuild = join(root, "apps/web/vendor/stockfish/REBUILD.md");
+  const rebuild = join(root, "vendor/stockfish/REBUILD.md");
   if (existsSync(rebuild)) files.push(rebuild);
   return { files: files.sort(), tests, testNames };
 }

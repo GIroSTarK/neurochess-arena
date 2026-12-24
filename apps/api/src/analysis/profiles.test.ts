@@ -24,7 +24,7 @@ it.each([
   });
   const previous: unknown = JSON.parse(
     await readFile(
-      new URL(`../../../web/vendor/stockfish/profiles/${profile.id}.json`, import.meta.url),
+      new URL(`../../../../vendor/stockfish/profiles/${profile.id}.json`, import.meta.url),
       "utf8",
     ),
   );
@@ -37,7 +37,7 @@ it("binds the writable server profile to the distributed engine, options and sou
   expect(currentAnalysisProfile).toMatchObject({ id: "sf19-lite-single-v3", rank: 3 });
   expect(analysisProfiles.known).toContainEqual(currentAnalysisProfile);
   const manifest: unknown = JSON.parse(
-    await readFile(new URL("../../../web/vendor/stockfish/manifest.json", import.meta.url), "utf8"),
+    await readFile(new URL("../../../../vendor/stockfish/manifest.json", import.meta.url), "utf8"),
   );
   expect(createHash("sha256").update(JSON.stringify(manifest)).digest("hex")).toBe(
     currentAnalysisProfile.manifestSha256,

@@ -15,6 +15,7 @@ FROM base AS build
 RUN npm ci
 COPY packages packages
 COPY apps apps
+COPY vendor vendor
 COPY tsconfig.json ./
 COPY LICENSE README.md THIRD_PARTY_NOTICES.md .env.example .nvmrc ./
 COPY docs/licensing.md docs/development.md ./docs/

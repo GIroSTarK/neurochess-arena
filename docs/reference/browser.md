@@ -113,7 +113,7 @@ acceptance of all public modes, private saved replay, independent room samples,
 worker failure and unsaved-result recovery. Provider fixtures assert that their
 chess context contains no analysis, opponent commentary or identities.
 
-The web build verifies and emits the [current lite single-threaded engine](../architecture/analysis.md#engine-and-analysis-profile) under `<base>/engines/<profileId>/`. Its `index.html` links the manifest, exact source archive, embedded network, notices and rebuild instructions from `apps/web/vendor/stockfish`. Ordinary application entry does not fetch the engine. Builds consume the verified package files directly.
+The web build verifies and emits the [current lite single-threaded engine](../architecture/analysis.md#engine-and-analysis-profile) under `<base>/engines/<profileId>/`. Its `index.html` links the manifest, exact source archive, embedded network, notices and rebuild instructions from `vendor/stockfish`. Ordinary application entry does not fetch the engine. Builds consume the verified package files directly.
 The source rebuild separately pins Emscripten and Terser through the manifest and
 `build-package-lock.json`. Keep corresponding source materials with every distributed version.
 Follow the [rollback gate](../operations.md#application-rollback-compatibility)

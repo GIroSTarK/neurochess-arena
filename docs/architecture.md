@@ -49,6 +49,8 @@ packages/
   contracts/    Runtime schemas and shared transport types
   database/     Drizzle schema, migrations, repositories
   config/       Shared TypeScript, lint, and test configuration
+vendor/
+  stockfish/    Engine sources, notices, license and profile manifests
 docs/           Product, architecture, roadmap, and ADRs
 ```
 

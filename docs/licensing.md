@@ -42,7 +42,7 @@ retrieved at the exact versions/integrities in the lockfile. The pinned
 provide the bundled JavaScript dependencies' source repositories and build scripts
 separately from their generated npm packages. A successful application rebuild
 does not independently verify reproduction of those upstream packages. The standalone
-[Stockfish rebuild instructions](../apps/web/vendor/stockfish/REBUILD.md) cover
+[Stockfish rebuild instructions](../vendor/stockfish/REBUILD.md) cover
 rebuilding the engine rather than using its verified npm binaries.
 
 Serving JavaScript and WASM to browsers distributes copies. The source offer

@@ -6,8 +6,8 @@ vendored materials.
 
 - **Stockfish.js 19.0.2 / Stockfish:** GPLv3. The exact engine source, NNUE
   network, author notices, license, hashes and build instructions are in
-  [apps/web/vendor/stockfish](apps/web/vendor/stockfish/REBUILD.md).
-  [Supplemental notices](apps/web/vendor/stockfish/SOURCE-NOTICES.txt) cover the
+  [vendor/stockfish](vendor/stockfish/REBUILD.md).
+  [Supplemental notices](vendor/stockfish/SOURCE-NOTICES.txt) cover the
   third-party files inside the unchanged upstream source archive, including
   its example applications, Wikipedia chess-piece images, Lato fonts and build tools.
 - **chess.js:** BSD-2-Clause. **React, React DOM, i18next,

@@ -202,7 +202,7 @@ describe("documentation drift checks", () => {
   });
 
   describe("analysis references", () => {
-    const manifest = "apps/web/vendor/stockfish/manifest.json";
+    const manifest = "vendor/stockfish/manifest.json";
     const web = "apps/web/package.json";
     const guide = "docs/architecture/analysis.md";
     const files = {
@@ -215,7 +215,7 @@ describe("documentation drift checks", () => {
       const root = repository(files);
       expect(checkDocumentation(root, "fixture-profile").errors).toEqual([]);
       expect(checkDocumentation(root, "other-profile").errors).toEqual([
-        "apps/web/vendor/stockfish/manifest.json: engine or current API profile mismatch",
+        "vendor/stockfish/manifest.json: engine or current API profile mismatch",
       ]);
     });
 
@@ -238,7 +238,7 @@ describe("documentation drift checks", () => {
         }),
       });
       expect(checkDocumentation(root, "fixture-profile").errors).toEqual([
-        "apps/web/vendor/stockfish/manifest.json: engine or current API profile mismatch",
+        "vendor/stockfish/manifest.json: engine or current API profile mismatch",
       ]);
     });
 
@@ -252,7 +252,7 @@ describe("documentation drift checks", () => {
     ] as const)("reports %s inputs without exposing their contents", (_, inputs) => {
       const root = repository({ [guide]: files[guide], ...inputs });
       expect(checkDocumentation(root, "fixture-profile").errors).toEqual([
-        "apps/web/vendor/stockfish/manifest.json: missing or invalid profileId or package.version",
+        "vendor/stockfish/manifest.json: missing or invalid profileId or package.version",
         "apps/web/package.json: missing or invalid dependencies.stockfish",
       ]);
     });
@@ -432,16 +432,16 @@ describe("documentation drift checks", () => {
   it("finds first-party Markdown recursively and includes Stockfish rebuild instructions", () => {
     const root = repository({
       "packages/example/README.md": "[Missing](missing.md)",
-      "apps/web/vendor/stockfish/REBUILD.md": "[Missing](missing.md)",
-      "apps/web/vendor/stockfish/source/README.md": "[Upstream](missing.md)",
+      "vendor/stockfish/REBUILD.md": "[Missing](missing.md)",
+      "vendor/stockfish/source/README.md": "[Upstream](missing.md)",
       "node_modules/upstream/README.md": "[Upstream](missing.md)",
       "apps/web/dist/README.md": "[Generated](missing.md)",
       ".git/README.md": "[Internal](missing.md)",
     });
 
     expect(checkDocumentation(root).errors).toEqual([
-      "apps/web/vendor/stockfish/REBUILD.md:1: local link target does not exist: missing.md",
       "packages/example/README.md:1: local link target does not exist: missing.md",
+      "vendor/stockfish/REBUILD.md:1: local link target does not exist: missing.md",
     ]);
   });
 

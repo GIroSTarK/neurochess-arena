@@ -8,4 +8,4 @@
 *.webp binary
 
 # Preserve the upstream license bytes verified by the Stockfish manifest.
-apps/web/vendor/stockfish/Copying.txt -text whitespace=cr-at-eol
+vendor/stockfish/Copying.txt -text whitespace=cr-at-eol

@@ -155,7 +155,7 @@ export function analysisReferenceErrors(
   prose: string[],
   currentProfileId: string,
 ): string[] {
-  const manifestPath = "apps/web/vendor/stockfish/manifest.json";
+  const manifestPath = "vendor/stockfish/manifest.json";
   const manifest = readJson(root, manifestPath);
   const profileId = stringField(manifest, "profileId");
   const manifestVersion = stringField(manifest, "package", "version");

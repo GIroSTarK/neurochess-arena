@@ -8,7 +8,7 @@ These rules add to the [repository instructions](../../AGENTS.md). Read them bef
 
 The user has approved the [Quiet design system](../../docs/design-system.md#quiet) and the [browser architecture](../../docs/architecture/browser.md). Follow both during implementation. Prototypes stay outside `src/`.
 
-All of `src/` is written again, including the logic without React. So are the Stockfish integration, license pages and legal pages beside it. The files in `vendor/stockfish` stay, because the [server profiles](../../docs/architecture/analysis.md#engine-and-analysis-profile) and the license depend on them. Build the rest from the documents. Do not read the previous frontend or its unit tests on `master` or in Git history, and do not carry over its modules, styles, wording or component structure. When the documents leave a question open, ask the user and record the answer in the document that owns it.
+All of `src/` is written again, including the logic without React. So are the Stockfish integration, license pages and legal pages beside it. The packaging takes the engine sources, notices and manifests from [`vendor/stockfish`](../../vendor/stockfish/REBUILD.md) at the repository root. Keep those files, because the [server profiles](../../docs/architecture/analysis.md#engine-and-analysis-profile) and the license depend on them. Build the rest from the documents. Do not read the previous frontend or its unit tests on `master` or in Git history, and do not carry over its modules, styles, wording or component structure. When the documents leave a question open, ask the user and record the answer in the document that owns it.
 
 ## What to read
 
