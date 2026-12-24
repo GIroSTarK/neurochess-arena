@@ -18,7 +18,6 @@ import {
   modelDiscoveryResultSchema,
   rateLimitResponseSchema,
   roomErrorResponseSchema,
-  roomServerMessageSchema,
   roomViewSchema,
 } from "@neurochess/contracts";
 import { gameSlots } from "@neurochess/database";
@@ -27,7 +26,6 @@ import type { LightMyRequestResponse } from "fastify";
 import { afterEach, describe, expect, it } from "vitest";
 import type { z } from "zod";
 
-import { previousReader } from "../../../test/api-compatibility.js";
 import {
   failures,
   guestFrame,
@@ -54,7 +52,6 @@ function body<T>(response: LightMyRequestResponse, status: number, schema: z.Zod
   expect(response.headers["cache-control"]).toBe("no-store");
   expect(response.headers["content-type"]).toMatch(/^application\/json/);
   const raw: unknown = response.json();
-  expect(previousReader(schema).parse(raw)).toStrictEqual(raw);
   const parsed = schema.parse(raw);
   // Defaults and projections can hide missing or extra fields on the wire.
   expect(raw).toStrictEqual(parsed);
@@ -62,11 +59,9 @@ function body<T>(response: LightMyRequestResponse, status: number, schema: z.Zod
 }
 
 function checkRoomFrames(socket: Awaited<ReturnType<RoomSocketHarness["connect"]>>) {
-  const v1 = previousReader(roomServerMessageSchema);
   expect(socket.rawFrames).toHaveLength(socket.messages.length);
   for (const [index, frame] of socket.rawFrames.entries()) {
     const raw: unknown = JSON.parse(frame);
-    expect(v1.parse(raw)).toStrictEqual(raw);
     expect(socket.messages[index]).toStrictEqual(raw);
   }
 }

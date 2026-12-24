@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
 
+import { gameInvocationsSchema } from "@neurochess/contracts";
 import { providerCredentials } from "@neurochess/database";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { gameInvocationsSchema as legacyInvocations } from "../../../test/api-v1/index.js";
 import { createLoggerOptions } from "../src/logger.js";
 
 import { aiMatch, control, gatedAdapter, output, turnCommand } from "./ai-turn-helpers.js";
@@ -101,7 +101,7 @@ describe("headless identity and credential boundaries", () => {
     expect(adapter.moveCalls).toBe(1);
   });
 
-  it("keeps session keys out of persistence, logs and both legacy and timed reports", async () => {
+  it("keeps session keys out of persistence, logs and both default and timed reports", async () => {
     const apiKey = `fixture-${randomUUID()}`;
     let logged = false;
     let logLines = 0;
@@ -145,20 +145,21 @@ describe("headless identity and credential boundaries", () => {
     const timed = await client.games.invocations(gameId);
     const response = await harness.get(api, owner.cookie, `/games/${gameId}/invocations`);
     expect(response.statusCode).toBe(200);
-    const legacy = legacyInvocations.parse(response.json());
+    const raw: unknown = response.json();
+    const defaultReport = gameInvocationsSchema.parse(raw);
+    expect(defaultReport).toStrictEqual(raw);
     const attempt = timed.turns[0]!.attempts[0]!;
     expect(attempt.timing?.inferenceMs).toBeGreaterThanOrEqual(0);
     expect(attempt.commentary).toBeNull();
-    expect(legacy.turns[0]!.attempts[0]).not.toHaveProperty("timing");
-    expect(legacy.turns[0]!.attempts[0]).toMatchObject({
+    const defaultAttempt = defaultReport.turns[0]!.attempts[0]!;
+    expect(defaultAttempt).not.toHaveProperty("timing");
+    expect(defaultAttempt).toMatchObject({
       id: attempt.id,
       outcome: "accepted",
       commentary: null,
     });
     const records = await gameRecords(api, gameId);
-    expect(JSON.stringify([records, discovery, timed, legacy, accepted]).includes(apiKey)).toBe(
-      false,
-    );
+    expect(JSON.stringify([records, discovery, timed, raw, accepted]).includes(apiKey)).toBe(false);
     expect(
       await api.database.db.$count(
         providerCredentials,

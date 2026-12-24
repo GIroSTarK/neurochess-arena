@@ -15,12 +15,16 @@ Use this reference for cookie authority, requests, responses and recovery. For s
 
 ## Compatibility and rollout
 
-The route tables below and the [v1 schema inventory](../../test/api-v1.json) describe the unversioned HTTP surface and room protocol 1. The room subscription selects `protocol: 1` for every frame on that socket. A game's `version` advances with accepted commands. Neither that revision nor a presence sequence selects a wire format.
+The route tables below and the [shared contracts](../../packages/contracts/src/index.ts) describe the unversioned HTTP routes and room protocol 1. The room subscription selects `protocol: 1` for every frame on that socket. A game's `version` advances with accepted commands. Neither that revision nor a presence sequence selects a wire format.
 
-Treat a change as breaking if a supported request stops working or an existing reader can reject or misinterpret a response. This includes new required inputs, changed defaults, status or error codes, removed fields, nullability changes, new enum members, extra fields in strict objects at **any** depth, changes to authorization, revision or retry semantics, and changes to socket ordering or close behavior. Keep command validation strict. An independent route or optional response header is compatible when existing readers can ignore it without losing correctness.
+Before the first public release, support only the current client contract. When a format changes, update the API, shared schemas, typed client, affected consumers, [contract tests](testing.md#local-iteration) and documentation together. The [migration rules](migrations.md) and [rollback checks](../operations.md#application-rollback-compatibility) still apply.
 
-1. Deploy backward-compatible database changes and the API first, following the [stop-first rollout](../operations.md#artifacts-and-rollout). Preserve the current paths, JSON shapes and socket protocol for already loaded tabs. Verify the [previous readers and behavior scenarios](testing.md#local-iteration) before publishing web assets.
-2. For an incompatible change, offer a parallel explicit HTTP version or opt-in projection and a separately negotiated room protocol where needed. Release a client that can reconnect and can fall back safely during rollback. Never probe support by repeating a write or paid inference.
+Treat a change as breaking if a supported request stops working or an existing reader can reject or misinterpret a response. This includes new required inputs, changed defaults, status or error codes, removed fields, nullability changes, new enum members, extra fields in strict objects at **any** depth, changes to authorization, revision or retry semantics, and changes to socket ordering or close behavior. An independent route or optional response header is compatible when existing readers can ignore it without losing correctness. Keep command validation strict. Never probe support by repeating a write or paid inference.
+
+At the first public release, record the supported formats and rollback window. For subsequent releases, follow these rollout rules.
+
+1. Deploy backward-compatible database changes and the API first, following the [stop-first rollout](../operations.md#artifacts-and-rollout). Preserve the current paths, JSON shapes and socket protocol for already loaded tabs. Verify supported clients against the new API before publishing web assets.
+2. For an incompatible change, offer a parallel explicit HTTP version or opt-in projection and a separately negotiated room protocol where needed. Release a client that can reconnect and can fall back safely during rollback.
 3. Keep both formats for at least the following web release and its rollback window. Retire the older one only after old tabs have a tested refresh path, pending commands can be reconciled, and rollback no longer requires it. Otherwise extend the overlap. Roll back the web first and retain API support for tabs already running the newer client.
 
 ## Private OpenAPI document

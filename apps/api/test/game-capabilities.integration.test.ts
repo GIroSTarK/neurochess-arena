@@ -1,9 +1,7 @@
 import { randomUUID } from "node:crypto";
 
-import { type GameSnapshot, gameSnapshotSchema } from "@neurochess/contracts";
+import { gameDetailsSchema, type GameSnapshot, gameSnapshotSchema } from "@neurochess/contracts";
 import { afterEach, describe, expect, it } from "vitest";
-
-import { gameDetailsSchema as legacyDetails } from "../../../test/api-v1/index.js";
 
 import {
   aiMatch,
@@ -33,16 +31,18 @@ const none = {
 };
 
 describe("personal game actions", () => {
-  it("keeps default details strict v1 and fences a second AI dispatch at the same revision", async () => {
+  it("omits capabilities by default and blocks a second AI dispatch at the same revision", async () => {
     const gate = gatedAdapter();
     const api = await harness.start({ aiAdapters: { openai: withTurnCatalog(gate.adapter) } });
     const { client, session } = await harness.client(api);
     const { games } = client;
     const { snapshot, controllerId } = await startGame(client, aiMatch);
     const { gameId } = snapshot;
-    const legacy = await harness.get(api, session.cookie, `/games/${gameId}/details`);
-    expect(legacy.statusCode).toBe(200);
-    expect(legacyDetails.parse(legacy.json())).toEqual({ snapshot, configuration: aiMatch });
+    const response = await harness.get(api, session.cookie, `/games/${gameId}/details`);
+    expect(response.statusCode).toBe(200);
+    const details: unknown = response.json();
+    expect(gameDetailsSchema.parse(details)).toStrictEqual(details);
+    expect(details).toEqual({ snapshot, configuration: aiMatch });
     const active = { ...none, canPause: true, canAbort: true };
     expect(await games.getDetails(gameId)).toEqual({
       snapshot,

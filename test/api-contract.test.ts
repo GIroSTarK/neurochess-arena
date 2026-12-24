@@ -8,13 +8,10 @@ import {
   roomServerMessageSchema,
 } from "@neurochess/contracts";
 import { expect, it } from "vitest";
-import { z } from "zod";
 
 import { routeInventory } from "../scripts/docs-reference.js";
 
-import { previousReader, supportedSchemas } from "./api-compatibility.js";
 import { guestFrame, initialGame, pausedGame, quotaTelemetry } from "./api-responses.js";
-import baseline from "./api-v1.json" with { type: "json" };
 
 it("assigns an error contract to every registered endpoint", () => {
   const { routes, operational } = routeInventory(process.cwd());
@@ -54,31 +51,25 @@ it.each([
       room: { ...guestFrame.room, snapshot: { ...pausedGame, legalMoves: ["e2e4"] } },
     },
   ],
-] as const)("rejects %s with both v1 and current readers", (_, schema, input) => {
-  expect(previousReader(schema).safeParse(input).success).toBe(false);
+] as const)("rejects %s", (_, schema, input) => {
   expect(schema.safeParse(input).success).toBe(false);
 });
 
-it("preserves the HTTP and WebSocket formats consumed by open v1 tabs", () => {
-  expect(z.toJSONSchema(z.object(supportedSchemas), { io: "input", reused: "ref" })).toEqual(
-    baseline,
-  );
-});
-
-it("rejects missing fields and additions to strict v1 objects even inside another response", () => {
-  const details = previousReader(gameDetailsSchema);
+it("requires the configuration field and rejects extra fields in HTTP and room payloads", () => {
   const snapshot = { ...pausedGame, pauseReason: "manual" };
-  expect(details.safeParse({ snapshot: pausedGame, configuration: null }).success).toBe(true);
-  expect(details.safeParse({ snapshot: pausedGame }).success).toBe(false);
-  expect(details.safeParse({ snapshot, configuration: null }).success).toBe(false);
+  expect(gameDetailsSchema.safeParse({ snapshot: pausedGame, configuration: null }).success).toBe(
+    true,
+  );
+  expect(gameDetailsSchema.safeParse({ snapshot: pausedGame }).success).toBe(false);
+  expect(gameDetailsSchema.safeParse({ snapshot, configuration: null }).success).toBe(false);
   expect(
-    previousReader(roomServerMessageSchema).safeParse({
+    roomServerMessageSchema.safeParse({
       ...guestFrame,
       room: { ...guestFrame.room, snapshot },
     }).success,
   ).toBe(false);
   expect(
-    previousReader(gameInvocationsSchema).safeParse({
+    gameInvocationsSchema.safeParse({
       ...quotaTelemetry,
       pauseReason: "manual",
     }).success,

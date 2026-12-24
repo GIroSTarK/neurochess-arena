@@ -49,7 +49,7 @@ packages/
   contracts/    Runtime schemas and shared transport types
   database/     Drizzle schema, migrations, repositories
   config/       Shared TypeScript, lint, and test configuration
-test/           Shared test infrastructure, API compatibility, browser and operations tests
+test/           Shared test infrastructure, API contract, browser and operations tests
 test-fixtures/  Dependency boundary examples and a Node.js consumer of the typed client
 scripts/        Repository checks, smoke tests, monitoring and recovery tools
 deploy/         Container builds, production configuration and systemd units
