@@ -2,6 +2,8 @@
 
 Use [`@neurochess/client`](../../packages/client/src/index.ts) from an npm workspace. Declare it and `@neurochess/contracts` as workspace dependencies with version `*`. Run `npm run build:packages` at the root before importing the compiled packages. The [shared schemas](../../packages/contracts/src/index.ts) own the wire types. The [API reference](http-api.md) owns endpoints, status codes and version negotiation.
 
+Import client operations and errors from `@neurochess/client`. Import position types, board helpers and telemetry calculations from [`@neurochess/client/presentation`](../../packages/client/src/presentation.ts).
+
 The client validates requests, responses and room frames. The application owns session observation, user confirmation, page memory, scheduling, navigation and reconciliation. Creating a client sends no requests. There is no automatic command retry, controller, polling loop or room reconnect.
 
 ## Bind one client to one observed identity

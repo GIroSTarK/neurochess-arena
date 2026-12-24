@@ -7,10 +7,10 @@ import { apiOrigin, createHttpRequest } from "./transport/http.js";
 
 export class AiRequestFailure extends RequestFailure {
   constructor(
-    readonly code: AiRequestErrorCode | "AI_KEY_REQUIRED",
+    readonly code: AiRequestErrorCode,
     metadata?: ResponseMetadata,
   ) {
-    super(code === "AI_KEY_REQUIRED" ? "local" : "api", code, metadata);
+    super("api", code, metadata);
     this.name = "AiRequestFailure";
   }
 }

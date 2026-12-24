@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { RequestRateLimitFailure } from "../src/index.js";
+
 import { ACCOUNT, GAME_ID, testClient } from "./fixtures.js";
 import { jsonResponse, requestBody } from "./http-fixtures.js";
 
@@ -13,6 +15,18 @@ const metadata = {
 };
 
 describe("credential HTTP boundary", () => {
+  it("reports 429 through the shared rate limit error and respects the cooldown", async () => {
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValue(new Response(null, { status: 429, headers: { "Retry-After": "30" } }));
+    const api = testClient({ expectedIdentity: ACCOUNT, fetch }).credentials;
+    const request = api.list(signal());
+    await expect(request).rejects.toBeInstanceOf(RequestRateLimitFailure);
+    await expect(request).rejects.toMatchObject({ status: 429, retryAfterSeconds: 30 });
+    await expect(api.list(signal())).rejects.toBeInstanceOf(RequestRateLimitFailure);
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+
   it("rejects invalid credential identifiers locally", async () => {
     const fetch = vi.fn<typeof globalThis.fetch>();
     const api = testClient({ expectedIdentity: ACCOUNT, fetch }).credentials;

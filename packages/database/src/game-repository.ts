@@ -37,26 +37,6 @@ import {
 import { aiControllers, games, guestSessions } from "./schema/index.js";
 import { cleanupSharedRooms } from "./shared-history-repository.js";
 
-export type { GamePositionUpdate, StoredGame, StoredMove } from "./game-records.js";
-export type { StoredGuestSession } from "./identity-repository.js";
-export type {
-  StoredParticipant,
-  StoredHistoryGame,
-  NewGame,
-  NewParticipant,
-  NewMove,
-  NewGameCommand,
-  GameSlotReservation,
-} from "./game-state-repository.js";
-export type {
-  StoredAiTurnReservation,
-  StoredAiTurn,
-  StoredModelInvocation,
-  NewModelInvocation,
-  InvocationResult,
-  NewAiTurnReservation,
-} from "./ai-execution-repository.js";
-
 export interface GameReader
   extends IdentityReader, GameStateReader, AiExecutionReader, RoomReader, AnalysisReader {}
 export interface GameTransaction

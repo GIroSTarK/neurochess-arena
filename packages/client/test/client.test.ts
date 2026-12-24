@@ -9,14 +9,8 @@ import {
   quotaTelemetry,
 } from "../../../test/api-responses.js";
 import { matchesConfiguration } from "../src/game-validation.js";
-import {
-  acceptedAttempt,
-  ApiFailure,
-  createClient,
-  operationalTotals,
-  RequestRateLimitFailure,
-  RoomFailure,
-} from "../src/index.js";
+import { ApiFailure, createClient, RequestRateLimitFailure, RoomFailure } from "../src/index.js";
+import { acceptedAttempt, operationalTotals } from "../src/presentation.js";
 
 const origin = "https://api.example.test";
 const gameId = initialGame.gameId;

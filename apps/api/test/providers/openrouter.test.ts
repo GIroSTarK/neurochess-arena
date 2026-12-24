@@ -4,7 +4,6 @@ import { describe, expect, it, vi } from "vitest";
 
 import { createOperations } from "../../src/monitoring/operations.js";
 import { createOpenRouterAdapter } from "../../src/providers/openrouter.js";
-import { unknownOpenRouterCapabilities } from "../../src/providers/openrouter-capabilities.js";
 import { ProviderRequestTimer } from "../../src/providers/transport.js";
 
 import { contractInput, PROVIDER_KEY, runAdapterContract } from "./adapter-contract.js";
@@ -16,6 +15,7 @@ import {
   openRouterModel,
   openRouterResponse,
 } from "./openrouter-fixtures.js";
+import { unknownCapabilities } from "./turn-catalog.js";
 
 runAdapterContract(openRouterFixture);
 const invalidResponse = { code: "provider_unavailable", reason: "invalid_response" };
@@ -129,18 +129,15 @@ describe("OpenRouter discovery", () => {
       values: ["max", "xhigh", "high", "medium", "low", "minimal", "none"],
     });
     expect(capabilities[2]!.parameters.reasoningEffort).toBeNull();
-    expect(capabilities[3]!.parameters).toEqual(unknownOpenRouterCapabilities.parameters);
+    expect(capabilities[3]!.parameters).toEqual(unknownCapabilities.parameters);
     expect(capabilities[4]!.parameters.maxOutputTokens).toBeNull();
     expect(capabilities.slice(5, 7)).toEqual(
       Array.from({ length: 2 }, () => ({
-        ...unknownOpenRouterCapabilities,
+        ...unknownCapabilities,
         moveGeneration: "unsupported",
       })),
     );
-    expect(capabilities.slice(7)).toEqual([
-      unknownOpenRouterCapabilities,
-      unknownOpenRouterCapabilities,
-    ]);
+    expect(capabilities.slice(7)).toEqual([unknownCapabilities, unknownCapabilities]);
   });
 
   it.each([
@@ -267,22 +264,19 @@ describe("OpenRouter move requests and responses", () => {
   );
 
   it.each([
-    { name: "absent capabilities", capabilities: undefined },
-    { name: "unknown capabilities", capabilities: unknownOpenRouterCapabilities },
+    { name: "unknown capabilities", capabilities: unknownCapabilities },
     {
       name: "known model with unknown parameter support",
       capabilities: {
         ...openRouterFixture.capabilities,
-        parameters: unknownOpenRouterCapabilities.parameters,
+        parameters: unknownCapabilities.parameters,
       },
     },
   ])("omits unknown parameters: $name", async ({ capabilities }) => {
     const http = mockHttp([Response.json(openRouterResponse())]);
-    const request = input();
-    delete (request as { capabilities?: unknown }).capabilities;
     await createOpenRouterAdapter(http.transport).requestMove({
-      ...request,
-      ...(capabilities === undefined ? {} : { capabilities }),
+      ...input(),
+      capabilities,
     });
     expect((await openRouterFixture.readMove(http.requests[0]!)).parameters).toEqual({});
   });
@@ -300,7 +294,7 @@ describe("OpenRouter move requests and responses", () => {
     {
       name: "unsupported move generation",
       fields: {
-        capabilities: { ...unknownOpenRouterCapabilities, moveGeneration: "unsupported" as const },
+        capabilities: { ...unknownCapabilities, moveGeneration: "unsupported" as const },
       },
     },
   ])("rejects models or settings before dispatch: $name", async ({ fields }) => {

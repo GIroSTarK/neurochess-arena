@@ -16,7 +16,7 @@ interface AiProviderAdapter {
 
 `ModelDescriptor` includes capability metadata used to build a capability-aware configuration UI. The server filters unsupported parameters rather than sending speculative fields to a provider.
 
-`ProviderRequestAccess` carries the resolved request-scoped key, cancellation signal, optional pre-dispatch authorization callback and optional HTTP timer. `MoveRequest` extends it with inference inputs. Keep the timer outside the model context and wire payload. `ProviderOperationAccess` describes an unresolved session key or saved credential reference and signal at the credential resolver's entry point.
+`ProviderRequestAccess` carries the resolved request-scoped key, cancellation signal, optional pre-dispatch authorization callback and optional HTTP timer. `MoveRequest` adds inference inputs and requires the selected model's normalized capabilities from the current discovery request. Keep capabilities and the timer outside the chess context. Keep the timer outside the wire payload. `ProviderOperationAccess` describes an unresolved session key or saved credential reference and signal at the credential resolver's entry point.
 
 Shared schemas distinguish supported, unsupported, and unknown move-generation capability. Null parameter capability never enables a speculative control. Adapters must not retain credentials. The reusable scripted adapter lives only in API test fixtures, with an architecture guard excluding it from production imports.
 

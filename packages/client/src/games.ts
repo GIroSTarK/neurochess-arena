@@ -52,7 +52,7 @@ import {
 import { createHistory, type PublicGameApi } from "./history.js";
 import { type TransportOptions, waitForVerification } from "./identity.js";
 
-export interface AiApi extends GameCommandApi, Pick<PublicGameApi, "details" | "unfinished"> {
+interface GamesApi extends GameCommandApi, PublicGameApi {
   discover(
     this: void,
     input: ModelDiscoveryRequest,
@@ -79,7 +79,7 @@ export interface AiApi extends GameCommandApi, Pick<PublicGameApi, "details" | "
   ): Promise<GameSnapshot>;
 }
 
-export function createGames(apiBaseUrl: string, options: TransportOptions): AiApi & PublicGameApi {
+export function createGames(apiBaseUrl: string, options: TransportOptions): GamesApi {
   const request = createGameRequest(apiBaseUrl, options);
   // Bind each revision to the exact report without keeping private data alive.
   const revisions = new WeakMap<InvocationReport, string>();

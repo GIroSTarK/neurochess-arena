@@ -13,7 +13,7 @@ import { retainedRoomAccess } from "./shared-history-repository.js";
 
 export type StoredParticipant = typeof gameParticipants.$inferSelect;
 type NamedParticipant = StoredParticipant & { username: string | null };
-export type StoredHistoryGame = Pick<
+type StoredHistoryGame = Pick<
   StoredGame,
   | "id"
   | "ownerUserId"

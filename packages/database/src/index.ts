@@ -42,22 +42,6 @@ export {
   type GameReader,
   type GameTransaction,
   type RunGameTransaction,
-  type StoredGuestSession,
-  type StoredGame,
-  type StoredParticipant,
-  type StoredMove,
-  type NewGame,
-  type NewParticipant,
-  type NewMove,
-  type NewGameCommand,
-  type NewAiTurnReservation,
-  type StoredAiTurnReservation,
-  type StoredAiTurn,
-  type StoredModelInvocation,
-  type NewModelInvocation,
-  type InvocationResult,
-  type GamePositionUpdate,
-  type GameSlotReservation,
 } from "./game-repository.js";
 export {
   createAuthDatabaseAdapter,
@@ -89,11 +73,32 @@ export type {
   StoredAnalysisRecord,
   NewAnalysisRecord,
 } from "./analysis-repository.js";
-export type { IdentityLocks, IdentityReader, IdentityTransaction } from "./identity-repository.js";
-export type { GameStateReader, GameStateTransaction } from "./game-state-repository.js";
+export type {
+  IdentityLocks,
+  IdentityReader,
+  IdentityTransaction,
+  StoredGuestSession,
+} from "./identity-repository.js";
+export type { GamePositionUpdate, StoredGame, StoredMove } from "./game-records.js";
+export type {
+  GameStateReader,
+  GameStateTransaction,
+  GameSlotReservation,
+  StoredParticipant,
+  NewGame,
+  NewParticipant,
+  NewMove,
+  NewGameCommand,
+} from "./game-state-repository.js";
 export type {
   AiExecutionReader,
   AiExecutionTransaction,
   AiWriteLease,
+  NewAiTurnReservation,
+  StoredAiTurnReservation,
+  StoredAiTurn,
+  StoredModelInvocation,
+  NewModelInvocation,
+  InvocationResult,
 } from "./ai-execution-repository.js";
 export type { CredentialReader, StoredCredentialEnvelope } from "./credential-access-repository.js";

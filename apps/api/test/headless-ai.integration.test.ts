@@ -1,4 +1,4 @@
-import { acceptedAttempt, moveCost, operationalTotals } from "@neurochess/client";
+import { acceptedAttempt, moveCost, operationalTotals } from "@neurochess/client/presentation";
 import type { GameSnapshot } from "@neurochess/contracts";
 import { aiControllers } from "@neurochess/database";
 import { eq, sql } from "drizzle-orm";

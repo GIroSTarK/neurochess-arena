@@ -20,7 +20,6 @@ import {
   openRouterCapabilities,
   openRouterModelIdSchema,
   openRouterModelSchema,
-  unknownOpenRouterCapabilities,
 } from "./openrouter-capabilities.js";
 import { openRouterRequest, openRouterUsageSchema } from "./openrouter-http.js";
 
@@ -180,7 +179,7 @@ export function createOpenRouterAdapter(transport: typeof fetch = fetch): AiProv
       ) {
         return failure(invalidResponse);
       }
-      const capabilities = input.capabilities ?? unknownOpenRouterCapabilities;
+      const { capabilities } = input;
       if (capabilities.moveGeneration === "unsupported") {
         return failure({ code: "provider_unavailable", reason: "unsupported_model" });
       }

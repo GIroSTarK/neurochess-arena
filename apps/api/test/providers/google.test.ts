@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import { createGoogleAdapter } from "../../src/providers/google.js";
-import { unknownGoogleCapabilities } from "../../src/providers/google-capabilities.js";
 
 import { contractInput, PROVIDER_KEY, runAdapterContract } from "./adapter-contract.js";
 import {
@@ -12,6 +11,7 @@ import {
   googleResponse,
 } from "./google-fixtures.js";
 import { mockHttp } from "./mock-http.js";
+import { unknownCapabilities } from "./turn-catalog.js";
 
 runAdapterContract(googleFixture);
 const invalidResponse = { code: "provider_unavailable", reason: "invalid_response" };
@@ -83,19 +83,19 @@ describe("Google discovery", () => {
           provider: "google",
           id,
           name: id,
-          capabilities: { ...unknownGoogleCapabilities, moveGeneration: "unsupported" },
+          capabilities: { ...unknownCapabilities, moveGeneration: "unsupported" },
         })),
         {
           provider: "google",
           id: "unknown-model",
           name: "unknown-model",
-          capabilities: unknownGoogleCapabilities,
+          capabilities: unknownCapabilities,
         },
         {
           provider: "google",
           id: "method-only",
           name: "method-only",
-          capabilities: { ...unknownGoogleCapabilities, moveGeneration: "supported" },
+          capabilities: { ...unknownCapabilities, moveGeneration: "supported" },
         },
       ],
     });
@@ -245,14 +245,13 @@ describe("Google generation requests", () => {
     expect(request.credentials).toBe("omit");
   });
 
-  it.each([
-    { name: "absent capabilities", capabilities: undefined },
-    { name: "unknown capabilities", capabilities: unknownGoogleCapabilities },
-  ])("omits optional fields with $name", async ({ capabilities }) => {
+  it("omits optional fields when discovery reports unknown capabilities", async () => {
     const http = mockHttp([Response.json(googleResponse())]);
-    const input = { ...contractInput(googleFixture), modelId: "future-text-model" };
-    if (capabilities === undefined) delete input.capabilities;
-    else input.capabilities = capabilities;
+    const input = {
+      ...contractInput(googleFixture),
+      modelId: "future-text-model",
+      capabilities: unknownCapabilities,
+    };
     expect(await createGoogleAdapter(http.transport).requestMove(input)).toMatchObject({
       ok: true,
     });
@@ -264,7 +263,7 @@ describe("Google generation requests", () => {
     expect(
       await createGoogleAdapter(http.transport).requestMove({
         ...contractInput(googleFixture),
-        capabilities: { ...unknownGoogleCapabilities, moveGeneration: "unsupported" },
+        capabilities: { ...unknownCapabilities, moveGeneration: "unsupported" },
       }),
     ).toMatchObject({
       ok: false,

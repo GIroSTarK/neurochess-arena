@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  aiControlledTurnCommandSchema,
   aiGameConfigurationSchema,
   aiProviderSchema,
   type AiSeat,
-  aiTurnCommandSchema,
 } from "./index.js";
 
 const ai: AiSeat = { type: "ai", provider: "openai", modelId: "fixture-model", parameters: {} };
@@ -15,13 +15,18 @@ describe("AI turn command boundary", () => {
   const command = {
     gameId: "00000000-0000-4000-8000-000000000001",
     commandId: "00000000-0000-4000-8000-000000000002",
+    controllerId: "00000000-0000-4000-8000-000000000003",
     expectedVersion: 0,
   };
 
-  it("accepts only the resource, revision and command identity", () => {
-    expect(aiTurnCommandSchema.parse(command)).toEqual(command);
+  it("requires a controller and allows an optional step without client-supplied chess context", () => {
+    expect(aiControlledTurnCommandSchema.parse(command)).toEqual(command);
+    const step = { ...command, step: true };
+    expect(aiControlledTurnCommandSchema.parse(step)).toEqual(step);
     for (const invalid of [
       {},
+      { ...command, controllerId: undefined },
+      { ...command, controllerId: "not-a-uuid" },
       { ...command, expectedVersion: -1 },
       { ...command, expectedVersion: 0.5 },
       { ...command, expectedVersion: Number.MAX_SAFE_INTEGER + 1 },
@@ -39,7 +44,7 @@ describe("AI turn command boundary", () => {
         "color",
       ].map((field) => ({ ...command, [field]: "untrusted" })),
     ]) {
-      expect(aiTurnCommandSchema.safeParse(invalid).success).toBe(false);
+      expect(aiControlledTurnCommandSchema.safeParse(invalid).success).toBe(false);
     }
   });
 });

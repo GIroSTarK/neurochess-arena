@@ -69,7 +69,7 @@ export interface MoveRequest extends ProviderRequestAccess {
   readonly modelId: string;
   readonly parameters: Readonly<AiParameters>;
   // Resolved by this request's discovery, never cached on an adapter instance.
-  readonly capabilities?: ModelCapabilities;
+  readonly capabilities: ModelCapabilities;
   // Built from authoritative history; never includes identities or analysis.
   readonly context: AiChessContext;
 }

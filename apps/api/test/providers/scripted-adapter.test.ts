@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { AI_MOVE_INSTRUCTIONS, type MoveRequest } from "../../src/providers/adapter.js";
 
 import { createScriptedAdapter } from "./scripted-adapter.js";
+import { unknownCapabilities } from "./turn-catalog.js";
 
 function input(): MoveRequest {
   const game = createGame();
@@ -16,6 +17,7 @@ function input(): MoveRequest {
     signal: new AbortController().signal,
     modelId: "fixture-model",
     parameters: {},
+    capabilities: unknownCapabilities,
     context: { fen, pgn, turn, color: turn, legalMoves },
   };
 }

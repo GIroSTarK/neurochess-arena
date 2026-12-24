@@ -32,7 +32,7 @@ export class RequestFailure extends Error {
   }
 }
 
-export interface GameFailureOptions {
+interface GameFailureOptions {
   readonly metadata?: ResponseMetadata;
   readonly currentSnapshot?: GameSnapshot | undefined;
 }

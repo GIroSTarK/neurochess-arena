@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 import {
   aiControlledTurnCommandSchema,
   aiControllerRequestSchema,
-  aiTurnCommandSchema,
   aiTurnRequestSchema,
+  gameCommandIdentitySchema,
   modelDiscoveryRequestSchema,
 } from "./index.js";
 
@@ -62,7 +62,7 @@ describe("exclusive HTTP credential contracts", () => {
   });
   it("keeps credentials outside both durable and controlled commands", () => {
     for (const [schema, base] of [
-      [aiTurnCommandSchema, durableCommand],
+      [gameCommandIdentitySchema, durableCommand],
       [aiControlledTurnCommandSchema, command],
     ] as const) {
       expect(schema.parse(base)).toEqual(base);

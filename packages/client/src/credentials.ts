@@ -17,7 +17,7 @@ import { apiOrigin, createHttpRequest, type HttpFailureKind, validated } from ".
 
 export class CredentialFailure extends RequestFailure {
   constructor(
-    readonly code: CredentialErrorCode | "cancelled" | "RATE_LIMITED" | "INVALID_REQUEST",
+    readonly code: CredentialErrorCode | "cancelled" | "INVALID_REQUEST",
     kind: HttpFailureKind | "api" | "local" = code === "cancelled" ? "cancelled" : "local",
     metadata?: ResponseMetadata,
   ) {

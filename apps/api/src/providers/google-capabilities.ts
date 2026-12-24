@@ -19,7 +19,7 @@ export const googleModelSchema = z.object({
   maxTemperature: z.number().nonnegative().max(Number.MAX_SAFE_INTEGER).nullish(),
 });
 
-export const unknownGoogleCapabilities: ModelCapabilities = {
+const unknownGoogleCapabilities: ModelCapabilities = {
   moveGeneration: "unknown",
   parameters: { temperature: null, reasoningEffort: null, maxOutputTokens: null },
 };

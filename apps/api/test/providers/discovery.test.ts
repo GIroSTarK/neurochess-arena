@@ -44,6 +44,10 @@ describe("request-scoped model discovery", () => {
 
   it.each([
     { name: "provider mismatch", raw: { ok: true, models: [{ ...model, provider: "google" }] } },
+    {
+      name: "missing normalized capabilities",
+      raw: { ok: true, models: [{ id: model.id, name: model.name, provider: model.provider }] },
+    },
     { name: "credential in model name", raw: { ok: true, models: [{ ...model, name: apiKey }] } },
     { name: "credential in model ID", raw: { ok: true, models: [{ ...model, id: apiKey }] } },
     {

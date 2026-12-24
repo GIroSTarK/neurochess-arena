@@ -35,7 +35,7 @@ export const openRouterModelSchema = z.object({
     .nullish(),
 });
 
-export const unknownOpenRouterCapabilities: ModelCapabilities = {
+const unknownOpenRouterCapabilities: ModelCapabilities = {
   moveGeneration: "unknown",
   parameters: { temperature: null, reasoningEffort: null, maxOutputTokens: null },
 };

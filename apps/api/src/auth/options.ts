@@ -20,8 +20,6 @@ export type AuthEnvironment = Pick<
   | "GITHUB_CLIENT_SECRET"
 >;
 
-export { AUTH_BASE_PATH, AUTH_IP_HEADER } from "./constants.js";
-
 export function authOptions(environment: AuthEnvironment, sender?: AuthEmailSender) {
   return {
     appName: "Neurochess Arena",

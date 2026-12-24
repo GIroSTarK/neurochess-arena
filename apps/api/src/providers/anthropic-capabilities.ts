@@ -52,11 +52,6 @@ export function anthropicCapabilities(
   };
 }
 
-export const unknownAnthropicCapabilities: ModelCapabilities = {
-  moveGeneration: "unknown",
-  parameters: { temperature: null, reasoningEffort: null, maxOutputTokens: null },
-};
-
 export function anthropicParameters(
   requested: Readonly<AiParameters>,
   capabilities: ModelCapabilities,

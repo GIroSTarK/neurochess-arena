@@ -16,7 +16,6 @@ import {
   anthropicCapabilities,
   anthropicModelSchema,
   anthropicParameters,
-  unknownAnthropicCapabilities,
 } from "./anthropic-capabilities.js";
 import { anthropicRequest } from "./anthropic-http.js";
 import { normalizeBilling } from "./billing.js";
@@ -181,7 +180,7 @@ export function createAnthropicAdapter(transport: typeof fetch = fetch): AiProvi
       ) {
         return failure(invalidResponse);
       }
-      const capabilities = input.capabilities ?? unknownAnthropicCapabilities;
+      const { capabilities } = input;
       if (capabilities.moveGeneration === "unsupported") {
         return failure({ code: "provider_unavailable", reason: "unsupported_model" });
       }

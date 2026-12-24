@@ -18,7 +18,6 @@ import {
   googleCapabilities,
   googleModelIdSchema,
   googleModelSchema,
-  unknownGoogleCapabilities,
 } from "./google-capabilities.js";
 import { googleRequest } from "./google-http.js";
 import { parseMoveOutput } from "./move-output.js";
@@ -228,7 +227,7 @@ export function createGoogleAdapter(transport: typeof fetch = fetch): AiProvider
       ) {
         return failure(invalidResponse);
       }
-      const capabilities = input.capabilities ?? unknownGoogleCapabilities;
+      const { capabilities } = input;
       if (capabilities.moveGeneration === "unsupported") {
         return failure({ code: "provider_unavailable", reason: "unsupported_model" });
       }

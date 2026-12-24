@@ -18,6 +18,7 @@ import {
 import { ProviderRequestTimer } from "../../src/providers/transport.js";
 
 import { type HttpStep, mockHttp } from "./mock-http.js";
+import { unknownCapabilities } from "./turn-catalog.js";
 
 export const PROVIDER_KEY = "contract-key-sentinel";
 export const failureCases = {
@@ -112,10 +113,7 @@ export function runAdapterContract(fixture: AdapterContractFixture) {
             provider: fixture.provider,
             id: "future-text-model",
             name: "future-text-model",
-            capabilities: {
-              moveGeneration: "unknown",
-              parameters: { temperature: null, reasoningEffort: null, maxOutputTokens: null },
-            },
+            capabilities: unknownCapabilities,
           },
         ],
       });

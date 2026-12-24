@@ -64,7 +64,6 @@ export {
   aiSeatSchema,
   gameSeatSchema,
   aiGameConfigurationSchema,
-  aiTurnCommandSchema,
   aiControlledTurnCommandSchema,
   aiControllerRequestSchema,
   heartbeatVersionHeader,
@@ -77,7 +76,6 @@ export {
   type AiSeat,
   type GameSeat,
   type AiGameConfiguration,
-  type AiTurnCommand,
 } from "./ai-game.js";
 export {
   gameConfigurationSchema,

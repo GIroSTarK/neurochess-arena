@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import { createAnthropicAdapter } from "../../src/providers/anthropic.js";
-import { unknownAnthropicCapabilities } from "../../src/providers/anthropic-capabilities.js";
 
 import { contractInput, PROVIDER_KEY, runAdapterContract } from "./adapter-contract.js";
 import {
@@ -12,6 +11,7 @@ import {
   anthropicResponse,
 } from "./anthropic-fixtures.js";
 import { mockHttp } from "./mock-http.js";
+import { unknownCapabilities } from "./turn-catalog.js";
 
 runAdapterContract(anthropicFixture);
 const invalidResponse = { code: "provider_unavailable", reason: "invalid_response" };
@@ -93,7 +93,7 @@ describe("Anthropic model discovery", () => {
       ]);
       expect(
         await createAnthropicAdapter(http.transport).listModels(contractInput(anthropicFixture)),
-      ).toMatchObject({ ok: true, models: [{ capabilities: unknownAnthropicCapabilities }] });
+      ).toMatchObject({ ok: true, models: [{ capabilities: unknownCapabilities }] });
     }
   });
 
@@ -228,7 +228,7 @@ describe("Anthropic Messages requests", () => {
     const input = {
       ...contractInput(anthropicFixture),
       modelId: "future-text-model",
-      capabilities: unknownAnthropicCapabilities,
+      capabilities: unknownCapabilities,
       parameters: { temperature: 0, reasoningEffort: "max", maxOutputTokens: 100_000 },
     };
     const adapter = createAnthropicAdapter(http.transport);

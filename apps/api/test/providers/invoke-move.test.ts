@@ -7,12 +7,14 @@ import { invokeMove } from "../../src/providers/invoke-move.js";
 import { access, output } from "../ai-turn-helpers.js";
 
 import { createScriptedAdapter } from "./scripted-adapter.js";
+import { unknownCapabilities } from "./turn-catalog.js";
 
 const request: MoveRequest = {
   ...access(),
   instructions: "fixture",
   modelId: "fixture",
   parameters: {},
+  capabilities: unknownCapabilities,
   context: { fen: "fixture", pgn: "*", color: "white", turn: "white", legalMoves: ["e2e4"] },
 };
 

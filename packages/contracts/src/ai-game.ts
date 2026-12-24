@@ -33,9 +33,7 @@ export const aiGameConfigurationSchema = z.discriminatedUnion("mode", [
   }),
 ]);
 
-export const aiTurnCommandSchema = gameCommandIdentitySchema;
-
-export const aiControlledTurnCommandSchema = aiTurnCommandSchema.extend({
+export const aiControlledTurnCommandSchema = gameCommandIdentitySchema.extend({
   controllerId: z.uuid(),
   step: z.boolean().optional(),
 });
@@ -74,6 +72,5 @@ export type AiGameMode = z.infer<typeof aiGameModeSchema>;
 export type AiSeat = z.infer<typeof aiSeatSchema>;
 export type GameSeat = z.infer<typeof gameSeatSchema>;
 export type AiGameConfiguration = z.infer<typeof aiGameConfigurationSchema>;
-export type AiTurnCommand = z.infer<typeof aiTurnCommandSchema>;
 export type AiControlledTurnCommand = z.infer<typeof aiControlledTurnCommandSchema>;
 export type AiControllerRequest = z.infer<typeof aiControllerRequestSchema>;
