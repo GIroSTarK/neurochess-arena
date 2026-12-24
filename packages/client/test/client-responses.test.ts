@@ -7,9 +7,9 @@ import {
   quotaFailure,
   quotaTelemetry,
 } from "../../../test/api-responses.js";
-import { jsonResponse } from "../../../test/http-fixtures.js";
 
 import { testClient } from "./fixtures.js";
+import { jsonResponse } from "./http-fixtures.js";
 
 const gameId = initialGame.gameId;
 const controllerId = "55555555-5555-4555-8555-555555555555";

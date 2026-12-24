@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { jsonResponse, requestBody, requestPath } from "../../../test/http-fixtures.js";
 import { ApiFailure } from "../src/index.js";
 
 import { ACCOUNT, GAME_ID, initial, OTHER_GAME_ID, testClient } from "./fixtures.js";
+import { jsonResponse, requestBody, requestPath } from "./http-fixtures.js";
 
 const signal = () => new AbortController().signal;
 const details = () => ({ configuration: null, snapshot: initial });

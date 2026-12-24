@@ -6,8 +6,8 @@ import { TransactionRollbackError } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool, type PoolClient } from "pg";
 
-import { testDatabaseUrl } from "../database.js";
-import { withEmptyDatabase } from "../empty-database.js";
+import { testDatabaseUrl } from "../../../../test/database.js";
+import { withEmptyDatabase } from "../../../../test/empty-database.js";
 
 import { repetitions, summary } from "./backend-metrics.js";
 

@@ -1,8 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { jsonResponse, requestBody } from "../../../test/http-fixtures.js";
-
 import { ACCOUNT, GAME_ID, testClient } from "./fixtures.js";
+import { jsonResponse, requestBody } from "./http-fixtures.js";
 
 const signal = () => new AbortController().signal;
 const metadata = {

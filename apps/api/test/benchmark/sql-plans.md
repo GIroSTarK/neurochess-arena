@@ -1,10 +1,10 @@
 # PostgreSQL query plans
 
-On 2026-12-18 the [SQL benchmark](sql.ts) ran against the database package and migrations at `f6da76d` and again with the revised queries and [migration 0006](../../packages/database/drizzle/0006_room_creation_game_index.sql). The largest reductions came from filtering history by account and skipping seats without guests. Only the creation operation foreign key needed a new index.
+On 2026-12-18 the [SQL benchmark](sql.ts) ran against the database package and migrations at `f6da76d` and again with the revised queries and [migration 0006](../../../../packages/database/drizzle/0006_room_creation_game_index.sql). The largest reductions came from filtering history by account and skipping seats without guests. Only the creation operation foreign key needed a new index.
 
 ## Reproduce
 
-Use the [isolated PostgreSQL setup](../../docs/reference/testing.md#backend-benchmark) and run `npm run benchmark:sql --silent`. The first JSON line gives the server version and index size in bytes. Subsequent lines contain one statement each, in execution order within each named operation. Each includes a complete plan from the 11th fastest run, execution time and WAL summaries, and the creation operation trigger time where applicable. To compare revisions, keep the runner and [fixture](sql-fixture.sql) fixed and change the database package and its migration journal together.
+Use the [isolated PostgreSQL setup](../../../../docs/reference/testing.md#backend-benchmark) and run `npm run benchmark:sql --silent`. The first JSON line gives the server version and index size in bytes. Subsequent lines contain one statement each, in execution order within each named operation. Each includes a complete plan from the 11th fastest run, execution time and WAL summaries, and the creation operation trigger time where applicable. To compare revisions, keep the runner and [fixture](sql-fixture.sql) fixed and change the database package and its migration journal together.
 
 Both runs used Node 24.24.0 on Windows 10.0.26300, Core Ultra 5 225F, and PostgreSQL 18.7 on the primary Compose tmpfs service in Docker Desktop with 10 CPUs and 15.4 GiB. Each started with a fresh database. The fixture contains 10,001 accounts with profiles, 10,000 guests, 60,000 terminal solo games, 1,000 unfinished AI games, 20,000 terminal rooms, 162,000 seats and 10,000 creation operations. The 100,120 AI turns have 110,132 attempts. Position strings and move records are structural fixtures for SQL only.
 

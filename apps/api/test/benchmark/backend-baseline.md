@@ -6,7 +6,7 @@ In the last 20 turns the median AI turn took 1.32 s, up from 116 ms in the first
 
 ## Repeat the comparison
 
-Follow the [test database instructions](../../docs/reference/testing.md#postgresql-integration-tests) and use the same dependencies, machine and Docker resources for both revisions. Run each revision on a fresh disposable service, one process at a time, without other tests. Use the same [runner](backend.ts), [probes](backend-metrics.ts) and fixed 220-ply line on both revisions. Compare matching checkpoints and check the query counts before interpreting differences in timings.
+Follow the [test database instructions](../../../../docs/reference/testing.md#postgresql-integration-tests) and use the same dependencies, machine and Docker resources for both revisions. Run each revision on a fresh disposable service, one process at a time, without other tests. Use the same [runner](backend.ts), [probes](backend-metrics.ts) and fixed 220-ply line on both revisions. Compare matching checkpoints and check the query counts before interpreting differences in timings.
 
 ```text
 npm run infra:test:up
@@ -107,7 +107,7 @@ Each turn still made one scripted discovery and one inference across nine transa
 
 On 2026-12-18 the runner measured `f94c50a` and the BE-05.01–03 changes on separate fresh test services. Both runs used the environment above, the same moves and 20 samples per series. The write probe times the game repository transaction from entry through commit acknowledgement, including lock waits. The room move probe uses the service directly with alternating account and guest participants.
 
-SQL counts include transaction control. At each checkpoint an AI turn went from 112 to 98 calls across nine transactions and WS reconciliation from 18 to 16 across two. Median room move calls fell from 18.5 to 18, with p95 unchanged at 20. The [HTTP regression tests](../../apps/api/test/game-polling.integration.test.ts) also check routing and name lookups.
+SQL counts include transaction control. At each checkpoint an AI turn went from 112 to 98 calls across nine transactions and WS reconciliation from 18 to 16 across two. Median room move calls fell from 18.5 to 18, with p95 unchanged at 20. The [HTTP regression tests](../game-polling.integration.test.ts) also check routing and name lookups.
 
 For unchanged positions, the comparison pairs the original full responses with the new opt-in polls. Bytes count uncompressed JSON bodies. Times are median / p95 in milliseconds. Invocation reads have no write transaction.
 
@@ -148,7 +148,7 @@ On 2026-12-18 the room analysis workload above ran against `1c7e356` and the bat
 | 100 |      32 |            87 → 25 | 163.523 / 168.961 | 134.716 / 140.351 |     149.454 / 155.017 |    118.712 / 124.061 |
 | 220 |      32 |            87 → 25 | 263.595 / 282.195 | 198.768 / 216.238 |     249.548 / 265.375 |    183.554 / 197.824 |
 
-Both versions used one transaction and one history read per request and returned the same number of bytes. The [batch tests](../../apps/api/test/analysis-policy.integration.test.ts) also check mixed uploads and repeats. One ordered locking read covers the requested plies. A single upsert saves changed rows, and a repeat skips the upsert.
+Both versions used one transaction and one history read per request and returned the same number of bytes. The [batch tests](../analysis-policy.integration.test.ts) also check mixed uploads and repeats. One ordered locking read covers the requested plies. A single upsert saves changed rows, and a repeat skips the upsert.
 
 Event loop delay p95 rose at all three checkpoints, from 1.913 to 15.155 ms, 1.743 to 19.677 ms and 1.806 to 19.137 ms respectively. The histogram samples timer intervals across the run. At 100 plies it recorded 1,392 intervals before batching and 550 after. Both runs still replayed the history synchronously on every upload.
 
@@ -163,8 +163,8 @@ On 2026-12-18 the runner measured `b5019b1` and the BE-05.05–06 changes on sep
 | WS at 100 plies |             16 → 1 | 122.145 / 128.882 |   2.342 / 2.739 |
 | WS at 220 plies |             16 → 1 | 185.655 / 196.921 |   2.466 / 2.864 |
 
-History clear held the shared gate for 322.248 / 368.929 ms before batching and 8.886 / 10.428 ms after. Both runs used one transaction. The opponent retained every room, so this series excludes the cost of physical deletion and guest expiry. The [batch tests](../../apps/api/test/room-history-batch.integration.test.ts) cover mixed ownership, last access and overlapping sweeps.
+History clear held the shared gate for 322.248 / 368.929 ms before batching and 8.886 / 10.428 ms after. Both runs used one transaction. The opponent retained every room, so this series excludes the cost of physical deletion and guest expiry. The [batch tests](../room-history-batch.integration.test.ts) cover mixed ownership, last access and overlapping sweeps.
 
-Each unchanged socket check went from two explicit transactions and one move-history read to one authorized statement with no move-history read. Revision frames stayed at 93, 94 and 94 bytes. The measurements cover one subscriber. Subscriptions, reconnects and changed projections still restore the full game. The [recovery tests](../../apps/api/test/room-recovery.integration.test.ts) cover missed publications, including name changes and anonymization at the same revision.
+Each unchanged socket check went from two explicit transactions and one move-history read to one authorized statement with no move-history read. Revision frames stayed at 93, 94 and 94 bytes. The measurements cover one subscriber. Subscriptions, reconnects and changed projections still restore the full game. The [recovery tests](../room-recovery.integration.test.ts) cover missed publications, including name changes and anonymization at the same revision.
 
 The event loop delay p95 rose for history clear (1.446 to 34.472 ms) and the 20-ply socket check (18.416 to 20.857 ms). The shorter runs recorded 227 and 56 timer intervals respectively, down from 6,634 and 259. These small histograms include gaps between samples and cannot establish sustained throughput.

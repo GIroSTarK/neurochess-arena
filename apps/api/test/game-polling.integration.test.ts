@@ -9,12 +9,12 @@ import { aiControllers, authSessions, guestSessions, profiles } from "@neuroches
 import { eq, sql } from "drizzle-orm";
 import { afterEach, expect, it, vi } from "vitest";
 
-import { countReads, measuredDatabase } from "../../../test/performance/backend-metrics.js";
 import { createRoomPresence } from "../src/realtime/presence.js";
 import { createRoomSynchronization } from "../src/realtime/synchronization.js";
 import { createRoomService } from "../src/rooms/service.js";
 
 import { control, createTestGameService } from "./ai-turn-helpers.js";
+import { countReads, measuredDatabase } from "./benchmark/backend-metrics.js";
 import { claimController, command, createSandbox, submit, WEB_ORIGIN } from "./helpers.js";
 import { RoomApiHarness } from "./room-api-helpers.js";
 

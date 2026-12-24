@@ -6,7 +6,7 @@ import { openApiDocument } from "./document.js";
 const document = await openApiDocument();
 const output = JSON.stringify(document, null, 2) + "\n";
 const digest = createHash("sha256").update(output).digest("hex") + "\n";
-const baseline = "test/openapi.sha256";
+const baseline = new URL("./openapi.sha256", import.meta.url);
 await mkdir("dist", { recursive: true });
 await writeFile("dist/openapi.json", output);
 

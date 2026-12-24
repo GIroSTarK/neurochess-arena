@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { requestPath } from "../../../test/http-fixtures.js";
 import { AnalysisProfileObsolete, ApiFailure } from "../src/index.js";
 
 import { ACCOUNT as account, initial, testClient } from "./fixtures.js";
+import { requestPath } from "./http-fixtures.js";
 
 const gameId = initial.gameId;
 const sample = {

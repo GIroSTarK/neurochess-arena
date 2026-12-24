@@ -7,7 +7,6 @@ import { gameAnalysisSamples, gameSlots } from "@neurochess/database";
 import { eq } from "drizzle-orm";
 import { afterEach, expect, it } from "vitest";
 
-import { countTableQueries, measuredDatabase } from "../../../test/performance/backend-metrics.js";
 import { analysisProfiles, currentAnalysisProfile } from "../src/analysis/profiles.js";
 import { createAnalysisService } from "../src/analysis/service.js";
 import { positionOf, transportSnapshot } from "../src/games/snapshot.js";
@@ -22,6 +21,7 @@ import {
   turnCommand,
 } from "./ai-turn-helpers.js";
 import { analysisSample } from "./analysis-helpers.js";
+import { countTableQueries, measuredDatabase } from "./benchmark/backend-metrics.js";
 import { gameRecords } from "./history-deletion-helpers.js";
 import { createScriptedAdapter } from "./providers/scripted-adapter.js";
 import { RoomHistoryHarness } from "./room-history-helpers.js";

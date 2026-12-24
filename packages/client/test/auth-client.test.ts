@@ -1,8 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { jsonResponse } from "../../../test/http-fixtures.js";
-
 import { ACCOUNT, testClient } from "./fixtures.js";
+import { jsonResponse } from "./http-fixtures.js";
 
 describe("account transport", () => {
   it("accepts a proxy rejection on a profile read", async () => {

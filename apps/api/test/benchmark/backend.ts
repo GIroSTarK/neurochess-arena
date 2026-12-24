@@ -18,24 +18,19 @@ import { gameAnalysisSamples, lockSharedRooms, roomHistoryAccess } from "@neuroc
 import { eq, sql } from "drizzle-orm";
 import type { LightMyRequestResponse } from "fastify";
 
-import type { AccountPrincipal } from "../../apps/api/src/identity/principal.js";
-import { createRoomPresence } from "../../apps/api/src/realtime/presence.js";
-import { createRoomSynchronization } from "../../apps/api/src/realtime/synchronization.js";
-import { createRoomService } from "../../apps/api/src/rooms/service.js";
-import {
-  createTestGameService,
-  output,
-  turnCommand,
-  whiteAi,
-} from "../../apps/api/test/ai-turn-helpers.js";
-import { analysisSample } from "../../apps/api/test/analysis-helpers.js";
-import { claimController, command, type TestApi, WEB_ORIGIN } from "../../apps/api/test/helpers.js";
-import { createScriptedAdapter } from "../../apps/api/test/providers/scripted-adapter.js";
-import { turnCatalog } from "../../apps/api/test/providers/turn-catalog.js";
-import { RoomApiHarness } from "../../apps/api/test/room-api-helpers.js";
-import { RoomHistoryHarness } from "../../apps/api/test/room-history-helpers.js";
-import { integrationDatabase, testDatabaseUrl } from "../database.js";
-import setup from "../integration-setup.js";
+import { integrationDatabase, testDatabaseUrl } from "../../../../test/database.js";
+import setup from "../../../../test/integration-setup.js";
+import type { AccountPrincipal } from "../../src/identity/principal.js";
+import { createRoomPresence } from "../../src/realtime/presence.js";
+import { createRoomSynchronization } from "../../src/realtime/synchronization.js";
+import { createRoomService } from "../../src/rooms/service.js";
+import { createTestGameService, output, turnCommand, whiteAi } from "../ai-turn-helpers.js";
+import { analysisSample } from "../analysis-helpers.js";
+import { claimController, command, type TestApi, WEB_ORIGIN } from "../helpers.js";
+import { createScriptedAdapter } from "../providers/scripted-adapter.js";
+import { turnCatalog } from "../providers/turn-catalog.js";
+import { RoomApiHarness } from "../room-api-helpers.js";
+import { RoomHistoryHarness } from "../room-history-helpers.js";
 
 import {
   measure,

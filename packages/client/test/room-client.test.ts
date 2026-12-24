@@ -1,8 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { jsonResponse, requestBody, requestPath } from "../../../test/http-fixtures.js";
-
 import { ACCOUNT, GAME_ID, INVITATION, testClient, waitingRoom } from "./fixtures.js";
+import { jsonResponse, requestBody, requestPath } from "./http-fixtures.js";
 const signal = () => new AbortController().signal;
 
 describe("room HTTP client", () => {

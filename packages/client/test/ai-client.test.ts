@@ -1,10 +1,10 @@
 import type { AiGameConfiguration } from "@neurochess/contracts";
 import { describe, expect, it, vi } from "vitest";
 
-import { jsonResponse, requestBody } from "../../../test/http-fixtures.js";
 import { ApiFailure } from "../src/index.js";
 
 import { ACCOUNT, afterE4, GAME_ID, initial, OTHER_GAME_ID, testClient } from "./fixtures.js";
+import { jsonResponse, requestBody } from "./http-fixtures.js";
 
 const apiKey = "client-key-sentinel";
 const configuration: AiGameConfiguration = {

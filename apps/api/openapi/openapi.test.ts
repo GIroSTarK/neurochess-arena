@@ -8,10 +8,10 @@ import {
 import { Ajv2020 } from "ajv/dist/2020.js";
 import { expect, it } from "vitest";
 
-import { openApiDocument } from "../apps/api/openapi/document.js";
-import { routeInventory } from "../scripts/docs-reference.js";
+import { routeInventory } from "../../../scripts/docs-reference.js";
+import { failures, initialGame, quotaTelemetry } from "../../../test/api-responses.js";
 
-import { failures, initialGame, quotaTelemetry } from "./api-responses.js";
+import { openApiDocument } from "./document.js";
 
 const { paths, components } = await openApiDocument();
 const ajv = new Ajv2020({ strict: false, validateFormats: false });

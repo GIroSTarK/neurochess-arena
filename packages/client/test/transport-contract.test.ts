@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { jsonResponse } from "../../../test/http-fixtures.js";
 import { AccountFailure, ApiFailure, CredentialFailure } from "../src/index.js";
 
 import { ACCOUNT, GAME_ID, testClient } from "./fixtures.js";
+import { jsonResponse } from "./http-fixtures.js";
 
 const clients = [
   {

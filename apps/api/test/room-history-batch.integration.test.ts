@@ -8,9 +8,8 @@ import {
 import { eq, sql } from "drizzle-orm";
 import { afterEach, expect, it } from "vitest";
 
-import { countTableQueries, measuredDatabase } from "../../../test/performance/backend-metrics.js";
-
 import { analysisSample } from "./analysis-helpers.js";
+import { countTableQueries, measuredDatabase } from "./benchmark/backend-metrics.js";
 import { RoomHistoryHarness } from "./room-history-helpers.js";
 
 const harness = new RoomHistoryHarness(measuredDatabase);

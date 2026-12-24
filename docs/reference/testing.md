@@ -33,7 +33,7 @@ Finish with the [full verification baseline](../development.md#verification). Us
 
 ## OpenAPI verification
 
-`npm run api:spec:check` regenerates the [client specification](http-api.md#private-openapi-document) without a listener, database, credentials or provider calls. It validates OpenAPI and local references, then compares the JSON digest with [the reviewed baseline](../../test/openapi.sha256). This runs in `npm run verify:static`. CI uploads only `dist/openapi.json` as `client-openapi` for seven days in private repositories. Public repositories run the same checks without uploading the document.
+`npm run api:spec:check` regenerates the [client specification](http-api.md#private-openapi-document) without a listener, database, credentials or provider calls. It validates OpenAPI and local references, then compares the JSON digest with [the reviewed baseline](../../apps/api/openapi/openapi.sha256). This runs in `npm run verify:static`. CI uploads only `dist/openapi.json` as `client-openapi` for seven days in private repositories. Public repositories run the same checks without uploading the document.
 
 Keep operation IDs stable and classify new routes in [the operation table](../../apps/api/openapi/operations.ts). For an intentional change, compare the generated JSON against the previous build, check compatibility, then run `npm run api:spec -- --update` to refresh the digest. Keep the full JSON out of Git. Run `npm run test:unit -- openapi api-compatibility room-realtime` for route coverage, wire examples and WebSocket validators. The [documentation checks](../README.md#maintaining-the-documentation) verify both directions of the room protocol separately.
 
@@ -77,9 +77,9 @@ The migration and constraint suites need `CREATEDB` on the disposable PostgreSQL
 
 ### Backend benchmark
 
-Run `npm run benchmark:backend` separately after `npm run infra:test:up`. Use a dedicated loopback `TEST_DATABASE_URL` without URL options. Keep other suites and servers stopped during measurement. The runner applies migrations, plays synthetic games with scripted providers, prints one JSON record per checkpoint and cleans up its own fixtures. See the [workload, measurements and comparison procedure](../../test/performance/backend-baseline.md). This is a local comparison tool with no CI timing threshold.
+Run `npm run benchmark:backend` separately after `npm run infra:test:up`. Use a dedicated loopback `TEST_DATABASE_URL` without URL options. Keep other suites and servers stopped during measurement. The runner applies migrations, plays synthetic games with scripted providers, prints one JSON record per checkpoint and cleans up its own fixtures. See the [workload, measurements and comparison procedure](../../apps/api/test/benchmark/backend-baseline.md). This is a local comparison tool with no CI timing threshold.
 
-Under the same conditions, run `npm run benchmark:sql` for [PostgreSQL execution plans](../../test/performance/sql-plans.md). This requires `CREATEDB`. The runner migrates a fresh temporary database, loads synthetic data, prints JSON with timings, buffer usage and trigger costs, then drops the database.
+Under the same conditions, run `npm run benchmark:sql` for [PostgreSQL execution plans](../../apps/api/test/benchmark/sql-plans.md). This requires `CREATEDB`. The runner migrates a fresh temporary database, loads synthetic data, prints JSON with timings, buffer usage and trigger costs, then drops the database.
 
 ## Browser tests
 

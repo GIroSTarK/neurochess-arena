@@ -11,7 +11,7 @@ import {
   measuredRepository,
   repetitions,
   summary,
-} from "../../../test/performance/backend-metrics.js";
+} from "./benchmark/backend-metrics.js";
 
 it("counts one SELECT per referenced table including joins and nested lease checks", async () => {
   const connection = measuredDatabase();

@@ -6,7 +6,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import type { GameRepository } from "@neurochess/database";
 import { Pool, type QueryConfig } from "pg";
 
-import { integrationDatabase } from "../database.js";
+import { integrationDatabase } from "../../../../test/database.js";
 
 interface Sample {
   sql: number;

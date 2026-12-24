@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
-import { jsonResponse } from "../../../test/http-fixtures.js";
 import { createHttpRequest, type HttpFailureKind } from "../src/transport/http.js";
+
+import { jsonResponse } from "./http-fixtures.js";
 
 class TestFailure extends Error {
   constructor(readonly code: string) {

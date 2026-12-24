@@ -1,13 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
 import {
-  errorResponse,
-  jsonResponse,
-  requestBody,
-  requestPath,
-} from "../../../test/http-fixtures.js";
-
-import {
   ACCOUNT,
   afterE4,
   GAME_ID,
@@ -18,6 +11,7 @@ import {
   testClient,
   waitingRoom,
 } from "./fixtures.js";
+import { errorResponse, jsonResponse, requestBody, requestPath } from "./http-fixtures.js";
 
 describe("room gameplay HTTP boundary", () => {
   it("recognizes unverified accounts only on room reads and invitation writes", async () => {
