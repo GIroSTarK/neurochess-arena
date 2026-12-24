@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 
 import { expect } from "@playwright/test";
 
+import { expectOnlyManrope } from "../web-fonts.ts";
+
 export async function observePolicy(page) {
   await page.addInitScript(() => {
     globalThis.policyViolations = [];
@@ -27,7 +29,7 @@ export async function checkBrowserPolicy(page, web, api) {
     JSON.stringify(await page.evaluate(() => globalThis.policyDiagnostics)),
   );
   assert.equal(await page.evaluate(() => globalThis.crossOriginIsolated), false);
-  await page.evaluate(() => globalThis.document.fonts.ready);
+  await expectOnlyManrope(page);
   assert(
     await page.evaluate(() =>
       performance.getEntriesByType("resource").some((entry) => entry.name.endsWith(".woff2")),

@@ -396,10 +396,9 @@ try {
   for (const notice of [
     "Permission is hereby granted",
     "SIL OPEN FONT LICENSE Version 1.1",
-    "The Inter Project Authors",
-    "The Orbitron Project Authors",
+    "The Manrope Project Authors",
   ]) {
-    assert(notices.body.toString().includes(notice));
+    assert(notices.body.toString().includes(notice), `Missing bundled notice: ${notice}`);
   }
   securityHeaders(notices, "web");
   for (const path of ["/licensing.html", "/LICENSE.txt", "/THIRD_PARTY_NOTICES.md"]) {

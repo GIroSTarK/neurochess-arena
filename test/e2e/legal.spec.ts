@@ -1,5 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 
+import { expectOnlyManrope } from "../web-fonts";
+
 import { API_ORIGIN, WEB_ORIGIN } from "./environment";
 import { expect, test } from "./fixtures";
 import { captureIllustration } from "./screenshots";
@@ -50,14 +52,7 @@ for (const [path, title] of [
     page,
   }, testInfo) => {
     await page.goto(path);
-    const loadedFonts = await page.evaluate(async () => {
-      await document.fonts.ready;
-      return Array.from(document.fonts)
-        .filter((font) => font.status === "loaded")
-        .map((font) => font.family);
-    });
-    expect(loadedFonts.some((family) => family.includes("Inter Variable"))).toBe(true);
-    expect(loadedFonts.some((family) => family.includes("Orbitron Variable"))).toBe(true);
+    await expectOnlyManrope(page);
     await expect(page.getByRole("main")).toHaveCount(1);
     await page.keyboard.press("Tab");
     await expect(page.getByRole("link", { name: "Skip to main content" })).toBeFocused();
