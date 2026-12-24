@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 
 import { expect } from "@playwright/test";
 
-import { expectOnlyManrope } from "../web-fonts.ts";
+import { expectOnlyManrope } from "../browser/fonts.ts";
 
 export async function observePolicy(page) {
   await page.addInitScript(() => {

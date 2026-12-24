@@ -16,6 +16,8 @@ Review root `overrides` against the installed upstream dependency ranges during 
 
 Use `npm ls --all`, `npm outdated --workspaces --include-workspace-root`, and `npm find-dupes --package-lock-only` when reviewing dependencies. Matching declarations in separate workspaces express each package's own requirements; they do not imply separate installed copies. Keep incompatible transitive version ranges separate instead of adding overrides solely to force deduplication.
 
+Declare web-only build tools and React types in `apps/web`. Keep shared lint, formatting and test tools at the root. Both manifests pin the same Vite version because the web build, browser test server and root smoke check use it directly.
+
 `allowScripts` approves esbuild's binary installation for the exact versions in the lockfile. After upgrading dependencies, inspect `npm approve-scripts --allow-scripts-pending` and review changed install scripts before updating those pins. Verify with `npm ci` and `npm audit`.
 
 Copy `.env.example` to `.env`. The committed values are local placeholders only; never place production credentials in the repository.
@@ -141,20 +143,20 @@ Start sign-in at `/auth/sign-in`. See the [OAuth API](reference/http-api.md#goog
 ## Dependency direction
 
 - `apps/web` may consume `packages/client`, `packages/contracts` and presentation-safe exports from `packages/chess`.
-- Browser production modules in `apps/web/src` cannot import Node built-ins, server libraries listed in the architecture guards, or test modules. Build/config files outside `src`, `*.test.*` files, and `src/test/` helpers may use Node and server libraries.
+- Browser code in `apps/web/src`, including stories, cannot import Node built-ins or server libraries. Unit tests, Node test helpers in `apps/web/test/` and build/config files may use them. Production code cannot import tests, shared test helpers or stories.
 - `apps/api` may consume `packages/contracts`, `packages/chess`, and `packages/database`.
 - Production API modules in `apps/api/src` and operational scripts in `scripts/monitoring` and `scripts/recovery` cannot import first-party test support: app/package `test/` or `src/test/` directories, root `test/` or `test-fixtures/`, or `*.test.*` files. Colocated tests and each production area's own `test/` helpers are excluded from those production categories.
-- Deployment rehearsals and the architecture fixture runner are outside the production operational category; they and API tests may use test infrastructure, including database helpers.
+- The [deployment rehearsal](../test/deployment/run.mjs), architecture fixture runner and API tests may use test infrastructure, including database helpers.
 - `packages/client` exposes the [frontend integration API](reference/frontend-integration.md). Only the [Sandbox module](architecture/browser.md#sandbox-web-client) may import shared transport and validation primitives from `@neurochess/client/compat`. Production code uses Web APIs, `@neurochess/contracts` and Zod. The [Node consumer](../test-fixtures/client-node/consumer.ts) checks the public import without DOM types during `npm run typecheck`.
 - Presentation and browser analysis modules may import pure position and telemetry helpers from `@neurochess/client/presentation`. They cannot import the transport entrypoints.
 - `packages/contracts` and `packages/chess` are infrastructure-independent leaves.
 - `packages/database` is server-only and does not depend on application code.
 - Product packages expose explicit entrypoints; consumers must not deep-import their source files.
-- The [module map](architecture/browser.md#module-map) defines the boundaries inside the web app. The foundation item of [Phase 6](roadmap.md#phase-6--frontend-redesign) adds [their checks](architecture/browser.md#dependency-checks-for-the-foundation-step) to `dependency-cruiser.config.mjs`.
+- Follow the [web module map](architecture/browser.md#module-map) and [client import rules](architecture/browser.md#dependency-checks-for-the-foundation-step). ESLint checks the factory name and dependency-cruiser checks resolved dependencies.
 
 Use kebab-case filenames throughout `apps/web`, including React components and hooks (`move-list.tsx`, `use-theme.ts`). Keep exported React component names in PascalCase and hooks in camelCase. Colocate tests with the matching filename and a `.test.ts` suffix, and stories with a `.stories.tsx` suffix.
 
-`npm run test:architecture` scans `apps`, `packages`, and `scripts`, including standalone monitoring/recovery entrypoints and external dependency edges without traversing dependency implementations. Deliberately invalid fixtures live outside those roots and prove the web/database boundary, both independent leaves, rules-engine encapsulation, public package entrypoints and client isolation, browser/shared-package infrastructure restrictions, and exclusion of test support (including scripted providers) from production API, operational, web, and chess imports. Allowed fixtures protect web build/config exceptions, API test composition, operational package imports, and deployment/fixture-runner test infrastructure. Backend feature ownership and resource-lifetime ordering remain conventions checked by review and behavior tests; no API feature-import matrix is enforced.
+`npm run test:architecture` scans `apps`, `packages`, `scripts` and `test/deployment/run.mjs`, including standalone monitoring/recovery entrypoints and external dependency edges without traversing dependency implementations. Deliberately invalid fixtures live outside those roots and prove the web/database boundary, both independent leaves, rules-engine encapsulation, public package entrypoints and client isolation, browser/shared-package infrastructure restrictions, and exclusion of test support (including scripted providers) from production API, operational, web, and chess imports. In-memory ESLint examples check which modules can import `createClient`. Allowed fixtures protect web build/config exceptions, API test composition, operational package imports, and deployment/fixture-runner test infrastructure. Backend feature ownership and resource-lifetime ordering remain conventions checked by review and behavior tests; no API feature-import matrix is enforced.
 
 ## Chess domain development
 

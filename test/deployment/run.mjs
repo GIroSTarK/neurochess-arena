@@ -12,13 +12,9 @@ import { isDeepStrictEqual } from "node:util";
 import { chromium, firefox, webkit } from "@playwright/test";
 import WebSocket from "ws";
 
-import { checkBrowserPolicy, observePolicy } from "../test/deployment/browser-security.mjs";
-import { closeDeploymentFixture } from "../test/deployment/lifecycle.ts";
-import {
-  operationsSnapshot,
-  providerTimeoutDrill,
-  verifyAlertDrill,
-} from "../test/deployment/monitoring.mjs";
+import { checkBrowserPolicy, observePolicy } from "./browser-security.mjs";
+import { closeDeploymentFixture } from "./lifecycle.ts";
+import { operationsSnapshot, providerTimeoutDrill, verifyAlertDrill } from "./monitoring.mjs";
 
 const directory = await mkdtemp(join(tmpdir(), "neurochess-deployment-"));
 const project = "nc-rehearsal-" + randomBytes(4).toString("hex");
@@ -163,7 +159,7 @@ try {
   await command(
     "docker",
     ["run", "--rm", "-i", "--entrypoint", "node", apiImage, "--input-type=module"],
-    await readFile("test/deployment/runtime-dependencies.mjs", "utf8"),
+    await readFile(new URL("./runtime-dependencies.mjs", import.meta.url), "utf8"),
   );
   const password = randomBytes(32).toString("hex");
   await writeFile(join(directory, "postgres-admin-password"), randomBytes(32).toString("hex"));
@@ -256,7 +252,7 @@ try {
           networks: ["edge"],
           volumes: [
             `${directory}:/fixture:ro`,
-            `${resolve("test/deployment/smtp.mjs")}:/smtp.mjs:ro`,
+            `${join(import.meta.dirname, "smtp.mjs")}:/smtp.mjs:ro`,
           ],
           ports: ["127.0.0.1:1026:1026"],
         },

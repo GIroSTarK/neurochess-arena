@@ -1,6 +1,10 @@
+import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+
+import { ESLint } from "eslint";
+import tseslint from "typescript-eslint";
 
 const dependencyCruiserDirectory = resolve("node_modules", "dependency-cruiser");
 const { bin } = JSON.parse(
@@ -11,7 +15,12 @@ const webProductionFixtures = [
   { path: "apps/web/src/forbidden-node-import.ts", rule: "web-production-no-node-builtins" },
   { path: "apps/web/src/forbidden-pg-import.ts", rule: "web-production-no-server-libraries" },
   { path: "apps/web/src/forbidden-fastify-import.ts", rule: "web-production-no-server-libraries" },
-  { path: "apps/web/src/forbidden-test-helper-import.ts", rule: "web-production-no-test-helpers" },
+  {
+    path: "apps/web/src/forbidden-test-helper-import.ts",
+    rule: "web-production-no-test-helpers",
+    target: "test-fixtures/architecture/apps/web/test/allowed-server-imports.ts",
+  },
+  { path: "apps/web/src/forbidden-client-source.ts", rule: "web-client-via-workspace" },
   { path: "apps/web/src/forbidden-test-file-import.ts", rule: "web-production-no-test-helpers" },
   { path: "apps/web/src/forbidden-tsx-test-import.ts", rule: "web-production-no-test-helpers" },
   { path: "apps/web/src/forbidden-root-test-support.ts", rule: "web-production-no-test-helpers" },
@@ -53,6 +62,7 @@ const backendFixtures = [
 const fixtures = [
   ...webProductionFixtures,
   ...backendFixtures,
+  { path: "apps/web/src/forbidden-story-import.ts", rule: "web-production-no-stories" },
   ...["board", "ui", "analysis"].flatMap((layer) =>
     ["index", "compat"].map((entry) => ({
       path: `apps/web/src/${layer}/forbidden-client-transport.ts`,
@@ -68,6 +78,11 @@ const fixtures = [
   { path: "apps/web/forbidden-engine-import.ts", rule: "chess-engine-is-encapsulated" },
   { path: "apps/api/forbidden-chess-internal-import.ts", rule: "chess-public-entrypoint-only" },
   { path: "apps/web/src/ai/forbidden-compat-import.ts", rule: "client-compat-only-sandbox" },
+  {
+    path: "apps/web/src/ai/forbidden-dynamic-client.ts",
+    rule: "web-client-dynamic-import-only-identity",
+    target: "packages/client/src/index.ts",
+  },
   {
     path: "packages/client/src/forbidden-compat-import.test.ts",
     rule: "client-compat-only-sandbox",
@@ -100,12 +115,14 @@ const allowedFixtures = [
   "apps/web/allowed-server-imports.config.ts",
   "apps/web/src/allowed-server-imports.test.ts",
   "apps/web/src/allowed-component.test.tsx",
+  "apps/web/src/allowed-component.stories.tsx",
+  "apps/web/src/identity/allowed-dynamic-client.ts",
   "apps/web/src/board/allowed-client-presentation.ts",
   "packages/client/src/allowed-vitest-import.test.ts",
-  "apps/web/src/test/allowed-server-imports.ts",
+  "apps/web/test/allowed-server-imports.ts",
   "scripts/monitoring/allowed-package-imports.ts",
   "scripts/recovery/allowed-package-imports.ts",
-  "scripts/deployment-smoke.mjs",
+  "test/deployment/run.mjs",
   "scripts/check-architecture-fixture.mjs",
 ].map((path) => `test-fixtures/architecture/${path}`);
 const result = spawnSync(
@@ -163,6 +180,29 @@ for (const path of allowedFixtures) {
   }
 }
 
+// Synthetic source paths let us check the real ESLint globs before any web screens exist.
+const eslint = new ESLint({ overrideConfig: tseslint.configs.disableTypeChecked });
+const clientImportCases = [
+  ["identity", 'import { createClient } from "@neurochess/client"; void createClient;', true],
+  ["ai", 'import { ApiFailure } from "@neurochess/client"; void ApiFailure;', true],
+  ["rooms", 'import { RoomFailure } from "@neurochess/client"; void RoomFailure;', true],
+  ["game", 'export type { GameCommandApi } from "@neurochess/client";', true],
+  ["ai", 'import { createClient } from "@neurochess/client"; void createClient;', false],
+  ["rooms", 'import { createClient as make } from "@neurochess/client"; void make;', false],
+  ["game", 'import * as client from "@neurochess/client"; void client;', false],
+  ["account", 'export { createClient as make } from "@neurochess/client";', false],
+  ["credentials", 'export * from "@neurochess/client";', false],
+];
+for (const [owner, statement, allowed] of clientImportCases) {
+  const filePath = `apps/web/src/${owner}/probe.ts`;
+  const [result] = await eslint.lintText(statement, { filePath });
+  assert.deepEqual(
+    result.messages.map(({ ruleId }) => ruleId),
+    allowed ? [] : ["no-restricted-imports"],
+    `${owner}: ${statement}`,
+  );
+}
+
 process.stdout.write(
-  `All ${fixtures.length} architecture guard fixtures were rejected as expected; ${allowedFixtures.length} allowed fixtures passed.\n`,
+  `Verified ${fixtures.length} forbidden and ${allowedFixtures.length} allowed imports, plus ${clientImportCases.length} ESLint cases.\n`,
 );

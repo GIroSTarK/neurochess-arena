@@ -1,1 +1,1 @@
-import "./test/allowed-server-imports";
+import "../test/allowed-server-imports";

@@ -2,8 +2,11 @@ import type { AiGameConfiguration } from "@neurochess/contracts";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { failures, initialGame } from "../../../test/api-responses.js";
-
-import { createClient, IdentityVerificationFailure, RequestRateLimitFailure } from "./index.js";
+import {
+  createClient,
+  IdentityVerificationFailure,
+  RequestRateLimitFailure,
+} from "../src/index.js";
 
 const origin = "https://api.example.test";
 const expectedIdentity = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";

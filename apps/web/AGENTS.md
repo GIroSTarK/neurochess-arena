@@ -29,12 +29,12 @@ Read only what the task needs.
 
 ## Rules
 
-- Call the API only through `@neurochess/client`. Never resend a gameplay command automatically.
+- Call the API only through `@neurochess/client`. Only `identity` imports `createClient`. Pass scoped operations to other modules. Never resend a gameplay command automatically.
 - Rendering, window focus, route loading and cache refetching never start a gameplay command.
 - Keep provider keys, passwords, reset tokens and invitation codes in page memory. They never enter a Zustand store, query keys, mutation variables, router state, URLs, storage, DevTools or logs.
 - Style with semantic theme roles. Add a missing color or size to the theme first.
 - Route every visible string through the localization layer.
-- Find elements in tests by role and accessible name.
+- Colocate unit tests and stories with their owners. Put shared web fixtures, test helpers and setup in `apps/web/test/`. Find elements by role and accessible name.
 
 ## Finishing a roadmap item
 

@@ -16,7 +16,7 @@ Use the [development guide](../development.md#verification) for the required con
 Start with a single test, file or directory. For example:
 
 ```text
-npm run test:unit -- packages/client/src/rooms.test.ts -t "without scheduling reconnect"
+npm run test:unit -- packages/client/test/rooms.test.ts -t "without scheduling reconnect"
 npm run test:watch -- packages/client
 npm run test:changed
 npm run test:changed -- origin/master

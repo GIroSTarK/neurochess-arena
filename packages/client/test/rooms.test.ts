@@ -1,8 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { failures, guestFrame, pausedGame } from "../../../test/api-responses.js";
-
-import { ApiFailure, createClient } from "./index.js";
+import { ApiFailure, createClient } from "../src/index.js";
 
 const origin = "https://api.example.test";
 const { gameId } = guestFrame.room.snapshot;

@@ -4,7 +4,7 @@
     "tsBuildInfoFile": "../../node_modules/.tmp/tsconfig.web.tsbuildinfo"
   },
   "include": ["src/**/*.ts", "src/**/*.tsx"],
-  "exclude": ["src/**/*.test.ts", "src/**/*.test.tsx", "src/test/**"],
+  "exclude": ["src/**/*.test.ts", "src/**/*.test.tsx", "src/**/*.stories.tsx"],
   "references": [
     { "path": "../../packages/contracts" },
     { "path": "../../packages/client" },

@@ -1,5 +1,8 @@
-const webTestModules = "(^|/)apps/web/src/(test/|.*\\.test\\.[^/]+$)";
-const webProductionModules = { path: "(^|/)apps/web/src/", pathNot: webTestModules };
+const webBrowserModules = { path: "(^|/)apps/web/src/", pathNot: "\\.test\\.[^/]+$" };
+const webProductionModules = {
+  path: webBrowserModules.path,
+  pathNot: "\\.(test|stories)\\.[^/]+$",
+};
 const firstPartyTestModules =
   "(^|/)((apps/[^/]+|packages/[^/]+)/(test/|src/test/)|test/|test-fixtures/)|\\.test\\.[^/]+$";
 
@@ -10,14 +13,14 @@ export default {
       name: "web-production-no-node-builtins",
       comment: "Browser production modules cannot depend on Node.js infrastructure.",
       severity: "error",
-      from: webProductionModules,
+      from: webBrowserModules,
       to: { dependencyTypes: ["core"] },
     },
     {
       name: "web-production-no-server-libraries",
       comment: "Server libraries belong behind the API boundary, never in browser production code.",
       severity: "error",
-      from: webProductionModules,
+      from: webBrowserModules,
       to: {
         path: "(^|/)node_modules/(fastify|fastify-type-provider-zod|@fastify/[^/]+|pg|pg-[^/]+|postgres|drizzle-orm|drizzle-kit|better-auth|pino)(/|$)",
       },
@@ -28,6 +31,30 @@ export default {
       severity: "error",
       from: webProductionModules,
       to: { path: firstPartyTestModules },
+    },
+    {
+      name: "web-production-no-stories",
+      severity: "error",
+      from: webProductionModules,
+      to: { path: "\\.stories\\.tsx$" },
+    },
+    {
+      name: "web-client-via-workspace",
+      comment:
+        "Relative imports of the client entrypoint would bypass ESLint's named import check.",
+      severity: "error",
+      from: { path: "(^|/)apps/web/" },
+      to: {
+        path: "(^|/)packages/client/src/index\\.ts$",
+        dependencyTypesNot: ["aliased-workspace"],
+      },
+    },
+    {
+      name: "web-client-dynamic-import-only-identity",
+      comment: "ESLint checks named imports. A dynamic import exposes the entire client namespace.",
+      severity: "error",
+      from: { path: "(^|/)apps/web/", pathNot: "(^|/)apps/web/src/identity/" },
+      to: { path: "(^|/)packages/client/src/index\\.ts$", dynamic: true },
     },
     {
       name: "web-no-client-transport",
