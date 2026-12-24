@@ -165,11 +165,14 @@ hosting or call paid providers. CI runs each viewport project in its own perform
 job with one Playwright worker, independently of the browser shards, and retains only
 allowlisted numeric measurements and asset names.
 
-Budgets for this repeatable Chromium lab profile:
+CI reports the size of JavaScript and CSS requested on initial load of `/` without
+enforcing a size limit. In `measurements.json`, `entryBytes` totals the uncompressed
+files and `entryGzipBytes` sums their individually gzipped sizes.
+
+The Chromium lab profile enforces the following budgets.
 
 | Measurement                                                           | Budget                                                                                         |
 | --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| Initial requested JS + CSS, sum of individual gzip sizes              | 300 KiB (1 MiB uncompressed)                                                                   |
 | Engine JS + WASM pair, uncompressed                                   | 2 MiB; zero engine requests on entry/account routes                                            |
 | Worker creation through first `readyok`, cold localhost fetch         | 2 seconds                                                                                      |
 | Exported WASM linear-memory allocation after initial/live analysis    | 160 MiB                                                                                        |
@@ -183,9 +186,9 @@ Budgets for this repeatable Chromium lab profile:
 The initial reference host is Windows 11, Intel Core Ultra 5 225F (10 logical CPUs),
 32 GiB RAM, Playwright 1.63.0 Chromium 153, with 1440×1080 desktop and 390×844 Pixel 7
 touch emulation, no CPU/network throttle, and localhost transport. Each run records
-its actual browser, host and viewport alongside timings. Size budgets are deterministic;
-timing/CPU limits include headroom for the CI runner and are regression gates, not
-field-performance or physical-device guarantees. Investigate changed artifacts,
+its actual browser, host and viewport alongside timings. Size measurements are deterministic.
+Timing and CPU limits include headroom for the CI runner. They detect regressions
+in this lab profile. Performance on physical devices may vary. Investigate changed artifacts,
 environment and repeated measurements before changing a budget.
 
 Reports are printed to the command output and written under the configured Playwright

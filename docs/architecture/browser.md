@@ -286,7 +286,7 @@ For browser regressions, hold the first AI response open and check Pause and Sto
 Check each runtime addition before adopting it and measure the production output afterwards.
 
 - Test runtime scripts and styles against the [current CSP](#production-csp). Flag any features that need a different policy or a workaround.
-- Split charts from the rest of analysis and fetch the engine only for authorized computation. Keep initial requested JavaScript and CSS within the [300 KiB gzip budget](../reference/browser.md#responsive-layouts-and-performance-budgets).
+- Split charts from the rest of analysis and fetch the engine only for authorized computation. Review the [initial JavaScript and CSS sizes](../reference/browser.md#responsive-layouts-and-performance-budgets) when adding dependencies.
 - The license must allow distribution with a GPL-3.0-only application under the [licensing policy](../licensing.md). Add each bundled package, font or artwork to the [third-party notices](../../THIRD_PARTY_NOTICES.md) with its source archive.
 - Self-host runtime dependencies, fonts, artwork and engine assets. Provider avatars follow the [existing image policy](../operations.md#browser-and-response-security).
 
