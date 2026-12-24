@@ -183,7 +183,7 @@ Follow the [failure policy](../reference/http-api.md#failure-handling) and [oper
 
 `ai` owns the execution loop. Use the same eligibility checks in selectors and synchronously on intent. Lock the operation before React renders the pending state.
 
-Only `games.getDetails` supplies the optional [v2 capabilities](../reference/http-api.md#game-capabilities) for AI play. Creation, controller and turn responses omit them. Use the accepted snapshot, configuration and current session for the following decisions. Respect a current explicit denial. The server checks every command.
+Every successful `games.getDetails` read supplies [viewer capabilities](../reference/http-api.md#game-capabilities) for AI play. Creation, controller and turn responses omit them. Use the accepted snapshot, configuration and current session for the following decisions. Respect a current explicit denial. The server checks every command.
 
 | Action                        | Eligibility in an authorized AI session                                                                                                                                                                                                                                                                                                                 |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

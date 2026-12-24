@@ -1,10 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import {
-  gameSnapshotSchema,
-  type RoomServerMessage,
-  timedInvocationsMediaType,
-} from "@neurochess/contracts";
+import { gameSnapshotSchema, type RoomServerMessage } from "@neurochess/contracts";
 import { aiControllers, authSessions, guestSessions, profiles } from "@neurochess/database";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, expect, it, vi } from "vitest";
@@ -21,6 +17,23 @@ import { RoomApiHarness } from "./room-api-helpers.js";
 const harness = new RoomApiHarness(measuredDatabase);
 afterEach(() => harness.dispose());
 
+it("reads the pending AI turn for details but skips it for a plain snapshot", async () => {
+  const api = await harness.createApi();
+  const guest = await harness.guest(api);
+  const { snapshot } = await harness.createGame(api, guest.cookie);
+  const path = `/games/${snapshot.gameId}`;
+  const positionReads = await countReads(async () => {
+    const response = await harness.get(api, guest.cookie, path);
+    expect(response.json()).toEqual(snapshot);
+  });
+  const detailsReads = await countReads(async () => {
+    const response = await harness.get(api, guest.cookie, path + "/details");
+    expect(response.json()).toMatchObject({ snapshot, capabilities: { canRequestAiTurn: true } });
+  });
+  expect(positionReads.ai_turn_reservations).toBeUndefined();
+  expect(detailsReads.ai_turn_reservations).toBe(1);
+});
+
 it("authorizes unchanged telemetry on every request without replaying moves or returning attempts", async () => {
   const api = await harness.createApi();
   const guest = await harness.guest(api);
@@ -29,18 +42,19 @@ it("authorizes unchanged telemetry on every request without replaying moves or r
     snapshot: { gameId },
   } = await harness.createGame(api, guest.cookie);
   const header = "x-neurochess-invocation-revision";
-  const read = (revision?: string, cookie = guest.cookie, accept = timedInvocationsMediaType) =>
+  const read = (revision?: string, cookie = guest.cookie) =>
     api.app.inject({
       url: `/games/${gameId}/invocations`,
       headers: {
         cookie,
         origin: WEB_ORIGIN,
-        accept,
         ...(revision ? { [header]: revision } : {}),
       },
     });
   const first = await read();
   const revision = first.headers[header];
+  expect(first.headers["content-type"]).toContain("application/json");
+  expect(revision).toMatch(/^[a-f0-9]{64}$/);
   expect(first.json()).toEqual({ gameId, version: 0, turns: [] });
   expect(first.headers["access-control-expose-headers"]?.toString().toLowerCase()).toContain(
     header,
@@ -54,11 +68,6 @@ it("authorizes unchanged telemetry on every request without replaying moves or r
   expect(reads.moves).toBeUndefined();
   // The revision query joins both tables. Loading the full report would read them again.
   expect(reads).toMatchObject({ ai_turns: 1, model_invocations: 1 });
-  const legacy = await read(revision, guest.cookie, "application/json");
-  expect(legacy.statusCode).toBe(200);
-  expect(legacy.headers[header]).toBeUndefined();
-  expect(legacy.json()).toEqual(first.json());
-  expect((await read("malformed", guest.cookie, "application/json")).statusCode).toBe(400);
   expect((await read(revision, other.cookie)).statusCode).toBe(404);
   expect((await read("malformed")).statusCode).toBe(400);
   expect((await read("0".repeat(64))).json()).toEqual(first.json());
@@ -85,7 +94,7 @@ it("authorizes unchanged telemetry on every request without replaying moves or r
   expect(expired.headers[header]).toBeUndefined();
 });
 
-it("skips replay for matching heartbeats and rejected leases while preserving v1 snapshots", async () => {
+it("skips replay for matching heartbeats and rejected leases and returns snapshots on changes", async () => {
   const api = await harness.createApi({
     repository: (repository) => ({ ...repository, expiredAiControllers: async () => [] }),
   });

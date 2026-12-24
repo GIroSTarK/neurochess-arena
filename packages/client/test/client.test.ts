@@ -2,6 +2,7 @@ import { type AiGameConfiguration, gameSnapshotSchema } from "@neurochess/contra
 import { describe, expect, it, vi } from "vitest";
 
 import {
+  activeAiCapabilities,
   failures,
   initialGame,
   pausedGame,
@@ -71,19 +72,23 @@ describe("standalone client", () => {
       await expect(client.games.pollInvocations(gameId, first)).rejects.toMatchObject(malformed);
     }
     const other = { gameId: account, version: 0, turns: [] };
-    reply(other);
+    reply(other, 200, { [header]: revision });
     expect(await client.games.pollInvocations(other.gameId, first)).toEqual(other);
     expect(new Headers(fetch.mock.calls.at(-1)?.[1]?.headers).has(header)).toBe(false);
     reply(same, 200, headers);
     await expect(client.games.invocations(gameId)).rejects.toMatchObject(malformed);
     const replacement = harness();
-    replacement.reply(quotaTelemetry);
+    replacement.reply(quotaTelemetry, 200, { [header]: revision });
     const full = await replacement.client.games.pollInvocations(gameId, first);
     expect(new Headers(replacement.fetch.mock.calls[0]?.[1]?.headers).has(header)).toBe(false);
     expect(full).toEqual(quotaTelemetry);
-    replacement.reply(quotaTelemetry);
-    await replacement.client.games.pollInvocations(gameId, full);
+    replacement.reply(quotaTelemetry, 200, { [header]: revision });
+    await replacement.client.games.pollInvocations(gameId, { ...full });
     expect(new Headers(replacement.fetch.mock.calls[1]?.[1]?.headers).has(header)).toBe(false);
+    for (const invalid of [{}, { [header]: "bad-revision" }]) {
+      reply(quotaTelemetry, 200, invalid);
+      await expect(client.games.invocations(gameId)).rejects.toMatchObject(malformed);
+    }
   });
   it("keeps the acknowledged heartbeat position or adopts the server's complete revision in one request", async () => {
     const { client, reply, fetch } = harness();
@@ -257,7 +262,10 @@ describe("standalone client", () => {
     await expect(client.games.turn({ ...command, controllerId }, source)).resolves.toEqual(
       pausedGame,
     );
-    reply(quotaTelemetry, 200, { "X-Neurochess-Pause-Reason": "provider_error" });
+    reply(quotaTelemetry, 200, {
+      "X-Neurochess-Pause-Reason": "provider_error",
+      "X-Neurochess-Invocation-Revision": "a".repeat(64),
+    });
     const report = await client.games.invocations(gameId);
     expect(report.pauseReason).toBe("provider_error");
     expect(acceptedAttempt(report, 1)).toBeUndefined();
@@ -288,7 +296,11 @@ describe("standalone client", () => {
     reply({ ...details, configuration: null }, 201);
     await expect(client.games.create(configuration)).rejects.toMatchObject(malformed);
     await expect(client.games.create(configuration)).rejects.toMatchObject(malformed);
-    reply({ ...details, snapshot: { ...initialGame, gameId: account } });
+    reply({
+      ...details,
+      capabilities: activeAiCapabilities,
+      snapshot: { ...initialGame, gameId: account },
+    });
     await expect(client.games.getDetails(gameId)).rejects.toMatchObject(malformed);
     reply({ ...initialGame, turn: "black" });
     await expect(client.games.getSnapshot(gameId)).rejects.toMatchObject(malformed);
@@ -305,32 +317,17 @@ describe("standalone client", () => {
     expect(fetch).toHaveBeenCalledTimes(7);
   });
 
-  it("negotiates personal actions on details, accepting a v1 rollback without inventing permissions", async () => {
+  it("requires the viewer's capabilities on every details read", async () => {
     const { client, reply, fetch } = harness();
-    const mediaType = "application/vnd.neurochess.game-details.v2+json";
-    const capabilities = {
-      canMove: false,
-      canPause: true,
-      canResume: false,
-      canStep: false,
-      canRequestAiTurn: true,
-      canAbort: true,
-      canResign: false,
-      aiTurnInProgress: false,
-      requiresRecovery: false,
-    };
-    reply(details);
-    await expect(client.games.getDetails(gameId)).resolves.toEqual(details);
-    expect(new Headers(fetch.mock.calls[0]![1]?.headers).get("accept")).toBe(
-      mediaType + ", application/json;q=0.9",
-    );
-    const view = { ...details, capabilities };
-    reply(view, 200, { "content-type": mediaType });
+    const view = { ...details, capabilities: activeAiCapabilities };
+    reply(view);
     await expect(client.games.getDetails(gameId)).resolves.toEqual(view);
+    expect(new Headers(fetch.mock.calls[0]![1]?.headers).get("accept")).toBe("application/json");
     for (const invalid of [
-      { ...capabilities, controllerId },
-      { ...capabilities, canMove: 1 },
-      { ...capabilities, canStep: undefined },
+      { ...activeAiCapabilities, controllerId },
+      { ...activeAiCapabilities, canMove: 1 },
+      { ...activeAiCapabilities, canStep: undefined },
+      undefined,
       null,
     ]) {
       reply({ ...details, capabilities: invalid });

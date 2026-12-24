@@ -79,7 +79,7 @@ describe("ordinary AI configuration through the real game service", () => {
 
     expect(await query(() => reader.unfinished(principal))).toEqual({ snapshot: sandbox });
     expect(await query(() => reader.unfinishedGame(principal))).toEqual({ game: created });
-    expect(await query(() => reader.details(principal, gameId, "capabilities"))).toMatchObject({
+    expect(await query(() => reader.details(principal, gameId))).toMatchObject({
       ...created,
       capabilities: { canRequestAiTurn: true },
     });
@@ -139,7 +139,12 @@ describe("ordinary AI configuration through the real game service", () => {
       await harness.close(api);
       const restarted = await harness.createApi({ sandboxEnabled: false });
       const restored = service(restarted, false);
-      expect(await restored.details(principal, created.snapshot.gameId)).toEqual(created);
+      const { capabilities, ...details } = await restored.details(
+        principal,
+        created.snapshot.gameId,
+      );
+      expect(details).toEqual(created);
+      expect(capabilities.canMove).toBe(configuration.seats.white.type === "human");
       expect(await restored.snapshot(principal, created.snapshot.gameId)).toEqual(created.snapshot);
       expect(unfinishedGameDetailsSchema.parse(await restored.unfinishedGame(principal))).toEqual({
         game: created,
@@ -160,7 +165,11 @@ describe("ordinary AI configuration through the real game service", () => {
     const paused = await service(api).lifecycle(principal, control(played, "pause"));
     const restarted = await harness.createApi();
     const recovered = await service(restarted).details(principal, initial.gameId);
-    expect(recovered).toEqual({ configuration: null, snapshot: paused });
+    expect(recovered).toMatchObject({
+      configuration: null,
+      snapshot: paused,
+      capabilities: { canResume: true },
+    });
     expect(await service(restarted).unfinished(principal)).toEqual({ snapshot: paused });
     expect(await service(restarted).unfinishedGame(principal)).toEqual({ game: null });
     expect(await service(restarted).lifecycle(principal, control(paused, "resume"))).toMatchObject({
@@ -243,9 +252,10 @@ describe("ordinary AI configuration through the real game service", () => {
     const created = await gamesService.createAi(principal, aiMatch);
     const snapshot = await gamesService.lifecycle(principal, control(created.snapshot, "abort"));
     await gamesService.createAi(principal, humanMatch("white"));
-    expect(await gamesService.details(principal, snapshot.gameId)).toEqual({
+    expect(await gamesService.details(principal, snapshot.gameId)).toMatchObject({
       snapshot,
       configuration: aiMatch,
+      capabilities: { canResume: false, canRequestAiTurn: false },
     });
     expect((await gamesService.replay(principal, snapshot.gameId)).snapshot).toEqual(snapshot);
     expect((await gamesService.pgn(principal, snapshot.gameId)).pgn).toBe(snapshot.pgn);

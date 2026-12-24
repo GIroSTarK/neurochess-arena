@@ -23,6 +23,16 @@ it("assigns an error contract to every registered endpoint", () => {
   }
 });
 
+it("distinguishes OAuth callback failures from HTTP errors and treats deletion as idempotent", () => {
+  const social = "/api/auth/sign-in/social";
+  expect(matchesHttpError("POST", social, 503, "AUTH_OAUTH_FAILED")).toBe(false);
+  expect(matchesHttpError("POST", social, 503, "AUTH_UNAVAILABLE")).toBe(true);
+  const game = `/games/${initialGame.gameId}`;
+  expect(matchesHttpError("POST", game + "/delete", 404, "NOT_FOUND")).toBe(false);
+  expect(matchesHttpError("POST", game + "/delete", 409, "INVALID_GAME_STATE")).toBe(true);
+  expect(matchesHttpError("GET", game + "/details", 404, "NOT_FOUND")).toBe(true);
+});
+
 it.each([
   ["playable moves while paused", gameSnapshotSchema, { ...pausedGame, legalMoves: ["e2e4"] }],
   [

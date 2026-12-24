@@ -14,9 +14,10 @@ import { jsonResponse } from "./http-fixtures.js";
 const gameId = initialGame.gameId;
 const controllerId = "55555555-5555-4555-8555-555555555555";
 const signal = new AbortController().signal;
+const revision = { "X-Neurochess-Invocation-Revision": "a".repeat(64) };
 
 describe("current API responses in the typed client", () => {
-  it("requests precise timing and rejects impossible or unexpected measurements", async () => {
+  it("requires explicit timing and rejects impossible or unexpected measurements", async () => {
     const turn = quotaTelemetry.turns[0]!;
     const read = (timing: unknown) => {
       const payload = {
@@ -24,17 +25,14 @@ describe("current API responses in the typed client", () => {
         turns: [{ ...turn, attempts: [{ ...turn.attempts[0], timing }] }],
       };
       return testClient({
-        fetch: async (_, init) =>
-          new Headers(init?.headers)
-            .get("accept")
-            ?.includes("application/vnd.neurochess.invocations.v2+json")
-            ? Response.json(payload)
-            : Response.json(quotaTelemetry),
+        fetch: async () => Response.json(payload, { headers: revision }),
       }).games.invocations(gameId, signal);
     };
     const timing = { catalogMs: 3, inferenceMs: 0, turnElapsedMs: 12 };
     expect((await read(timing)).turns[0]?.attempts[0]).toMatchObject({ timing });
+    expect((await read(null)).turns[0]?.attempts[0]?.timing).toBeNull();
     for (const invalid of [
+      undefined,
       { ...timing, inferenceMs: -1 },
       { ...timing, catalogMs: 13 },
       { ...timing, turnElapsedMs: null },
@@ -44,12 +42,12 @@ describe("current API responses in the typed client", () => {
     }
   });
 
-  it("validates pause metadata separately from the v1 JSON shape", async () => {
+  it("reads pause metadata from the response header", async () => {
     const read = (reason: string) =>
       testClient({
         fetch: async () =>
           Response.json(quotaTelemetry, {
-            headers: { "X-Neurochess-Pause-Reason": reason },
+            headers: { ...revision, "X-Neurochess-Pause-Reason": reason },
           }),
       }).games.invocations(gameId, signal);
     await expect(read("invalid_parameters")).resolves.toEqual({
@@ -88,7 +86,7 @@ describe("current API responses in the typed client", () => {
     const fetch = vi
       .fn<typeof globalThis.fetch>()
       .mockResolvedValueOnce(jsonResponse(pausedGame))
-      .mockResolvedValueOnce(jsonResponse(quotaTelemetry));
+      .mockResolvedValueOnce(Response.json(quotaTelemetry, { headers: revision }));
     const api = testClient({ fetch });
     const command = {
       gameId,

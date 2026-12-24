@@ -15,6 +15,7 @@ import {
   gameHistoryResponseSchema,
   gameInvocationsSchema,
   gameSnapshotSchema,
+  gameViewSchema,
   modelDiscoveryResultSchema,
   rateLimitResponseSchema,
   roomErrorResponseSchema,
@@ -27,6 +28,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { z } from "zod";
 
 import {
+  activeAiCapabilities,
   failures,
   guestFrame,
   initialGame,
@@ -260,9 +262,10 @@ describe("current browser HTTP and WebSocket contracts", () => {
     const { gameId } = created.snapshot;
     const base = "/games/" + gameId;
     expect(created).toEqual({ configuration: aiMatch, snapshot: { ...initialGame, gameId } });
-    expect(body(await harness.get(api, cookie, base + "/details"), 200, gameDetailsSchema)).toEqual(
-      created,
-    );
+    expect(body(await harness.get(api, cookie, base + "/details"), 200, gameViewSchema)).toEqual({
+      ...created,
+      capabilities: activeAiCapabilities,
+    });
     failure(await harness.get(api, outsider.cookie, base), 404, failures.missing);
     failure(
       await harness.post(api, cookie, base + "/moves", command(created.snapshot, "e2e4")),
@@ -314,6 +317,11 @@ describe("current browser HTTP and WebSocket contracts", () => {
               id: anyString,
               commandId: turn.commandId,
               durationMs: expect.any(Number) as unknown,
+              timing: {
+                catalogMs: null,
+                inferenceMs: null,
+                turnElapsedMs: expect.any(Number) as unknown,
+              },
             },
           ],
         },

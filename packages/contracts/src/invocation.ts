@@ -33,6 +33,19 @@ export const invocationOutcomeSchema = z.enum([
   "discarded",
 ]);
 
+const milliseconds = z.int().nonnegative();
+const invocationTimingSchema = z
+  .strictObject({
+    catalogMs: milliseconds.nullable(),
+    inferenceMs: milliseconds.nullable(),
+    turnElapsedMs: milliseconds,
+  })
+  .refine(
+    ({ catalogMs, inferenceMs, turnElapsedMs }) =>
+      (catalogMs === null || catalogMs <= turnElapsedMs) &&
+      (inferenceMs === null || inferenceMs <= turnElapsedMs),
+  );
+
 export const modelInvocationSchema = z
   .strictObject({
     id: z.uuid(),
@@ -45,9 +58,10 @@ export const modelInvocationSchema = z
     outcome: invocationOutcomeSchema,
     error: providerFailureSchema.nullable(),
     durationMs: z.number().int().nonnegative().nullable(),
+    timing: invocationTimingSchema.nullable(),
     usage: tokenUsageSchema.nullable(),
-    billing: billingUsageSchema.nullable().default(null),
-    cost: costEstimateSchema.default({ status: "unavailable", reason: "legacy_record" }),
+    billing: billingUsageSchema.nullable(),
+    cost: costEstimateSchema,
     commentary: z.string().max(2000).nullable(),
   })
   .refine((attempt) => {
@@ -62,6 +76,7 @@ export const modelInvocationSchema = z
       return (
         attempt.error === null &&
         attempt.durationMs === null &&
+        attempt.timing === null &&
         attempt.usage === null &&
         attempt.billing === null &&
         attempt.cost.status === "unavailable" &&
@@ -107,39 +122,15 @@ export const gameInvocationsSchema = z.strictObject({
   turns: z.array(aiTurnRecordSchema),
 });
 
-export const timedInvocationsMediaType = "application/vnd.neurochess.invocations.v2+json";
 export const invocationRevisionHeader = "x-neurochess-invocation-revision";
 export const invocationRevisionSchema = z.string().regex(/^[a-f0-9]{64}$/);
-const milliseconds = z.int().nonnegative();
-const invocationTimingSchema = z
-  .strictObject({
-    catalogMs: milliseconds.nullable(),
-    inferenceMs: milliseconds.nullable(),
-    turnElapsedMs: milliseconds,
-  })
-  .refine(
-    ({ catalogMs, inferenceMs, turnElapsedMs }) =>
-      (catalogMs === null || catalogMs <= turnElapsedMs) &&
-      (inferenceMs === null || inferenceMs <= turnElapsedMs),
-  );
-
-// v1 omits timing. A negotiated response uses null for historical or unresolved attempts.
-const reportedAttemptSchema = modelInvocationSchema
-  .safeExtend({ timing: invocationTimingSchema.nullish() })
-  .refine(({ timing, durationMs }) => !timing || durationMs !== null);
-const reportedTurnSchema = aiTurnRecordSchema.safeExtend({
-  attempts: z.array(reportedAttemptSchema),
-});
-export const invocationReportSchema = gameInvocationsSchema.extend({
-  turns: z.array(reportedTurnSchema),
-});
 export const invocationResponseSchema = z.union([
   z.strictObject({ gameId: gameIdSchema, version: gameVersionSchema, unchanged: z.literal(true) }),
-  invocationReportSchema,
+  gameInvocationsSchema,
 ]);
 
 export type InvocationTiming = z.infer<typeof invocationTimingSchema>;
-export type ModelInvocation = z.infer<typeof reportedAttemptSchema>;
-export type AiTurnRecord = z.infer<typeof reportedTurnSchema>;
-export type GameInvocations = z.infer<typeof invocationReportSchema>;
+export type ModelInvocation = z.infer<typeof modelInvocationSchema>;
+export type AiTurnRecord = z.infer<typeof aiTurnRecordSchema>;
+export type GameInvocations = z.infer<typeof gameInvocationsSchema>;
 export type InvocationReport = GameInvocations & { readonly pauseReason?: PauseReason };

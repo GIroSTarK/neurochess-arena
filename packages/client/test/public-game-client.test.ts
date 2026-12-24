@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { activeAiCapabilities } from "../../../test/api-responses.js";
 import { ApiFailure } from "../src/index.js";
 
 import { ACCOUNT, GAME_ID, initial, OTHER_GAME_ID, testClient } from "./fixtures.js";
@@ -7,6 +8,15 @@ import { jsonResponse, requestBody, requestPath } from "./http-fixtures.js";
 
 const signal = () => new AbortController().signal;
 const details = () => ({ configuration: null, snapshot: initial });
+const view = () => ({
+  ...details(),
+  capabilities: {
+    ...activeAiCapabilities,
+    canMove: true,
+    canRequestAiTurn: false,
+    canResign: true,
+  },
+});
 
 describe("public game HTTP client", () => {
   it("validates history responses and sends only account intent and a bounded cursor query", async () => {
@@ -35,13 +45,13 @@ describe("public game HTTP client", () => {
   it("reads private details and unfinished games with explicit identity headers", async () => {
     const fetch = vi
       .fn<typeof globalThis.fetch>()
-      .mockResolvedValueOnce(jsonResponse(details()))
+      .mockResolvedValueOnce(jsonResponse(view()))
       .mockResolvedValueOnce(jsonResponse({ game: details() }))
       .mockResolvedValueOnce(jsonResponse({ game: null }));
     const verify = vi.fn(async () => undefined);
     const api = testClient({ fetch, expectedIdentity: ACCOUNT, verify });
     expect(fetch).not.toHaveBeenCalled();
-    await expect(api.games.getDetails(GAME_ID.toUpperCase(), signal())).resolves.toEqual(details());
+    await expect(api.games.getDetails(GAME_ID.toUpperCase(), signal())).resolves.toEqual(view());
     await expect(api.games.unfinished(signal())).resolves.toEqual(details());
     await expect(api.games.unfinished(signal())).resolves.toBeNull();
     expect(fetch.mock.calls.map(([url]) => requestPath(url))).toEqual([
@@ -121,7 +131,7 @@ describe("public game HTTP client", () => {
     ).rejects.toMatchObject({ kind: "malformed" });
     expect(fetch).not.toHaveBeenCalled();
     fetch.mockResolvedValue(
-      jsonResponse({ ...details(), snapshot: { ...initial, gameId: OTHER_GAME_ID } }),
+      jsonResponse({ ...view(), snapshot: { ...initial, gameId: OTHER_GAME_ID } }),
     );
     await expect(api.games.getDetails(GAME_ID, signal())).rejects.toMatchObject({
       kind: "malformed",
@@ -178,7 +188,7 @@ describe("public game HTTP client", () => {
     (owner === "caller" ? caller : lifetime).abort();
     response.resolve(
       status === 200
-        ? jsonResponse(details())
+        ? jsonResponse(view())
         : jsonResponse({ code: "UNAUTHORIZED", message: "Denied", requestId: "req-a" }, status),
     );
     await expect(pending).rejects.toMatchObject({ kind: "cancelled" });

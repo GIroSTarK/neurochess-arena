@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { gameViewMediaType, gameViewSchema } from "@neurochess/contracts";
+import { gameViewSchema } from "@neurochess/contracts";
 import { aiControllers, aiTurnReservations, gameCommands, games } from "@neurochess/database";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
@@ -47,10 +47,10 @@ describe("database-backed AI controllers and paused single steps", () => {
       const view = await api.app.inject({
         method: "GET",
         url: `/games/${gameId}/details`,
-        headers: { cookie: owner.cookie, accept: gameViewMediaType },
+        headers: { cookie: owner.cookie },
       });
       expect(view.statusCode).toBe(200);
-      expect(view.headers["content-type"]).toContain(gameViewMediaType);
+      expect(view.headers["content-type"]).toContain("application/json");
       return gameViewSchema.parse(view.json());
     };
     expect(await readActions()).toMatchObject({

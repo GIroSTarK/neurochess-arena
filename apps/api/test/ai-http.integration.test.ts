@@ -9,6 +9,7 @@ import {
   gamePgnResponseSchema,
   gameReplayResponseSchema,
   gameSnapshotSchema,
+  gameViewSchema,
   type ModelDiscoveryResult,
   operationsSnapshotSchema,
 } from "@neurochess/contracts";
@@ -109,7 +110,9 @@ async function privateTerminalReads(
     version: snapshot.version,
     pgn: snapshot.pgn,
   });
-  expect(gameDetailsSchema.parse(responses.details.json())).toEqual(expected);
+  const { capabilities, ...details } = gameViewSchema.parse(responses.details.json());
+  expect(details).toEqual(expected);
+  expect(Object.values(capabilities).every((allowed) => !allowed)).toBe(true);
   return gameInvocationsSchema.parse(responses.invocations.json());
 }
 
@@ -553,9 +556,10 @@ describe("protected discovery and ordinary AI HTTP operations", () => {
     });
     expect(invocations.turns[1]?.invalidOutputCount).toBe(0);
     const restored = await get(api, guest, `/games/${command.gameId}/details`);
-    expect(restored.json()).toMatchObject({ configuration, snapshot: { state: "paused" } });
+    const view = gameViewSchema.parse(restored.json());
+    expect(view).toMatchObject({ configuration, snapshot: { state: "paused" } });
     const unfinished = await get(api, guest, "/games/unfinished");
-    expect(unfinished.json()).toEqual({ game: restored.json<unknown>() });
+    expect(unfinished.json()).toEqual({ game: { snapshot: view.snapshot, configuration } });
     const turns = await api.database.db
       .select()
       .from(aiTurns)

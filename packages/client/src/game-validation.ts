@@ -29,7 +29,7 @@ export function snapshotFor(snapshot: GameSnapshot, gameId?: string): GameSnapsh
   return snapshot;
 }
 
-export function detailsFor(details: GameDetails, gameId?: string): GameDetails {
+export function detailsFor<T extends GameDetails>(details: T, gameId?: string): T {
   snapshotFor(details.snapshot, gameId);
   return details;
 }

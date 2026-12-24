@@ -44,7 +44,6 @@ export interface RequestOptions<Context> {
   readonly beforeRequest?: VerifyIdentity;
   readonly afterResponse?: VerifyIdentity;
   readonly successStatus?: number;
-  readonly accept?: string;
   readonly headers?: Readonly<Record<string, string>>;
   readonly timeoutMs?: number;
   readonly errorContext?: Context | undefined;
@@ -192,7 +191,7 @@ export function createHttpRequest<Payload extends HttpErrorResponse, Context = n
         redirect: "error",
         referrerPolicy: "no-referrer",
         headers: {
-          accept: requestOptions.accept ?? "application/json",
+          accept: "application/json",
           ...requestOptions.headers,
           ...options.headers,
           ...(requestOptions.expectedAccount

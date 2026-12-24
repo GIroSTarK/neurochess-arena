@@ -8,7 +8,6 @@ import type { profileErrorResponseSchema } from "./profile.js";
 import type { roomErrorResponseSchema } from "./room.js";
 import type { rateLimitResponseSchema } from "./system.js";
 
-// The specialized v1 envelopes retain their exact message and snapshot requirements.
 export type HttpErrorResponse = z.infer<
   | typeof aiErrorResponseSchema
   | typeof analysisObsoleteResponseSchema
@@ -19,8 +18,8 @@ export type HttpErrorResponse = z.infer<
   | typeof rateLimitResponseSchema
 >;
 
-type HttpErrorCode =
-  Exclude<HttpErrorResponse["code"], `AUTH_OAUTH_${string}`> | "AUTH_OAUTH_FAILED";
+// OAuth callback outcomes travel in redirects.
+type HttpErrorCode = Exclude<HttpErrorResponse["code"], `AUTH_OAUTH_${string}`>;
 
 export const httpErrorStatus = {
   INVALID_REQUEST: 400,
@@ -68,7 +67,6 @@ export const httpErrorStatus = {
   AUTH_NOT_FOUND: 404,
   AUTH_RATE_LIMITED: 429,
   AUTH_UNAVAILABLE: 500,
-  AUTH_OAUTH_FAILED: 503,
 } as const satisfies Record<HttpErrorCode, number>;
 
 function matchesHttpErrorStatus(code: HttpErrorResponse["code"], status: number) {
@@ -140,7 +138,7 @@ export const httpRouteErrors = {
   "POST /api/auth/sign-in/email": [...auth, "AUTH_INVALID_CREDENTIALS", "AUTH_EMAIL_NOT_VERIFIED"],
   "POST /api/auth/request-password-reset": auth,
   "POST /api/auth/reset-password": [...auth, "AUTH_INVALID_TOKEN"],
-  "POST /api/auth/sign-in/social": [...auth, "AUTH_OAUTH_FAILED"],
+  "POST /api/auth/sign-in/social": auth,
   "GET /api/auth/callback/google": auth,
   "GET /api/auth/callback/github": auth,
   "GET /profile": profile,
@@ -158,7 +156,7 @@ export const httpRouteErrors = {
   "GET /games/unfinished": game,
   "GET /games/history": game,
   "POST /games/history/clear": game,
-  "POST /games/:gameId/delete": [...stored, "INVALID_GAME_STATE"],
+  "POST /games/:gameId/delete": [...game, "INVALID_GAME_STATE"],
   "GET /games/:gameId": stored,
   "GET /games/:gameId/details": stored,
   "GET /games/:gameId/invocations": stored,

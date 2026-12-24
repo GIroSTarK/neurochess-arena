@@ -61,7 +61,7 @@ export interface GameService extends ReturnType<typeof createInvocationReader> {
   readonly sandboxEnabled: boolean;
   createSandbox(principal: Principal): Promise<GameSnapshot>;
   createAi(principal: Principal, configuration: unknown): Promise<GameDetails>;
-  details(principal: Principal, gameId: string, projection?: "capabilities"): Promise<GameView>;
+  details(principal: Principal, gameId: string): Promise<GameView>;
   unfinishedGame(principal: Principal): Promise<UnfinishedGameDetails>;
   snapshot(principal: Principal, gameId: string): Promise<GameSnapshot>;
   move(principal: Principal, command: MoveCommand, scope?: CommandScope): Promise<GameSnapshot>;

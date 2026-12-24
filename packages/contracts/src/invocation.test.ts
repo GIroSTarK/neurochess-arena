@@ -1,11 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  aiTurnRecordSchema,
-  gameInvocationsSchema,
-  invocationReportSchema,
-  modelInvocationSchema,
-} from "./invocation.js";
+import { aiTurnRecordSchema, gameInvocationsSchema, modelInvocationSchema } from "./invocation.js";
 
 const id = "00000000-0000-4000-8000-000000000001";
 const accepted = {
@@ -19,6 +14,7 @@ const accepted = {
   outcome: "accepted",
   error: null,
   durationMs: 12,
+  timing: null,
   usage: null,
   commentary: null,
   billing: null,
@@ -27,7 +23,16 @@ const accepted = {
 const unknown = { ...accepted, outcome: "in_flight", durationMs: null };
 
 describe("private normalized invocation contracts", () => {
-  it("keeps the timing projection opt-in and preserves move and pending-attempt checks", () => {
+  it.each(["timing", "billing", "cost"] as const)(
+    "requires the %s field on every attempt",
+    (key) => {
+      const attempt = { ...accepted };
+      Reflect.deleteProperty(attempt, key);
+      expect(modelInvocationSchema.safeParse(attempt).success).toBe(false);
+    },
+  );
+
+  it("preserves timing, accepted move and pending-attempt checks in the full report", () => {
     const timing = { inferenceMs: 0, catalogMs: 7, turnElapsedMs: 12 };
     const turn = {
       id,
@@ -38,14 +43,13 @@ describe("private normalized invocation contracts", () => {
       attempts: [{ ...accepted, timing }],
     };
     const report = { gameId: id, version: 1, turns: [turn] };
-    expect(gameInvocationsSchema.safeParse(report).success).toBe(false);
-    expect(invocationReportSchema.parse(report)).toEqual(report);
+    expect(gameInvocationsSchema.parse(report)).toEqual(report);
     for (const invalid of [
       { ...turn, acceptedMovePly: null },
       { ...turn, acceptedMovePly: null, attempts: [{ ...unknown, timing }] },
       { ...turn, attempts: [{ ...accepted, timing, apiKey: "secret" }] },
     ]) {
-      expect(invocationReportSchema.safeParse({ ...report, turns: [invalid] }).success).toBe(false);
+      expect(gameInvocationsSchema.safeParse({ ...report, turns: [invalid] }).success).toBe(false);
     }
   });
 

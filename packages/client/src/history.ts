@@ -9,7 +9,6 @@ import {
   type GameHistoryResponse,
   gameHistoryResponseSchema,
   type GameView,
-  gameViewMediaType,
   gameViewSchema,
   unfinishedGameDetailsSchema,
 } from "@neurochess/contracts";
@@ -35,7 +34,6 @@ export function createHistory(
       return detailsFor(
         await request(gamePath(gameId) + "/details", gameViewSchema, signal, undefined, {
           errorContext: gameId,
-          accept: `${gameViewMediaType}, application/json;q=0.9`,
         }),
         gameId.toLowerCase(),
       );

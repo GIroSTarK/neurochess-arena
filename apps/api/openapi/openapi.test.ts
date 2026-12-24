@@ -1,24 +1,27 @@
 import {
-  gameViewMediaType,
   heartbeatVersionHeader,
   invocationRevisionHeader,
   pauseReasonHeader,
-  timedInvocationsMediaType,
 } from "@neurochess/contracts";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import { expect, it } from "vitest";
 
 import { routeInventory } from "../../../scripts/docs-reference.js";
-import { failures, initialGame, quotaTelemetry } from "../../../test/api-responses.js";
+import {
+  activeAiCapabilities,
+  failures,
+  initialGame,
+  quotaTelemetry,
+} from "../../../test/api-responses.js";
 
 import { openApiDocument } from "./document.js";
 
 const { paths, components } = await openApiDocument();
 const ajv = new Ajv2020({ strict: false, validateFormats: false });
 
-function accepts(path: string, status: number, media = "application/json") {
+function accepts(path: string, status: number | "5XX") {
   const [verb, url] = path.split(" ") as ["get" | "post", string];
-  const schema = paths[url]![verb]!.responses[status]!.content![media]!.schema!;
+  const schema = paths[url]![verb]!.responses[status]!.content!["application/json"]!.schema!;
   return ajv.compile({ components, ...schema });
 }
 
@@ -149,23 +152,52 @@ it("validates specialized errors by operation and status against independent wir
   expect(limited(failures.limited)).toBe(true);
   expect(limited({ ...failures.limited, code: "AUTH_RATE_LIMITED" })).toBe(true);
   expect(accepts(turn, 429)({ ...failures.limited, code: "AUTH_RATE_LIMITED" })).toBe(false);
+  expect(paths["/games/{gameId}/delete"]!.post!.responses).not.toHaveProperty("404");
+  expect(paths["/api/auth/sign-in/social"]!.post!.responses).not.toHaveProperty("503");
+  const social = accepts("post /api/auth/sign-in/social", "5XX");
+  expect(social({ ...failures.missing, code: "AUTH_UNAVAILABLE" })).toBe(true);
+  expect(social({ ...failures.missing, code: "AUTH_OAUTH_FAILED" })).toBe(false);
 });
 
-it("keeps negotiated responses and polling headers distinct from v1", () => {
+it("requires viewer capabilities only on the game details read", () => {
+  const details = accepts("get /games/{gameId}/details", 200);
+  const created = accepts("post /games", 201);
+  const seat = { type: "ai", provider: "openai", modelId: "fixture", parameters: {} };
+  const game = {
+    snapshot: initialGame,
+    configuration: { mode: "ai_vs_ai", seats: { white: seat, black: seat } },
+  };
+  const view = { ...game, capabilities: activeAiCapabilities };
+  expect(details(view)).toBe(true);
+  expect(details(game)).toBe(false);
+  expect(created(game)).toBe(true);
+  expect(created(view)).toBe(false);
+  expect(Object.keys(paths["/games/{gameId}/details"]!.get!.responses[200]!.content!)).toEqual([
+    "application/json",
+  ]);
+});
+
+it("describes full and unchanged reports as JSON with a revision header", () => {
   const invocations = "get /games/{gameId}/invocations";
   const unchanged = { gameId: initialGame.gameId, version: 1, unchanged: true };
-  expect(accepts(invocations, 200)(quotaTelemetry)).toBe(true);
-  expect(accepts(invocations, 200)(unchanged)).toBe(false);
-  expect(accepts(invocations, 200, timedInvocationsMediaType)(unchanged)).toBe(true);
+  const validate = accepts(invocations, 200);
+  expect(validate(quotaTelemetry)).toBe(true);
+  expect(validate(unchanged)).toBe(true);
+  for (const field of ["timing", "billing", "cost"]) {
+    const incomplete = structuredClone(quotaTelemetry);
+    Reflect.deleteProperty(incomplete.turns[0]!.attempts[0]!, field);
+    expect(validate(incomplete), field).toBe(false);
+  }
   const report = paths["/games/{gameId}/invocations"]!.get!;
+  expect(Object.keys(report.responses[200]!.content!)).toEqual(["application/json"]);
+  expect(report.responses[200]!.headers![invocationRevisionHeader]).toMatchObject({
+    required: true,
+  });
   expect(Object.keys(report.responses[200]!.headers!)).toEqual([
     invocationRevisionHeader,
     pauseReasonHeader,
   ]);
   expect(report.parameters.some((p) => p.name === invocationRevisionHeader)).toBe(true);
-  expect(
-    paths["/games/{gameId}/details"]!.get!.responses[200]!.content![gameViewMediaType],
-  ).toBeDefined();
   expect(
     paths["/games/{gameId}/controller"]!.post!.parameters.some(
       (p) => p.name === heartbeatVersionHeader,

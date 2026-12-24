@@ -17,7 +17,6 @@ import {
   gamePgnResponseSchema,
   gameReplayResponseSchema,
   gameSnapshotSchema,
-  gameViewMediaType,
   gameViewSchema,
   guestSessionRequestSchema,
   guestSessionResponseSchema,
@@ -30,7 +29,6 @@ import {
   lifecycleCommandSchema,
   moveCommandSchema,
   pauseReasonHeader,
-  timedInvocationsMediaType,
   unfinishedGameDetailsSchema,
   unfinishedGameResponseSchema,
 } from "@neurochess/contracts";
@@ -54,10 +52,6 @@ export interface GameApiOptions {
   readonly guests: GuestService;
   readonly webOrigin: string;
   readonly turnTimeoutMs?: number;
-}
-
-function requestsProjection(request: FastifyRequest, mediaType: string) {
-  return request.headers.accept?.split(",").some((type) => type.trim() === mediaType);
 }
 
 export async function registerGameRoutes(
@@ -217,17 +211,8 @@ export async function registerGameRoutes(
         response: { 200: gameViewSchema, ...gameErrorResponses },
       },
     },
-    async (request, reply) => {
-      const principal = await principalFor(request, reply);
-      const withActions = requestsProjection(request, gameViewMediaType);
-      const details = await options.games.details(
-        principal,
-        request.params.gameId,
-        withActions ? "capabilities" : undefined,
-      );
-      if (withActions) reply.type(gameViewMediaType);
-      return details;
-    },
+    async (request, reply) =>
+      options.games.details(await principalFor(request, reply), request.params.gameId),
   );
 
   routes.get(
@@ -245,32 +230,15 @@ export async function registerGameRoutes(
         .safeParse(request.headers[invocationRevisionHeader]);
       if (!known.success) throw new GameRequestError("INVALID_REQUEST");
       const principal = await principalFor(request, reply);
-      const { gameId } = request.params;
-      if (requestsProjection(request, timedInvocationsMediaType)) {
-        const { report, revision } = await options.games.pollInvocations(
-          principal,
-          gameId,
-          known.data,
-        );
-        reply.header(invocationRevisionHeader, revision);
-        reply.type(timedInvocationsMediaType);
-        const { pauseReason, ...records } = report;
-        if (pauseReason) reply.header(pauseReasonHeader, pauseReason);
-        return records;
-      }
-      const { pauseReason, ...records } = await options.games.invocations(principal, gameId);
+      const { report, revision } = await options.games.pollInvocations(
+        principal,
+        request.params.gameId,
+        known.data,
+      );
+      reply.header(invocationRevisionHeader, revision);
+      const { pauseReason, ...records } = report;
       if (pauseReason) reply.header(pauseReasonHeader, pauseReason);
-      return {
-        ...records,
-        turns: records.turns.map((turn) => ({
-          ...turn,
-          attempts: turn.attempts.map((attempt) => {
-            const legacy = { ...attempt };
-            delete legacy.timing;
-            return legacy;
-          }),
-        })),
-      };
+      return records;
     },
   );
 

@@ -19,18 +19,18 @@ export function createGameQueries(
   repository: { read: RunGameTransaction<GameQueryReader> },
   sandboxEnabled: boolean,
 ) {
-  function readDetails(
-    principal: Principal,
-    gameId: string,
-    projection?: "capabilities",
-  ): Promise<GameView> {
+  async function restore(reader: GameQueryReader, principal: Principal, gameId: string) {
+    await requireActivePrincipal(reader, principal);
+    const stored = await reader.getGame(gameId);
+    if (!stored) throw new GameRequestError("NOT_FOUND");
+    const restored = await restoreAuthorizedGame(reader, principal, stored, sandboxEnabled);
+    return { stored, restored };
+  }
+
+  function readDetails(principal: Principal, gameId: string): Promise<GameView> {
     return repository.read(async (reader) => {
-      await requireActivePrincipal(reader, principal);
-      const stored = await reader.getGame(gameId);
-      if (!stored) throw new GameRequestError("NOT_FOUND");
-      const restored = await restoreAuthorizedGame(reader, principal, stored, sandboxEnabled);
+      const { stored, restored } = await restore(reader, principal, gameId);
       const { snapshot, configuration } = restored;
-      if (!projection) return { snapshot, configuration };
       const pending =
         isAiGameMode(stored.mode) && (snapshot.state === "active" || snapshot.state === "paused")
           ? await reader.getAiTurnReservation(stored.id)
@@ -46,8 +46,11 @@ export function createGameQueries(
     });
   }
 
-  async function readSnapshot(principal: Principal, gameId: string): Promise<GameSnapshot> {
-    return (await readDetails(principal, gameId)).snapshot;
+  function readSnapshot(principal: Principal, gameId: string): Promise<GameSnapshot> {
+    return repository.read(async (reader) => {
+      const { restored } = await restore(reader, principal, gameId);
+      return restored.snapshot;
+    });
   }
 
   return {

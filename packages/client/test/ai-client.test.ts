@@ -1,6 +1,7 @@
 import type { AiGameConfiguration } from "@neurochess/contracts";
 import { describe, expect, it, vi } from "vitest";
 
+import { activeAiCapabilities } from "../../../test/api-responses.js";
 import { ApiFailure } from "../src/index.js";
 
 import { ACCOUNT, afterE4, GAME_ID, initial, OTHER_GAME_ID, testClient } from "./fixtures.js";
@@ -79,13 +80,16 @@ describe("AI HTTP client", () => {
     const details = { configuration, snapshot: initial };
     const calls: { url: string; body: unknown; init: RequestInit | undefined }[] = [];
     const responses = [
-      { status: "ready" },
-      { ok: true, models: [] },
-      details,
-      afterE4,
-      details,
-      { game: details },
-      { gameId: GAME_ID, version: 0, turns: [] },
+      jsonResponse({ status: "ready" }),
+      jsonResponse({ ok: true, models: [] }),
+      jsonResponse(details, 201),
+      jsonResponse(afterE4),
+      jsonResponse({ ...details, capabilities: { ...activeAiCapabilities, canResign: true } }),
+      jsonResponse({ game: details }),
+      Response.json(
+        { gameId: GAME_ID, version: 0, turns: [] },
+        { headers: { "X-Neurochess-Invocation-Revision": "b".repeat(64) } },
+      ),
     ];
     const fetch = vi.fn<typeof globalThis.fetch>(async (url, init) => {
       calls.push({
@@ -93,8 +97,7 @@ describe("AI HTTP client", () => {
         body: typeof init?.body === "string" ? (JSON.parse(init.body) as unknown) : undefined,
         init,
       });
-      const result = responses.shift();
-      return jsonResponse(result, calls.length === 3 ? 201 : 200);
+      return responses.shift()!;
     });
     const api = testClient({ fetch });
     expect(fetch).not.toHaveBeenCalled();
@@ -119,6 +122,7 @@ describe("AI HTTP client", () => {
     expect(calls[3]?.body).toEqual({ ...command, apiKey });
     for (const [index, call] of calls.entries()) {
       expect(call.url).not.toContain(apiKey);
+      expect(new Headers(call.init?.headers).get("accept")).toBe("application/json");
       expect(call.init).toMatchObject({
         credentials: "include",
         cache: "no-store",

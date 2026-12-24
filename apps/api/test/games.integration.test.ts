@@ -1,10 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import {
-  gameErrorResponseSchema,
-  gameSnapshotSchema,
-  gameViewMediaType,
-} from "@neurochess/contracts";
+import { gameErrorResponseSchema, gameSnapshotSchema } from "@neurochess/contracts";
 import {
   gameCommands,
   gameParticipants,
@@ -392,7 +388,7 @@ describe("private ownership and sandbox authority", () => {
     ] as const) {
       const details = await api.app.inject({
         url: `/games/${initial.gameId}/details`,
-        headers: { cookie: viewer.cookie, accept: gameViewMediaType },
+        headers: { cookie: viewer.cookie },
       });
       expect(details.json()).toMatchObject({
         configuration: null,

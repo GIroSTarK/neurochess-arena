@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto";
 
 import {
-  gameDetailsSchema,
   gameHistoryResponseSchema,
   gamePgnResponseSchema,
   gameReplayResponseSchema,
   gameSnapshotSchema,
+  gameViewSchema,
 } from "@neurochess/contracts";
 import { aiControllers, authSessions, gameCommands, games } from "@neurochess/database";
 import { eq, sql } from "drizzle-orm";
@@ -93,7 +93,7 @@ describe("private account history", () => {
           expect(gameReplayResponseSchema.parse(read.json()).snapshot).toEqual(snapshot);
         }
         if (suffix === "/details") {
-          expect(gameDetailsSchema.parse(read.json()).snapshot).toEqual(snapshot);
+          expect(gameViewSchema.parse(read.json()).snapshot).toEqual(snapshot);
         }
         for (const cookie of [other.cookie, guest.cookie]) {
           const denied = await api.app.inject({

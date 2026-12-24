@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { gameDetailsSchema } from "@neurochess/contracts";
+import { gameViewSchema } from "@neurochess/contracts";
 import { authSessions, gameParticipants, games, guestSessions, rooms } from "@neurochess/database";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
@@ -60,7 +60,9 @@ describe("seeded private human game reads", () => {
           headers: { cookie: player.cookie },
         });
         expect(response.statusCode, response.body).toBe(200);
-        expect(gameDetailsSchema.parse(response.json())).toEqual({
+        const { capabilities, ...details } = gameViewSchema.parse(response.json());
+        expect(capabilities.canMove).toBe((player === owner) === (snapshot.turn === ownerColor));
+        expect(details).toEqual({
           snapshot,
           configuration: {
             mode: "human_vs_human",

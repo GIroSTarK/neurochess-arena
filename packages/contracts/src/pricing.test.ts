@@ -59,6 +59,7 @@ describe("cost transport integrity", () => {
       outcome: "accepted",
       error: null,
       durationMs: 1,
+      timing: null,
       usage: null,
       commentary: null,
       billing: null,

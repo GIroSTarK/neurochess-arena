@@ -1,6 +1,6 @@
 # Frontend integration
 
-Use [`@neurochess/client`](../../packages/client/src/index.ts) from an npm workspace. Declare it and `@neurochess/contracts` as workspace dependencies with version `*`. Run `npm run build:packages` at the root before importing the compiled packages. The [shared schemas](../../packages/contracts/src/index.ts) own the wire types. The [API reference](http-api.md) owns endpoints, status codes and version negotiation.
+Use [`@neurochess/client`](../../packages/client/src/index.ts) from an npm workspace. Declare it and `@neurochess/contracts` as workspace dependencies with version `*`. Run `npm run build:packages` at the root before importing the compiled packages. The [shared schemas](../../packages/contracts/src/index.ts) own the wire types. The [API reference](http-api.md) owns endpoints, status codes and response formats.
 
 Import client operations and errors from `@neurochess/client`. Import position types, board helpers and telemetry calculations from [`@neurochess/client/presentation`](../../packages/client/src/presentation.ts).
 
@@ -56,7 +56,7 @@ Pass a request-specific `AbortSignal` as the final argument to cancel one operat
 
 ### Enabling game actions
 
-`games.getDetails(gameId)` requests the viewer's [game capabilities](http-api.md#game-capabilities). Use them with the returned snapshot. Discard them on identity or revision changes and refresh details after a command or conflict when the controls need updating. Order concurrent reads by request lifetime as AI work can begin or become blocked at the same revision. On a v1 server the field is absent. Keep controls that depend on it disabled until the projection is available or use a compatible v1 client.
+`games.getDetails(gameId)` returns the viewer's [game capabilities](http-api.md#game-capabilities). Use them with the returned snapshot. Discard them on identity or revision changes and refresh details after a command or conflict when the controls need updating. Order concurrent reads by request lifetime as AI work can begin or become blocked at the same revision. Creation and command acknowledgements omit these flags. Keep controls that depend on them disabled until a fresh details read succeeds.
 
 The page still checks local readiness. For example, enable Next move only with `capabilities?.canStep`, the required seat credentials and no unresolved command. Acquire or confirm the controller before dispatch. Keep Pause, Stop and self-resignation independent of credential readiness. Follow the normal recovery flow on return or lost acknowledgement even if `requiresRecovery` is false. Rooms require their own synchronized socket view.
 
@@ -160,13 +160,13 @@ Keep one unresolved operation's original inputs in memory. Use the current aggre
 
 ## Telemetry and cost
 
-For AI games, use `games.invocations(gameId)` for the first read, manual refresh and recovery. During play, pass the last unmodified report to `games.pollInvocations(gameId, report)`. It returns that object on an [unchanged response](http-api.md#polling-invocations), otherwise a complete replacement. The client associates the revision with the object in memory. Copies, new clients and servers without revision support use full reads. Replace the report as a unit to avoid counting attempts twice. Allow manual refresh after completion.
+For AI games, use `games.invocations(gameId)` for the first read, manual refresh and recovery. During play, pass the last unmodified report to `games.pollInvocations(gameId, report)`. It returns that object on an [unchanged response](http-api.md#polling-invocations), otherwise a complete replacement. The client associates the revision with the object in memory. Copies and new clients use full reads. The client rejects missing or malformed response revisions. Replace the report as a unit to avoid counting attempts twice. Allow manual refresh after completion.
 
 Serialize reads. If a manual refresh arrives during a poll, use a complete replacement from that poll or follow an unchanged response with one full read. After malformed telemetry, keep the last valid report visible and omit the revision until a full read succeeds. A network error or `429` alone preserves the revision. Respect `Retry-After` and cancel queued reads on departure or revision change.
 
 Attempts can change without a new game revision. Discard older reports and re-read the snapshot if a report is newer. Apply `pauseReason` only to the matching paused game and version. Missing means unknown. Only `provider_error` permits attributing the pause to a failed attempt. See the [pause causes](http-api.md#pause-reason).
 
-Use `acceptedAttempt(report, ply)` for the accepted move's measurements and commentary. `moveCost(report, ply)` includes all attempts on its logical turn. `operationalTotals(details, report)` includes failed attempts and exposes incomplete coverage. The client requests [timing with v1 fallback](http-api.md#invocation-timing). Use `timing.inferenceMs` for measured inference, keep catalog time separate and never sum cumulative `turnElapsedMs`. Legacy `durationMs` measures a different interval. Preserve missing tokens, timing and cost as unknown. Zero is a measurement. Use the [stored 12-decimal USD estimates](../architecture/providers.md#telemetry-and-cost) and display a known subtotal separately from an unavailable total. Render provider text as untrusted text.
+Use `acceptedAttempt(report, ply)` for the accepted move's measurements and commentary. `moveCost(report, ply)` includes all attempts on its logical turn. `operationalTotals(details, report)` includes failed attempts and exposes incomplete coverage. Each attempt includes [timing](http-api.md#invocation-timing), which can be null. Use `timing.inferenceMs` for measured inference, keep catalog time separate and never sum cumulative `turnElapsedMs`. The service duration `durationMs` measures a different interval. Preserve missing tokens, timing and cost as unknown. Zero is a measurement. Use the [stored 12-decimal USD estimates](../architecture/providers.md#telemetry-and-cost) and display a known subtotal separately from an unavailable total. Render provider text as untrusted text.
 
 ## Replay, history and analysis
 

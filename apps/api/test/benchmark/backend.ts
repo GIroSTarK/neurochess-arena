@@ -9,10 +9,8 @@ import {
   type GameSnapshot,
   gameSnapshotSchema,
   heartbeatVersionHeader,
-  invocationReportSchema,
   invocationRevisionHeader,
   roomServerMessageSchema,
-  timedInvocationsMediaType,
 } from "@neurochess/contracts";
 import { gameAnalysisSamples, lockSharedRooms, roomHistoryAccess } from "@neurochess/database";
 import { eq, sql } from "drizzle-orm";
@@ -265,14 +263,8 @@ async function run(harness: RoomApiHarness) {
       },
       maintainControl,
     );
-    assert.equal(gameInvocationsSchema.parse((await telemetry()).json()).turns.length, ply);
-    const reads = await measure(
-      "invocations",
-      async () => bytes(await telemetry()),
-      maintainControl,
-    );
-    const full = await telemetry({ accept: timedInvocationsMediaType });
-    assert.equal(invocationReportSchema.parse(full.json()).turns.length, ply);
+    const full = await telemetry();
+    assert.equal(gameInvocationsSchema.parse(full.json()).turns.length, ply);
     const revision = full.headers[invocationRevisionHeader];
     assert(typeof revision === "string");
     const miss = revision === "0".repeat(64) ? "1".repeat(64) : "0".repeat(64);
@@ -280,20 +272,19 @@ async function run(harness: RoomApiHarness) {
       measure(
         name,
         async () => {
-          const response = await telemetry({ accept: timedInvocationsMediaType, ...headers });
+          const response = await telemetry(headers);
           assert.equal(response.headers[invocationRevisionHeader], revision);
           assert(response.rawPayload.equals(full.rawPayload));
           return bytes(response);
         },
         maintainControl,
       );
-    const initial = await measureReport("full v2 invocations", {});
-    const missed = await measureReport("v2 invocation miss", { [invocationRevisionHeader]: miss });
+    const initial = await measureReport("full invocations", {});
+    const missed = await measureReport("invocation miss", { [invocationRevisionHeader]: miss });
     const polls = await measure(
       "unchanged invocations",
       async () => {
         const response = await telemetry({
-          accept: timedInvocationsMediaType,
           [invocationRevisionHeader]: revision,
         });
         assert.deepEqual(response.json(), { gameId, version: ai.version, unchanged: true });
@@ -332,7 +323,6 @@ async function run(harness: RoomApiHarness) {
           control,
           compact,
           rejected,
-          reads,
           initial,
           missed,
           polls,

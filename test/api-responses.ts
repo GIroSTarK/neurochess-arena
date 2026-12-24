@@ -36,6 +36,17 @@ export const initialGame = {
 };
 
 export const pausedGame = { ...initialGame, state: "paused", version: 1, legalMoves: [] };
+export const activeAiCapabilities = {
+  canMove: false,
+  canPause: true,
+  canResume: false,
+  canStep: false,
+  canRequestAiTurn: true,
+  canAbort: true,
+  canResign: false,
+  aiTurnInProgress: false,
+  requiresRecovery: false,
+};
 export const quotaFailure = { ok: false, error: { code: "provider_quota" } } as const;
 export const quotaTelemetry = {
   gameId: initialGame.gameId,
@@ -59,6 +70,7 @@ export const quotaTelemetry = {
           outcome: "provider_error",
           error: quotaFailure.error,
           durationMs: 7,
+          timing: { catalogMs: null, inferenceMs: null, turnElapsedMs: 7 },
           usage: null,
           billing: null,
           cost: { status: "unavailable", reason: "model_price_unknown" },

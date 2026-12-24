@@ -15,7 +15,6 @@ export const gameDetailsSchema = z.strictObject({
   configuration: gameConfigurationSchema.nullable(),
 });
 
-export const gameViewMediaType = "application/vnd.neurochess.game-details.v2+json";
 export const gameCapabilitiesSchema = z.strictObject({
   canMove: z.boolean(),
   canPause: z.boolean(),
@@ -28,9 +27,8 @@ export const gameCapabilitiesSchema = z.strictObject({
   requiresRecovery: z.boolean(),
 });
 
-// An API rolled back to v1 still serves the same read without capabilities.
 export const gameViewSchema = gameDetailsSchema.extend({
-  capabilities: gameCapabilitiesSchema.optional(),
+  capabilities: gameCapabilitiesSchema,
 });
 
 export const unfinishedGameDetailsSchema = z.strictObject({

@@ -11,7 +11,6 @@ import {
   gameReplayResponseSchema,
   type GameSnapshot,
   gameSnapshotSchema,
-  invocationReportSchema,
   timedOperationsMediaType,
   timedOperationsSnapshotSchema,
 } from "@neurochess/contracts";
@@ -165,17 +164,10 @@ async function complete(configuration: AiGameConfiguration) {
     terminationReason: "checkmate",
   });
   const response = await get(api, guest, `/games/${snapshot.gameId}/invocations`);
+  expect(response.statusCode).toBe(200);
+  expect(response.headers["content-type"]).toContain("application/json");
   const records = gameInvocationsSchema.parse(response.json());
-  const timed = await api.app.inject({
-    method: "GET",
-    url: `/games/${snapshot.gameId}/invocations`,
-    headers: { cookie: guest.cookie, accept: "application/vnd.neurochess.invocations.v2+json" },
-  });
-  expect(timed.statusCode).toBe(200);
-  expect(timed.headers["content-type"]).toContain("application/vnd.neurochess.invocations.v2+json");
-  const report = invocationReportSchema.parse(timed.json());
-  expect(report).toMatchObject(records);
-  for (const turn of report.turns) {
+  for (const turn of records.turns) {
     const timing = turn.attempts[0]?.timing;
     expect(timing?.catalogMs).toBeTypeOf("number");
     expect(timing?.inferenceMs).toBeTypeOf("number");

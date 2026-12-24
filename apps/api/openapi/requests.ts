@@ -82,7 +82,7 @@ export function request(key: RouteKey, { schema, auth }: Route, access: Access) 
     header(
       invocationRevisionHeader,
       invocationRevisionSchema,
-      "Last revision for the negotiated v2 report. A match permits an unchanged response.",
+      "Revision of the retained report. Omit for a full read.",
     );
   }
 

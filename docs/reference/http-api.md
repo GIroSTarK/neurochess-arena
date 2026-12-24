@@ -219,7 +219,7 @@ After a lost acknowledgement, follow the [client reconciliation and retry rules]
 
 ### Game capabilities
 
-By default `GET /games/:gameId/details` returns strict v1 `{ snapshot, configuration }`. Send `Accept: application/vnd.neurochess.game-details.v2+json, application/json;q=0.9` to request [personal game details](../../packages/contracts/src/game-details.ts). The API responds with that vendor media type and adds `capabilities` alongside the snapshot. A v1 server can return the original response. Creation, discovery, commands, conflicts and room protocol 1 keep their existing shapes.
+`GET /games/:gameId/details` returns [personal game details](../../packages/contracts/src/game-details.ts) as `application/json`. The response always contains `snapshot`, `configuration` and `capabilities`. AI game creation and unfinished-game discovery return only the snapshot and configuration for a game. Use the [room view](#private-room-websocket-protocol) for synchronized room actions.
 
 The flags describe the current viewer's options in that position. Terminal games have all flags off. The server checks every command again. Never send capabilities back with a command.
 
@@ -360,7 +360,7 @@ See [room acceptance](testing.md#running-acceptance) for protocol, authorization
 
 Use the [common identity and transport rules](#common-http-conventions) with a profile-complete account or explicitly bootstrapped guest. Submit keys only in discovery and turn bodies on these routes. Account and guest games remain separate. An account's [unfinished-game limit](../product.md#game-lifecycle) spans all devices.
 
-`GET /games/unfinished` returns `{ game: null }` for an empty slot or `{ game: { snapshot, configuration } }` for an active or paused game. [Sandbox discovery](#sandbox-api) uses its own endpoint. `GET /games/:gameId/details` also covers terminal games and authorized Sandbox reads and supports [game capabilities](#game-capabilities).
+`GET /games/unfinished` returns `{ game: null }` for an empty slot or `{ game: { snapshot, configuration } }` for an active or paused game. [Sandbox discovery](#sandbox-api) uses its own endpoint. `GET /games/:gameId/details` includes [game capabilities](#game-capabilities) for all authorized reads, including terminal games and Sandbox.
 
 Check for `configuration: null` before reading `configuration.mode`. Legacy records and Sandbox games have no mode. Show appropriate mode guidance and skip AI and room recovery. A null configuration alone grants no Sandbox authority. For configured games, open terminal snapshots in replay and recover unfinished games by mode.
 
@@ -372,7 +372,7 @@ Check for `configuration: null` before reading `configuration.mode`. Legacy reco
 | `POST /providers/models`         | `{ provider, apiKey }` or `{ provider, credentialId }`                                                                        | `200 { ok: true, models }` or `{ ok: false, error }`                  |
 | `POST /games`                    | Strict `{ mode, seats: { white, black } }` AI configuration, no keys                                                          | `201 { snapshot, configuration }`                                     |
 | `GET /games/unfinished`          | No query fields                                                                                                               | `200 { game }`, private details or `null`                             |
-| `GET /games/:gameId/details`     | UUID, no query fields                                                                                                         | `200 { snapshot, configuration }`, opt-in `capabilities`              |
+| `GET /games/:gameId/details`     | UUID, no query fields                                                                                                         | `200 { snapshot, configuration, capabilities }`                       |
 | `GET /games/:gameId/invocations` | UUID, no query fields                                                                                                         | `200 { gameId, version, turns }` or [unchanged](#polling-invocations) |
 | `POST /games/:gameId/ai-turn`    | `{ gameId, expectedVersion, commandId, controllerId, step?, apiKey }` or the same body with `credentialId` replacing `apiKey` | `200` authoritative snapshot, including provider-error pauses         |
 
@@ -394,19 +394,19 @@ Show the returned game reference, mode and configured seats before offering **Re
 
 ### Invocation timing
 
-`GET /games/:gameId/invocations` defaults to strict v1 JSON. Send `Accept: application/vnd.neurochess.invocations.v2+json, application/json;q=0.9` to opt into the timing projection with a v1 fallback. The updated API returns the vendor media type and adds `timing` to each attempt. Older servers can return v1 to the same read. Both responses use the same authorization, revision and pause header.
+`GET /games/:gameId/invocations` returns `application/json`. Every attempt in a [full report](../../packages/contracts/src/invocation.ts) includes `timing`, `billing` and `cost`. The timing and billing fields can be `null` when no measurement was recorded. An explicit unavailable billing or cost result carries a reason.
 
-Use the [shared reader](../../packages/contracts/src/invocation.ts). Missing or null `timing` leaves the new measurements unknown. Otherwise read `{ catalogMs, inferenceMs, turnElapsedMs }` according to the [measurement and cost rules](../architecture/providers.md#telemetry-and-cost). Never substitute `durationMs` for inference latency. Match a move by `acceptedMovePly` and use only its `accepted` attempt for the compact measurements. Include all attempts on that logical turn for estimated move cost.
+When `timing` is present as an object, read `{ catalogMs, inferenceMs, turnElapsedMs }` according to the [measurement and cost rules](../architecture/providers.md#telemetry-and-cost). Never substitute `durationMs` for inference latency. Match a move by `acceptedMovePly` and use only its `accepted` attempt for the compact measurements. Include all attempts on that logical turn for estimated move cost.
 
 ### Polling invocations
 
-The [timing projection](#invocation-timing) also exposes `X-Neurochess-Invocation-Revision`, an opaque 64-character lowercase hexadecimal value. It covers the game revision, logical turns and attempt outcomes. An in-flight or interrupted attempt can change even at the same game version.
+Every successful invocation read includes `X-Neurochess-Invocation-Revision`, an opaque 64-character lowercase hexadecimal value. It covers the game revision, logical turns and attempt outcomes. An in-flight or interrupted attempt can change even at the same game version.
 
-While retaining that exact report, send its revision in the same request header with the v2 Accept value. The server reauthorizes every request. A match returns `200 { gameId, version, unchanged: true }` with the same revision header. Reuse the report only for that game and version. Otherwise replace the entire report with the returned turns, including all earlier attempts. Omit the header to recover after a gap or request a full refresh. Older servers and v1 reads always return complete reports. Invalid revision headers return `400 INVALID_REQUEST`.
+While retaining that exact report, send its revision in the request header of the same name. The server reauthorizes every request. A match returns `200 { gameId, version, unchanged: true }` with the same revision header. Reuse the report only for that game and version. Otherwise replace the entire report with the returned turns, including all earlier attempts. Omit the header to recover after a gap or request a full refresh. Invalid revision headers return `400 INVALID_REQUEST`.
 
 ### Pause reason
 
-For a paused game, `GET /games/:gameId/invocations` returns the CORS-exposed `X-Neurochess-Pause-Reason` header alongside the unchanged JSON body. Apply the [validated value](../../packages/contracts/src/invocation.ts) only to a paused snapshot matching both `gameId` and `version` in that response. Discard it when the revision changes. Active and terminal games omit the header. On an older server or a missing header, treat the cause of a paused game as unknown.
+For a paused game, `GET /games/:gameId/invocations` returns the CORS-exposed `X-Neurochess-Pause-Reason` header on full and unchanged responses. Apply the [validated value](../../packages/contracts/src/invocation.ts) only to a paused snapshot matching both `gameId` and `version` in that response. Discard it when the revision changes. Active and terminal games omit the header. If the header is missing, treat the cause of a paused game as unknown.
 
 | Value                   | Meaning                                                                                                                                           |
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -428,7 +428,7 @@ For a paused game, `GET /games/:gameId/invocations` returns the CORS-exposed `X-
 | Acquire   | `{ gameId, controllerId, action: "acquire", expectedVersion }` | On creation, claim the unexpired initial lease. After recovery, claim a new lease on explicit continuation. |
 | Heartbeat | `{ gameId, controllerId, action: "heartbeat" }`                | Renew a live matching lease, including during inference and an intentional pause.                           |
 
-On heartbeat only, send `X-Neurochess-Heartbeat-Version` with the current snapshot's nonnegative safe integer version in decimal, without leading zeros. A successful renewal at that revision returns `200 { gameId, version, state }`. Retain the snapshot only when all three fields match. A changed revision or older server returns the full snapshot in that same response. Invalid headers or use on Acquire return `400 INVALID_REQUEST`. Never retry the write to negotiate a format. A heartbeat cannot acknowledge a pending command.
+On heartbeat only, send `X-Neurochess-Heartbeat-Version` with the current snapshot's nonnegative safe integer version in decimal, without leading zeros. A successful renewal at that revision returns `200 { gameId, version, state }`. Retain the snapshot only when all three fields match. A changed revision or missing version header yields the full snapshot in that same response. Invalid headers or use on Acquire return `400 INVALID_REQUEST`. Never retry the write to negotiate a format. A heartbeat cannot acknowledge a pending command.
 
 `409 AI_CONTROLLER_BUSY` identifies another live controller. `409 AI_CONTROLLER_LOST` requires recovery. For an unfinished AI game, read authorized details, then send a versioned Pause **without** `controllerId`. This advances the revision and revokes prior control even when already paused. An authorized read alone cannot fence an uncertain step. Re-enter missing credentials or explicitly choose saved ones. Acquire control before Resume or Next move.
 
@@ -478,7 +478,7 @@ Review the [engine profile](../architecture/analysis.md#engine-and-analysis-prof
 
 Use the [route and status tables](../../packages/contracts/src/http-errors.ts) for each method and path. `httpRouteErrors` lists route-specific JSON codes and `httpErrorStatus` maps each code to its status. `matchesHttpError` also accepts two failures before route admission on every path. A malformed trusted-proxy address returns `400 INVALID_REQUEST` and an application limit returns `429 RATE_LIMITED`. Both use the [shared error envelopes](../../packages/contracts/src/system.ts). A failed CORS preflight can prevent the browser from receiving an HTTP response for the requested operation.
 
-The reader preserves the auth bridge's 4xx/5xx fallbacks and 400 or 401 for invalid tokens. It also accepts a 503 OAuth start failure and a 404 on deletion for compatibility. Deleting an absent game still succeeds. OAuth callback redirects, [WebSocket upgrades and frames](#private-room-websocket-protocol), probe statuses and private monitoring responses have their own formats.
+The reader preserves the auth bridge's 4xx/5xx fallbacks and 400 or 401 for invalid tokens. OAuth start failures with a 5xx status use `AUTH_UNAVAILABLE`. OAuth callback redirects can carry `AUTH_OAUTH_FAILED`. Deleting an absent game succeeds. [WebSocket upgrades and frames](#private-room-websocket-protocol), probe statuses and private monitoring responses have their own formats.
 
 | Outcome                                                   | Client behavior                                                                                                                                                                                               |
 | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

@@ -14,7 +14,7 @@ npm run benchmark:backend
 npm run infra:test:down
 ```
 
-The runner prints the environment followed by three ply checkpoints and a separate history-clear summary. Each series has 20 observations, including the first. Pairs below give median / p95. The median averages the two middle values and p95 uses the 19th sorted observation. Counts and sizes with equal median and p95 appear once. Timer histograms use Node's percentiles with their own sample counts. Rerun if studying a small difference or a tail latency change.
+The runner prints the environment followed by three ply checkpoints and a separate history-clear summary. The current invocation workload measures a full read, a revision miss and an unchanged response. The v1 and v2 columns below describe the formats available during the recorded runs. Each series has 20 observations, including the first. Pairs below give median / p95. The median averages the two middle values and p95 uses the 19th sorted observation. Counts and sizes with equal median and p95 appear once. Timer histograms use Node's percentiles with their own sample counts. Rerun if studying a small difference or a tail latency change.
 
 ## Workload
 

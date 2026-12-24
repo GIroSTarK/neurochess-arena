@@ -2,9 +2,6 @@ import { STATUS_CODES } from "node:http";
 
 import {
   authErrorResponseSchema,
-  gameDetailsSchema,
-  gameInvocationsSchema,
-  gameViewMediaType,
   httpErrorStatus,
   httpRouteErrors,
   invalidRequestResponseSchema,
@@ -13,7 +10,6 @@ import {
   matchesHttpError,
   pauseReasonHeader,
   pauseReasonSchema,
-  timedInvocationsMediaType,
 } from "@neurochess/contracts";
 import type { OpenAPIV3_1 as OpenAPI } from "openapi-types";
 
@@ -43,21 +39,13 @@ function success(
 ): OpenAPI.ResponseObject {
   const operationId = operations[key]?.[0];
   const json = { schema: ref(schema, operationId && `${operationId}Response`) };
-  if (key === "GET /games/:gameId/details") {
-    return {
-      description: "Request the v2 media type for viewer capabilities.",
-      content: {
-        "application/json": { schema: ref(gameDetailsSchema) },
-        [gameViewMediaType]: json,
-      },
-    };
-  }
   if (key === "GET /games/:gameId/invocations") {
     return {
-      description: "Request the v2 media type for timing and conditional polling.",
+      description: "Full report or confirmation that the supplied revision is unchanged.",
       headers: {
         [invocationRevisionHeader]: {
-          description: "Opaque v2 report revision.",
+          description: "Opaque report revision.",
+          required: true,
           schema: ref(invocationRevisionSchema),
         },
         [pauseReasonHeader]: {
@@ -65,10 +53,7 @@ function success(
           schema: ref(pauseReasonSchema),
         },
       },
-      content: {
-        "application/json": { schema: ref(gameInvocationsSchema) },
-        [timedInvocationsMediaType]: json,
-      },
+      content: { "application/json": json },
     };
   }
   return { description: STATUS_CODES[status] ?? "Success", content: { "application/json": json } };

@@ -4,6 +4,7 @@ import {
   aiGameConfigurationSchema,
   gameDetailsSchema,
   gameHistoryEntrySchema,
+  gameViewSchema,
   unfinishedGameDetailsSchema,
 } from "./index.js";
 
@@ -35,6 +36,7 @@ describe("common game details", () => {
     const details = { snapshot, configuration };
     expect(gameDetailsSchema.parse(details)).toEqual(details);
     expect(unfinishedGameDetailsSchema.parse({ game: details })).toEqual({ game: details });
+    expect(gameViewSchema.safeParse(details).success).toBe(false);
   });
 
   it("preserves typed human configuration in terminal history", () => {

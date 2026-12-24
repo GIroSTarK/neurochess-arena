@@ -13,6 +13,7 @@ import {
 import { eq, sql } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { activeAiCapabilities } from "../../../test/api-responses.js";
 import { createGameService } from "../src/games/service.js";
 import { createLoggerOptions } from "../src/logger.js";
 import { createProfileService } from "../src/profiles/service.js";
@@ -243,7 +244,7 @@ describe("private account profiles", () => {
           headers: { cookie: second.cookie },
         })
       ).json(),
-    ).toEqual(details);
+    ).toEqual({ ...details, capabilities: { ...activeAiCapabilities, canResign: true } });
     expect(
       (
         await otherApi.app.inject({

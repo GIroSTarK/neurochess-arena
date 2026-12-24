@@ -1,8 +1,8 @@
 import {
   type GameInvocations,
+  gameInvocationsSchema,
   type GameSnapshot,
   type InvocationReport,
-  invocationReportSchema,
   invocationRevisionSchema,
   pauseReasonSchema,
 } from "@neurochess/contracts";
@@ -97,7 +97,7 @@ async function readInvocations(
     group.push(attempt);
     byTurn.set(attempt.turnId, group);
   }
-  const result = invocationReportSchema.safeParse({
+  const result = gameInvocationsSchema.safeParse({
     gameId: snapshot.gameId,
     version: snapshot.version,
     turns: turns.map((turn) => {

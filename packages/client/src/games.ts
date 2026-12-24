@@ -34,7 +34,6 @@ import {
   pauseReasonSchema,
   type ProviderCredentialSource,
   providerCredentialSourceSchema,
-  timedInvocationsMediaType,
 } from "@neurochess/contracts";
 
 import { ApiFailure } from "./errors.js";
@@ -227,7 +226,6 @@ export function createGames(apiBaseUrl: string, options: TransportOptions): Game
       let pauseReason: PauseReason | undefined;
       const result = await request(path, invocationResponseSchema, signal, undefined, {
         errorContext: gameId,
-        accept: `${timedInvocationsMediaType}, application/json;q=0.9`,
         ...(known ? { headers: { [invocationRevisionHeader]: known } } : {}),
         onHeaders(headers) {
           const token = headers.get(invocationRevisionHeader);
@@ -236,7 +234,7 @@ export function createGames(apiBaseUrl: string, options: TransportOptions): Game
           if (value !== null) pauseReason = inputForGame(pauseReasonSchema, value);
         },
       });
-      if (result.gameId !== gameId.toLowerCase()) throw new ApiFailure("malformed");
+      if (!revision || result.gameId !== gameId.toLowerCase()) throw new ApiFailure("malformed");
       if ("unchanged" in result) {
         if (
           !known ||
@@ -249,7 +247,7 @@ export function createGames(apiBaseUrl: string, options: TransportOptions): Game
         return previous;
       }
       const report = pauseReason ? { ...result, pauseReason } : result;
-      if (revision) revisions.set(report, revision);
+      revisions.set(report, revision);
       return report;
     },
     async turn(command, credential, signal) {
