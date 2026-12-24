@@ -3,10 +3,11 @@ import { randomUUID } from "node:crypto";
 import AxeBuilder from "@axe-core/playwright";
 import { gameDetailsSchema } from "@neurochess/contracts";
 
-import { accountWriteHeaders, createAccount } from "./account-helpers";
+import { API_ORIGIN, WEB_ORIGIN } from "../browser/environment";
+import { accountWriteHeaders, createAccount } from "../browser/fixtures/accounts";
+import { expect, test } from "../browser/fixtures/playwright";
+
 import { observeCredentialPrivacy } from "./credential-privacy";
-import { API_ORIGIN, WEB_ORIGIN } from "./environment";
-import { expect, test } from "./fixtures";
 
 test("account deletion confirms full scope, clears another tab and rejects old private URLs", async ({
   page,

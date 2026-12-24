@@ -17,7 +17,7 @@ import {
 } from "@neurochess/contracts";
 import type { OpenAPIV3_1 as OpenAPI } from "openapi-types";
 
-import { authOperations } from "../../apps/api/src/auth/operations.js";
+import { authOperations } from "../src/auth/operations.js";
 
 import { operations, type RouteKey } from "./operations.js";
 import type { Route } from "./routes.js";

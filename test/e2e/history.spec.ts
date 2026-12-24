@@ -12,12 +12,12 @@ import { createGameRepository, games } from "@neurochess/database";
 import type { Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
 
+import { API_ORIGIN, WEB_ORIGIN } from "../browser/environment";
+import { accountWriteHeaders, createAccount } from "../browser/fixtures/accounts";
+import { expect, test } from "../browser/fixtures/playwright";
 import { integrationDatabase } from "../database";
 
-import { accountWriteHeaders, createAccount } from "./account-helpers";
 import { isArenaWide } from "./arena-layout";
-import { API_ORIGIN, WEB_ORIGIN } from "./environment";
-import { expect, test } from "./fixtures";
 import { captureIllustration } from "./screenshots";
 import { setPseudoLocalization } from "./text-layout";
 

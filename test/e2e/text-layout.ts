@@ -1,7 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 import type { i18n as I18n } from "i18next";
 
-import { expect } from "./fixtures";
+import { expect } from "../browser/fixtures/playwright";
 
 export async function setPseudoLocalization(page: Page, enabled: boolean) {
   // Inject expanded resources through the dev module to keep test locales out of the app bundle.

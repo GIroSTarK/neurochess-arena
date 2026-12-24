@@ -1,8 +1,10 @@
 import AxeBuilder from "@axe-core/playwright";
 
-import { createAccount } from "./account-helpers";
-import { API_ORIGIN, DISABLED_WEB_ORIGIN, WEB_ORIGIN } from "./environment";
-import { activate, expect, playMove, readSnapshot, startSandbox, test } from "./fixtures";
+import { API_ORIGIN, DISABLED_WEB_ORIGIN, WEB_ORIGIN } from "../browser/environment";
+import { createAccount } from "../browser/fixtures/accounts";
+import { activate, playMove, readSnapshot, startSandbox } from "../browser/fixtures/game";
+import { expect, test } from "../browser/fixtures/playwright";
+
 import { captureIllustration } from "./screenshots";
 
 for (const source of ["/", "/sandbox"]) {

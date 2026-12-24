@@ -4,13 +4,12 @@ import { isDeepStrictEqual } from "node:util";
 import type { ChessGame } from "@neurochess/chess";
 import type {
   AiControlledTurnCommand,
-  AiProvider,
   ChessColor,
   GameCommandIdentity,
 } from "@neurochess/contracts";
 
 import type { Principal } from "../identity/principal.js";
-import type { AiProviderAdapter } from "../providers/adapter.js";
+import type { AiAdapters } from "../providers/adapter.js";
 
 import { MAX_INVALID_OUTPUTS_PER_TURN } from "./ai-outcome-policy.js";
 import { authorizeGameControl } from "./authorization.js";
@@ -24,8 +23,6 @@ import type {
   CommandLockTransaction,
   MoveReader,
 } from "./transactions.js";
-
-export type AiAdapters = Readonly<Partial<Record<AiProvider, AiProviderAdapter>>>;
 
 function lockAiCommand(
   tx: CommandLockTransaction,

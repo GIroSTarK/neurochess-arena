@@ -1,6 +1,7 @@
 import { operationTimingNames, timingBoundsMs } from "@neurochess/contracts";
 import { describe, expect, it } from "vitest";
 
+import { createOperations } from "../../apps/api/src/monitoring/operations.js";
 import {
   createAlertEvaluator,
   deriveSignals,
@@ -8,8 +9,7 @@ import {
   ociMetrics,
   parseSnapshot,
   renderDashboard,
-} from "../../../scripts/monitoring/policy.ts";
-import { createOperations } from "../src/monitoring/operations.js";
+} from "../../scripts/monitoring/policy.ts";
 
 const healthy = () => ({
   ...createOperations().snapshot(),

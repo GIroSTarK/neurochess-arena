@@ -1,10 +1,12 @@
 import AxeBuilder from "@axe-core/playwright";
 import type { MoveCommand } from "@neurochess/contracts";
 
-import { createAccount } from "./account-helpers";
-import { API_ORIGIN, WEB_ORIGIN } from "./environment";
-import { acceptedMove, activate, expect, playMove, readSnapshot, square, test } from "./fixtures";
-import { confirm, createRoom, expectSharedResult, joinRoom, room } from "./room-helpers";
+import { API_ORIGIN, WEB_ORIGIN } from "../browser/environment";
+import { createAccount } from "../browser/fixtures/accounts";
+import { acceptedMove, activate, playMove, readSnapshot, square } from "../browser/fixtures/game";
+import { expect, test } from "../browser/fixtures/playwright";
+import { confirm, createRoom, expectSharedResult, joinRoom, room } from "../browser/fixtures/rooms";
+
 import { captureIllustration } from "./screenshots";
 import { setPseudoLocalization } from "./text-layout";
 

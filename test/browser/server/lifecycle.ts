@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 
 import { z } from "zod";
 
-import { attemptCleanup } from "../resource-cleanup.js";
+import { attemptCleanup } from "../../resource-cleanup.js";
 
 export const shutdownMessage = z.literal("shutdown");
 export const serverMessage = z.enum(["ready", "stopped", "failed"]);
@@ -43,15 +43,16 @@ async function forceStop(child: ChildProcess): Promise<void> {
 }
 
 export async function startBrowserTestServer(
-  entrypoint = new URL("./server.ts", import.meta.url),
   options: {
+    entrypoint?: URL;
     args?: string[];
     startupTimeout?: number;
     shutdownTimeout?: number;
   } = {},
 ): Promise<() => Promise<void>> {
+  const entrypoint = options.entrypoint ?? new URL("./main.ts", import.meta.url);
   const child = fork(fileURLToPath(entrypoint), options.args ?? [], {
-    cwd: fileURLToPath(new URL("../..", import.meta.url)),
+    cwd: fileURLToPath(new URL("../../..", import.meta.url)),
     execArgv: ["--conditions=development", "--import", "tsx"],
     stdio: ["ignore", "inherit", "inherit", "ipc"],
     detached: process.platform !== "win32",

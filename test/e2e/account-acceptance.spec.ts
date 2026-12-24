@@ -5,17 +5,18 @@ import { authSessions } from "@neurochess/database";
 import type { Page } from "@playwright/test";
 import { and, eq } from "drizzle-orm";
 
+import { API_ORIGIN, WEB_ORIGIN } from "../browser/environment";
+import { createAccount } from "../browser/fixtures/accounts";
+import { readSnapshot } from "../browser/fixtures/game";
+import { expect, test } from "../browser/fixtures/playwright";
 import { integrationDatabase } from "../database";
 
-import { createAccount } from "./account-helpers";
 import {
   configureCredential,
   saveCredential,
   startPausedCredentialGame,
 } from "./credential-helpers";
 import { observeCredentialPrivacy } from "./credential-privacy";
-import { API_ORIGIN, WEB_ORIGIN } from "./environment";
-import { expect, readSnapshot, test } from "./fixtures";
 import { captureIllustration } from "./screenshots";
 
 async function signIn(page: Page, account: { email: string; password: string }) {

@@ -8,8 +8,8 @@ import {
 import { Ajv2020 } from "ajv/dist/2020.js";
 import { expect, it } from "vitest";
 
+import { openApiDocument } from "../apps/api/openapi/document.js";
 import { routeInventory } from "../scripts/docs-reference.js";
-import { openApiDocument } from "../scripts/openapi/document.js";
 
 import { failures, initialGame, quotaTelemetry } from "./api-responses.js";
 

@@ -3,18 +3,18 @@ import { readFile } from "node:fs/promises";
 import AxeBuilder from "@axe-core/playwright";
 import { gameSnapshotSchema } from "@neurochess/contracts";
 
-import { expectClipboardCopy } from "./clipboard";
-import { API_ORIGIN, WEB_ORIGIN } from "./environment";
+import { API_ORIGIN, WEB_ORIGIN } from "../browser/environment";
 import {
   acceptedMove,
   activate,
-  expect,
   playMove,
   readSnapshot,
   square,
   startSandbox,
-  test,
-} from "./fixtures";
+} from "../browser/fixtures/game";
+import { expect, test } from "../browser/fixtures/playwright";
+
+import { expectClipboardCopy } from "./clipboard";
 import { captureIllustration } from "./screenshots";
 import { expectUnbrokenWords } from "./text-layout";
 

@@ -11,12 +11,12 @@ import {
   credentialFailure,
   type ProviderOperationAccess,
 } from "../credentials/provider-access.js";
-import type { AiAdapters } from "../games/ai-turn.js";
 import { GameRequestError } from "../games/errors.js";
 import type { Principal } from "../identity/principal.js";
 import { lockPrincipal, requireActivePrincipal } from "../identity/validity.js";
 import type { Operations } from "../monitoring/operations.js";
 
+import type { AiAdapters } from "./adapter.js";
 import { discoverModels } from "./discovery.js";
 import { ProviderRequestTimer } from "./transport.js";
 

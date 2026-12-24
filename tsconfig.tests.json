@@ -12,7 +12,6 @@
   },
   "include": [
     "scripts/check-docs.ts",
-    "scripts/openapi/**/*.ts",
     "scripts/monitoring/**/*.ts",
     "scripts/recovery/**/*.ts",
     "vitest.recovery.config.ts",
@@ -21,6 +20,7 @@
     "apps/api/test/providers/orphaned-turn.ts",
     "apps/api/test/room-recovery-server.ts",
     "apps/api/auth-schema.config.ts",
+    "apps/api/openapi/**/*.ts",
     "packages/**/*.test.ts",
     "vitest.config.ts",
     "vitest.integration.config.ts",

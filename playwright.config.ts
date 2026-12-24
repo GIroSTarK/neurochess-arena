@@ -3,7 +3,7 @@ import { join } from "node:path";
 
 import { defineConfig, devices } from "@playwright/test";
 
-import { WEB_ORIGIN } from "./test/e2e/environment";
+import { WEB_ORIGIN } from "./test/browser/environment";
 
 export default defineConfig({
   testDir: "./test/e2e",

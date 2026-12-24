@@ -17,8 +17,7 @@ import {
 } from "@neurochess/contracts";
 import { afterEach, describe, expect, it } from "vitest";
 
-import type { AiAdapters } from "../src/games/ai-turn.js";
-import { AI_MOVE_INSTRUCTIONS } from "../src/providers/adapter.js";
+import { AI_MOVE_INSTRUCTIONS, type AiAdapters } from "../src/providers/adapter.js";
 
 import { turnCommand } from "./ai-turn-helpers.js";
 import {

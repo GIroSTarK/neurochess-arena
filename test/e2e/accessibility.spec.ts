@@ -3,9 +3,11 @@ import { text } from "node:stream/consumers";
 import AxeBuilder from "@axe-core/playwright";
 import type { Locator, Page } from "@playwright/test";
 
-import { createAccount } from "./account-helpers";
+import { createAccount } from "../browser/fixtures/accounts";
+import { activate, square, startSandbox } from "../browser/fixtures/game";
+import { expect, test } from "../browser/fixtures/playwright";
+
 import { expectArenaLayout } from "./arena-layout";
-import { activate, expect, square, startSandbox, test } from "./fixtures";
 import { expectRenderedContrast } from "./rendered-contrast";
 import { captureIllustration } from "./screenshots";
 import { setPseudoLocalization } from "./text-layout";

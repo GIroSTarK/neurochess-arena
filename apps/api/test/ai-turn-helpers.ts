@@ -9,10 +9,9 @@ import type {
   NormalizedMoveResponse,
 } from "@neurochess/contracts";
 
-import type { AiAdapters } from "../src/games/ai-turn.js";
 import { createGameService, type GameService } from "../src/games/service.js";
 import type { Principal } from "../src/identity/principal.js";
-import type { MoveRequest } from "../src/providers/adapter.js";
+import type { AiAdapters, MoveRequest } from "../src/providers/adapter.js";
 
 import type { TestApi } from "./helpers.js";
 import { createScriptedAdapter } from "./providers/scripted-adapter.js";

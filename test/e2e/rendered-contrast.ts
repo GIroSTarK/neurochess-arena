@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { expect } from "./fixtures";
+import { expect } from "../browser/fixtures/playwright";
 
 // Axe cannot measure SVG artwork or the board's layered state/focus keylines.
 export async function expectRenderedContrast(page: Page) {

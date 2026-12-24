@@ -1,8 +1,8 @@
 import type { httpRouteErrors } from "@neurochess/contracts";
 import type { OpenAPIV3_1 as OpenAPI } from "openapi-types";
 
-import { AUTH_COOKIE_PREFIX } from "../../apps/api/src/auth/constants.js";
-import { GUEST_COOKIE_NAME } from "../../apps/api/src/guests/service.js";
+import { AUTH_COOKIE_PREFIX } from "../src/auth/constants.js";
+import { GUEST_COOKIE_NAME } from "../src/guests/service.js";
 
 function cookie(name: string, description: string) {
   return { type: "apiKey", in: "cookie", name, description } as const;

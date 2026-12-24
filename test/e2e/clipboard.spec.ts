@@ -1,5 +1,6 @@
+import { expect, test } from "../browser/fixtures/playwright";
+
 import { expectClipboardCopy } from "./clipboard";
-import { expect, test } from "./fixtures";
 
 test("clipboard assertion failures do not disclose copied or expected private text", async ({
   page,

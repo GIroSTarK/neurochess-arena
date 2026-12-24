@@ -1,8 +1,10 @@
 import { type GameSnapshot, gameSnapshotSchema } from "@neurochess/contracts";
 import type { Page } from "@playwright/test";
 
-import { API_ORIGIN, WEB_ORIGIN } from "./environment";
-import { expect, playMove, readSnapshot, startSandbox, submitGame, test } from "./fixtures";
+import { API_ORIGIN, WEB_ORIGIN } from "../browser/environment";
+import { playMove, readSnapshot, startSandbox, submitGame } from "../browser/fixtures/game";
+import { expect, test } from "../browser/fixtures/playwright";
+
 import { captureIllustration } from "./screenshots";
 
 async function startAi(page: Page, mode: "ai_vs_ai" | "ai_vs_human") {

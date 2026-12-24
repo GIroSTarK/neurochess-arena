@@ -1,1 +1,1 @@
-import "../../../../../test/e2e/environment.ts";
+import "../../../../../test/browser/environment.ts";

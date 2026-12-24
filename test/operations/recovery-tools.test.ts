@@ -4,10 +4,10 @@ import { dirname, join, parse } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { deriveSignals } from "../../../scripts/monitoring/policy.ts";
-import { backup, parseBackupConfig } from "../../../scripts/recovery/backup.ts";
-import { restore } from "../../../scripts/recovery/restore.ts";
-import { type Command, command } from "../../../scripts/recovery/runtime.ts";
+import { deriveSignals } from "../../scripts/monitoring/policy.ts";
+import { backup, parseBackupConfig } from "../../scripts/recovery/backup.ts";
+import { restore } from "../../scripts/recovery/restore.ts";
+import { type Command, command } from "../../scripts/recovery/runtime.ts";
 
 describe("bounded recovery commands", () => {
   it("refuses a filesystem root in configuration before any filesystem operation", () => {

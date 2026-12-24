@@ -3,9 +3,12 @@ import { credentialListResponseSchema, type ProviderCredentialSource } from "@ne
 import { providerCredentials } from "@neurochess/database";
 import { and, eq } from "drizzle-orm";
 
+import { API_ORIGIN, WEB_ORIGIN } from "../browser/environment";
+import { accountWriteHeaders, createAccount } from "../browser/fixtures/accounts";
+import { readSnapshot } from "../browser/fixtures/game";
+import { expect, test } from "../browser/fixtures/playwright";
 import { integrationDatabase } from "../database";
 
-import { accountWriteHeaders, createAccount } from "./account-helpers";
 import {
   configureCredential,
   saveCredential,
@@ -14,8 +17,6 @@ import {
 } from "./credential-helpers";
 import { observeCredentialPrivacy } from "./credential-privacy";
 import { expectDialogPlacement } from "./dialog-layout";
-import { API_ORIGIN, WEB_ORIGIN } from "./environment";
-import { expect, readSnapshot, test } from "./fixtures";
 import { captureIllustration } from "./screenshots";
 import { setPseudoLocalization } from "./text-layout";
 

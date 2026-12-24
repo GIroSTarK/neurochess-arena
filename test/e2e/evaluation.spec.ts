@@ -2,10 +2,12 @@ import AxeBuilder from "@axe-core/playwright";
 import { analysisReadResponseSchema } from "@neurochess/contracts";
 import type { Locator, Page, TestInfo } from "@playwright/test";
 
-import { accountWriteHeaders, createAccount } from "./account-helpers";
-import { API_ORIGIN } from "./environment";
-import { expect, playMove, readSnapshot, submitGame, test } from "./fixtures";
-import { confirm, createRoom, joinRoom, playRoomLine } from "./room-helpers";
+import { API_ORIGIN } from "../browser/environment";
+import { accountWriteHeaders, createAccount } from "../browser/fixtures/accounts";
+import { playMove, readSnapshot, submitGame } from "../browser/fixtures/game";
+import { expect, test } from "../browser/fixtures/playwright";
+import { confirm, createRoom, joinRoom, playRoomLine } from "../browser/fixtures/rooms";
+
 import { captureIllustration } from "./screenshots";
 
 async function configure(page: Page, color: "White" | "Black", key = "match-fixture") {

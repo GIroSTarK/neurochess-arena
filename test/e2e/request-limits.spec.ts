@@ -1,8 +1,9 @@
 import { type MoveCommand, moveCommandSchema } from "@neurochess/contracts";
 
-import { API_ORIGIN, WEB_ORIGIN } from "./environment";
-import { expect, readSnapshot, square, test } from "./fixtures";
-import { createRoom, joinRoom } from "./room-helpers";
+import { API_ORIGIN, WEB_ORIGIN } from "../browser/environment";
+import { readSnapshot, square } from "../browser/fixtures/game";
+import { expect, test } from "../browser/fixtures/playwright";
+import { createRoom, joinRoom } from "../browser/fixtures/rooms";
 
 test("a throttled room move waits for explicit retry with the same command", async ({
   page,

@@ -1,9 +1,11 @@
 import AxeBuilder from "@axe-core/playwright";
 import type { Locator, Page, TestInfo } from "@playwright/test";
 
+import { API_ORIGIN } from "../browser/environment";
+import { activate, playMove, readSnapshot, square, startSandbox } from "../browser/fixtures/game";
+import { expect, test } from "../browser/fixtures/playwright";
+
 import { expectArenaLayout, isArenaWide } from "./arena-layout";
-import { API_ORIGIN } from "./environment";
-import { activate, expect, playMove, readSnapshot, square, startSandbox, test } from "./fixtures";
 import { captureIllustration } from "./screenshots";
 import { setPseudoLocalization } from "./text-layout";
 

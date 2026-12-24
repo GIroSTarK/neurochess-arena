@@ -5,8 +5,10 @@ import {
   moveCommandSchema,
 } from "@neurochess/contracts";
 
-import { API_ORIGIN, WEB_ORIGIN } from "./environment";
-import { expect, playMove, readSnapshot, square, startSandbox, test } from "./fixtures";
+import { API_ORIGIN, WEB_ORIGIN } from "../browser/environment";
+import { playMove, readSnapshot, square, startSandbox } from "../browser/fixtures/game";
+import { expect, test } from "../browser/fixtures/playwright";
+
 import { captureIllustration } from "./screenshots";
 
 for (const operation of ["move", "pause", "recovery"] as const) {

@@ -1,9 +1,11 @@
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 
+import { API_ORIGIN, WEB_ORIGIN } from "../browser/environment";
+import { startSandbox, submitGame } from "../browser/fixtures/game";
+import { expect, test } from "../browser/fixtures/playwright";
+
 import { observeCredentialPrivacy } from "./credential-privacy";
-import { API_ORIGIN, WEB_ORIGIN } from "./environment";
-import { expect, startSandbox, submitGame, test } from "./fixtures";
 import { captureIllustration } from "./screenshots";
 import { expectSelectArrowSpacing } from "./select-controls";
 import { expectUnbrokenWords, setPseudoLocalization } from "./text-layout";

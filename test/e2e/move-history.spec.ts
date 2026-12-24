@@ -1,19 +1,19 @@
 import { gameSnapshotSchema } from "@neurochess/contracts";
 import type { i18n as I18n } from "i18next";
 
-import { expectArenaLayout, expectArenaTransition } from "./arena-layout";
-import { API_ORIGIN, WEB_ORIGIN } from "./environment";
+import { API_ORIGIN, WEB_ORIGIN } from "../browser/environment";
 import {
   acceptedMove,
   activate,
-  expect,
   playMove,
   readSnapshot,
   square,
   startSandbox,
-  test,
-} from "./fixtures";
-import { createRoom, joinRoom } from "./room-helpers";
+} from "../browser/fixtures/game";
+import { expect, test } from "../browser/fixtures/playwright";
+import { createRoom, joinRoom } from "../browser/fixtures/rooms";
+
+import { expectArenaLayout, expectArenaTransition } from "./arena-layout";
 import { captureIllustration } from "./screenshots";
 import { setPseudoLocalization } from "./text-layout";
 

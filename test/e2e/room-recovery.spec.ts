@@ -1,9 +1,16 @@
 import type { WebSocketRoute } from "@playwright/test";
 
-import { createAccount } from "./account-helpers";
-import { API_ORIGIN } from "./environment";
-import { expect, playMove, readSnapshot, square, test } from "./fixtures";
-import { confirm, createRoom, expectSharedResult, joinRoom, playRoomLine } from "./room-helpers";
+import { API_ORIGIN } from "../browser/environment";
+import { createAccount } from "../browser/fixtures/accounts";
+import { playMove, readSnapshot, square } from "../browser/fixtures/game";
+import { expect, test } from "../browser/fixtures/playwright";
+import {
+  confirm,
+  createRoom,
+  expectSharedResult,
+  joinRoom,
+  playRoomLine,
+} from "../browser/fixtures/rooms";
 
 test("persistent socket failure offers near-board reconnect without changing room authority", async ({
   page,

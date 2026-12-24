@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { command, parseConfig, probeEdge } from "../../../scripts/monitoring/runtime.ts";
+import { command, parseConfig, probeEdge } from "../../scripts/monitoring/runtime.ts";
 
 describe("monitoring process boundaries", () => {
   const config = {

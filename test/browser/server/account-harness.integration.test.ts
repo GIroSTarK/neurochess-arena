@@ -10,12 +10,12 @@ import {
 import { eq, inArray } from "drizzle-orm";
 import { afterEach, beforeEach, expect, it } from "vitest";
 
-import { buildApp } from "../../apps/api/src/app.js";
-import { AccountGameHarness } from "../../apps/api/test/account-game-helpers.js";
-import { integrationDatabase } from "../database.js";
+import { buildApp } from "../../../apps/api/src/app.js";
+import { AccountGameHarness } from "../../../apps/api/test/account-game-helpers.js";
+import { integrationDatabase } from "../../database.js";
+import { WEB_ORIGIN } from "../environment.js";
 
 import { accountHarness } from "./account-harness.js";
-import { WEB_ORIGIN } from "./environment.js";
 
 const external = new AccountGameHarness();
 const extraIds: string[] = [];

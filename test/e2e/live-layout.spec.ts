@@ -1,21 +1,21 @@
 import { gameSnapshotSchema } from "@neurochess/contracts";
 import type { Locator } from "@playwright/test";
 
-import { createAccount } from "./account-helpers";
-import { expectArenaLayout, expectArenaTransition } from "./arena-layout";
-import { configureCredential } from "./credential-helpers";
-import { API_ORIGIN, WEB_ORIGIN } from "./environment";
+import { API_ORIGIN, WEB_ORIGIN } from "../browser/environment";
+import { createAccount } from "../browser/fixtures/accounts";
 import {
   activate,
-  expect,
   playMove,
   readSnapshot,
   square,
   startSandbox,
   submitGame,
-  test,
-} from "./fixtures";
-import { createRoom, joinRoom } from "./room-helpers";
+} from "../browser/fixtures/game";
+import { expect, test } from "../browser/fixtures/playwright";
+import { createRoom, joinRoom } from "../browser/fixtures/rooms";
+
+import { expectArenaLayout, expectArenaTransition } from "./arena-layout";
+import { configureCredential } from "./credential-helpers";
 import { captureIllustration } from "./screenshots";
 
 test("long history stays inside the inspector above the next action across the arena transition", async ({

@@ -8,9 +8,11 @@ import {
 } from "@neurochess/contracts";
 import type { Page, Route } from "@playwright/test";
 
+import { API_ORIGIN } from "../browser/environment";
+import { activate, square } from "../browser/fixtures/game";
+import { expect, test } from "../browser/fixtures/playwright";
+
 import { expectArenaTransition, isArenaWide } from "./arena-layout";
-import { API_ORIGIN } from "./environment";
-import { activate, expect, square, test } from "./fixtures";
 import { captureIllustration } from "./screenshots";
 import { expectUnbrokenWords, setPseudoLocalization } from "./text-layout";
 

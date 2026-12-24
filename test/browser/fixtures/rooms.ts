@@ -1,11 +1,12 @@
 import { text } from "node:stream/consumers";
 
 import { type GameSnapshot, roomViewSchema } from "@neurochess/contracts";
-import type { Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 
-import { createAccount } from "./account-helpers";
-import { API_ORIGIN, WEB_ORIGIN } from "./environment";
-import { expect, playMove, readSnapshot } from "./fixtures";
+import { API_ORIGIN, WEB_ORIGIN } from "../environment";
+
+import { createAccount } from "./accounts";
+import { playMove, readSnapshot } from "./game";
 
 export async function createRoom(page: Page, color: "White" | "Black") {
   const owner = await createAccount(page.request);

@@ -4,8 +4,8 @@ import { dirname, join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { createCollector } from "../../../scripts/monitoring/collector.ts";
-import { createOperations } from "../src/monitoring/operations.js";
+import { createOperations } from "../../apps/api/src/monitoring/operations.js";
+import { createCollector } from "../../scripts/monitoring/collector.ts";
 
 describe("isolated monitoring collector", () => {
   it("writes a private dashboard, bounds output, and recovers from OCI and scrape failures", async () => {

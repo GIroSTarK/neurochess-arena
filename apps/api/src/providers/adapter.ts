@@ -89,3 +89,5 @@ export interface AiProviderAdapter {
   listModels(input: ProviderRequestAccess): Promise<ModelDiscoveryResult>;
   requestMove(input: MoveRequest): Promise<NormalizedMoveResponse>;
 }
+
+export type AiAdapters = Readonly<Partial<Record<AiProvider, AiProviderAdapter>>>;

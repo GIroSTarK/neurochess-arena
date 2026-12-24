@@ -1,12 +1,12 @@
 import {
   acceptedMove,
-  expect,
   playMove,
   readSnapshot,
   square,
   startSandbox,
-  test,
-} from "./fixtures";
+} from "../browser/fixtures/game";
+import { expect, test } from "../browser/fixtures/playwright";
+
 import { expectRenderedContrast } from "./rendered-contrast";
 import { captureIllustration } from "./screenshots";
 

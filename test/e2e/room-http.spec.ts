@@ -10,9 +10,9 @@ import {
 } from "@neurochess/contracts";
 import type { JSHandle, Page } from "@playwright/test";
 
-import { createAccount } from "./account-helpers";
-import { API_ORIGIN, WEB_ORIGIN } from "./environment";
-import { expect, test } from "./fixtures";
+import { API_ORIGIN, WEB_ORIGIN } from "../browser/environment";
+import { createAccount } from "../browser/fixtures/accounts";
+import { expect, test } from "../browser/fixtures/playwright";
 
 async function post(page: Page, path: string, body: object) {
   return page.evaluate(

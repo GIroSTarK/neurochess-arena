@@ -6,7 +6,7 @@ const fixture = new URL("./lifecycle-fixture.ts", import.meta.url);
 
 describe("browser test server lifecycle", () => {
   it("waits for confirmed cleanup and process exit, and permits repeated teardown", async () => {
-    const stop = await startBrowserTestServer(fixture, { args: ["clean"] });
+    const stop = await startBrowserTestServer({ entrypoint: fixture, args: ["clean"] });
     await stop();
     await stop();
   });
@@ -19,7 +19,8 @@ describe("browser test server lifecycle", () => {
   ])(
     "rejects $mode teardown instead of reporting a passing cleanup",
     async ({ mode, message }, { expect }) => {
-      const stop = await startBrowserTestServer(fixture, {
+      const stop = await startBrowserTestServer({
+        entrypoint: fixture,
         args: [mode],
         ...(mode.startsWith("hang") ? { shutdownTimeout: 300 } : {}),
       });
@@ -28,14 +29,14 @@ describe("browser test server lifecycle", () => {
   );
 
   it("rejects a process that exits before readiness", async () => {
-    await expect(startBrowserTestServer(fixture, { args: ["early-exit"] })).rejects.toThrow(
-      "exited unexpectedly",
-    );
+    await expect(
+      startBrowserTestServer({ entrypoint: fixture, args: ["early-exit"] }),
+    ).rejects.toThrow("exited unexpectedly");
   });
 
   it("cleans up a process that never becomes ready", async () => {
     await expect(
-      startBrowserTestServer(fixture, { args: ["no-ready"], startupTimeout: 300 }),
+      startBrowserTestServer({ entrypoint: fixture, args: ["no-ready"], startupTimeout: 300 }),
     ).rejects.toThrow("startup timed out");
   });
 

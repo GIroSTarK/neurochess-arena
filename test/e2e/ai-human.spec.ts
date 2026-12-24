@@ -2,19 +2,19 @@ import AxeBuilder from "@axe-core/playwright";
 import type { MoveCommand } from "@neurochess/contracts";
 import type { Page } from "@playwright/test";
 
-import { createAccount } from "./account-helpers";
-import { expectDialogPlacement } from "./dialog-layout";
-import { API_ORIGIN, WEB_ORIGIN } from "./environment";
+import { API_ORIGIN, WEB_ORIGIN } from "../browser/environment";
+import { createAccount } from "../browser/fixtures/accounts";
 import {
   acceptedMove,
   activate,
-  expect,
   playMove,
   readSnapshot,
   square,
   submitGame,
-  test,
-} from "./fixtures";
+} from "../browser/fixtures/game";
+import { expect, test } from "../browser/fixtures/playwright";
+
+import { expectDialogPlacement } from "./dialog-layout";
 import { captureIllustration } from "./screenshots";
 import { setPseudoLocalization } from "./text-layout";
 

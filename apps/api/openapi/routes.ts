@@ -1,10 +1,10 @@
 import { authOAuthProviderSchema } from "@neurochess/contracts";
 import type { FastifySchema } from "fastify";
 
-import { buildApp } from "../../apps/api/src/app.js";
-import { AUTH_BASE_PATH } from "../../apps/api/src/auth/constants.js";
-import { type AuthOperation, authRoutes } from "../../apps/api/src/auth/operations.js";
-import { createRoomEvents } from "../../apps/api/src/realtime/room-events.js";
+import { buildApp } from "../src/app.js";
+import { AUTH_BASE_PATH } from "../src/auth/constants.js";
+import { type AuthOperation, authRoutes } from "../src/auth/operations.js";
+import { createRoomEvents } from "../src/realtime/room-events.js";
 
 export interface Route {
   schema: FastifySchema;

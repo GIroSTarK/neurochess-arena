@@ -1,7 +1,6 @@
 import { type AiProvider, aiProviderSchema, type ModelDescriptor } from "@neurochess/contracts";
 
-import type { AiAdapters } from "../../apps/api/src/games/ai-turn";
-import type { MoveRequest } from "../../apps/api/src/providers/adapter";
+import type { AiAdapters, MoveRequest } from "../../../apps/api/src/providers/adapter.js";
 
 import { retryControls } from "./retry-controls.js";
 

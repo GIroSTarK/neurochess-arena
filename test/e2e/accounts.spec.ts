@@ -3,10 +3,12 @@ import { randomUUID } from "node:crypto";
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 
-import { createAccount } from "./account-helpers";
+import { API_ORIGIN } from "../browser/environment";
+import { createAccount } from "../browser/fixtures/accounts";
+import { submitGame } from "../browser/fixtures/game";
+import { expect, test } from "../browser/fixtures/playwright";
+
 import { observeCredentialPrivacy } from "./credential-privacy";
-import { API_ORIGIN } from "./environment";
-import { expect, submitGame, test } from "./fixtures";
 import { setPseudoLocalization } from "./text-layout";
 
 const password = "browser account fixture 🌙";

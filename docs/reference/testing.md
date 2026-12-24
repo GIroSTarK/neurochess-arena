@@ -35,7 +35,7 @@ Finish with the [full verification baseline](../development.md#verification). Us
 
 `npm run api:spec:check` regenerates the [client specification](http-api.md#private-openapi-document) without a listener, database, credentials or provider calls. It validates OpenAPI and local references, then compares the JSON digest with [the reviewed baseline](../../test/openapi.sha256). This runs in `npm run verify:static`. CI uploads only `dist/openapi.json` as `client-openapi` for seven days in private repositories. Public repositories run the same checks without uploading the document.
 
-Keep operation IDs stable and classify new routes in [the operation table](../../scripts/openapi/operations.ts). For an intentional change, compare the generated JSON against the previous build, check compatibility, then run `npm run api:spec -- --update` to refresh the digest. Keep the full JSON out of Git. Run `npm run test:unit -- openapi api-compatibility room-realtime` for route coverage, wire examples and WebSocket validators. The [documentation checks](../README.md#maintaining-the-documentation) verify both directions of the room protocol separately.
+Keep operation IDs stable and classify new routes in [the operation table](../../apps/api/openapi/operations.ts). For an intentional change, compare the generated JSON against the previous build, check compatibility, then run `npm run api:spec -- --update` to refresh the digest. Keep the full JSON out of Git. Run `npm run test:unit -- openapi api-compatibility room-realtime` for route coverage, wire examples and WebSocket validators. The [documentation checks](../README.md#maintaining-the-documentation) verify both directions of the room protocol separately.
 
 ## Unit test environments
 
@@ -45,7 +45,8 @@ Vitest imports are explicit. The Node project incrementally builds shared packag
 before the initial run and watch reruns so nested Vite builds and CLI subprocesses
 can resolve production exports even on a fresh install. This build uses `--noCheck`
 and stops the run if compilation fails. Run `npm run typecheck` for type diagnostics.
-Root `test/*.test.ts` files join the Node project automatically. Unit tests exclude
+Root `test/*.test.ts` files join the Node project automatically. Tests of the
+monitoring and recovery scripts run in `test/operations/`. Unit tests exclude
 `*.integration.test.ts`, which belongs only to the PostgreSQL configuration. During
 static checks, `npm run test:discovery` compares the unit, integration and recovery
 file lists against the source tree.
@@ -151,7 +152,7 @@ Run `npm run test:e2e -- test/e2e/room-entry.spec.ts` for focused entry checks t
 
 Run `npm run test:e2e -- test/e2e/room-http.spec.ts` for two independent desktop or mobile identities. It covers creation and join retries, completion, closure and private history using HTTP commands and native cookie-authenticated sockets, including multiple tabs and reconnects. PostgreSQL admission, concurrency, retention and command checks live in `rooms.integration.test.ts`, `room-admission-races.integration.test.ts` and `room-commands.integration.test.ts` alongside the predecessor room suites.
 
-Run `npm run test:e2e -- test/e2e/ai-setup.spec.ts` for Arena setup behavior and layout checks. Playwright opens `/` with the application's session and unfinished-game checks. **Start game** opens `/games/:gameId` and starts the match controller. For interactive review, run `node --conditions=development --import tsx test/e2e/server.ts` and open `https://localhost:5174/`. Use only non-secret placeholder keys. `rejected-fixture` and `empty-fixture` exercise rejected keys and empty model lists. Stop this server before running Playwright, which owns the same ports.
+Run `npm run test:e2e -- test/e2e/ai-setup.spec.ts` for Arena setup behavior and layout checks. Playwright opens `/` with the application's session and unfinished-game checks. **Start game** opens `/games/:gameId` and starts the match controller. For interactive review, run `node --conditions=development --import tsx test/browser/server/main.ts` and open `https://localhost:5174/`. Use only non-secret placeholder keys. `rejected-fixture` and `empty-fixture` exercise rejected keys and empty model lists. Stop this server before running Playwright, which owns the same ports.
 
 On that disposable test server, `/` plays Fool's Mate with ordinary placeholder keys. `slow-fixture` delays inference, `quota-fixture` produces a provider pause, and `invalid-fixture` exhausts the three-invalid-output budget. These injected fixtures never call an external provider. Run `npm run test:e2e -- test/e2e/ai-match.spec.ts` for Arena controls, controller loss, competing tabs, uncertain acknowledgements, refresh/key recovery, private replay, and responsive layout.
 
@@ -174,7 +175,7 @@ npm exec playwright -- install --with-deps chromium firefox webkit
 With the system dependencies already present, use `npm exec playwright -- install chromium firefox webkit`. On Windows, follow the [Linux browser server procedure](#windows-browser-server) for the full matrix. The server must be connected for the E2E command. Run `npm run test:e2e` after [integration checks](#postgresql-integration-tests), or as part of the [fresh-install procedure](#fresh-install-and-migration-acceptance).
 
 The acceptance and performance harnesses use HTTPS/WSS with the public, test-only
-localhost certificate/key under `test/e2e/certificates`. Playwright uses
+localhost certificate/key under `test/browser/certificates`. Playwright uses
 `ignoreHTTPSErrors` only for this self-signed fixture; the lifecycle integration worker
 adds that certificate to its own Node trust list and restores it afterwards. Nothing
 is installed into the OS trust store. This preserves the real Secure/HttpOnly cookie
@@ -219,6 +220,10 @@ Real Safari keyboard preferences and OS behavior remain part of the physical rel
 
 ### Test server and artifacts
 
+The end-to-end and performance suites share the [test server](../../test/browser/server/main.ts),
+[origins](../../test/browser/environment.ts) and [Playwright fixtures](../../test/browser/fixtures/playwright.ts)
+in `test/browser/`. Keep suite-specific setup and scenarios in `test/e2e/` or `test/performance/`.
+
 Playwright global setup forks the actual Fastify guest/game services and Vite app at `https://localhost:3101` and `https://localhost:5174`, plus a Sandbox-disabled web app at `https://localhost:5175`, and waits for IPC readiness. These ports must be free; the suite refuses to reuse existing servers. The test entrypoint validates `TEST_DATABASE_URL` with the same `_test`/no-options guard as integration tests before opening a connection or applying reviewed migrations. It never falls back to `DATABASE_URL`. Games use the real API and legal moves from the standard position. Transport-fault cases replace acknowledgements before or after execution; authoritative reads and explicit retries still use the real service.
 
 All five engine/device projects create a game, play part of Fool's Mate, refresh into paused recovery, explicitly resume, complete checkmate, navigate every replay position, copy/download PGN, start another game, and reopen the previous private URL. Downloaded text must exactly equal persisted PGN. Every engine must complete a native clipboard write with the canonical text; Chromium and WebKit also read it back, normalizing Windows CRLF conversion. Firefox does not expose the clipboard-read permission grant, so its check observes the text only after the native write succeeds. Denied invitation copying still verifies the selectable fallback. Further cases cover both resignation colors, neutral abortion, isolated-guest access denial, Sandbox-entry recovery, private game URLs, enabled/disabled navigation, and White knight/Black rook underpromotions through legal moves from the standard position.
@@ -258,11 +263,11 @@ Automated checks do not certify screen-reader behavior, physical devices or bran
 
 Integration files are under `apps/api/test` unless otherwise noted. Browser files are under `test/e2e` and run in all five E2E projects. Run a focused file with `npm run test:integration -- <path>` or `npm run test:e2e -- <path>`. Keep the suites sequential.
 
-The browser [account harness](../../test/e2e/account-harness.ts) supplies isolated mailbox and OAuth routes, plus independent client identities for the database-backed rate limiter. After draining email, teardown removes only tracked account IDs and associated games, sessions, recovery and OAuth records and rate limits. Never identify teardown targets by submitted reset or sign-in email addresses.
+The browser [account harness](../../test/browser/server/account-harness.ts) supplies isolated mailbox and OAuth routes, plus independent client identities for the database-backed rate limiter. After draining email, teardown removes only tracked account IDs and associated games, sessions, recovery and OAuth records and rate limits. Never identify teardown targets by submitted reset or sign-in email addresses.
 
 SMTP unit tests use a loopback server to cover rejected recipients and required STARTTLS. OAuth integration tests exercise real API and database flows with an injected provider transport, including PKCE, state replay and provider binding. Credential browser tests use a process-local encryption key and injected adapters. Live acceptance follows the [release checklist](../operations.md#release-checklist).
 
-For authenticated test preconditions, `createAccount(request)` in `test/e2e/account-helpers.ts` creates a unique verified account, signs in the supplied request context, and completes username onboarding. It returns the email, password, and username for subsequent browser actions. Keep registration, password recovery, and cross-tab onboarding acceptance journeys in the browser; account-race tests use API setup and retain the browser sign-in/sign-out and discovery actions that create each race.
+For authenticated test preconditions, `createAccount(request)` in `test/browser/fixtures/accounts.ts` creates a unique verified account, signs in the supplied request context, and completes username onboarding. It returns the email, password, and username for subsequent browser actions. Keep registration, password recovery, and cross-tab onboarding acceptance journeys in the browser; account-race tests use API setup and retain the browser sign-in/sign-out and discovery actions that create each race.
 
 | Contract                                                                                                                                       | Integration coverage                                                                                                                                                       | Browser coverage                                                                                                                 |
 | ---------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |

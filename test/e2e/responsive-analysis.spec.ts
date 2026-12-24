@@ -1,10 +1,12 @@
 import type { Locator, Page, TestInfo } from "@playwright/test";
 
-import { createAccount } from "./account-helpers";
+import { API_ORIGIN, WEB_ORIGIN } from "../browser/environment";
+import { createAccount } from "../browser/fixtures/accounts";
+import { submitGame } from "../browser/fixtures/game";
+import { expect, test } from "../browser/fixtures/playwright";
+import { confirm, createRoom } from "../browser/fixtures/rooms";
+
 import { configureCredential, saveCredential } from "./credential-helpers";
-import { API_ORIGIN, WEB_ORIGIN } from "./environment";
-import { expect, submitGame, test } from "./fixtures";
-import { confirm, createRoom } from "./room-helpers";
 import { captureIllustration } from "./screenshots";
 import { expectUnbrokenWords, setPseudoLocalization } from "./text-layout";
 

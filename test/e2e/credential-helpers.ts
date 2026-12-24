@@ -1,8 +1,9 @@
 import { type AiProvider, credentialMetadataSchema } from "@neurochess/contracts";
 import type { Page } from "@playwright/test";
 
-import { API_ORIGIN } from "./environment";
-import { expect, submitGame } from "./fixtures";
+import { API_ORIGIN } from "../browser/environment";
+import { submitGame } from "../browser/fixtures/game";
+import { expect } from "../browser/fixtures/playwright";
 
 export async function saveCredential(
   page: Page,

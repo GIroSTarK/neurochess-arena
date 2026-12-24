@@ -4,10 +4,12 @@ import AxeBuilder from "@axe-core/playwright";
 import { type GameSnapshot, gameSnapshotSchema } from "@neurochess/contracts";
 import type { Page, Request } from "@playwright/test";
 
+import { API_ORIGIN } from "../browser/environment";
+import { submitGame } from "../browser/fixtures/game";
+import { expect, test } from "../browser/fixtures/playwright";
+
 import { observeCredentialPrivacy } from "./credential-privacy";
 import { expectDialogPlacement } from "./dialog-layout";
-import { API_ORIGIN } from "./environment";
-import { expect, submitGame, test } from "./fixtures";
 import { captureIllustration } from "./screenshots";
 import { expectSelectArrowSpacing } from "./select-controls";
 import { expectUnbrokenWords, setPseudoLocalization } from "./text-layout";

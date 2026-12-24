@@ -7,10 +7,11 @@ import { createGame } from "@neurochess/chess";
 import { aiControllerRequestSchema, gameSnapshotSchema } from "@neurochess/contracts";
 import { type Page, test as assetFailureTest } from "@playwright/test";
 
-import { createAccount } from "../e2e/account-helpers";
-import { API_ORIGIN, WEB_ORIGIN } from "../e2e/environment";
-import { expect, playMove, readSnapshot, submitGame, test } from "../e2e/fixtures";
-import { createRoom, joinRoom } from "../e2e/room-helpers";
+import { API_ORIGIN, WEB_ORIGIN } from "../browser/environment";
+import { createAccount } from "../browser/fixtures/accounts";
+import { playMove, readSnapshot, submitGame } from "../browser/fixtures/game";
+import { expect, test } from "../browser/fixtures/playwright";
+import { createRoom, joinRoom } from "../browser/fixtures/rooms";
 
 import { instrument, visibility, workerProbe } from "./probes";
 

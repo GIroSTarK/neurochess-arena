@@ -1,4 +1,6 @@
-import { activate, expect, startSandbox, test } from "./fixtures";
+import { activate, startSandbox } from "../browser/fixtures/game";
+import { expect, test } from "../browser/fixtures/playwright";
+
 import { captureIllustration } from "./screenshots";
 
 test("sandbox preserves board inspection and keyboard order through live and replay", async ({

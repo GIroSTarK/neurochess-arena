@@ -22,9 +22,10 @@ import {
 } from "../credentials/provider-access.js";
 import type { Principal } from "../identity/principal.js";
 import type { Operations } from "../monitoring/operations.js";
+import type { AiAdapters } from "../providers/adapter.js";
 import type { RoomEvents } from "../realtime/room-events.js";
 
-import { type AiAdapters, createAiTurnExecutor } from "./ai-turn.js";
+import { createAiTurnExecutor } from "./ai-turn.js";
 import type { CommandScope } from "./command-preparation.js";
 import { CONTROLLER_LEASE_MS } from "./controller-presence.js";
 import { createControllerService } from "./controller-service.js";

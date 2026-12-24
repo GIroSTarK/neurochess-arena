@@ -12,23 +12,23 @@ import {
 } from "@neurochess/database";
 import { createServer, preview, type PreviewServer } from "vite";
 
-import { createAnalysisService } from "../../apps/api/src/analysis/service.js";
-import { buildApp } from "../../apps/api/src/app.js";
-import { createCredentialCipher } from "../../apps/api/src/credentials/crypto.js";
-import { createCredentialService } from "../../apps/api/src/credentials/service.js";
-import { createGameService } from "../../apps/api/src/games/service.js";
-import { createGuestService } from "../../apps/api/src/guests/service.js";
-import { createOperations } from "../../apps/api/src/monitoring/operations.js";
-import { createProfileService } from "../../apps/api/src/profiles/service.js";
-import { createProviderModelService } from "../../apps/api/src/providers/model-service.js";
-import { createRoomEvents } from "../../apps/api/src/realtime/room-events.js";
-import { createRoomService } from "../../apps/api/src/rooms/service.js";
-import { buildWeb } from "../../apps/web/build.js";
-import { integrationDatabase } from "../database.js";
+import { createAnalysisService } from "../../../apps/api/src/analysis/service.js";
+import { buildApp } from "../../../apps/api/src/app.js";
+import { createCredentialCipher } from "../../../apps/api/src/credentials/crypto.js";
+import { createCredentialService } from "../../../apps/api/src/credentials/service.js";
+import { createGameService } from "../../../apps/api/src/games/service.js";
+import { createGuestService } from "../../../apps/api/src/guests/service.js";
+import { createOperations } from "../../../apps/api/src/monitoring/operations.js";
+import { createProfileService } from "../../../apps/api/src/profiles/service.js";
+import { createProviderModelService } from "../../../apps/api/src/providers/model-service.js";
+import { createRoomEvents } from "../../../apps/api/src/realtime/room-events.js";
+import { createRoomService } from "../../../apps/api/src/rooms/service.js";
+import { buildWeb } from "../../../apps/web/build.js";
+import { integrationDatabase } from "../../database.js";
+import { API_ORIGIN, DISABLED_WEB_ORIGIN, WEB_ORIGIN } from "../environment.js";
+import { deleteBrowserGuests } from "../guest-cleanup.js";
 
 import { accountHarness } from "./account-harness.js";
-import { API_ORIGIN, DISABLED_WEB_ORIGIN, WEB_ORIGIN } from "./environment.js";
-import { deleteBrowserGuests } from "./guest-cleanup.js";
 import { testApiServerFactory, testTls } from "./https.js";
 import { closeResources, notifyParent, shutdownMessage } from "./lifecycle.js";
 import { setupProviders } from "./setup-providers.js";
@@ -168,14 +168,17 @@ async function main() {
     installRetryControls(app);
     process.env.VITE_API_BASE_URL = API_ORIGIN;
     process.env.SANDBOX_ENABLED = "false";
+    const webConfig = {
+      root: fileURLToPath(new URL("../../../apps/web", import.meta.url)),
+      configFile: fileURLToPath(new URL("../../../apps/web/vite.config.ts", import.meta.url)),
+      logLevel: "error" as const,
+    };
     const productionDirectory =
       process.argv[2] === "--production-web" ? process.argv[3] : undefined;
     if (productionDirectory) {
       const config = {
-        root: fileURLToPath(new URL("../../apps/web", import.meta.url)),
-        configFile: fileURLToPath(new URL("../../apps/web/vite.config.ts", import.meta.url)),
+        ...webConfig,
         mode: "production",
-        logLevel: "error" as const,
         build: { outDir: productionDirectory },
       };
       await buildWeb(config);
@@ -194,9 +197,8 @@ async function main() {
       return;
     }
     disabledWeb = await createServer({
+      ...webConfig,
       cacheDir: join(tmpdir(), "neurochess-playwright-disabled-vite"),
-      root: fileURLToPath(new URL("../../apps/web", import.meta.url)),
-      configFile: fileURLToPath(new URL("../../apps/web/vite.config.ts", import.meta.url)),
       mode: "test",
       server: {
         https: testTls,
@@ -206,12 +208,10 @@ async function main() {
         port: Number(new URL(DISABLED_WEB_ORIGIN).port),
         strictPort: true,
       },
-      logLevel: "error",
     });
     process.env.SANDBOX_ENABLED = "true";
     web = await createServer({
-      root: fileURLToPath(new URL("../../apps/web", import.meta.url)),
-      configFile: fileURLToPath(new URL("../../apps/web/vite.config.ts", import.meta.url)),
+      ...webConfig,
       mode: "test",
       server: {
         https: testTls,
@@ -220,7 +220,6 @@ async function main() {
         port: Number(new URL(WEB_ORIGIN).port),
         strictPort: true,
       },
-      logLevel: "error",
     });
     await database.check();
     await runMigrations(database);

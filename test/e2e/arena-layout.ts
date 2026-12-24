@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 
-import { expect } from "./fixtures";
+import { expect } from "../browser/fixtures/playwright";
+
 import { expectUnbrokenWords } from "./text-layout";
 
 export async function isArenaWide(page: Page) {

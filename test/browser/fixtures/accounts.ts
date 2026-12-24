@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { authSessionResponseSchema } from "@neurochess/contracts";
 import { type APIRequestContext, expect } from "@playwright/test";
 
-import { API_ORIGIN, WEB_ORIGIN } from "./environment";
+import { API_ORIGIN, WEB_ORIGIN } from "../environment";
 
 export async function accountWriteHeaders(request: APIRequestContext) {
   const response = await request.get(API_ORIGIN + "/api/auth/get-session");

@@ -19,7 +19,11 @@ import type { Principal } from "../identity/principal.js";
 import { observe, type Operations } from "../monitoring/operations.js";
 import { pinPricing } from "../pricing/calculator.js";
 import { pricingColumns } from "../pricing/persistence.js";
-import { AI_MOVE_INSTRUCTIONS, type ProviderRequestAccess } from "../providers/adapter.js";
+import {
+  AI_MOVE_INSTRUCTIONS,
+  type AiAdapters,
+  type ProviderRequestAccess,
+} from "../providers/adapter.js";
 import { discoverModels, effectiveParameters } from "../providers/discovery.js";
 import { invokeMove } from "../providers/invoke-move.js";
 import { ProviderRequestTimer } from "../providers/transport.js";
@@ -27,7 +31,6 @@ import { ProviderRequestTimer } from "../providers/transport.js";
 import { type AiAttemptState, commitAiAttempt, type ReceivedAiAttempt } from "./ai-turn-outcome.js";
 import { recoverAiExecution } from "./ai-turn-recovery.js";
 import {
-  type AiAdapters,
   recheckAiExecution,
   reserveAiExecution,
   restoreAiExecution,
@@ -42,8 +45,6 @@ import type {
   AiWriteAuthority,
 } from "./transactions.js";
 export { AiTurnError } from "./errors.js";
-
-export type { AiAdapters } from "./ai-turn-reservation.js";
 
 function parseCommand(input: unknown): AiControlledTurnCommand {
   const parsed = aiControlledTurnCommandSchema.safeParse(input);

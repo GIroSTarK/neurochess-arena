@@ -9,7 +9,7 @@ it("assigns every file once across runners with different roots and discovery or
     "apps/api/test/email-auth",
     "apps/api/test/room-realtime",
     "apps/api/test/lifecycle",
-    "test/e2e/lifecycle",
+    "test/browser/server/lifecycle",
     "packages/database/test/profiles",
     "apps/api/test/profiles",
     "apps/api/test/future-suite",

@@ -1,9 +1,9 @@
 import AxeBuilder from "@axe-core/playwright";
 
+import { API_ORIGIN, WEB_ORIGIN } from "../browser/environment";
+import { expect, test } from "../browser/fixtures/playwright";
 import { expectOnlyManrope } from "../web-fonts";
 
-import { API_ORIGIN, WEB_ORIGIN } from "./environment";
-import { expect, test } from "./fixtures";
 import { captureIllustration } from "./screenshots";
 
 for (const [path, title] of [

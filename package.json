@@ -27,7 +27,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "docs:check": "node --conditions=development --import tsx scripts/check-docs.ts",
-    "api:spec": "node --conditions=development --import tsx scripts/openapi/generate.ts",
+    "api:spec": "node --conditions=development --import tsx apps/api/openapi/generate.ts",
     "api:spec:check": "npm run api:spec -- --check",
     "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc -b --pretty false",

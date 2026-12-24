@@ -1,12 +1,13 @@
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 
-import { createAccount } from "./account-helpers";
+import { API_ORIGIN, WEB_ORIGIN } from "../browser/environment";
+import { createAccount } from "../browser/fixtures/accounts";
+import { expect, test } from "../browser/fixtures/playwright";
+import { confirm, createRoom, joinRoom, room } from "../browser/fixtures/rooms";
+
 import { expectArenaLayout, expectArenaTransition } from "./arena-layout";
 import { expectClipboardCopy } from "./clipboard";
-import { API_ORIGIN, WEB_ORIGIN } from "./environment";
-import { expect, test } from "./fixtures";
-import { confirm, createRoom, joinRoom, room } from "./room-helpers";
 import { captureIllustration } from "./screenshots";
 import { setPseudoLocalization } from "./text-layout";
 

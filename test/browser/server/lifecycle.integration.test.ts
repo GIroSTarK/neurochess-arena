@@ -6,11 +6,11 @@ import { createGameRepository, games, guestSessions } from "@neurochess/database
 import { eq, inArray, sql } from "drizzle-orm";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
-import { ApiHarness, createSandbox } from "../../apps/api/test/helpers.js";
-import { integrationDatabase } from "../database.js";
+import { ApiHarness, createSandbox } from "../../../apps/api/test/helpers.js";
+import { integrationDatabase } from "../../database.js";
+import { API_ORIGIN, DISABLED_WEB_ORIGIN, WEB_ORIGIN } from "../environment.js";
+import { deleteBrowserGuests } from "../guest-cleanup.js";
 
-import { API_ORIGIN, DISABLED_WEB_ORIGIN, WEB_ORIGIN } from "./environment.js";
-import { deleteBrowserGuests } from "./guest-cleanup.js";
 import { testTls } from "./https.js";
 import { startBrowserTestServer } from "./lifecycle.js";
 

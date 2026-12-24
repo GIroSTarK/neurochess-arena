@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 
-import { expect } from "./fixtures";
+import { expect } from "../browser/fixtures/playwright";
 
 export async function expectClipboardCopy(
   page: Page,

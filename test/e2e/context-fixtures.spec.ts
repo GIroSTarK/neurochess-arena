@@ -1,6 +1,6 @@
-import { createAccount } from "./account-helpers";
-import { API_ORIGIN, WEB_ORIGIN } from "./environment";
-import { expect, test } from "./fixtures";
+import { API_ORIGIN, WEB_ORIGIN } from "../browser/environment";
+import { createAccount } from "../browser/fixtures/accounts";
+import { expect, test } from "../browser/fixtures/playwright";
 
 test("a context has its own test-client identity before opening a page", async ({ context }) => {
   expect(context.pages()).toHaveLength(0);

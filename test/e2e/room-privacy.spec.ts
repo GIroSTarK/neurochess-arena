@@ -3,11 +3,19 @@ import { randomUUID } from "node:crypto";
 import { authSessionResponseSchema, roomServerMessageSchema } from "@neurochess/contracts";
 import type { Page } from "@playwright/test";
 
-import { accountWriteHeaders, createAccount } from "./account-helpers";
+import { API_ORIGIN, WEB_ORIGIN } from "../browser/environment";
+import { accountWriteHeaders, createAccount } from "../browser/fixtures/accounts";
+import { playMove, readSnapshot, startSandbox } from "../browser/fixtures/game";
+import { expect, test } from "../browser/fixtures/playwright";
+import {
+  confirm,
+  createRoom,
+  expectSharedResult,
+  joinRoom,
+  playRoomLine,
+} from "../browser/fixtures/rooms";
+
 import { observeCredentialPrivacy } from "./credential-privacy";
-import { API_ORIGIN, WEB_ORIGIN } from "./environment";
-import { expect, playMove, readSnapshot, startSandbox, test } from "./fixtures";
-import { confirm, createRoom, expectSharedResult, joinRoom, playRoomLine } from "./room-helpers";
 
 const headers = { origin: WEB_ORIGIN };
 
