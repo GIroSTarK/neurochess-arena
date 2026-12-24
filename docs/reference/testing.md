@@ -16,11 +16,11 @@ Use the [development guide](../development.md#verification) for the required con
 Start with a single test, file or directory. For example:
 
 ```text
-npm run test:unit -- apps/web/src/rooms/controller.test.ts -t "bounded backoff"
-npm run test:watch -- apps/web/src/rooms
+npm run test:unit -- packages/client/src/rooms.test.ts -t "without scheduling reconnect"
+npm run test:watch -- packages/client
 npm run test:changed
 npm run test:changed -- origin/master
-npm exec -- vitest related --run apps/web/src/rooms/controller.ts
+npm exec -- vitest related --run packages/client/src/rooms.ts
 ```
 
 Changed and related runs use Vitest's dependency graph. Select the affected suites explicitly for SQL, dynamic imports, build settings or browser-only behavior. For a room change, run `npm run test:integration -- apps/api/test/room-realtime.integration.test.ts` and then `npm run test:e2e -- test/e2e/room-recovery.spec.ts --project=chromium-desktop --workers=1`. Follow the [Windows server instructions](#windows-browser-server) for the complete browser matrix.
@@ -39,28 +39,18 @@ Keep operation IDs stable and classify new routes in [the operation table](../..
 
 ## Unit test environments
 
-`npm run test:unit` runs both projects in `vitest.config.ts`. Select one with
-`npm run test:unit -- --project=node` or `npm run test:unit -- --project=web`.
-The `node` project includes API, package, web build, and explicitly audited
-DOM-independent frontend tests; it does not load the web DOM setup. The `web`
-project uses jsdom and `apps/web/src/test/setup.ts` for the remaining frontend tests,
-including components, hooks, navigation, and page-memory credentials.
+`npm run test:unit` runs without PostgreSQL. The API, the packages, build files and frontend logic are tested in Node.js. [ADR-0024](../decisions/0024-frontend-rewrite.md#stack) tests components in a real browser through Storybook and Vitest Browser Mode. The foundation item of [Phase 6](../roadmap.md#phase-6--frontend-redesign) adds that project. The [browser architecture](../architecture/browser.md#localization-and-tests) says where each kind of test belongs.
+
+The jsdom `web` project in `vitest.config.ts`, its `webNodeTestFiles` list and the render helpers serve only the previous frontend and leave with it. Do not add tests to them.
 
 Vitest imports are explicit. The Node project incrementally builds shared packages
 before the initial run and watch reruns so nested Vite builds and CLI subprocesses
 can resolve production exports even on a fresh install. This build uses `--noCheck`
 and stops the run if compilation fails. Run `npm run typecheck` for type diagnostics.
-Root `test/*.test.ts` files join the Node project automatically. During static checks,
-`npm run test:discovery` compares the unit, integration and recovery file lists
-against the source tree.
-
-Keep `webNodeTestFiles` as the shared inclusion/exclusion allowlist. When splitting
-a listed test such as `apps/web/src/sandbox/controller.commands.test.ts`, audit each resulting file's imports
-and exercised browser APIs before adding its exact path; unlisted frontend tests
-stay in jsdom regardless of `.ts` or `.tsx` extension. Both unit projects exclude
-`*.integration.test.ts`, which belongs only to the PostgreSQL configuration.
-
-Import `renderLocalized` from `test/render`, `renderRouteScreen` from `test/render-route-screen` or `renderApp` from `test/render-app` under `apps/web/src`. Only the last helper loads the complete application router.
+Root `test/*.test.ts` files join the Node project automatically. Unit tests exclude
+`*.integration.test.ts`, which belongs only to the PostgreSQL configuration. During
+static checks, `npm run test:discovery` compares the unit, integration and recovery
+file lists against the source tree.
 
 ## PostgreSQL integration tests
 

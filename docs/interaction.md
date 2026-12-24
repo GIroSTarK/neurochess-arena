@@ -8,7 +8,7 @@ This contract owns controls, feedback, recovery, keyboard play, copy and accessi
 
 [Product behavior](product.md), [architecture](architecture.md) and the [accepted ADRs](decisions/README.md) remain authoritative for domain rules, permissions and data flow.
 
-Labels given here are part of the contract. Browser tests find controls by role and accessible name, so changing a label means updating the [English catalog](../apps/web/src/i18n/en.ts) and the affected tests in the same change.
+Labels given here are part of the contract. Browser tests find controls by role and accessible name, so changing a label means updating the localization catalog and the affected tests in the same change.
 
 ## Navigation and layout changes
 
@@ -214,7 +214,7 @@ The [product non-goals](product.md#mvp-non-goals) apply to every screen. Do not 
 
 Route strings through the localization layer from the first component implementation. Domain/transport code supplies codes and data, not display prose. Translate complete messages with named placeholders; format dates, numbers, and currency through locale-aware formatters. Preserve chess/provider identifiers rather than translating them.
 
-Use the [English resource catalog](../apps/web/src/i18n/en.ts) for current keys and wording. The [API catalog](../apps/api/src/locales/en.ts) owns server messages. Keep protected data and credentials out of diagnostic copy.
+Write new copy from this contract and keep it in the catalog of the [module that shows it](architecture/browser.md#localization-and-tests). The [API catalog](../apps/api/src/locales/en.ts) owns server messages. Keep protected data and credentials out of diagnostic copy.
 
 | Situation                          | What the reader needs                                                                                                                      |
 | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |

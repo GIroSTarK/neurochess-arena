@@ -8,7 +8,7 @@ These rules add to the [repository instructions](../../AGENTS.md). Read them bef
 
 The user has approved the [Quiet design system](../../docs/design-system.md#quiet) and the [browser architecture](../../docs/architecture/browser.md). Follow both during implementation. Prototypes stay outside `src/`.
 
-All of `src/` is written again, including the logic without React. So are the Stockfish, license and legal files beside it. Do not move or copy modules, styles or component structure from the previous frontend. Until the foundation item removes that version, it is still in the tree. Take behavior from the documents and open the old code only when they leave a question open. Its tests show which failure cases matter. After the removal, read it at commit `67b790a`, for example with `git show 67b790a:apps/web/src/match/session.test.ts`.
+All of `src/` is written again, including the logic without React. So are the Stockfish integration, license pages and legal pages beside it. Build them from the documents. Do not read the previous frontend or its unit tests in the working tree, on `master` or in Git history, and do not carry over its modules, styles, wording or component structure. When the documents leave a question open, ask the user and record the answer in the document that owns it.
 
 ## What to read
 
@@ -37,7 +37,7 @@ Read only what the task needs.
 ## Finishing a roadmap item
 
 1. Use the screen in the browser at 1440px and 390px, including with the keyboard.
-2. Cover the logic with unit tests, the components with stories and the flow with a browser test. Reuse the scenario from `test/e2e` when one exists.
+2. Cover the logic with unit tests, the components with stories and the flow with a browser test. Reuse the scenario and fixtures from `test/e2e` when they exist, without the old page helpers, markup selectors or layout measurements.
 3. Update the document that owns any rule you changed.
 4. Run the [verification baseline](../../docs/development.md#verification).
 5. Check the item in the roadmap.
