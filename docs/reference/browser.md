@@ -21,9 +21,8 @@ Vite preview's generic fallback also returns HTML for missing asset URLs when Ac
 ### Static legal pages
 
 Public legal documents are separate Vite HTML entries at `/privacy.html` and
-`/terms.html`, rendered at build time by `apps/web/legal-pages.ts` from
-`src/i18n/legal-en.ts`. They use the shared theme and need neither JavaScript,
-an account, nor the API. The common footer opens them in a separate tab to retain
+`/terms.html`, rendered at build time from `src/i18n/legal-en.ts`. They use the
+shared theme and need neither JavaScript, an account, nor the API. The common footer opens them in a separate tab to retain
 the current game's page lifetime; the homepage also exposes them without JavaScript.
 Keep their copy aligned with actual data practices, operator/contact details,
 and provider arrangements. These static documents are not application routes.
@@ -114,7 +113,7 @@ acceptance of all public modes, private saved replay, independent room samples,
 worker failure and unsaved-result recovery. Provider fixtures assert that their
 chess context contains no analysis, opponent commentary or identities.
 
-Vite verifies and emits the [current lite single-threaded engine](../architecture/analysis.md#engine-and-analysis-profile) under `<base>/engines/<profileId>/`. Its `index.html` links the manifest, exact source archive, embedded network, notices and rebuild instructions from `apps/web/vendor/stockfish`. Ordinary application entry does not fetch the engine. Builds consume the verified package files directly.
+The web build verifies and emits the [current lite single-threaded engine](../architecture/analysis.md#engine-and-analysis-profile) under `<base>/engines/<profileId>/`. Its `index.html` links the manifest, exact source archive, embedded network, notices and rebuild instructions from `apps/web/vendor/stockfish`. Ordinary application entry does not fetch the engine. Builds consume the verified package files directly.
 The source rebuild separately pins Emscripten and Terser through the manifest and
 `build-package-lock.json`. Keep corresponding source materials with every distributed version.
 Follow the [rollback gate](../operations.md#application-rollback-compatibility)
@@ -124,12 +123,9 @@ The application license and compatibility policy are selected in
 also package the application build sources and GPL text using `tar` on PATH;
 the [licensing policy](../licensing.md) covers rebuilds and public source/notice checks.
 
-Run `npm run test:unit -- apps/web/src/analysis apps/web/stockfish-assets.test.ts`
-for protocol, scheduler, lifetime and distribution checks. Run
-`npm run test:e2e -- test/e2e/analysis.spec.ts --workers=1` for the real engine in an
-isolated production build, including a non-root asset base, JS/WASM failures,
-explicit Retry, and verified no-move checkmate. A static policy page hosts the
-test-only entry on a temporary origin. The performance suite opens an authorized
+Cover the protocol, scheduler, lifetimes and distribution files with unit tests. Test
+the real engine in an isolated production build, including a non-root asset base,
+JS/WASM failures, explicit Retry, and verified no-move checkmate. The performance suite opens an authorized
 private game directly at its canonical path on the API-allowed origin and verifies
 the board position. Production application routes use the domain root.
 WASM load rejection may surface only through
@@ -144,7 +140,7 @@ cover 320, 390, 768, 1024 and 1440 CSS px, long model/credential/participant lab
 expanded translations and 200% root text. The short-viewport check verifies focused
 fields and actions remain reachable; it does not emulate an operating-system keyboard.
 
-`npm run build` uses `apps/web/build.ts` to set production mode before Vite resolves
+The web build uses `apps/web/build.ts` to set production mode before Vite resolves
 the shared API environment. This keeps development React out of production web
 artifacts even when the API's `NODE_ENV` is `development` or `test`.
 

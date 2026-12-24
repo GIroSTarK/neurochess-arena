@@ -1,6 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-
-import type * as webI18n from "../../apps/web/src/i18n";
+import type { i18n as I18n } from "i18next";
 
 import { expect } from "./fixtures";
 
@@ -8,7 +7,7 @@ export async function setPseudoLocalization(page: Page, enabled: boolean) {
   // Inject expanded resources through the dev module to keep test locales out of the app bundle.
   await page.evaluate(async (enabled) => {
     const modulePath = "/src/i18n/index.ts";
-    const { i18n } = (await import(/* @vite-ignore */ modulePath)) as typeof webI18n;
+    const { i18n } = (await import(/* @vite-ignore */ modulePath)) as { i18n: I18n };
     if (enabled) {
       function expand(value: unknown): unknown {
         if (typeof value === "string") return value + " extra".repeat(Math.ceil(value.length / 12));

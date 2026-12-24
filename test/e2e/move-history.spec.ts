@@ -1,6 +1,5 @@
 import { gameSnapshotSchema } from "@neurochess/contracts";
-
-import type * as webI18n from "../../apps/web/src/i18n";
+import type { i18n as I18n } from "i18next";
 
 import { expectArenaLayout, expectArenaTransition } from "./arena-layout";
 import { API_ORIGIN, WEB_ORIGIN } from "./environment";
@@ -360,7 +359,7 @@ for (const enlarged of [false, true]) {
       // Exercise wrapping without adding a product locale or a fixed-height fixture.
       await page.evaluate(async () => {
         const modulePath = "/src/i18n/index.ts";
-        const { i18n } = (await import(/* @vite-ignore */ modulePath)) as typeof webI18n;
+        const { i18n } = (await import(/* @vite-ignore */ modulePath)) as { i18n: I18n };
         i18n.addResourceBundle("en-XA", "translation", {
           game: {
             submitting: "Submitting your move… Waiting for confirmation from the chess server.",

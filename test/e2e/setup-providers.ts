@@ -1,10 +1,58 @@
-import { aiProviderSchema } from "@neurochess/contracts";
+import { type AiProvider, aiProviderSchema, type ModelDescriptor } from "@neurochess/contracts";
 
 import type { AiAdapters } from "../../apps/api/src/games/ai-turn";
 import type { MoveRequest } from "../../apps/api/src/providers/adapter";
-import { setupModels } from "../../apps/web/src/test/ai-setup";
 
 import { retryControls } from "./retry-controls.js";
+
+function setupModels(provider: AiProvider): ModelDescriptor[] {
+  return [
+    {
+      provider,
+      id: "fixture/model-a",
+      name: "Model A (test fixture)",
+      capabilities: {
+        moveGeneration: "supported",
+        parameters: {
+          temperature: { min: 0, max: 2 },
+          reasoningEffort: { values: ["low", "high"] },
+          maxOutputTokens: { min: 16, max: 4096 },
+        },
+      },
+    },
+    {
+      provider,
+      id: "fixture/unknown",
+      name: "fixture/unknown",
+      capabilities: {
+        moveGeneration: "unknown",
+        parameters: { temperature: null, reasoningEffort: null, maxOutputTokens: null },
+      },
+    },
+    {
+      provider,
+      id: "fixture/unsupported",
+      name: "Unsupported model (test fixture)",
+      capabilities: {
+        moveGeneration: "unsupported",
+        parameters: { temperature: null, reasoningEffort: null, maxOutputTokens: null },
+      },
+    },
+    {
+      provider,
+      id: "fixture/long-" + "identifier".repeat(20),
+      name: "Long test model with an independently configured experimental reasoning profile",
+      capabilities: {
+        moveGeneration: "supported",
+        parameters: {
+          temperature: null,
+          reasoningEffort: null,
+          maxOutputTokens: { min: 16, max: 4096 },
+        },
+      },
+    },
+  ];
+}
 
 export function setupProviders() {
   const { waitForRetry, installRetryControls } = retryControls();

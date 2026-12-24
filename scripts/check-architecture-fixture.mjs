@@ -53,7 +53,7 @@ const backendFixtures = [
 const fixtures = [
   ...webProductionFixtures,
   ...backendFixtures,
-  ...["arena", "board", "ui", "shell", "analysis"].flatMap((layer) =>
+  ...["board", "ui", "analysis"].flatMap((layer) =>
     ["index", "compat"].map((entry) => ({
       path: `apps/web/src/${layer}/forbidden-client-transport.ts`,
       rule: "web-no-client-transport",
@@ -61,71 +61,13 @@ const fixtures = [
     })),
   ),
   {
-    path: "apps/web/src/analysis/forbidden-controller-import.ts",
-    rule: "analysis-no-controllers-or-api",
-  },
-  {
     path: "apps/web/src/analysis/forbidden-engine-import.ts",
     rule: "stockfish-only-as-worker-asset",
   },
-  {
-    path: "apps/web/src/routing/forbidden-app-import.ts",
-    rule: "web-routing-no-composition",
-  },
-  {
-    path: "apps/web/src/shell/forbidden-auth-import.ts",
-    rule: "web-shell-no-features",
-  },
-  {
-    path: "apps/web/src/match/forbidden-app-import.ts",
-    rule: "web-features-no-app-wiring",
-  },
-  {
-    path: "apps/web/src/gameplay/forbidden-routing-import.ts",
-    rule: "gameplay-no-features",
-  },
-  { path: "apps/web/src/auth/forbidden-history-import.ts", rule: "web-auth-feature-imports" },
-  {
-    path: "apps/web/src/match/forbidden-credential-screen-import.ts",
-    rule: "web-match-feature-imports",
-  },
-  { path: "apps/web/src/match/forbidden-room-route-import.ts", rule: "web-match-feature-imports" },
-  { path: "apps/web/src/match/forbidden-room-data-import.ts", rule: "web-match-feature-imports" },
-  { path: "apps/web/src/match/forbidden-public-game-import.ts", rule: "web-match-feature-imports" },
-  { path: "apps/web/src/rooms/forbidden-public-game-import.ts", rule: "web-rooms-feature-imports" },
-  {
-    path: "apps/web/src/public-game/forbidden-match-controller-import.ts",
-    rule: "web-public-game-feature-imports",
-  },
-  {
-    path: "apps/web/src/public-game/forbidden-room-controller-import.ts",
-    rule: "web-public-game-feature-imports",
-  },
-  {
-    path: "apps/web/src/routing/forbidden-public-game-import.ts",
-    rule: "web-routing-no-composition",
-  },
-  { path: "apps/web/src/profile/forbidden-match-import.ts", rule: "web-profile-feature-imports" },
-  {
-    path: "apps/web/src/gameplay/forbidden-feature-import.ts",
-    rule: "gameplay-no-features",
-  },
   { path: "apps/web/forbidden-database-import.ts", rule: "web-no-server-infrastructure" },
   { path: "apps/web/forbidden-engine-import.ts", rule: "chess-engine-is-encapsulated" },
-  {
-    path: "apps/web/src/arena/forbidden-sandbox-import.ts",
-    rule: "arena-presentation-no-sandbox",
-  },
-  {
-    path: "apps/web/src/arena/forbidden-setup-import.ts",
-    rule: "arena-presentation-no-sandbox",
-  },
-  {
-    path: "apps/web/src/setup/forbidden-sandbox-import.ts",
-    rule: "ai-setup-no-sandbox",
-  },
   { path: "apps/api/forbidden-chess-internal-import.ts", rule: "chess-public-entrypoint-only" },
-  { path: "apps/web/src/match/forbidden-compat-import.ts", rule: "client-compat-only-sandbox" },
+  { path: "apps/web/src/ai/forbidden-compat-import.ts", rule: "client-compat-only-sandbox" },
   {
     path: "packages/client/src/forbidden-compat-import.test.ts",
     rule: "client-compat-only-sandbox",

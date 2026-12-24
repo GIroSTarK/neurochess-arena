@@ -10,9 +10,7 @@ vendored materials.
   [Supplemental notices](apps/web/vendor/stockfish/SOURCE-NOTICES.txt) cover the
   third-party files inside the unchanged upstream source archive, including
   its example applications, Wikipedia chess-piece images, Lato fonts and build tools.
-- **Inter and Orbitron:** SIL Open Font License 1.1. Their copyright notices
-  and full license texts are included in the generated web notices.
-- **chess.js:** BSD-2-Clause. **React, React DOM, React Router, i18next,
+- **chess.js:** BSD-2-Clause. **React, React DOM, i18next,
   react-i18next, Zod and their bundled JavaScript dependencies:** MIT.
   Production web builds emit their installed copyright and license texts in
   `THIRD-PARTY-NOTICES.md`, linked from `licensing.html`.
@@ -22,24 +20,18 @@ vendored materials.
   a development dependency. Any future downloadable container release needs
   an inventory of the final image, including its OS and runtime components.
 
-The application's chess-piece silhouettes are original source assets in
-`apps/web/src/board/piece-icon.tsx`. They are separate from the Wikipedia images
-inside the Stockfish example archive.
-
 ## Upstream JavaScript sources
 
 The application build archive supplies the project's own build sources. Some npm
 packages contain generated distribution files, so the lockfile alone is not an
 offer of their upstream preferred sources. The following full repository archives
 include the sources and build scripts for the currently bundled JavaScript
-dependencies. Revisions come from the exact npm releases' `gitHead` metadata,
-except React Router, whose `react-router@8.5.4` tag resolves to the listed commit.
+dependencies. Revisions come from the exact npm releases' `gitHead` metadata.
 
 | Bundled package versions       | Upstream source archive                                                                                                  |
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
 | react@19.3.1, react-dom@19.3.1 | [React source](https://github.com/react/react/archive/61aa00df822d0eb76d0362eb8b6fdd3527693efe.tar.gz)                   |
 | scheduler@0.28.0               | [React source](https://github.com/react/react/archive/1d34f91dfde6bba84d08b683aaba164c7194dacb.tar.gz)                   |
-| react-router@8.5.4             | [React Router source](https://github.com/remix-run/react-router/archive/e8a66afc069d146298976d81c6335a207a94235a.tar.gz) |
 | i18next@27.2.12                | [i18next source](https://github.com/i18next/i18next/archive/96e7ba53cee455b3a0f77ba6bdbaf34b7fe9a0c8.tar.gz)             |
 | react-i18next@18.0.3           | [react-i18next source](https://github.com/i18next/react-i18next/archive/def28df2de356b218131e7618d7b30b0fbae389f.tar.gz) |
 | zod@4.6.7                      | [Zod source](https://github.com/colinhacks/zod/archive/b500a2ee95134f81d74da7911d7378dd2853d042.tar.gz)                  |

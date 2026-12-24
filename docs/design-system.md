@@ -6,7 +6,7 @@
 
 This guide defines color, typography, spacing, shape, motion, layout and component states. The [interaction contract](interaction.md) owns behavior and accessibility. The [product specification](product.md) owns game rules and permissions.
 
-The values below define Quiet until the foundation step. At that step, move the token values into [`apps/web/src/styles.css`](../apps/web/src/styles.css) and keep only roles and usage here. The current stylesheet belongs to the previous design at `67b790a`.
+The values below define Quiet until the foundation step. At that step, move the token values into `apps/web/src/styles.css` and keep only roles and usage here.
 
 ## Quiet
 

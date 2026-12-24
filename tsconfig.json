@@ -9,7 +9,7 @@
     { "path": "apps/web" },
     { "path": "test-fixtures/client-node" },
     // Package configs exclude tests; this reference lets editors resolve test files to their
-    // project instead of an inferred one that lacks the Vitest and jest-dom types.
+    // project instead of an inferred one that lacks the Vitest types.
     { "path": "tsconfig.tests.json" }
   ]
 }

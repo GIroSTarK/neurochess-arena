@@ -1,47 +1,3 @@
-// Only declared feature entrypoints may cross these boundaries. App owns
-// route-tree composition; public-game selects the AI or room route entrypoint.
-const webFeatureImports = {
-  auth: [],
-  profile: [
-    "auth/account-field",
-    "auth/account-frame",
-    "auth/action-data",
-    "auth/avatar",
-    "auth/context",
-    "auth/session-actions",
-    "auth/use-route-auth-entry",
-  ],
-  credentials: [
-    "auth/account-field",
-    "auth/account-frame",
-    "auth/password-field",
-    "auth/context",
-    "auth/use-route-auth-entry",
-  ],
-  history: ["auth/account-frame", "auth/context"],
-  rooms: ["auth/account-access", "auth/account-field", "auth/context"],
-  "public-game": [
-    "auth/auth-route",
-    "auth/context",
-    "auth/use-route-auth-entry",
-    "credentials/catalog",
-    "match/match-route",
-    "match/route-data",
-    "rooms/room-route",
-    "rooms/route-data",
-  ],
-  match: [
-    "auth/account-access",
-    "auth/context",
-    "credentials/catalog",
-    "credentials/use-credentials",
-    "setup/arena-setup-screen",
-    "setup/controller",
-  ],
-  setup: ["auth/account-access"],
-  sandbox: [],
-};
-const webFeatures = Object.keys(webFeatureImports).join("|");
 const webTestModules = "(^|/)apps/web/src/(test/|.*\\.test\\.[^/]+$)";
 const webProductionModules = { path: "(^|/)apps/web/src/", pathNot: webTestModules };
 const firstPartyTestModules =
@@ -75,21 +31,13 @@ export default {
     },
     {
       name: "web-no-client-transport",
-      comment: "Presentation, shell and browser analysis can use pure client helpers only.",
+      comment: "Presentation and browser analysis can use pure client helpers only.",
       severity: "error",
       from: {
-        path: "(^|/)apps/web/src/(arena|board|ui|shell|analysis)/",
+        path: "(^|/)apps/web/src/(board|ui|analysis)/",
         pathNot: "\\.test\\.tsx?$",
       },
       to: { path: "(^|/)packages/client/src/(?!presentation\\.ts$)" },
-    },
-    {
-      name: "analysis-no-controllers-or-api",
-      comment:
-        "Browser analysis receives authorized history; it cannot call commands, providers or feature controllers.",
-      severity: "error",
-      from: { path: "(^|/)apps/web/src/analysis/", pathNot: "\\.test\\.tsx?$" },
-      to: { path: "(^|/)apps/web/src/(?!analysis/)" },
     },
     {
       name: "stockfish-only-as-worker-asset",
@@ -99,42 +47,6 @@ export default {
       from: { path: "(^|/)(apps/.*/src|packages)/" },
       to: { path: "(^|/)node_modules/stockfish/" },
     },
-    {
-      name: "web-routing-no-composition",
-      comment:
-        "Routing services cannot depend on application wiring, public-game selection or shell presentation.",
-      severity: "error",
-      from: { path: "(^|/)apps/web/src/routing/", pathNot: "\\.test\\.tsx?$" },
-      to: { path: "(^|/)apps/web/src/(app|shell|public-game)/" },
-    },
-    {
-      name: "web-shell-no-features",
-      comment: "The shell uses route context and shared UI, never startup wiring or features.",
-      severity: "error",
-      from: { path: "(^|/)apps/web/src/shell/", pathNot: "\\.test\\.tsx?$" },
-      to: { path: `(^|/)apps/web/src/(app|api|${webFeatures})/` },
-    },
-    {
-      name: "web-features-no-app-wiring",
-      comment: "Feature routes may use the shared public-page guard, but not application wiring.",
-      severity: "error",
-      from: { path: `(^|/)apps/web/src/(${webFeatures})/`, pathNot: "\\.test\\.tsx?$" },
-      to: {
-        path: "(^|/)apps/web/src/app/",
-        pathNot: "(^|/)apps/web/src/app/public-page\\.tsx$",
-      },
-    },
-    ...Object.entries(webFeatureImports).map(([feature, allowed]) => ({
-      name: `web-${feature}-feature-imports`,
-      comment:
-        "Feature imports must follow the declared entrypoints; route composition belongs in app.",
-      severity: /** @type {const} */ ("error"),
-      from: { path: `(^|/)apps/web/src/${feature}/`, pathNot: "\\.test\\.tsx?$" },
-      to: {
-        path: `(^|/)apps/web/src/(${webFeatures})/`,
-        pathNot: `(^|/)apps/web/src/(${feature}/${allowed.length ? `|(${allowed.join("|")})\\.tsx?$` : ""})`,
-      },
-    })),
     {
       name: "api-production-no-test-helpers",
       comment: "API production cannot depend on test infrastructure, including scripted providers.",
@@ -166,40 +78,6 @@ export default {
       severity: "error",
       from: { path: "(^|/)apps/web/" },
       to: { path: "(^|/)(apps/api|packages/database)/" },
-    },
-    {
-      name: "arena-presentation-no-sandbox",
-      comment:
-        "Reusable arena, board, and UI components receive data and callbacks from mode adapters.",
-      severity: "error",
-      from: {
-        path: "(^|/)apps/web/src/(arena|board|ui)/",
-        pathNot: "\\.test\\.tsx?$",
-      },
-      to: { path: `(^|/)apps/web/src/(api|${webFeatures})/` },
-    },
-    {
-      name: "gameplay-no-features",
-      comment: "Shared gameplay depends on neutral contracts and APIs, never feature owners.",
-      severity: "error",
-      from: { path: "(^|/)apps/web/src/gameplay/", pathNot: "\\.test\\.tsx?$" },
-      to: {
-        path: `(^|/)apps/web/src/((app|routing|shell|${webFeatures})/|api/sandbox-client\\.ts$)`,
-      },
-    },
-    {
-      name: "ai-match-no-sandbox",
-      comment: "The public AI controller cannot depend on Sandbox implementation.",
-      severity: "error",
-      from: { path: "(^|/)apps/web/src/match/", pathNot: "\\.test\\.tsx?$" },
-      to: { path: "(^|/)apps/web/src/(sandbox/|api/sandbox-client\\.ts$)" },
-    },
-    {
-      name: "ai-setup-no-sandbox",
-      comment: "AI setup uses its own API and credential boundary, never Sandbox controllers.",
-      severity: "error",
-      from: { path: "(^|/)apps/web/src/setup/", pathNot: "\\.test\\.tsx?$" },
-      to: { path: "(^|/)apps/web/src/sandbox/" },
     },
     {
       name: "api-no-web",
@@ -242,7 +120,7 @@ export default {
       name: "client-compat-only-sandbox",
       comment: "Public modes and transport tests use the typed client directly.",
       severity: "error",
-      from: { pathNot: "(^|/)apps/web/src/api/sandbox-client\\.ts$" },
+      from: { pathNot: "(^|/)apps/web/src/sandbox/" },
       to: { path: "(^|/)packages/client/src/compat\\.ts$" },
     },
     {
