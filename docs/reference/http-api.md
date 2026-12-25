@@ -21,7 +21,7 @@ For production HTTP calls, look up the route under `paths`. Replace `:gameId` wi
 
 The [OpenAPI 3.1 generator](../../apps/api/openapi/document.ts) uses registered schemas and the [auth allowlist](../../apps/api/src/auth/operations.ts) with all optional auth methods enabled. The [operation table](../../apps/api/openapi/operations.ts) maps routes to stable operation IDs.
 
-[Sandbox](#sandbox-api), [WebSocket](#private-room-websocket-protocol), [probes](../operations.md#probes-and-acceptance) and [monitoring](../operations.md#operational-monitoring) have separate contracts. The API serves no spec or Swagger UI. Keep the generated JSON out of Git and follow [OpenAPI verification](testing.md#openapi-verification) when changing routes.
+[Sandbox](#sandbox-api), [WebSocket](#private-room-websocket-protocol), [probes](../operations.md#probes-and-acceptance) and [monitoring](production.md#operational-monitoring) have separate contracts. The API serves no spec or Swagger UI. Keep the generated JSON out of Git and follow [OpenAPI verification](testing.md#openapi-verification) when changing routes.
 
 ## Common HTTP conventions
 
@@ -39,7 +39,7 @@ Cookies establish identity. Headers check that the session still matches the use
 - The web client sends both headers on protected game, room, provider and analysis operations. It also sends the observed UUID for profile, sign-out and saved keys.
 - **Required for every client.** Send the observed UUID on account deletion, saved-key writes and history deletion or clearing. Elsewhere the assertion is optional. A missing required or malformed value returns 400. Mismatches return 401 without acting on a replacement session.
 - A valid account takes precedence. An invalid account cookie blocks fallback without explicit guest intent, and always blocks [protected room requests](#private-room-http-api) and upgrades. [Sandbox](#sandbox-api) uses its original guest cookie and ignores both headers.
-- Responses use `Cache-Control: no-store` and `Referrer-Policy: no-referrer`. Keep secrets and private state in [page memory](../architecture/browser.md#private-data). Apply [rate limits](../operations.md#request-and-socket-limits) and [failure handling](#failure-handling) across routes.
+- Responses use `Cache-Control: no-store` and `Referrer-Policy: no-referrer`. Keep secrets and private state in [page memory](../architecture/browser.md#private-data). Apply [rate limits](production.md#request-and-socket-limits) and [failure handling](#failure-handling) across routes.
 
 ### Request body limits
 
@@ -241,7 +241,7 @@ Validate [protocol 1 frames](../../packages/contracts/src/room-realtime.ts) and 
 }
 ```
 
-[Delivery](../architecture/rooms.md#room-transport-and-browser-entry) can combine notifications and suppress duplicate views. There is no replayable event log. Follow [connection timers and backoff](../architecture/rooms.md#browser-room-reconnection) and [server limits](../operations.md#request-and-socket-limits). Never replay commands on reconnect.
+[Delivery](../architecture/rooms.md#room-transport-and-browser-entry) can combine notifications and suppress duplicate views. There is no replayable event log. Follow [connection timers and backoff](../architecture/rooms.md#browser-room-reconnection) and [server limits](production.md#request-and-socket-limits). Never replay commands on reconnect.
 
 | Close or termination | Meaning                                                                                                                                                                                               |
 | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -374,7 +374,7 @@ Malformed URL encoding (400) and oversized path parameters (414) return [system 
 
 Disable automatic request logs and Better Auth's console logging and telemetry. Use fixed events, process-local IDs and allowlisted diagnostic names or codes. Redact private paths, unknown auth paths, URL credentials, queries and private fields. Keep raw exceptions, passwords, tokens, cookies, email links and provider data out of logs and reports. Test redaction and errors at new boundaries.
 
-Idle pool errors emit a fixed diagnostic without terminating the API. Pool acquisition, connection and readiness queries have five-second deadlines. `GET /ready` checks the database on every request and returns 503 on failure. See [operational monitoring](../operations.md#operational-monitoring) and [deployment checks](../operations.md#probes-and-acceptance).
+Idle pool errors emit a fixed diagnostic without terminating the API. Pool acquisition, connection and readiness queries have five-second deadlines. `GET /ready` checks the database on every request and returns 503 on failure. See [operational monitoring](production.md#operational-monitoring) and [deployment checks](../operations.md#probes-and-acceptance).
 
 ## Compatibility and rollout
 

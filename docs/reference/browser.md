@@ -65,7 +65,7 @@ Serve the same SPA HTML for [document paths](#browser-routes) and unknown routes
 
 Build `/privacy.html` and `/terms.html` as separate Vite HTML entries from `apps/web/src/i18n/legal-en.ts` with the shared theme. Serve them outside the router without JavaScript, an account or the API. Link both from the homepage without JavaScript.
 
-Include [Licenses and source](../licensing.md#website-source-offer) in every application footer. Open footer links in a separate tab to preserve play. Keep legal copy aligned with deployed data practices, operator contacts and providers.
+Follow the [public release files](../licensing.md#public-release-files) checklist for footer links, downloads and legal copy. Open footer links in a separate tab to preserve play.
 
 ### Browser analysis service
 

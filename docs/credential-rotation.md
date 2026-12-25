@@ -1,36 +1,23 @@
 # Saved-credential encryption-key rotation
 
-This is an operator-run maintenance procedure for the single configured AES-GCM key in [ADR-0014](decisions/0014-encrypted-provider-credentials.md). It changes encrypted envelopes, not users' provider keys. Keep every API writer stopped until the database and deployment configuration agree. Never reuse a key ID for different material, rotate through the online API, or start old and new API instances together.
+Rotate the single AES-GCM key from [ADR-0014](decisions/0014-encrypted-provider-credentials.md) offline. This re-encrypts saved records without changing upstream provider keys. Keep **all API writers stopped until configuration and database agree**. On any uncertain result go to [interruption and rollback](#interruption-and-rollback).
 
 ## Preconditions and recovery material
 
-Use a reviewed release containing `apps/api/dist/credentials/rotate-cli.js`, the [production deployment configuration](operations.md#artifacts-and-rollout), and Node 24 on the operator host. Commands below run from that release checkout on the Linux deployment host as its authorized operator. Use the actual Compose project name if it differs from `neurochess`. After [recovery promotion](recovery.md#promote-the-recovered-volume), include `-f deploy/recovery/promote.override.yml` on **every** Compose command below; retain the selected volume and recovered database URL.
-
-Before scheduling the outage:
-
-- Verify independent recovery of the current key **and its exact ID**, the current API environment file, and the database backup decryption identity. Retain the old pair until every backup requiring it has actually expired and incident holds are resolved. The [backup policy](recovery.md#prepare-independent-secret-recovery) owns retention and access controls.
-- Rehearse this procedure and reversal against an isolated restored database with the matching release. Establish a maintenance window from the representative row count, database size and measured runtime. The tool batches 250 rows in memory but commits the entire table once; allow transaction/WAL/disk capacity for that operation.
-- Record the release/image IDs, current `API_ENV_FILE` path, old/new key IDs, backup identity and aggregate checks in private maintenance evidence. Do not record keys, envelopes, account IDs, connection strings or provider responses. Disable shell tracing and terminal recording when handling secrets.
+- Use the reviewed Linux deployment checkout, Node 24 and an API image with the [compiled CLI](../apps/api/src/credentials/rotate-cli.ts). Prepare the [production shell](operations.md#production-compose) for the recorded project and volume, including after recovery.
+- Verify [independent retrieval](recovery.md#prepare-independent-secret-recovery) of the current key and ID, API environment and age identity. Retain each pair until dependent backups actually expire and incident holds end.
+- Rehearse rotation and reversal in isolation with representative data. Allow time, WAL and disk for **one transaction** across the table, scanned in batches of 250. Check [backup capacity](recovery.md#backup-capacity) for all copies.
+- Keep release and image IDs, original `API_ENV_FILE` path, old/new key IDs, backup identities and aggregate checks in a private maintenance record. Exclude keys, envelopes, account IDs, connection strings and provider data. Disable tracing and recording.
 
 ## Stop writers and prepare the new pair
 
-Stop the monitor and backup timer so they cannot introduce database clients during maintenance. If the backup service is already running, let it finish and confirm it is inactive. Stop all API owners, migrations, other SQL clients and ad hoc jobs; keep PostgreSQL running. The example assumes the installed service names from the operations/recovery runbooks.
+Complete [planned maintenance](operations.md#planned-maintenance) through the verified pre-change backup. Record its old key version. Keep PostgreSQL running without other clients. Missing keys, failed readback or unavailable independent recovery block rotation.
 
-```sh
-systemctl stop neurochess-monitor.service neurochess-backup.timer
-systemctl is-active neurochess-backup.service
-docker compose --env-file /etc/neurochess/deploy.env -f deploy/compose.yml stop web api
-docker inspect neurochess-api --format '{{.State.Running}} {{.State.ExitCode}}'
-node scripts/recovery/run.ts backup /etc/neurochess/backup.json
-```
-
-The backup service must report `inactive`; that check normally exits nonzero. The API must report `false 0`; investigate a failed drain before continuing. Confirm there are no other deployments connected to this database. Require the manual encrypted backup/readback to succeed and [record its identity](recovery.md#identify-a-verified-backup) with the old key version before rotation. A missing key, failed backup or unavailable independent recovery copy blocks the procedure.
-
-Create a private transient directory. The script reads the current API file selected by the deployment configuration, generates a new random 32-byte key, and creates a mode-0600 manifest without printing values. Replace the **non-secret** new ID below with a never-before-used ID. Existing files cause an error rather than being overwritten.
+Choose a never-used ID of 1–64 ASCII letters, digits, underscores or hyphens. Replace the example ID. Generate a 32-byte key and write the protected manifest once. Use a fresh directory. If a previous manifest exists, resolve that operation first.
 
 ```sh
 umask 077
-install -d -m 0700 /run/neurochess-rotation
+mkdir -m 0700 /run/neurochess-rotation
 node --input-type=module <<'JS'
 import { randomBytes } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -54,36 +41,35 @@ writeFileSync('/run/neurochess-rotation/keys.json', JSON.stringify(manifest), {
 JS
 ```
 
-Import the new pair into the deployment secret store and the separate encrypted recovery store through their protected interfaces. Retrieve and compare it in a separate operator session before proceeding; a file only in `/run` is not recoverable after a host restart. Keep the old pair recoverable too. Never paste either key into command arguments, shell history, chat or logs.
+Import the new pair into deployment storage and the independent encrypted recovery store. Retrieve and compare in another protected session without printing it. Files under `/run` can disappear on restart. Never put key values in arguments, history, chat or logs.
 
 ## Authenticate, rotate and verify
 
-The one-shot container uses the manifest owner's numeric UID/GID to read its mode-0600 mount with all capabilities dropped. It inherits the existing verified-TLS database connection and public certificate from the deployment's `migrate` service. It starts no API server and calls no providers. Do not use `docker compose config` without `--quiet`, or inspect the full container environment.
+The one-shot command inherits verified database TLS and the readable public certificate from `migrate`. It starts no server and calls no provider. Use the manifest owner's numeric UID/GID. The CLI requires a regular file of at most 8 KiB with no group or other permissions.
 
 ```sh
-docker compose --env-file /etc/neurochess/deploy.env -f deploy/compose.yml run --rm --no-deps \
-  --user "$(stat -c '%u:%g' /run/neurochess-rotation/keys.json)" \
-  -v /run/neurochess-rotation/keys.json:/rotation-keys.json:ro \
-  migrate node apps/api/dist/credentials/rotate-cli.js verify-old /rotation-keys.json
-
-docker compose --env-file /etc/neurochess/deploy.env -f deploy/compose.yml run --rm --no-deps \
-  --user "$(stat -c '%u:%g' /run/neurochess-rotation/keys.json)" \
-  -v /run/neurochess-rotation/keys.json:/rotation-keys.json:ro \
-  migrate node apps/api/dist/credentials/rotate-cli.js rotate /rotation-keys.json
-
-docker compose --env-file /etc/neurochess/deploy.env -f deploy/compose.yml run --rm --no-deps \
-  --user "$(stat -c '%u:%g' /run/neurochess-rotation/keys.json)" \
-  -v /run/neurochess-rotation/keys.json:/rotation-keys.json:ro \
-  migrate node apps/api/dist/credentials/rotate-cli.js verify-new /rotation-keys.json
+rotation_command() {
+  check_production_mount || return 1
+  owner=$(stat -c '%u:%g' /run/neurochess-rotation/keys.json) || return 1
+  production_compose run --rm --no-deps --user "$owner" \
+    -v /run/neurochess-rotation/keys.json:/rotation-keys.json:ro \
+    migrate node apps/api/dist/credentials/rotate-cli.js "$1" /rotation-keys.json
+}
 ```
 
-Run each command only after the preceding command succeeds. Each success emits only `credential_maintenance`, `status: success` and an aggregate `rows` count; require the same count from all three commands. Failure exits nonzero with a fixed status, never the underlying exception. Keep services stopped after any failure and use the interruption procedure below.
+Run one row at a time. Require exit zero, `credential_maintenance` with `success` and the **same `rows` count** throughout. Stop on any failure.
 
-Each operation refuses other existing database client connections, then takes an exclusive credential-table lock. The lock also excludes later writers during its transaction; it cannot prevent an incorrectly restarted API writing after commit. Rotation authenticates each old envelope with its owner, provider and credential ID, writes a fresh nonce/tag/ciphertext under the new ID, verifies returned plaintext matches, and authenticates the entire resulting table before commit. Owner IDs, credential IDs, providers, labels, suffixes and timestamps remain unchanged. Unknown IDs, mixed keys, malformed/tampered rows and SQL errors abort the entire transaction. Lock waits time out after five seconds; individual SQL statements and idle transaction intervals after thirty seconds. Do not weaken these bounds to conceal an unexpected client or stalled database.
+| Order | Command                       | Gate                                                                                         |
+| ----- | ----------------------------- | -------------------------------------------------------------------------------------------- |
+| 1     | `rotation_command verify-old` | Authenticate the whole table with the current key. Record the count.                         |
+| 2     | `rotation_command rotate`     | Re-encrypt, compare plaintext on readback and authenticate all resulting rows before commit. |
+| 3     | `rotation_command verify-new` | Authenticate the committed table with the new key before switching configuration.            |
+
+Each [transaction](../apps/api/src/credentials/rotation.ts) rejects other clients and takes an exclusive table lock. It binds ciphertext to owner, provider and credential ID. Writes replace the key ID, nonce, tag and ciphertext while preserving identity, labels, suffixes and timestamps. Unknown IDs, mixed keys, tampering or SQL errors abort the transaction. Investigate lock waits over 5 s and statements or idle transaction intervals over 30 s. The lock ends at commit. Keep writers offline.
 
 ## Switch configuration and reopen
 
-After successful verification, create a new protected API environment file. This script preserves all other settings and requires exactly one occurrence of each encryption setting; it does not change the running deployment selection. Choose an unused output filename if `api-rotated.env` already exists.
+After `verify-new` succeeds, write a separate file preserving other settings. Require exactly one literal assignment per encryption setting. Choose an unused output path and retain the old file. For reversal skip generation and select the verified original file.
 
 ```sh
 node --input-type=module <<'JS'
@@ -104,42 +90,38 @@ writeFileSync('/etc/neurochess/api-rotated.env', environment, { mode: 0o600, fla
 JS
 ```
 
-Set `API_ENV_FILE=/etc/neurochess/api-rotated.env` in the protected `/etc/neurochess/deploy.env` using the operator's editor. Preserve the original file/path for rollback. Confirm the selected key pair matches the independently stored new version without displaying values. Then recreate the API so it receives the new environment; a container `restart` retains its old environment.
-
-```sh
-docker compose --env-file /etc/neurochess/deploy.env -f deploy/compose.yml config --quiet
-docker compose --env-file /etc/neurochess/deploy.env -f deploy/compose.yml up -d --wait --force-recreate api
-node scripts/recovery/run.ts backup /etc/neurochess/backup.json
-```
-
-Require readiness and a successful encrypted backup/readback. [Identify that backup](recovery.md#identify-a-verified-backup) and record its new key version before reopening the web service and reactivating the timer.
-
-```sh
-docker compose --env-file /etc/neurochess/deploy.env -f deploy/compose.yml up -d web
-systemctl start neurochess-monitor.service neurochess-backup.timer
-```
-
-Through the normal authenticated UI, check metadata and an operator-owned saved credential with a provider-model discovery request. This checks authorization and decrypt/dispatch without executing a chess turn. Do not use another user's credential, print a key or create billable inference merely to test rotation. A provider outage is distinct from a decryption failure. Keep it explicit in the maintenance evidence. AI games resume only through their existing user-directed recovery, and room clients resynchronize normally.
-
-After verification and independent recovery checks, remove the exact temporary manifest with `rm -- /run/neurochess-rotation/keys.json` and remove the empty directory with `rmdir /run/neurochess-rotation`. Apply the existing secret retention policy to the old environment file; retain recoverable old key versions separately. File deletion does not guarantee erasure from storage snapshots.
+1. In `/etc/neurochess/deploy.env` select `API_ENV_FILE=/etc/neurochess/api-rotated.env` or the verified path for this switch. Privately compare both settings to the independently stored pair. Run `production_compose config --quiet`.
+2. [Recreate the API](operations.md#service-startup) and require readiness. Before Caddy or the timer starts, [take and identify a fresh backup](recovery.md#manual-backup) under the selected key version.
+3. Follow [reopening checks](operations.md#reopen-after-maintenance). While access remains restricted, check metadata and model discovery through the authenticated UI with an operator-owned saved credential. Distinguish provider outages from decryption failures. Never use another person's key or trigger inference. Leave continuation to the user.
+4. After verification and independent recovery checks, remove only `/run/neurochess-rotation/keys.json` and its empty directory. Apply secret retention to the old environment and keys. File removal cannot erase storage snapshots.
 
 ## Interruption and rollback
 
-Keep every writer stopped. An interrupted transaction rolls back when PostgreSQL closes its connection, but a lost acknowledgement during `COMMIT` leaves the operator uncertain whether it committed. Confirm the one-shot container has exited and its database connection is gone before running either verifier. If the host restarted, restore the exact old/new manifest from independent secret storage; do not generate replacement material for either ID.
+Keep writers stopped. If the API restarted, stop it and disconnect other clients again. After public reopening repeat [planned maintenance](operations.md#planned-maintenance) with the currently selected pair. Preserve subsequent saves and revocations.
 
-Run the same `verify-old` and `verify-new` commands above independently, even if the first fails. Interpret only successful whole-table authentication:
+An interrupted transaction rolls back on disconnect, but a lost commit acknowledgement leaves the result uncertain. Confirm the one-shot container and its connection are gone. After host restart recover the **same** manifest pairs from independent storage. Reload the [production](operations.md#production-compose) and [rotation](#authenticate-rotate-and-verify) functions.
 
-| Result                                                               | Action while writers remain stopped                                                                                                                                                                        |
-| -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Old succeeds with a positive count; new fails                        | Rotation did not commit. Keep the old API configuration and reopen, or resolve the cause and retry rotation.                                                                                               |
-| New succeeds with a positive count; old fails                        | Rotation committed. Complete the new configuration switch, or reverse it as below. Repeating `rotate` deliberately fails.                                                                                  |
-| Both succeed with zero rows                                          | The table is empty. Select one retained pair explicitly and make deployment configuration and the maintenance record agree.                                                                                |
-| Neither succeeds, counts disagree, or both succeed with nonzero rows | Keep service closed. Check target database/release, manifest recovery, connection conflicts and integrity in an isolated copy. Do not edit/delete failing rows or assume a partial rotation is acceptable. |
+Run both verifiers independently even when the first fails. The conditional calls preserve the shell for the second check. Inspect both statuses and successful counts before taking action.
 
-To reverse a committed rotation, first run `verify-new` with all writers stopped and record its current row count as the rollback baseline. Use the same one-shot command with `rollback` in place of `rotate`, then run `verify-old`; require both commands to succeed with that baseline count. This re-encrypts every row from the new key to the original key in one transaction with the same authentication/readback checks; ciphertext/nonces will differ from the original backup. Restore `API_ENV_FILE` to the retained original path, recreate the API, back up and reopen using the steps above. A failed reversal leaves the new-key rows intact unless its commit acknowledgement was lost; rerun the verifiers to determine the actual state.
+```sh
+if rotation_command verify-old; then old_status=0; else old_status=$?; fi
+if rotation_command verify-new; then new_status=0; else new_status=$?; fi
+printf 'verify-old=%s verify-new=%s\n' "$old_status" "$new_status"
+```
 
-If service was already reopened, stop it and its other clients again before obtaining that baseline. New saves and revocations can legitimately change the count; compare with the original rotation count only when writers were never reopened. Newly saved credentials under the new key are included; do not restore an old database snapshot over later saves or revocations to undo rotation. If a full restore becomes necessary, use [isolated recovery and privacy reconciliation](recovery.md#reconcile-and-validate-before-reopening) with that backup's matching key. Rotation cannot recover lost key material or revoke an exposed provider key upstream.
+| Verified state                                                         | Action                                                                                                              |
+| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Only old succeeds with positive count                                  | Use the original file and [reopen](#switch-configuration-and-reopen) or fix the cause and retry rotation.           |
+| Only new succeeds with positive count                                  | Complete the new switch or reverse below. Repeating `rotate` fails.                                                 |
+| Both succeed with zero rows                                            | Explicitly select a retained pair and record the choice.                                                            |
+| Neither succeeds, counts conflict or both succeed with positive counts | Stay closed. Check database, release, clients, manifest and isolated integrity. Never edit or discard suspect rows. |
+
+**To reverse**, run `rotation_command verify-new` with writers stopped. Use its current count, which can change after reopening. Run `rotation_command rollback` then `rotation_command verify-old` one at a time. Require success and that count from each. New nonces and ciphertext are expected. On uncertainty repeat both verifiers. [Switch back](#switch-configuration-and-reopen) to the original file, recreate, back up and reopen.
+
+Never restore an old snapshot over later changes to undo rotation. For database loss use [isolated recovery and reconciliation](recovery.md#restore-into-isolation) with matching keys. Rotation cannot recover missing material or revoke an exposed provider key upstream.
 
 ## Verification boundary
 
-`npm run test:integration -- apps/api/test/credential-rotation.integration.test.ts` exercises synthetic PostgreSQL data: multi-batch rotation, owner-scoped IDs, metadata preservation, reverse rotation, repeat refusal, corrupt-row rollback, competing clients and database cancellation after an earlier row update. `npm run test:unit -- apps/api/src/credentials/rotate-cli.test.ts` checks fixed output for malformed input and uncaught errors. These checks do not establish live secret-store access, a production-sized maintenance window, host-loss recovery or a completed production rotation. Rehearse those deployment boundaries before release and retain dated evidence outside this runbook.
+- `npm run test:integration -- apps/api/test/credential-rotation.integration.test.ts` covers multi-batch rotation, owner scope, metadata, reversal, repeat refusal, corruption, competing clients and cancellation.
+- `npm run test:unit -- apps/api/src/credentials/rotate-cli.test.ts` checks fixed error output.
+- Rehearse live secret retrieval, host loss and representative maintenance duration separately. Retain dated [release evidence](operations.md#release-checklist).

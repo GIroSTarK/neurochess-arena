@@ -46,7 +46,7 @@ A separate account resolver verifies the signed cookie against PostgreSQL on eve
 
 Use [configured origins and the server secret](../development.md#environment-contract). Account cookies are host-only, Secure, HttpOnly and SameSite=Lax for top-level OAuth callbacks. Disable cookie session caching. Sessions last seven days and renew after one day through session lookup. Fastify preserves every Set-Cookie header, requires the exact web Origin for auth POSTs and retains Better Auth's CSRF and origin checks.
 
-Apply database-backed limits per verified client IP and endpoint, in addition to the [process-wide limits and proxy rules](../operations.md#request-and-socket-limits).
+Apply database-backed limits per verified client IP and endpoint, in addition to the [process-wide limits and proxy rules](../reference/production.md#request-and-socket-limits).
 
 | Endpoint                                                              | Requests per window                        |
 | --------------------------------------------------------------------- | ------------------------------------------ |
