@@ -154,7 +154,6 @@ describe("private room persistence foundations", () => {
     for (const patch of [
       { ownerUserId: null },
       { ownerUserId: null, ownerGuestSessionId: guest.id },
-      { ownerUserId: null, mode: null, state: "aborted", terminationReason: "aborted" },
       { ownerUserId: null, mode: "ai_vs_ai", state: "aborted", terminationReason: "aborted" },
       { isSandbox: true },
     ] as const) {

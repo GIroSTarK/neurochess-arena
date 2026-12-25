@@ -70,6 +70,19 @@ describe("relational account game constraints", () => {
     await expect(database.db.delete(authUsers).where(eq(authUsers.id, userId))).rejects.toThrow();
   });
 
+  it("rejects a Sandbox game owned by both a guest and an account", async () => {
+    const { database, userId, guestId, position } = await fixture();
+    await expect(
+      database.db.insert(games).values({
+        ...position,
+        isSandbox: true,
+        mode: null,
+        ownerGuestSessionId: guestId,
+        ownerUserId: userId,
+      }),
+    ).rejects.toMatchObject({ cause: { code: "23514", constraint: "games_owner_check" } });
+  });
+
   it("enforces the account limit without relying on application locks and releases only terminal slots", async () => {
     const { database, userId, guestId, position } = await fixture();
     const results = await Promise.allSettled(
