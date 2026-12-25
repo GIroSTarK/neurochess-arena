@@ -121,7 +121,7 @@ Restrict [ingress](operations.md#host-and-network) first. Establish the last pos
 - **Trusted, reachable host.** Use the current [production configuration](operations.md#production-compose) and recorded old volume. [Pause scheduled jobs](operations.md#pause-scheduled-jobs), let active backups finish, then [stop writers](operations.md#stop-writers). Stop PostgreSQL after disconnecting clients. Inspect every owner. Investigate drain failures and failed inspections. Missing services must agree with inventory.
 - **Replacement.** If trusted and reachable, first perform that shutdown on the old host. For a lost or untrusted host use the OCI control plane directly. In either case confirm the VM is stopped, prevent restart, quarantine network access and remove instance-principal permissions before transfer. DNS changes cannot stop writers or cached clients. If fencing is uncertain, keep recovery private.
 
-For a trusted running installation, finish the old-host shutdown after the API drain with these checks.
+Once the API has stopped, finish shutdown on the trusted host.
 
 ```sh
 check_production_mount
@@ -213,14 +213,14 @@ isolated_run "$recovery_image" node packages/database/dist/migrate-cli.js
 
 Always reconcile, including when no deletions are known. Copy the [v2 manifest](../deploy/recovery/reconcile.example.json) to `$recovery_dir/reconcile.json` (0600). Keep it private through incident expiry. The [CLI](../apps/api/src/operations/reconcile-cli.ts) accepts at most 1 MiB. The [strict schema](../packages/database/src/recovery-repository.ts) limits each list to 10,000 entries. Never truncate a request.
 
-| Field                           | Required content                                                                                                              |
-| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `confirm`, `invalidateSessions` | `"reconcile-isolated-restore-v2"` and `true`. Invalidate all restored sessions and database-backed recovery and OAuth tokens. |
-| `accounts`                      | Deleted user UUIDs. Use canonical account and room cleanup.                                                                   |
-| `history`                       | Surviving owners' `userId` and `gameId` pairs. Resolve clear requests to individual terminal games.                           |
-| `credentials`                   | Surviving owners' `userId` and `credentialId` pairs for revoked credentials.                                                  |
-| `invalidatePasswords`           | Each affected surviving user UUID once. Supply `[]` only after verifying no affected users.                                   |
-| `guests`, `invitations`         | Optional guest UUIDs to expire and room UUIDs to disable.                                                                     |
+| Field                           | Required content                                                                                                             |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `confirm`, `invalidateSessions` | `"reconcile-isolated-restore-v2"` and `true`. Invalidate all account sessions and database-backed recovery and OAuth tokens. |
+| `accounts`                      | Deleted user UUIDs. Use canonical account and room cleanup.                                                                  |
+| `history`                       | Surviving owners' `userId` and `gameId` pairs. Resolve clear requests to individual terminal games.                          |
+| `credentials`                   | Surviving owners' `userId` and `credentialId` pairs for revoked credentials.                                                 |
+| `invalidatePasswords`           | Each affected surviving user UUID once. Supply `[]` only after verifying no affected users.                                  |
+| `guests`, `invitations`         | Optional. Expire only the listed guest sessions and disable invitations for the listed rooms. Use UUIDs.                     |
 
 Verify password changes against the authoritative UUID, mailbox and method. Never collect passwords, hashes or reset links, rebind by email or add a password to an OAuth-only account. The transaction requires exactly one matching password method, clears its hash and preserves binding and verification for a [fresh reset](product.md#emailpassword-lifecycle). Changing the auth secret alone cannot do this.
 
@@ -272,7 +272,7 @@ production_compose run --rm --no-deps migrate
 ### Restore routing, backups and monitoring
 
 1. On the **same host**, keep DNS and Caddy volumes. On a **replacement**, keep both names and move A/AAAA records or the public IP only after fencing and private validation. Remove stale routes. Keep 443 restricted. Allow [HTTP challenges](https://caddyserver.com/docs/automatic-https#http-challenge) on port 80 for new certificates. Never copy suspect keys or bypass TLS verification.
-2. Start Caddy with `production_compose up -d web`. From an allowed client verify [both origins](operations.md#probes-and-acceptance), certificates, release, source downloads, Stockfish and reconnect. Resolve both names explicitly to the replacement until DNS agrees. Use dedicated test identities for fresh sign-in, retained private history, old-session denial, SMTP and OAuth. Recheck removals privately.
+2. Start Caddy with `production_compose up -d web`. From an allowed client verify [both origins](operations.md#probes-and-acceptance), certificates, release, source downloads, Stockfish and reconnect. Resolve both names explicitly to the replacement until DNS agrees. Use dedicated test identities to verify fresh sign-in, retained private history, rejection of old account sessions, SMTP and OAuth. Recheck removals privately.
 3. On replacement, transfer the scoped bucket and metric permissions to the new VM only. Verify access on either path. Keep the private bucket, topic and alarm IDs. Restore only the public backup recipient. Verify [the target](#set-the-backup-target) uses the production container and generated database. [Run and identify a new backup before enabling the timer](#install-and-enable-the-timer). Check both scheduled events.
 4. [Configure and activate monitoring](operations.md#install-and-activate-monitoring), including local directory setup on the replacement. Verify fresh promoted-database evidence, ingestion, heartbeat, firing, resolution and owner delivery. Never run two collectors for the same service.
 5. Obtain owner approval. Restore normal HTTPS ingress and retest both origins independently. Record host, volume, routing, images, secret versions and measured recovery time. Users sign in again. Direct affected owners to request a fresh reset.
@@ -291,7 +291,7 @@ The [drill](../test/recovery/restore.test.ts) uses disposable PostgreSQL 18, int
 | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Backup and isolation  | Encrypt, read back, retrieve independent keys, reject a wrong age identity and validate the recovered journal.                                                                                                                                                                                                          |
 | Before reconciliation | Use fixture sessions to check private replay, PGN, analysis, invocations, removed access and guest expiry. Exercise explicit paused recovery, fresh controllers, sockets and restart synchronization. Test deletion cascades, correct credential decryption and safe wrong/missing-key failure only on disposable data. |
-| Reconcile             | Demonstrate post-snapshot changes need reapplication. Require old-session denial, retained opponent access and a listed password rejected with 401 and no session. Verify a new single-use reset permits explicit sign-in and an unaffected user still signs in.                                                        |
+| Reconcile             | Demonstrate post-snapshot changes need reapplication. Require rejection of old account sessions, retained opponent access and a listed password rejected with 401 and no session. Verify a new single-use reset permits explicit sign-in and an unaffected user still signs in.                                         |
 | Promote               | Adopt the local volume with the real override and fresh auth secret. Sign in again, read retained private history and back up the promoted database.                                                                                                                                                                    |
 
 Report aggregate sizes and elapsed time only. The two-hour local limit cannot establish real recovery time, OCI access, durability or delivery.

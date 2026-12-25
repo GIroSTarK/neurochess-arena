@@ -145,16 +145,16 @@ Use `production_compose` for **every** [production Compose](../deploy/compose.ym
 
 Use this sequence for existing installations. For first install proceed to [deploy the pair](#deploy-the-release-pair). For an incident follow [old-owner fencing](recovery.md#fence-the-previous-production-owner) instead.
 
-Schedule the outage and notify the owner about expected probe and collector gaps. Restrict HTTPS to [trusted sources](#host-and-network). Verify the current deployment, [backup target and capacity](recovery.md#backup-capacity), including room for all manual copies. Finish migrations and disconnect ad hoc clients.
+Schedule the outage and notify the owner about expected probe and collector gaps. Restrict HTTPS to [trusted sources](#host-and-network). Verify the current deployment, running API and [backup target and capacity](recovery.md#backup-capacity) for all manual copies. Wait for any running migrations to finish and disconnect ad hoc clients.
 
 #### Pause scheduled jobs
 
-In the [production shell](#production-compose), validate the running owner's configuration. Stop future backup starts and the collector. Allow any active backup to finish.
+In the [production shell](#production-compose), disable the timer and collector so they stay stopped across reboots. Let any active backup finish.
 
 ```sh
 production_compose config --quiet
 check_production_mount
-systemctl stop neurochess-backup.timer neurochess-monitor.service
+systemctl disable --now neurochess-backup.timer neurochess-monitor.service
 systemctl show neurochess-backup.service -p LoadState -p ActiveState
 ```
 
@@ -162,11 +162,11 @@ Require `LoadState=loaded` and `ActiveState=inactive`. If activating or running,
 
 #### Stop writers
 
-Stop Caddy and drain the API. Keep PostgreSQL running. Require a stopped API with exit code zero and no other writers.
+Stop Caddy and drain the API. During [recovery](recovery.md#fence-the-previous-production-owner), check an already stopped API without restarting it. Require a clean exit and leave PostgreSQL running without other writers.
 
 ```sh
 test "$(systemctl show neurochess-backup.service -p ActiveState --value)" = inactive
-api_container=$(production_compose ps -q api)
+api_container=$(production_compose ps -aq api)
 test -n "$api_container"
 production_compose stop web api
 test "$(docker inspect --format '{{.State.Running}} {{.State.ExitCode}}' "$api_container")" = 'false 0'
@@ -240,7 +240,7 @@ production_compose up -d web
 For planned work, use the collector from the selected release. Reactivate the installed units and check for a timer catch-up.
 
 ```sh
-systemctl start neurochess-monitor.service neurochess-backup.timer
+systemctl enable --now neurochess-monitor.service neurochess-backup.timer
 systemctl is-active neurochess-monitor.service
 systemctl is-active neurochess-backup.timer
 systemctl list-timers neurochess-backup.timer

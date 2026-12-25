@@ -97,11 +97,11 @@ JS
 
 ## Interruption and rollback
 
-Keep writers stopped. If the API restarted, stop it and disconnect other clients again. After public reopening repeat [planned maintenance](operations.md#planned-maintenance) with the currently selected pair. Preserve subsequent saves and revocations.
+Reload the [production](operations.md#production-compose) and [rotation](#authenticate-rotate-and-verify) functions. After a reboot, recover the **same** manifest pairs from independent storage.
 
-An interrupted transaction rolls back on disconnect, but a lost commit acknowledgement leaves the result uncertain. Confirm the one-shot container and its connection are gone. After host restart recover the **same** manifest pairs from independent storage. Reload the [production](operations.md#production-compose) and [rotation](#authenticate-rotate-and-verify) functions.
+If public access resumed, repeat [planned maintenance](operations.md#planned-maintenance) with the current pair to preserve later saves and revocations. Otherwise [pause scheduled jobs](operations.md#pause-scheduled-jobs), stop any restarted API and disconnect other clients.
 
-Run both verifiers independently even when the first fails. The conditional calls preserve the shell for the second check. Inspect both statuses and successful counts before taking action.
+An open transaction rolls back on disconnect. A lost commit acknowledgement leaves the outcome uncertain. Confirm the one-shot container and its connection are gone. Run both verifiers even if the first fails. Check both statuses and row counts.
 
 ```sh
 if rotation_command verify-old; then old_status=0; else old_status=$?; fi
