@@ -25,8 +25,6 @@ There is at most one dispatch per reservation and at most one accepted move for 
 
 Tests inject scripted adapters; production composition supplies none and exposes no AI turn route. Invalid-output retries, technical losses, provider-error pauses, durable attempt budgets, and invocation telemetry are the next failure-policy slice. Its logical-turn records must preserve the retry budget across explicit Pause/Resume recovery; clearing an execution reservation must not reset that budget.
 
-The forward migration only adds the reservation table; existing Sandbox/AI games, seats, moves, receipts, and the unfinished-owner index are unchanged. Stop old API writers before applying it and restart with the new code before enabling execution, so every writer invalidates reservations on accepted revisions.
-
 ## Alternatives considered
 
 - **Use `game_commands` for pending work:** conflates uncertain upstream execution with accepted state and consumes receipt revisions without an accepted command.

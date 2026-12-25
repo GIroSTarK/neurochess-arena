@@ -37,7 +37,7 @@ Phase 1 needs one guest to play both colors through the real API without creatin
 
 ## Consequences
 
-The four HTTP operations prove the persistence and authority path without adding UI, lifecycle endpoints, replay/export endpoints, providers, accounts, or rooms. PostgreSQL integration tests are mandatory in the normal test/CI baseline; fast unit tests remain separate. Database migration application stays explicit and the bootstrap migration remains unchanged.
+The four HTTP operations prove the persistence and authority path without adding UI, lifecycle endpoints, replay/export endpoints, providers, accounts, or rooms. PostgreSQL integration tests are mandatory in the normal test/CI baseline; fast unit tests remain separate. Apply database migrations explicitly.
 
 Expired guest games are inaccessible but are not yet automatically deleted. A production guest release still requires the documented recovery and retention follow-ups. Development uses localhost for Secure cookies over HTTP, or HTTPS on other hosts; no insecure cookie toggle is added.
 

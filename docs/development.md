@@ -36,7 +36,7 @@ Compose publishes the development PostgreSQL port on `127.0.0.1` only. Start Pos
 npm run infra:up
 ```
 
-If the volume uses the earlier development journal, [create a separate local database](reference/migrations.md#existing-local-development-volumes) before migrating. Apply the reviewed migration history, then start the TypeScript package watchers, Fastify API, and Vite app:
+If reusing a database, check the [supported starting points](reference/migrations.md#supported-starting-points). Apply the reviewed migrations, then start the TypeScript package watchers, Fastify API and Vite app.
 
 ```text
 npm run db:migrate

@@ -1,4 +1,4 @@
-# ADR-0024: Frontend rewrite and technology stack
+# ADR-0023: Frontend rewrite and technology stack
 
 **Status:** Accepted  
 **Date:** 2026-12-23

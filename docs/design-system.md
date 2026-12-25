@@ -12,7 +12,7 @@ The values below define Quiet until the foundation step. At that step, move the 
 
 On desktop, keep the header, board, player rows and main action in place as a match starts. Use one continuous surface, generous space and thin rules between sections. Reserve filled surfaces for controls, choices and feedback.
 
-[ADR-0024](decisions/0024-frontend-rewrite.md) specifies one semantic theme, Manrope Variable with tabular figures for changing numbers, Lucide action icons and shadcn/ui on Base UI for general controls. The project owns the game components, chess pieces and brand.
+[ADR-0023](decisions/0023-frontend-rewrite.md) specifies one semantic theme, Manrope Variable with tabular figures for changing numbers, Lucide action icons and shadcn/ui on Base UI for general controls. The project owns the game components, chess pieces and brand.
 
 ## Fixed constraints
 
@@ -114,7 +114,7 @@ Transition field and button colors over 140–145ms. Animate the evaluation mark
 
 ## Theme and component rules
 
-[ADR-0008](decisions/0008-tailwind-css-presentation.md) and ADR-0024 govern the implementation.
+[ADR-0008](decisions/0008-tailwind-css-presentation.md) and ADR-0023 govern the implementation.
 
 - Components use semantic roles such as `bg-surface`. The default Tailwind palette stays disabled, so a new color, size or breakpoint starts in the theme.
 - `styles.css` is the only stylesheet. Register an `@utility` only for a visual primitive that markup cannot express, and do not add component classes.

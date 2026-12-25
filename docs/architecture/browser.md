@@ -8,13 +8,13 @@
 
 A **visit** starts when the app accepts a destination and ends when the user leaves it. A confirmed Start in Arena or Sandbox changes the address of the current visit. Opening even the same game later creates a new visit. The board stays mounted through Start. Leaving stops new requests before the next page loads.
 
-Build the static React/Vite client from scratch in `apps/web` under [ADR-0024](../decisions/0024-frontend-rewrite.md). The [server](../architecture.md#authority-boundaries) decides identity, access, seats, room state, legal moves, positions and results.
+Build the static React/Vite client from scratch in `apps/web` under [ADR-0023](../decisions/0023-frontend-rewrite.md). The [server](../architecture.md#authority-boundaries) decides identity, access, seats, room state, legal moves, positions and results.
 
 The eight walkthroughs cover [Start](#1-start-with-two-keys), [reload](#2-reload-during-play), [departure](#3-leaving-while-the-model-thinks), [account changes](#4-account-replacement-during-a-turn), [lost AI responses](#5-lost-ai-turn-response), [background updates](#6-telemetry-and-evaluation-during-piece-movement), [room reconnection](#7-socket-lost-just-after-a-human-move) and [replay and rematch](#8-completion-replay-and-rematch).
 
 ## Module map
 
-Each name below is a directory directly under `apps/web/src/`. Its only cross-module entry is `index.ts`, except for the optional route declaration below. The table defines each module's public API and permitted local imports. A module may also import its own files. Use the libraries assigned by ADR-0024 for each responsibility.
+Each name below is a directory directly under `apps/web/src/`. Its only cross-module entry is `index.ts`, except for the optional route declaration below. The table defines each module's public API and permitted local imports. A module may also import its own files. Use the libraries assigned by ADR-0023 for each responsibility.
 
 | Module        | Responsibility and public interface                                                                                                                                                                                              | May import                                                                                |
 | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |

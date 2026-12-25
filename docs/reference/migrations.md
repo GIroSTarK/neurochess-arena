@@ -5,13 +5,13 @@
 Start the first public installation with an empty database. Keep test deployment data separate. For development, subsequent upgrades and [restored backups](../recovery.md#restore-into-isolation), verify both the schema and the origin of the data before reusing a database.
 
 - **Schema.** Applied migrations must match a prefix of the [current journal](../../packages/database/drizzle/meta/_journal.json). Compare the timestamps and hashes in `drizzle.__drizzle_migrations` with the journal and the SHA-256 hashes of the SQL files. Drizzle skips recorded timestamps even if the SQL changed.
-- **Data.** Exclude databases from before the [migration reset](../decisions/0023-development-migration-baseline.md) and samples from before the [analysis profile reset](../architecture/analysis.md#engine-and-analysis-profile). Check the source build because a matching SQL journal alone cannot establish sample provenance.
+- **Data.** For saved analysis, verify the source build's [profile manifests](../architecture/analysis.md#engine-and-analysis-profile) against the server registry. Samples store only the profile ID, so the SQL journal alone cannot establish their provenance.
 
 If either check fails or the build is unknown, keep the original database isolated. For development, use a [fresh database](#existing-local-development-volumes). Never clear the journal to force a migration.
 
 ### Existing local development volumes
 
-To keep an old local database intact, start the development PostgreSQL service and create a separate database with an unused name. With the default Compose role, run the following command once.
+To start fresh without disturbing local data, create a separate database with an unused name. With the development PostgreSQL service running and the default Compose role, run the following command once.
 
 ```text
 docker compose exec -T postgres createdb -U neurochess neurochess_fresh
@@ -21,7 +21,7 @@ Change only the database name in your local `DATABASE_URL` to `neurochess_fresh`
 
 ## Schema order
 
-The [Drizzle migrator](../../packages/database/src/migrations.ts) applies pending SQL in journal order in one transaction. The initial migrations create each table with its constraints and indexes. Game modes and command kinds include the room values from the start.
+The [Drizzle migrator](../../packages/database/src/migrations.ts) applies pending SQL in journal order in one transaction. Group migrations by dependency and define each table with its constraints and indexes.
 
 | Migration                                                                                   | Scope                                                                                  |
 | ------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |

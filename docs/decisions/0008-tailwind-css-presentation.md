@@ -3,7 +3,7 @@
 **Status:** Accepted  
 **Date:** 2026-09-03
 
-**Scope update (2026-12-23):** [ADR-0024](0024-frontend-rewrite.md) adds Class Variance Authority for variants and shadcn/ui on Base UI for primitives. The semantic theme, the single stylesheet and the disabled Tailwind defaults below remain binding.
+**Scope update (2026-12-23):** [ADR-0023](0023-frontend-rewrite.md) adds Class Variance Authority for variants and shadcn/ui on Base UI for primitives. The semantic theme, the single stylesheet and the disabled Tailwind defaults below remain binding.
 
 **Scope update (2026-12-24):** The arena frame, the checkered entry backdrop, the last-move corner marks and the shared constants in `apps/web/src/ui` below describe the previous frontend. The [design system](../design-system.md) defines the current visual primitives and component rules.
 

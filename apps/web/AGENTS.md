@@ -21,7 +21,7 @@ Read only what the task needs.
 | How does this screen or control behave?                    | [Interaction contract](../../docs/interaction.md)                         |
 | How does it look?                                          | [Design system](../../docs/design-system.md)                              |
 | Where does this code belong, and who owns the state?       | [Browser architecture](../../docs/architecture/browser.md)                |
-| Which library do I use for this?                           | [ADR-0024](../../docs/decisions/0024-frontend-rewrite.md#stack)           |
+| Which library do I use for this?                           | [ADR-0023](../../docs/decisions/0023-frontend-rewrite.md#stack)           |
 | How do I call the API, recover or retry?                   | [Frontend integration](../../docs/reference/frontend-integration.md)      |
 | Who may do this, and in which mode?                        | [Product specification](../../docs/product.md)                            |
 | Which URL, page rule or performance budget applies?        | [Browser reference](../../docs/reference/browser.md)                      |

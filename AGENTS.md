@@ -29,7 +29,7 @@ Use Context7 first when external library or framework documentation is needed. P
 ## Technical baseline
 
 - Use npm workspaces and TypeScript throughout the product code.
-- Web: React with Vite and the stack selected in `docs/decisions/0024-frontend-rewrite.md`. Presentation uses Tailwind CSS utilities and the semantic theme in `apps/web/src/styles.css`; do not add component stylesheets or re-enable the default Tailwind palette.
+- Web: React with Vite and the stack selected in `docs/decisions/0023-frontend-rewrite.md`. Presentation uses Tailwind CSS utilities and the semantic theme in `apps/web/src/styles.css`; do not add component stylesheets or re-enable the default Tailwind palette.
 - API: Fastify.
 - Persistence: PostgreSQL with the latest stable Drizzle ORM release. Do not adopt Drizzle beta or release-candidate APIs without a new ADR.
 - Authentication: Better Auth with email/password, Google, and GitHub.

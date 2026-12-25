@@ -39,7 +39,7 @@ Keep operation IDs stable and classify new routes in [the operation table](../..
 
 ## Unit test environments
 
-`npm run test:unit` runs without PostgreSQL. The API, the packages, build files and frontend logic are tested in Node.js. [ADR-0024](../decisions/0024-frontend-rewrite.md#stack) tests components in a real browser through Storybook and Vitest Browser Mode. The foundation item of [Phase 6](../roadmap.md#phase-6--frontend-redesign) adds that project. The [browser architecture](../architecture/browser.md#localization-and-tests) says where each kind of test belongs.
+`npm run test:unit` runs without PostgreSQL. The API, the packages, build files and frontend logic are tested in Node.js. [ADR-0023](../decisions/0023-frontend-rewrite.md#stack) tests components in a real browser through Storybook and Vitest Browser Mode. The foundation item of [Phase 6](../roadmap.md#phase-6--frontend-redesign) adds that project. The [browser architecture](../architecture/browser.md#localization-and-tests) says where each kind of test belongs.
 
 Vitest imports are explicit. The Node project incrementally builds shared packages
 before the initial run and watch reruns so nested Vite builds and CLI subprocesses

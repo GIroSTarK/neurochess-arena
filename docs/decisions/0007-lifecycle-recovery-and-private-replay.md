@@ -13,7 +13,7 @@ PR 4 extends ADR-0006's move-only API to pause, resume, abort, and human resigna
 
 ## Decision
 
-- Record every accepted move or lifecycle command in normalized `game_commands`, unique by `(game_id, command_id)` and `(game_id, version)`. Backfill existing moves through a forward migration; retain move constraints. Rejected commands reserve nothing. IDs are game-scoped and cannot be reused across command kinds or changed payloads.
+- Record every accepted move or lifecycle command in normalized `game_commands`, unique by `(game_id, command_id)` and `(game_id, version)`. Retain move constraints. Rejected commands reserve nothing. IDs are game-scoped and cannot be reused across command kinds or changed payloads.
 - Keep guest-before-game row locking and conflict checks after read authorization. Atomically persist the receipt, lifecycle/result/PGN, and optional move, advancing the aggregate revision once. Abort remains `aborted` with result `*`; human resignation records the opposite color's win. Owner controls and human-seat permissions remain distinct.
 - Keep discovery, snapshot, replay, and export reads free of lifecycle changes. The browser discovers an existing identity's unfinished sandbox or reads a UUID game URL, then issues the ordinary versioned pause command. It reconciles at most three active conflicts automatically, preserves uncertain commands for identical retries, and never enables play until paused recovery followed by explicit Resume.
 - Use `/sandbox?game=<uuid>` as a resource pointer, never a bearer capability. Opening a terminal game requires the same valid owning guest cookie and sandbox policy as all other game reads. Creating a new game does not delete earlier results. Existing inactivity expiry controls access; production cleanup/retention remain follow-ups.
@@ -22,8 +22,6 @@ PR 4 extends ADR-0006's move-only API to pause, resume, abort, and human resigna
 ## Consequences
 
 Retries cannot repeat lifecycle transitions or append a move under an accepted lifecycle ID. Pausing and resuming never reset chess counters. Replay and export are private, read-only projections of accepted history. No providers, realtime rooms, guest history list, or browser-persisted game state are required.
-
-Stop old API writers before applying the migration and restart with the new API afterward. A rolling deployment with old move-only writers would miss receipts for their newly accepted moves; supporting mixed writers would require a separate compatibility change. Migrations and tests exercise existing move backfill and rollback.
 
 ## Alternatives considered
 

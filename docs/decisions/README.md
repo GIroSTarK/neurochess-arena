@@ -2,8 +2,6 @@
 
 Architecture decision records (ADRs) capture decisions that are consequential, cross-cutting, or expensive to reverse. Product behavior belongs in `docs/product.md`; implementation detail that can change locally does not need an ADR.
 
-[ADR-0023](0023-development-migration-baseline.md) replaced the development migration history. Earlier records describe the original rollout, including backfills and upgrades from intermediate development schemas. Use the [current journal and starting points](../reference/migrations.md#supported-starting-points) for installation and recovery.
-
 ## Index
 
 | ADR                                                             | Status   | Decision                                                                                                                                            |
@@ -30,8 +28,7 @@ Architecture decision records (ADRs) capture decisions that are consequential, c
 | [0020](0020-single-host-production-deployment.md)               | Accepted | Oracle Always Free single-host deployment, verified database TLS and stop-first rollout                                                             |
 | [0021](0021-project-license-and-source-distribution.md)         | Accepted | GPL-3.0-only project license, retained third-party terms and matching web source downloads                                                          |
 | [0022](0022-restored-password-invalidation.md)                  | Accepted | Invalidate superseded passwords during offline database recovery                                                                                    |
-| [0023](0023-development-migration-baseline.md)                  | Accepted | One-time pre-release migration reset with a forward-only journal grouped by dependency                                                              |
-| [0024](0024-frontend-rewrite.md)                                | Accepted | Frontend rewritten from scratch on TanStack Router, Query and Form, Zustand and shadcn/ui on Base UI                                                |
+| [0023](0023-frontend-rewrite.md)                                | Accepted | Frontend rewritten from scratch on TanStack Router, Query and Form, Zustand and shadcn/ui on Base UI                                                |
 
 ## Status values
 

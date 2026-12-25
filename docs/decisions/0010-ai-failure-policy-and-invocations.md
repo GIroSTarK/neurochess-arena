@@ -28,7 +28,7 @@ The invalid-output budget belongs to chess history rather than requests or revis
 
 Malformed model output is `model_invalid`; a malformed adapter envelope or usage record is `provider_unavailable/invalid_response`. Adapters must normalize provider content before returning it and must not hide retries. Capability filtering and the HTTP credential boundary remain separate work; this service records the parameters it actually supplies to the injected adapter.
 
-Stop old API writers before applying the forward migration and restart with the updated code. Existing games and reservations are retained; historical invocations are unknown and are not invented. Existing reservations still require explicit recovery before new dispatch.
+Outstanding reservations require explicit recovery before a new dispatch.
 
 ## Alternatives considered
 
