@@ -68,7 +68,12 @@ describe("server-derived game identity", () => {
       { url: `/games/${snapshot.gameId}/ai-turn`, payload: { ...command, apiKey: "fixture-key" } },
       {
         url: `/games/${snapshot.gameId}/controller`,
-        payload: { gameId: snapshot.gameId, controllerId: randomUUID(), action: "heartbeat" },
+        payload: {
+          gameId: snapshot.gameId,
+          controllerId: randomUUID(),
+          action: "heartbeat",
+          knownVersion: snapshot.version,
+        },
       },
     ];
     for (const extra of [

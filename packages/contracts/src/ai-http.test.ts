@@ -49,6 +49,21 @@ describe("exclusive HTTP credential contracts", () => {
       action: "acquire",
     };
     expect(aiControllerRequestSchema.parse(acquire)).toEqual(acquire);
+    const heartbeat = {
+      action: "heartbeat",
+      gameId: command.gameId,
+      controllerId: command.controllerId,
+      knownVersion: 0,
+    };
+    expect(aiControllerRequestSchema.parse(heartbeat)).toEqual(heartbeat);
+    for (const knownVersion of [undefined, null, "0", -1, 0.5, Number.MAX_SAFE_INTEGER + 1]) {
+      expect(aiControllerRequestSchema.safeParse({ ...heartbeat, knownVersion }).success).toBe(
+        false,
+      );
+    }
+    expect(aiControllerRequestSchema.safeParse({ ...heartbeat, expectedVersion: 0 }).success).toBe(
+      false,
+    );
     for (const extra of [{ apiKey: "sentinel" }, { expiresAt: "2099-01-01" }, { takeover: true }]) {
       expect(aiControllerRequestSchema.safeParse({ ...acquire, ...extra }).success).toBe(false);
     }

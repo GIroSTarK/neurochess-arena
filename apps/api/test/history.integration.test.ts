@@ -21,8 +21,8 @@ afterEach(() => harness.dispose());
 async function terminal(api: TestApi, cookie: string, completed = false) {
   const { snapshot } = await harness.createGame(api, cookie, humanMatch);
   const response = await harness.post(api, cookie, `/games/${snapshot.gameId}/lifecycle`, {
-    ...control(snapshot, "abort", snapshot.gameId),
-    ...(completed ? { action: "resign", losingColor: "black", controllerId: undefined } : {}),
+    ...control(snapshot, "abort"),
+    ...(completed ? { action: "resign", losingColor: "black" } : {}),
   });
   expect(response.statusCode, response.body).toBe(200);
   return gameSnapshotSchema.parse(response.json());
@@ -47,7 +47,7 @@ describe("private account history", () => {
       api,
       guest.cookie,
       `/games/${sandbox.gameId}/lifecycle`,
-      control(sandbox, "abort", sandbox.gameId),
+      control(sandbox, "abort"),
     );
     await terminal(api, other.cookie);
     const second = await owner.anotherSession();

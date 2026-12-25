@@ -73,7 +73,7 @@ describe("personal game actions", () => {
       canStep: true,
       canAbort: true,
     });
-    await games.lifecycle(control(paused, "abort", controllerId));
+    await games.lifecycle(control(paused, "abort"));
     expect((await games.getDetails(gameId)).capabilities).toEqual(none);
     expect(gate.adapter.moveCalls).toBe(1);
   });

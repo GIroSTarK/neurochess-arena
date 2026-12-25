@@ -49,8 +49,8 @@ export async function terminalGame(
     access(),
   );
   const response = await harness.post(api, owner.cookie, `/games/${snapshot.gameId}/lifecycle`, {
-    ...control(moved, "abort", controllerId),
-    ...(completed ? { action: "resign", losingColor: "black", controllerId: undefined } : {}),
+    ...control(moved, "abort"),
+    ...(completed ? { action: "resign", losingColor: "black" } : {}),
   });
   expect(response.statusCode, response.body).toBe(200);
   return gameSnapshotSchema.parse(response.json());

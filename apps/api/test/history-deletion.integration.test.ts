@@ -80,13 +80,13 @@ describe("scoped terminal history deletion", () => {
       api,
       guest.cookie,
       `/games/${guestGame.gameId}/lifecycle`,
-      control(guestGame, "abort", guestGame.gameId),
+      control(guestGame, "abort"),
     );
     await harness.post(
       api,
       guest.cookie,
       `/games/${sandbox.gameId}/lifecycle`,
-      control(sandbox, "abort", sandbox.gameId),
+      control(sandbox, "abort"),
     );
     const { snapshot: unfinished } = await harness.createGame(api, owner.cookie);
     const credential = await harness.postAsAccount(api, owner, "/credentials", {

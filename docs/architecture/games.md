@@ -91,7 +91,7 @@ Uncertain execution is different: if the outcome transaction rolls back or execu
 
 ### AI controller presence and recovery
 
-A [heartbeat](../reference/http-api.md#arena-controller-api) with a matching version can acknowledge the locked active or paused revision without restoring the position. It still verifies ownership, seat configuration, session and the matching live lease. Game conflicts restore the complete authorized position first. Otherwise check the lease and any pending step before replay. Successful claims and heartbeats that need a snapshot restore the position before writing the new lease deadline.
+A [heartbeat](../reference/http-api.md#arena-controller-api) with a matching `knownVersion` in the request body acknowledges the locked active or paused revision without restoring the position. It still verifies ownership, seat configuration, session and the matching live lease. Game conflicts restore the complete authorized position first. Otherwise check the lease and any pending step before replay. Successful claims and heartbeats that need a snapshot restore the position before writing the new lease deadline.
 
 The exact session, required profile and controller must remain valid through the final database check after all writes, immediately before returning from the transaction. This applies to controller claims and renewals, Resume, AI reservations, attempt preparation and outcomes. PostgreSQL checks the original deadline on renewal and the newly stored lease. A terminal outcome deletes the lease, so its final check uses the deadline read under the game lock in that transaction. Expiry rolls back the write. A received result rejected for expiry follows [late-result recovery](#ai-failure-policy-and-invocation-records).
 

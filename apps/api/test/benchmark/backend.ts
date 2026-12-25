@@ -8,7 +8,6 @@ import {
   gameInvocationsSchema,
   type GameSnapshot,
   gameSnapshotSchema,
-  heartbeatVersionHeader,
   invocationRevisionHeader,
   roomServerMessageSchema,
 } from "@neurochess/contracts";
@@ -175,20 +174,21 @@ async function run(harness: RoomApiHarness) {
   const rejectedControllerId = randomUUID();
   await claimController(api, guest, ai, controllerId);
   let lastHeartbeat = performance.now();
-  const heartbeat = async (compact = false) => {
+  const heartbeat = async (knownVersion = ai.version) => {
     const response = await api.app.inject({
       method: "POST",
       url: base + "/controller",
-      payload: { gameId, action: "heartbeat", controllerId },
+      payload: { gameId, action: "heartbeat", controllerId, knownVersion },
       headers: {
         cookie: guest.cookie,
         origin: WEB_ORIGIN,
-        ...(compact ? { [heartbeatVersionHeader]: String(ai.version) } : {}),
       },
     });
     const size = bytes(response);
-    if (compact) {
+    if (knownVersion === ai.version) {
       assert.deepEqual(response.json(), { gameId, version: ai.version, state: ai.state });
+    } else {
+      assert.deepEqual(response.json(), ai);
     }
     lastHeartbeat = performance.now();
     return size;
@@ -247,8 +247,8 @@ async function run(harness: RoomApiHarness) {
       },
       maintainControl,
     );
-    const control = await measure("heartbeat", heartbeat);
-    const compact = await measure("compact heartbeat", () => heartbeat(true));
+    const control = await measure("heartbeat", () => heartbeat(ai.version - 1));
+    const compact = await measure("compact heartbeat", heartbeat);
     const rejected = await measure(
       "rejected heartbeat",
       async () => {
@@ -256,6 +256,7 @@ async function run(harness: RoomApiHarness) {
           gameId,
           action: "heartbeat",
           controllerId: rejectedControllerId,
+          knownVersion: ai.version,
         });
         assert.equal(response.statusCode, 409);
         assert.equal(aiErrorResponseSchema.parse(response.json()).code, "AI_CONTROLLER_LOST");

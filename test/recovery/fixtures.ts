@@ -67,7 +67,7 @@ export async function fixtures(harness: RoomSocketHarness, api: TestApi) {
     api,
     guest.cookie,
     `/games/${guestInitial.gameId}/lifecycle`,
-    control(guestInitial, "abort", guestInitial.gameId),
+    control(guestInitial, "abort"),
   );
   expect(guestAborted.statusCode).toBe(200);
   const guestSolo = gameSnapshotSchema.parse(guestAborted.json());

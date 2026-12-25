@@ -262,6 +262,7 @@ describe("database-backed AI controllers and paused single steps", () => {
           gameId: snapshot.gameId,
           controllerId,
           action: "heartbeat",
+          knownVersion: snapshot.version,
         }),
       ).rejects.toMatchObject({ code: "AI_CONTROLLER_LOST" });
       await Promise.all([original.expireControllers(), restored.expireControllers()]);
@@ -431,8 +432,9 @@ describe("database-backed AI controllers and paused single steps", () => {
         gameId: snapshot.gameId,
         controllerId,
         action: "heartbeat",
+        knownVersion: snapshot.version,
       }),
-    ).toEqual(snapshot);
+    ).toEqual({ gameId: snapshot.gameId, version: snapshot.version, state: "active" });
     const recovered = await second.lifecycle(principal, {
       gameId: snapshot.gameId,
       expectedVersion: 0,
@@ -451,6 +453,7 @@ describe("database-backed AI controllers and paused single steps", () => {
         gameId: snapshot.gameId,
         controllerId,
         action: "heartbeat",
+        knownVersion: snapshot.version,
       }),
     ).rejects.toMatchObject({ code: "AI_CONTROLLER_LOST" });
     gate.resolve(output("e2e4"));

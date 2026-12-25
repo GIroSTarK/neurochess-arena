@@ -109,33 +109,34 @@ it("skips replay for matching heartbeats and rejected leases and returns snapsho
   const invalidClaim = await api.app.inject({
     method: "POST",
     url: `/games/${gameId}/controller`,
-    headers: { origin: WEB_ORIGIN, cookie: guest.cookie, "x-neurochess-heartbeat-version": "0" },
-    payload: { action: "acquire", expectedVersion: 0, gameId, controllerId: randomUUID() },
+    headers: { origin: WEB_ORIGIN, cookie: guest.cookie },
+    payload: {
+      action: "acquire",
+      expectedVersion: 0,
+      knownVersion: 0,
+      gameId,
+      controllerId: randomUUID(),
+    },
   });
   expect(invalidClaim.statusCode).toBe(400);
   await claimController(api, guest, snapshot, controllerId);
-  const heartbeat = (version?: string, cookie = guest.cookie, id = controllerId) =>
+  const heartbeat = (knownVersion?: unknown, cookie = guest.cookie, id = controllerId) =>
     api.app.inject({
       method: "POST",
       url: `/games/${gameId}/controller`,
-      headers: {
-        origin: WEB_ORIGIN,
-        cookie,
-        ...(version === undefined ? {} : { "x-neurochess-heartbeat-version": version }),
-      },
-      payload: { action: "heartbeat", gameId, controllerId: id },
+      headers: { origin: WEB_ORIGIN, cookie },
+      payload: { action: "heartbeat", gameId, controllerId: id, knownVersion },
     });
   const reads = await countReads(async () => {
-    const response = await heartbeat("0");
+    const response = await heartbeat(0);
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual({ gameId, version: 0, state: "active" });
   });
   expect(reads.moves).toBeUndefined();
-  expect((await heartbeat()).json()).toEqual(snapshot);
-  for (const invalid of ["1.2", "-1", "00", "9007199254740992"]) {
+  for (const invalid of [undefined, null, "0", -1, 1.2, Number.MAX_SAFE_INTEGER + 1]) {
     expect((await heartbeat(invalid)).statusCode).toBe(400);
   }
-  expect((await heartbeat("0", other.cookie)).statusCode).toBe(404);
+  expect((await heartbeat(0, other.cookie)).statusCode).toBe(404);
   const paused = await harness.post(
     api,
     guest.cookie,
@@ -143,11 +144,11 @@ it("skips replay for matching heartbeats and rejected leases and returns snapsho
     control(snapshot, "pause", controllerId),
   );
   expect(paused.statusCode).toBe(200);
-  expect((await heartbeat("0")).json()).toEqual(paused.json());
-  expect((await heartbeat("1")).json()).toEqual({ gameId, version: 1, state: "paused" });
+  expect((await heartbeat(0)).json()).toEqual(paused.json());
+  expect((await heartbeat(1)).json()).toEqual({ gameId, version: 1, state: "paused" });
   const otherId = randomUUID();
   const denied = await countReads(async () => {
-    for (const version of [undefined, "0", "1"]) {
+    for (const version of [0, 1]) {
       const lost = await heartbeat(version, guest.cookie, otherId);
       expect(lost.statusCode).toBe(409);
       expect(lost.json()).toMatchObject({ code: "AI_CONTROLLER_LOST" });
@@ -166,7 +167,7 @@ it("skips replay for matching heartbeats and rejected leases and returns snapsho
     .update(aiControllers)
     .set({ expiresAt: sql`clock_timestamp() - interval '1 second'` })
     .where(eq(aiControllers.gameId, gameId));
-  expect((await heartbeat("1")).json()).toMatchObject({ code: "AI_CONTROLLER_LOST" });
+  expect((await heartbeat(1)).json()).toMatchObject({ code: "AI_CONTROLLER_LOST" });
   await api.repository.write((tx) =>
     tx.reserveAiTurn({
       gameId,
@@ -195,12 +196,13 @@ it("returns the full conflict snapshot on a compact heartbeat for a terminal gam
   const { gameId } = snapshot;
   const controllerId = randomUUID();
   await claimController(api, guest, snapshot, controllerId);
-  const stopped = await harness.post(
-    api,
-    guest.cookie,
-    `/games/${gameId}/lifecycle`,
-    control(snapshot, "abort", controllerId),
-  );
+  const stop = control(snapshot, "abort");
+  const invalid = await harness.post(api, guest.cookie, `/games/${gameId}/lifecycle`, {
+    ...stop,
+    controllerId,
+  });
+  expect(invalid.statusCode).toBe(400);
+  const stopped = await harness.post(api, guest.cookie, `/games/${gameId}/lifecycle`, stop);
   expect(stopped.statusCode).toBe(200);
   const terminal = gameSnapshotSchema.parse(stopped.json());
   expect(terminal.state).toBe("aborted");
@@ -210,9 +212,8 @@ it("returns the full conflict snapshot on a compact heartbeat for a terminal gam
     headers: {
       origin: WEB_ORIGIN,
       cookie: guest.cookie,
-      "x-neurochess-heartbeat-version": String(terminal.version),
     },
-    payload: { action: "heartbeat", gameId, controllerId },
+    payload: { action: "heartbeat", gameId, controllerId, knownVersion: terminal.version },
   });
   expect(result.statusCode).toBe(409);
   expect(result.json()).toMatchObject({ code: "GAME_CONFLICT", currentSnapshot: terminal });

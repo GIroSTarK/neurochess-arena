@@ -207,7 +207,7 @@ The [identity rules](#common-http-conventions) apply according to the stored gam
 | `GET /games/:gameId/replay`     | UUID parameter, no query fields                                                        | `200 { snapshot, initialFen }`, terminal only |
 | `GET /games/:gameId/pgn`        | UUID parameter, no query fields                                                        | `200 { gameId, version, pgn }`, terminal only |
 
-- `pause`, `resume` and `abort` accept an optional `controllerId` in the shared schema. AI Resume requires a live controller and no outstanding step. A pending step returns `409 AI_TURN_IN_PROGRESS` and a blocked step returns `409 AI_TURN_RECOVERY_REQUIRED`, preserving the revision and reservation. A normal AI Pause sends its controller ID. A recovery Pause omits it to revoke control. See the [controller contract](#arena-controller-api).
+- `pause` and `resume` accept an optional `controllerId` in the shared schema. `abort` rejects it and remains available to the owner after controller loss. AI Resume requires a live controller and no outstanding step. A pending step returns `409 AI_TURN_IN_PROGRESS` and a blocked step returns `409 AI_TURN_RECOVERY_REQUIRED`, preserving the revision and reservation. A normal AI Pause sends its controller ID. A recovery Pause omits it to revoke control. See the [controller contract](#arena-controller-api).
 - `resign` requires `losingColor` (`white` or `black`) and rejects `controllerId`. Only the authorized human seat may resign, including off-turn. Enabled Sandbox grants both human seats to the owner.
 - Human rooms reject Pause and Resume with `403 FORBIDDEN`. Only the owner may abort. Resignation requires a joined game. See [room permissions](../product.md#room-lifecycle-and-permissions).
 
@@ -420,14 +420,14 @@ While retaining that exact report, send its revision in the request header of th
 
 ### Arena controller API
 
-`POST /games/:gameId/controller` requires the owner's cookie and exact Origin. The body game UUID must match the path. Claims and heartbeats carry no provider keys and return `200` with the authorized snapshot by default. Neither advances the revision.
+`POST /games/:gameId/controller` requires the owner's cookie and exact Origin. The body game UUID must match the path. Claims return the full authorized snapshot. Claims and heartbeats carry no provider keys and do not advance the revision.
 
 | Action    | Request                                                        | When to use it                                                                                              |
 | --------- | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
 | Acquire   | `{ gameId, controllerId, action: "acquire", expectedVersion }` | On creation, claim the unexpired initial lease. After recovery, claim a new lease on explicit continuation. |
-| Heartbeat | `{ gameId, controllerId, action: "heartbeat" }`                | Renew a live matching lease, including during inference and an intentional pause.                           |
+| Heartbeat | `{ gameId, controllerId, action: "heartbeat", knownVersion }`  | Renew a live matching lease, including during inference and an intentional pause.                           |
 
-On heartbeat only, send `X-Neurochess-Heartbeat-Version` with the current snapshot's nonnegative safe integer version in decimal, without leading zeros. A successful renewal at that revision returns `200 { gameId, version, state }`. Retain the snapshot only when all three fields match. A changed revision or missing version header yields the full snapshot in that same response. Invalid headers or use on Acquire return `400 INVALID_REQUEST`. Never retry the write to negotiate a format. A heartbeat cannot acknowledge a pending command.
+Every heartbeat sends the latest accepted snapshot version as `knownVersion`, a nonnegative safe integer in the JSON body. A matching revision returns `200 { gameId, version, state }`. Retain the snapshot only when all three fields match. A different revision returns the full authorized snapshot in the same response. Missing or invalid versions return `400 INVALID_REQUEST`. A heartbeat cannot acknowledge a pending command.
 
 `409 AI_CONTROLLER_BUSY` identifies another live controller. `409 AI_CONTROLLER_LOST` requires recovery. For an unfinished AI game, read authorized details, then send a versioned Pause **without** `controllerId`. This advances the revision and revokes prior control even when already paused. An authorized read alone cannot fence an uncertain step. Re-enter missing credentials or explicitly choose saved ones. Acquire control before Resume or Next move.
 

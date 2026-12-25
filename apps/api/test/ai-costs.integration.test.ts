@@ -189,10 +189,7 @@ describe("durable private invocation estimates", () => {
     });
     expect(await service.invocations(principal, snapshot.gameId)).toEqual(read);
     expect(http.requests).toHaveLength(3);
-    const terminal = await service.lifecycle(
-      principal,
-      control(accepted, "abort", accepted.gameId),
-    );
+    const terminal = await service.lifecycle(principal, control(accepted, "abort"));
     expect((await service.replay(principal, snapshot.gameId)).snapshot).toEqual(terminal);
     expect((await service.invocations(principal, snapshot.gameId)).turns).toEqual(read.turns);
     expect(http.requests).toHaveLength(3);

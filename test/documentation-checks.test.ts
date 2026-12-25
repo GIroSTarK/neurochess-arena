@@ -473,6 +473,7 @@ describe("documented request examples", () => {
     ["recoverPause", { controllerId: examples.pause.controllerId }],
     ["acquireRecoveredController", { controllerId: examples.pause.controllerId }],
     ["resumeRecoveredGame", { controllerId: examples.pause.controllerId }],
+    ["heartbeat", { knownVersion: 1 }],
     ["abort", { commandId: examples.pause.commandId }],
     ["abort", { action: "pause" }],
   ] as const)("rejects schema-valid inconsistent walkthrough data for %s", (name, values) => {
@@ -508,7 +509,6 @@ describe("documented request examples", () => {
 
     data.acquireRecoveredController.controllerId = original.toUpperCase();
     data.resumeRecoveredGame.controllerId = original;
-    data.abort.controllerId = original;
     expect(checkDocumentationExamples(data)).toEqual([
       "docs/examples/ai-lifecycle.json: inconsistent acquireRecoveredController in walkthrough",
     ]);

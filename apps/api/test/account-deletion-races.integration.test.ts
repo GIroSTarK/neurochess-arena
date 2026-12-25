@@ -151,8 +151,9 @@ it("serializes deletion with another instance's commands, controller renewal and
       gameId: paused.gameId,
       controllerId,
       action: "heartbeat",
+      knownVersion: paused.version,
     }),
-  ).toEqual(paused);
+  ).toEqual({ gameId: paused.gameId, version: paused.version, state: "paused" });
   let deletion: ReturnType<typeof harness.post> | undefined;
   const commands: Promise<unknown>[] = [];
   await api.database.db.transaction(async (tx) => {
@@ -172,6 +173,7 @@ it("serializes deletion with another instance's commands, controller renewal and
           gameId: paused.gameId,
           controllerId,
           action: "heartbeat",
+          knownVersion: paused.version,
         })
         .catch((error: unknown) => error),
     );

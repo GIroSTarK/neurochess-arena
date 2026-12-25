@@ -120,7 +120,9 @@ describe("account session dispatch and revocation races", () => {
             gameId: snapshot.gameId,
             controllerId,
             action,
-            ...(action === "acquire" ? { expectedVersion: snapshot.version } : {}),
+            ...(action === "acquire"
+              ? { expectedVersion: snapshot.version }
+              : { knownVersion: snapshot.version }),
           })
           .catch((error: unknown) => error);
         await locking.promise;

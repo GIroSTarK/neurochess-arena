@@ -378,7 +378,7 @@ it("recovers a private populated database and separate secrets, then reconciles 
     );
     const aborted = await service.lifecycle(
       fixture.roomOwner.principal,
-      control(fixture.active, "abort", fixture.active.gameId),
+      control(fixture.active, "abort"),
     );
     expect(aborted.state).toBe("aborted");
     await service.deleteGame(fixture.roomOwner.principal, {

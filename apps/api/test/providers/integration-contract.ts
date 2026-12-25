@@ -470,7 +470,7 @@ export function runProviderIntegrationContract(fixture: IntegrationFixture) {
               api,
               guest,
               `/games/${initial.gameId}/lifecycle`,
-              control(initial, "abort", initial.gameId),
+              control(initial, "abort"),
             );
             expect(stopped.statusCode, stopped.body).toBe(200);
             expect((await records(api, guest, initial.gameId)).turns[0]!.attempts[0]).toMatchObject(

@@ -312,7 +312,7 @@ describe("authoritative AI turns through injected adapters", () => {
     await expect(
       gamesService.aiTurn(principal, turnCommand(sandbox, sandbox.gameId), access()),
     ).rejects.toMatchObject({ code: "FORBIDDEN" });
-    await gamesService.lifecycle(principal, control(sandbox, "abort", sandbox.gameId));
+    await gamesService.lifecycle(principal, control(sandbox, "abort"));
     const { details, controllerId } = await createControlledAiGame(
       gamesService,
       principal,

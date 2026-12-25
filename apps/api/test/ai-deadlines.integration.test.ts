@@ -130,7 +130,12 @@ it.each([
     } else {
       deadline = await shortenLease(api, gameId);
       if (expiry === "renewed") {
-        await service.controller(principal, { gameId, controllerId, action: "heartbeat" });
+        await service.controller(principal, {
+          gameId,
+          controllerId,
+          action: "heartbeat",
+          knownVersion: snapshot.version,
+        });
       }
     }
     gate.resolve(output(mate ? FOOLS_MATE[3]! : "e2e4", "late commentary"));
@@ -170,7 +175,7 @@ it.each([
   expect(gate.adapter.moveCalls).toBe(1);
 });
 
-it.each(["heartbeat", "compact heartbeat", "acquire", "resume"] as const)(
+it.each(["changed heartbeat", "matching heartbeat", "acquire", "resume"] as const)(
   "cannot revive a controller if %s waits past its lease",
   async (action) => {
     const api = await harness.createApi({
@@ -201,13 +206,14 @@ it.each(["heartbeat", "compact heartbeat", "acquire", "resume"] as const)(
       await tx.select().from(aiControllers).where(eq(aiControllers.gameId, gameId)).for("update");
       pending = service.controller(
         principal,
-        {
-          action: action === "compact heartbeat" ? "heartbeat" : action,
-          gameId,
-          controllerId,
-          ...(action === "acquire" ? { expectedVersion: 0 } : {}),
-        },
-        action === "compact heartbeat" ? 0 : undefined,
+        action === "acquire"
+          ? { action, gameId, controllerId, expectedVersion: 0 }
+          : {
+              action: "heartbeat",
+              gameId,
+              controllerId,
+              knownVersion: action === "matching heartbeat" ? 0 : 1,
+            },
       );
       await waitPastDeadline(tx, '%"ai_controllers"%', deadline);
     });

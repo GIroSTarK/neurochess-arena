@@ -13,6 +13,8 @@ import { matchesConfiguration } from "../src/game-validation.js";
 import { ApiFailure, createClient, RequestRateLimitFailure, RoomFailure } from "../src/index.js";
 import { acceptedAttempt, operationalTotals } from "../src/presentation.js";
 
+import { requestBody } from "./http-fixtures.js";
+
 const origin = "https://api.example.test";
 const gameId = initialGame.gameId;
 const account = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
@@ -105,13 +107,16 @@ describe("standalone client", () => {
     const acknowledgement = { gameId, version: current.version, state: current.state };
     reply(acknowledgement);
     expect(await beat()).toBe(current);
-    expect(
-      new Headers(fetch.mock.calls[0]?.[1]?.headers).get("x-neurochess-heartbeat-version"),
-    ).toBe("0");
+    expect(JSON.parse(requestBody(fetch.mock.calls[0]?.[1]))).toEqual({
+      action: "heartbeat",
+      gameId,
+      controllerId,
+      knownVersion: current.version,
+    });
     reply(pausedGame);
     expect(await beat()).toEqual(pausedGame);
     reply(initialGame);
-    expect(await beat()).toEqual(initialGame);
+    await expect(beat()).rejects.toMatchObject(malformed);
     expect(fetch).toHaveBeenCalledTimes(3);
     for (const invalid of [
       { gameId: account },
@@ -124,7 +129,7 @@ describe("standalone client", () => {
     }
     reply(acknowledgement);
     await expect(
-      client.games.controller({ gameId, controllerId, action: "heartbeat" }),
+      client.games.controller({ gameId, controllerId, action: "acquire", expectedVersion: 0 }),
     ).rejects.toMatchObject(malformed);
   });
   for (const Failure of [ApiFailure, RoomFailure]) {
@@ -264,8 +269,8 @@ describe("standalone client", () => {
       action: "acquire",
       expectedVersion: game.snapshot.version,
     });
-    reply(initialGame);
-    await client.games.controller({ gameId, controllerId, action: "heartbeat" });
+    reply({ gameId, version: 0, state: "active" });
+    await client.games.heartbeat(game.snapshot, controllerId);
     reply(pausedGame);
     await expect(client.games.turn({ ...command, controllerId }, source)).resolves.toEqual(
       pausedGame,

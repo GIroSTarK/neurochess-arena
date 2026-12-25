@@ -49,15 +49,10 @@ export const aiControllerRequestSchema = z.discriminatedUnion("action", [
     gameId: gameIdSchema,
     controllerId: z.uuid(),
     action: z.literal("heartbeat"),
+    knownVersion: gameVersionSchema,
   }),
 ]);
 
-export const heartbeatVersionHeader = "x-neurochess-heartbeat-version";
-export const heartbeatVersionSchema = z
-  .string()
-  .regex(/^(0|[1-9]\d{0,15})$/)
-  .transform(Number)
-  .pipe(gameVersionSchema);
 export const heartbeatResponseSchema = z.union([
   z.strictObject({
     gameId: gameIdSchema,

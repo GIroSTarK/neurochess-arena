@@ -66,11 +66,7 @@ export function createControllerService(
   }
 
   return {
-    async controller(
-      principal: Principal,
-      input: unknown,
-      knownVersion?: number,
-    ): Promise<HeartbeatResponse> {
+    async controller(principal: Principal, input: unknown): Promise<HeartbeatResponse> {
       const parsed = aiControllerRequestSchema.safeParse(input);
       if (!parsed.success) throw new GameRequestError("INVALID_REQUEST");
       const command = parsed.data;
@@ -117,7 +113,7 @@ export function createControllerService(
         }
         // Reject competing controllers before replay, then start the new lease after replay.
         const response =
-          command.action === "heartbeat" && knownVersion === stored.version
+          command.action === "heartbeat" && command.knownVersion === stored.version
             ? { gameId: stored.id, version: stored.version, state: stored.state }
             : (await restorePosition(tx, authorized)).snapshot;
         if (command.action === "acquire") {

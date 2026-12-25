@@ -89,7 +89,12 @@ describe("account recovery and session fences", () => {
         api,
         owner.cookie,
         `/games/${snapshot.gameId}/controller`,
-        { gameId: snapshot.gameId, controllerId: snapshot.gameId, action: "heartbeat" },
+        {
+          gameId: snapshot.gameId,
+          controllerId: snapshot.gameId,
+          action: "heartbeat",
+          knownVersion: snapshot.version,
+        },
       );
       expect(heartbeat.json()).toMatchObject({ code: "AI_CONTROLLER_LOST" });
       gate.resolve(output("e2e4"));
@@ -156,7 +161,12 @@ describe("account recovery and session fences", () => {
           api,
           owner.cookie,
           `/games/${snapshot.gameId}/controller`,
-          { gameId: snapshot.gameId, controllerId: snapshot.gameId, action: "heartbeat" },
+          {
+            gameId: snapshot.gameId,
+            controllerId: snapshot.gameId,
+            action: "heartbeat",
+            knownVersion: snapshot.version,
+          },
         );
         expect(heartbeat.statusCode).toBe(401);
         const [reservation] = await api.database.db

@@ -173,12 +173,12 @@ describe("history deletion transactions and concurrency", () => {
         initial = (
           order === "clear-first"
             ? first.clearHistory(owner.principal, deletionBody())
-            : first.lifecycle(owner.principal, control(active, "abort", active.gameId))
+            : first.lifecycle(owner.principal, control(active, "abort"))
         ).catch((error: unknown) => error);
         await waitForBlockedOperations(tx, blocker.rows[0]!.pid);
         next = (
           order === "clear-first"
-            ? second.lifecycle(owner.principal, control(active, "abort", active.gameId))
+            ? second.lifecycle(owner.principal, control(active, "abort"))
             : second.clearHistory(owner.principal, deletionBody())
         ).catch((error: unknown) => error);
         await waitForBlockedOperations(tx, blocker.rows[0]!.pid, 2);
@@ -284,7 +284,7 @@ describe("history deletion transactions and concurrency", () => {
     await gate.entered;
     const before = await gameRecords(api, snapshot.gameId);
     try {
-      await executor.lifecycle(owner.principal, control(snapshot, "abort", controllerId));
+      await executor.lifecycle(owner.principal, control(snapshot, "abort"));
       await executor.deleteGame(owner.principal, deletionBody(snapshot.gameId));
     } finally {
       gate.resolve(output("e2e4"));

@@ -81,13 +81,13 @@ export function turnCommand(snapshot: GameSnapshot, controllerId: string): AiCon
 export function control(
   snapshot: GameSnapshot,
   action: "pause" | "resume" | "abort",
-  controllerId: string,
+  controllerId?: string,
 ) {
   return {
     gameId: snapshot.gameId,
     expectedVersion: snapshot.version,
     commandId: randomUUID(),
-    controllerId,
+    ...(action !== "abort" && controllerId !== undefined ? { controllerId } : {}),
     action,
   };
 }

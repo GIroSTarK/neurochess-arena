@@ -107,11 +107,7 @@ export function createClient(options: ClientOptions) {
       lifecycle: withInput(games.lifecycle),
       controller: withInput(games.controller),
       heartbeat(current: GameSnapshot, controllerId: string, signal = lifetime) {
-        return games.controller(
-          { action: "heartbeat", gameId: current.gameId, controllerId },
-          signal,
-          current,
-        );
+        return games.heartbeat(current, controllerId, signal);
       },
       async turn(
         this: void,

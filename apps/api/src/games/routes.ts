@@ -21,8 +21,6 @@ import {
   guestSessionRequestSchema,
   guestSessionResponseSchema,
   heartbeatResponseSchema,
-  heartbeatVersionHeader,
-  heartbeatVersionSchema,
   invocationResponseSchema,
   invocationRevisionHeader,
   invocationRevisionSchema,
@@ -161,17 +159,7 @@ export async function registerGameRoutes(
       if (request.params.gameId.toLowerCase() !== request.body.gameId.toLowerCase()) {
         throw new GameRequestError("INVALID_REQUEST");
       }
-      const version = heartbeatVersionSchema
-        .optional()
-        .safeParse(request.headers[heartbeatVersionHeader]);
-      if (!version.success || (version.data !== undefined && request.body.action !== "heartbeat")) {
-        throw new GameRequestError("INVALID_REQUEST");
-      }
-      return options.games.controller(
-        await principalFor(request, reply),
-        request.body,
-        version.data,
-      );
+      return options.games.controller(await principalFor(request, reply), request.body);
     },
   );
 

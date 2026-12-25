@@ -62,8 +62,6 @@ export {
   aiGameConfigurationSchema,
   aiControlledTurnCommandSchema,
   aiControllerRequestSchema,
-  heartbeatVersionHeader,
-  heartbeatVersionSchema,
   heartbeatResponseSchema,
   type HeartbeatResponse,
   type AiControlledTurnCommand,

@@ -302,7 +302,7 @@ export function checkDocumentationExamples(examples: unknown): string[] {
     // Resume, step and recovery all branch from the same paused revision.
     for (const [name, action, revision, controller] of [
       ["acquireController", "acquire", 0, controllerId],
-      ["heartbeat", "heartbeat", undefined, controllerId],
+      ["heartbeat", "heartbeat", 0, controllerId],
       ["activeTurn", undefined, 0, controllerId],
       ["pause", "pause", 1, controllerId],
       ["resume", "resume", 2, controllerId],
@@ -310,14 +310,14 @@ export function checkDocumentationExamples(examples: unknown): string[] {
       ["recoverPause", "pause", 2, undefined],
       ["acquireRecoveredController", "acquire", 3, recovered],
       ["resumeRecoveredGame", "resume", 3, recovered],
-      ["abort", "abort", 4, recovered],
+      ["abort", "abort", 4, undefined],
     ] as const) {
       const command = data[name];
       const id = "commandId" in command ? command.commandId.toLowerCase() : undefined;
       if (
         command.gameId.toLowerCase() !== gameId ||
         ("action" in command ? command.action : undefined) !== action ||
-        ("expectedVersion" in command ? command.expectedVersion : undefined) !== revision ||
+        ("knownVersion" in command ? command.knownVersion : command.expectedVersion) !== revision ||
         ("controllerId" in command ? command.controllerId?.toLowerCase() : undefined) !==
           controller ||
         (name === "acquireRecoveredController" && recovered === controllerId) ||

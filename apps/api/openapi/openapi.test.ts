@@ -1,4 +1,4 @@
-import { heartbeatVersionHeader, invocationRevisionHeader } from "@neurochess/contracts";
+import { invocationRevisionHeader } from "@neurochess/contracts";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import { expect, it } from "vitest";
 
@@ -256,9 +256,19 @@ it("describes full and unchanged reports as JSON with a revision header", () => 
   });
   expect(Object.keys(report.responses[200]!.headers!)).toEqual([invocationRevisionHeader]);
   expect(report.parameters.some((p) => p.name === invocationRevisionHeader)).toBe(true);
-  expect(
-    paths["/games/{gameId}/controller"]!.post!.parameters.some(
-      (p) => p.name === heartbeatVersionHeader,
-    ),
-  ).toBe(true);
+});
+
+it("requires the known revision for heartbeat and rejects controller IDs on abort", () => {
+  const id = initialGame.gameId;
+  const controller = paths["/games/{gameId}/controller"]!.post!;
+  const validate = ajv.compile(controller.requestBody!.content["application/json"].schema);
+  const beat = { action: "heartbeat", gameId: id, controllerId: id };
+  expect(validate(beat)).toBe(false);
+  expect(validate({ ...beat, knownVersion: 0 })).toBe(true);
+  expect(validate({ ...beat, knownVersion: "0" })).toBe(false);
+  const lifecycle = paths["/games/{gameId}/lifecycle"]!.post!;
+  const validLifecycle = ajv.compile(lifecycle.requestBody!.content["application/json"].schema);
+  const stop = { action: "abort", gameId: id, commandId: id, expectedVersion: 1 };
+  expect(validLifecycle(stop)).toBe(true);
+  expect(validLifecycle({ ...stop, controllerId: id })).toBe(false);
 });

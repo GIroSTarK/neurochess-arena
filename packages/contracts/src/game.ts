@@ -137,10 +137,7 @@ export const lifecycleCommandSchema = z.discriminatedUnion("action", [
     action: z.literal("resume"),
     controllerId: z.uuid().optional(),
   }),
-  gameCommandIdentitySchema.extend({
-    action: z.literal("abort"),
-    controllerId: z.uuid().optional(),
-  }),
+  gameCommandIdentitySchema.extend({ action: z.literal("abort") }),
   gameCommandIdentitySchema.extend({ action: z.literal("resign"), losingColor: chessColorSchema }),
 ]);
 

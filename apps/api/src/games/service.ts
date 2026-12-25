@@ -52,11 +52,7 @@ export interface GameService extends ReturnType<typeof createInvocationReader> {
   ): Promise<GameHistoryDeletedResponse>;
   history(principal: Principal, query: GameHistoryQuery): Promise<GameHistoryResponse>;
   gameRouting(gameId: string): Promise<Pick<StoredGame, "mode" | "isSandbox"> | undefined>;
-  controller(
-    principal: Principal,
-    input: unknown,
-    knownVersion?: number,
-  ): Promise<HeartbeatResponse>;
+  controller(principal: Principal, input: unknown): Promise<HeartbeatResponse>;
   expireControllers(): Promise<void>;
   readonly sandboxEnabled: boolean;
   createSandbox(principal: Principal): Promise<GameSnapshot>;

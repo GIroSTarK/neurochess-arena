@@ -1,8 +1,6 @@
 import {
   expectedAccountSchema,
   gameIdentityIntentSchema,
-  heartbeatVersionHeader,
-  heartbeatVersionSchema,
   invocationRevisionHeader,
   invocationRevisionSchema,
   profileUpdateRequestSchema,
@@ -69,13 +67,6 @@ export function request(key: RouteKey, { schema, auth }: Route, access: Access) 
       guest
         ? "Reject bootstrap if an account is signed in."
         : "Assert the observed account UUID or guest identity. A mismatch rejects the request.",
-    );
-  }
-  if (key === "POST /games/:gameId/controller") {
-    header(
-      heartbeatVersionHeader,
-      heartbeatVersionSchema,
-      "Heartbeat only. A matching version permits a compact response.",
     );
   }
   if (key === "GET /games/:gameId/invocations") {

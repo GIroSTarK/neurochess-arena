@@ -169,6 +169,7 @@ describe("production request and socket limits", () => {
         gameId,
         controllerId,
         action: "heartbeat",
+        knownVersion: game.snapshot.version,
       });
       expect(heartbeat.statusCode).toBe(200);
       expect(heartbeat.json()).toMatchObject({ state: "active", version: game.snapshot.version });

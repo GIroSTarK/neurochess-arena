@@ -14,10 +14,8 @@ import {
   gameReplayResponseSchema,
   type GameSnapshot,
   gameSnapshotSchema,
-  gameVersionSchema,
   guestSessionResponseSchema,
   heartbeatResponseSchema,
-  heartbeatVersionHeader,
   invocationResponseSchema,
   invocationRevisionHeader,
   invocationRevisionSchema,
@@ -48,6 +46,8 @@ import {
 import { createHistory, type PublicGameApi } from "./history.js";
 import { type TransportOptions, waitForVerification } from "./identity.js";
 
+type ControllerClaim = Extract<AiControllerRequest, { action: "acquire" }>;
+
 interface GamesApi extends GameCommandApi, PublicGameApi {
   discover(
     this: void,
@@ -65,11 +65,12 @@ interface GamesApi extends GameCommandApi, PublicGameApi {
     signal: AbortSignal,
     previous?: GameInvocations,
   ): Promise<GameInvocations>;
-  controller(
+  controller(this: void, command: ControllerClaim, signal: AbortSignal): Promise<GameSnapshot>;
+  heartbeat(
     this: void,
-    command: AiControllerRequest,
+    current: GameSnapshot,
+    controllerId: string,
     signal: AbortSignal,
-    current?: GameSnapshot,
   ): Promise<GameSnapshot>;
   turn(
     this: void,
@@ -85,7 +86,7 @@ export function createGames(apiBaseUrl: string, options: TransportOptions): Game
   const revisions = new WeakMap<GameInvocations, string>();
   async function submit(
     path: "moves" | "lifecycle" | "ai-turn" | "controller",
-    body: MoveCommand | LifecycleCommand | AiTurnRequest | AiControllerRequest,
+    body: MoveCommand | LifecycleCommand | AiTurnRequest | ControllerClaim,
     signal: AbortSignal,
   ) {
     const { gameId } = body;
@@ -96,10 +97,7 @@ export function createGames(apiBaseUrl: string, options: TransportOptions): Game
       }),
       gameId.toLowerCase(),
     );
-    if (
-      "expectedVersion" in body &&
-      result.version !== body.expectedVersion + (path === "controller" ? 0 : 1)
-    ) {
+    if (result.version !== body.expectedVersion + (path === "controller" ? 0 : 1)) {
       throw new ApiFailure("malformed");
     }
     if ("move" in body && result.moves.at(-1)?.uci !== body.move) throw new ApiFailure("malformed");
@@ -146,24 +144,29 @@ export function createGames(apiBaseUrl: string, options: TransportOptions): Game
       }
       return snapshot;
     },
-    async controller(command, signal, current) {
+    async controller(command, signal) {
       const body = inputForGame(aiControllerRequestSchema, command);
-      if (body.action !== "heartbeat" || !current) return submit("controller", body, signal);
-      const { gameId } = body;
-      if (current.gameId !== gameId.toLowerCase()) throw new ApiFailure("malformed");
+      if (body.action !== "acquire") throw new ApiFailure("malformed");
+      return submit("controller", body, signal);
+    },
+    async heartbeat(current, controllerId, signal) {
+      const body = inputForGame(aiControllerRequestSchema, {
+        action: "heartbeat",
+        gameId: current.gameId,
+        controllerId,
+        knownVersion: current.version,
+      });
       const result = await request(
-        gamePath(gameId) + "/controller",
+        gamePath(current.gameId) + "/controller",
         heartbeatResponseSchema,
         signal,
         body,
-        {
-          errorContext: gameId,
-          headers: {
-            [heartbeatVersionHeader]: String(inputForGame(gameVersionSchema, current.version)),
-          },
-        },
+        { errorContext: current.gameId },
       );
-      if ("moves" in result) return snapshotFor(result, current.gameId);
+      if ("moves" in result) {
+        if (result.version <= current.version) throw new ApiFailure("malformed");
+        return snapshotFor(result, current.gameId);
+      }
       if (
         result.gameId !== current.gameId ||
         result.version !== current.version ||

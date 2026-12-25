@@ -272,7 +272,12 @@ describe("current browser HTTP and WebSocket contracts", () => {
     const controllerId = randomUUID();
     const post = (path: string, payload: object) => harness.post(api, cookie, base + path, payload);
     failure(
-      await post("/controller", { gameId, controllerId, action: "heartbeat" }),
+      await post("/controller", {
+        gameId,
+        controllerId,
+        action: "heartbeat",
+        knownVersion: created.snapshot.version,
+      }),
       409,
       failures.controller,
       aiErrorResponseSchema,
@@ -325,7 +330,7 @@ describe("current browser HTTP and WebSocket contracts", () => {
         },
       ],
     });
-    const stale = control(created.snapshot, "abort", controllerId);
+    const stale = control(created.snapshot, "abort");
     failure(await post("/lifecycle", stale), 409, {
       ...failures.conflict,
       currentSnapshot: paused,

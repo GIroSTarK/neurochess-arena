@@ -128,7 +128,6 @@ describe("headless AI vs AI", () => {
     });
     expect((await games.getDetails(gameId)).configuration).toEqual(configuration);
 
-    const heartbeat = () => games.controller({ action: "heartbeat", gameId, controllerId });
     const deadline = async () => {
       const [lease] = await api.database.db
         .select({ expiresAt: aiControllers.expiresAt })
@@ -141,7 +140,7 @@ describe("headless AI vs AI", () => {
       games.turn({ ...turnCommand(current, controllerId), step }, keys[current.turn]);
     let current: GameSnapshot = snapshot;
     for (const move of ["e2e4", "e7e5"]) {
-      expect(await heartbeat()).toEqual(current);
+      expect(await games.heartbeat(current, controllerId)).toBe(current);
       current = await play(current);
       expect(current.moves.at(-1)?.uci).toBe(move);
     }
@@ -149,7 +148,6 @@ describe("headless AI vs AI", () => {
     expect(white.requests.filter((r) => r.method === "POST")).toHaveLength(2);
     expect(black.moveCalls).toBe(1);
     const paused = await games.lifecycle(control(current, "pause", controllerId));
-    expect(await heartbeat()).toEqual(paused);
     expect(await games.heartbeat(current, controllerId)).toEqual(paused);
     expect(await games.heartbeat(paused, controllerId)).toBe(paused);
     expect((await games.invocations(gameId)).pauseReason).toBe("manual");
@@ -162,7 +160,7 @@ describe("headless AI vs AI", () => {
     expect(resumed.state).toBe("active");
     const last = await play(resumed);
     expect(last.moves.at(-1)?.uci).toBe("b8c6");
-    const aborted = await games.lifecycle(control(last, "abort", controllerId));
+    const aborted = await games.lifecycle(control(last, "abort"));
     expect(aborted).toMatchObject({ state: "aborted", result: "*", terminationReason: "aborted" });
     expect(await games.unfinished()).toBeNull();
     expect(await games.replay(gameId)).toEqual({ initialFen: snapshot.fen, snapshot: aborted });
@@ -316,7 +314,7 @@ describe("headless AI vs AI", () => {
     const fenced = await games.lifecycle({ ...revision(recovered), action: "pause" });
     const next = await acquire(client, fenced);
     expect(next).not.toBe(controllerId);
-    await games.lifecycle(control(fenced, "abort", next));
+    await games.lifecycle(control(fenced, "abort"));
     expect(adapter.moveCalls).toBe(1);
   });
 });

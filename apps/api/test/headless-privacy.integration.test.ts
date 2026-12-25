@@ -44,7 +44,7 @@ describe("headless identity and credential boundaries", () => {
       credentialId,
     });
     expect(moved.moves).toMatchObject([{ uci: "e2e4" }]);
-    const stopped = await owner.client.games.lifecycle(control(moved, "abort", controllerId));
+    const stopped = await owner.client.games.lifecycle(control(moved, "abort"));
     const analysis = await owner.client.analysis.write(gameId, [analysisSample(stopped, 1)]);
     expect((await owner.client.analysis.read(gameId)).samples).toEqual(analysis.samples);
     expect((await owner.client.history.list({ limit: 20 })).games).toMatchObject([{ gameId }]);

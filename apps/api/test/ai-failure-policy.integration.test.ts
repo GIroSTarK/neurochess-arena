@@ -426,7 +426,12 @@ describe("durable AI failure policy and private invocation records", () => {
           gamesService.aiTurn(principal, { ...cmd, expectedVersion }, access()),
         ).rejects.toMatchObject({ code: "GAME_CONFLICT", currentSnapshot: terminal });
         await expect(
-          gamesService.lifecycle(principal, { ...cmd, expectedVersion, action: "abort" }),
+          gamesService.lifecycle(principal, {
+            gameId: cmd.gameId,
+            commandId: cmd.commandId,
+            expectedVersion,
+            action: "abort",
+          }),
         ).rejects.toMatchObject({ code: "GAME_CONFLICT" });
       }
       expect((await gamesService.replay(principal, terminal.gameId)).snapshot).toEqual(terminal);
@@ -649,7 +654,7 @@ describe("durable AI failure policy and private invocation records", () => {
     await gate.entered;
     const stopped = await createTestGameService(other).lifecycle(
       principal,
-      control(snapshot, "abort", controllerId),
+      control(snapshot, "abort"),
     );
     expect(
       (await gamesService.invocations(principal, snapshot.gameId)).turns[0]?.attempts[0],

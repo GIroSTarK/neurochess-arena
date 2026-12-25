@@ -94,6 +94,7 @@ describe("lifecycle and private read contracts", () => {
       { action: "resign" },
       { action: "resign", losingColor: "ai" },
       { action: "pause", ownerId: gameId },
+      { action: "abort", controllerId: gameId },
       { action: "technical_loss" },
       { action: "pause", expectedVersion: -1 },
       { action: "pause", commandId: "invalid" },

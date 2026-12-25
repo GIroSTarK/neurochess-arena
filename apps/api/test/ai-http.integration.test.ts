@@ -174,7 +174,7 @@ describe("private terminal AI HTTP reads", () => {
           api,
           owner,
           `/games/${snapshot.gameId}/lifecycle`,
-          control(snapshot, "abort", snapshot.gameId),
+          control(snapshot, "abort"),
         );
         expect(response.statusCode, response.body).toBe(200);
         snapshot = gameSnapshotSchema.parse(response.json());
@@ -895,7 +895,7 @@ describe("protected discovery and ordinary AI HTTP operations", () => {
       second,
       guest,
       `/games/${snapshot.gameId}/lifecycle`,
-      control(snapshot, "abort", snapshot.gameId),
+      control(snapshot, "abort"),
     );
     expect(stopped.statusCode).toBe(200);
     release.resolve(catalog());
