@@ -20,19 +20,15 @@ Change only the database name in your local `DATABASE_URL` to `neurochess_fresh`
 
 The [Drizzle migrator](../../packages/database/src/migrations.ts) applies pending SQL in journal order in one transaction. The initial migrations create each table with its constraints and indexes. Game modes and command kinds include the room values from the start.
 
-| Migration                                                                                   | Scope                                                                                   |
-| ------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| [Identities and profiles](../../packages/database/drizzle/0000_identities_and_profiles.sql) | Guest sessions, Better Auth, account uniqueness and profiles                            |
-| [Provider credentials](../../packages/database/drizzle/0001_provider_credentials.sql)       | Encrypted credentials keyed by account and credential ID                                |
-| [Games and moves](../../packages/database/drizzle/0002_games_and_moves.sql)                 | Required public game modes, Sandbox, ownership, seats, moves, receipts and slots        |
-| [AI execution](../../packages/database/drizzle/0003_ai_execution.sql)                       | Controllers, reservations, turns and attempts with explicit pricing and cost provenance |
-| [Private rooms](../../packages/database/drizzle/0004_private_rooms.sql)                     | Invitations, admission receipts, creation retries and per-account history access        |
-| [Private analysis](../../packages/database/drizzle/0005_private_analysis.sql)               | Account-specific evaluation samples linked to games                                     |
-| [Room operation index](../../packages/database/drizzle/0006_room_creation_game_index.sql)   | Partial index on non-null game IDs for clearing creation results on game deletion       |
-| [Invocation timing](../../packages/database/drizzle/0007_require_invocation_timing.sql)     | Require elapsed time on each resolved invocation                                        |
-| [Pause receipts](../../packages/database/drizzle/0008_require_pause_reason.sql)             | Require a reason on each pause command                                                  |
-
-Migration `0007` rejects resolved attempts without elapsed time. Migration `0008` rejects pause commands without a recorded reason. Use a [fresh development database](#existing-local-development-volumes) for incompatible pre-release data. Never infer missing measurements from service duration.
+| Migration                                                                                   | Scope                                                                                  |
+| ------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| [Identities and profiles](../../packages/database/drizzle/0000_identities_and_profiles.sql) | Guest sessions, Better Auth, account uniqueness and profiles                           |
+| [Provider credentials](../../packages/database/drizzle/0001_provider_credentials.sql)       | Encrypted credentials keyed by account and credential ID                               |
+| [Games and moves](../../packages/database/drizzle/0002_games_and_moves.sql)                 | Modes, Sandbox, ownership, seats, moves, slots, receipts and required pause reasons    |
+| [AI execution](../../packages/database/drizzle/0003_ai_execution.sql)                       | Controllers, reservations, turns and attempts with timing, pricing and cost provenance |
+| [Private rooms](../../packages/database/drizzle/0004_private_rooms.sql)                     | Invitations, admission receipts, creation retries and per-account history access       |
+| [Private analysis](../../packages/database/drizzle/0005_private_analysis.sql)               | Account-specific evaluation samples linked to games                                    |
+| [Room operation index](../../packages/database/drizzle/0006_room_creation_game_index.sql)   | Partial index on non-null game IDs for clearing creation results on game deletion      |
 
 ## Forward changes
 

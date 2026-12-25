@@ -15,6 +15,7 @@ CREATE TABLE "game_commands" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "game_commands_game_id_command_id_pk" PRIMARY KEY("game_id","command_id"),
 	CONSTRAINT "game_commands_version_check" CHECK ("game_commands"."version" between 1 and 9007199254740991),
+	CONSTRAINT "game_commands_pause_reason_required" CHECK ("game_commands"."kind" <> 'pause' or "game_commands"."pause_reason" is not null),
 	CONSTRAINT "game_commands_pause_reason_kind_check" CHECK ("game_commands"."pause_reason" is null
       or ("game_commands"."kind" = 'move' and "game_commands"."pause_reason" = 'step')
       or ("game_commands"."kind" = 'pause' and "game_commands"."pause_reason" in

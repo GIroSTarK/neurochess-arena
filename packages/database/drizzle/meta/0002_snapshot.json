@@ -101,6 +101,10 @@
           "name": "game_commands_version_check",
           "value": "\"game_commands\".\"version\" between 1 and 9007199254740991"
         },
+        "game_commands_pause_reason_required": {
+          "name": "game_commands_pause_reason_required",
+          "value": "\"game_commands\".\"kind\" <> 'pause' or \"game_commands\".\"pause_reason\" is not null"
+        },
         "game_commands_pause_reason_kind_check": {
           "name": "game_commands_pause_reason_kind_check",
           "value": "\"game_commands\".\"pause_reason\" is null\n      or (\"game_commands\".\"kind\" = 'move' and \"game_commands\".\"pause_reason\" = 'step')\n      or (\"game_commands\".\"kind\" = 'pause' and \"game_commands\".\"pause_reason\" in\n        ('manual', 'provider_error', 'controller_expired', 'recovery', 'invalid_parameters', 'execution_interrupted', 'step'))"

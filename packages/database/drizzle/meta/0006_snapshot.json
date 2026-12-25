@@ -1083,6 +1083,10 @@
           "name": "game_commands_version_check",
           "value": "\"game_commands\".\"version\" between 1 and 9007199254740991"
         },
+        "game_commands_pause_reason_required": {
+          "name": "game_commands_pause_reason_required",
+          "value": "\"game_commands\".\"kind\" <> 'pause' or \"game_commands\".\"pause_reason\" is not null"
+        },
         "game_commands_pause_reason_kind_check": {
           "name": "game_commands_pause_reason_kind_check",
           "value": "\"game_commands\".\"pause_reason\" is null\n      or (\"game_commands\".\"kind\" = 'move' and \"game_commands\".\"pause_reason\" = 'step')\n      or (\"game_commands\".\"kind\" = 'pause' and \"game_commands\".\"pause_reason\" in\n        ('manual', 'provider_error', 'controller_expired', 'recovery', 'invalid_parameters', 'execution_interrupted', 'step'))"
@@ -1968,9 +1972,9 @@
           "name": "model_invocations_result_check",
           "value": "\n      (\"model_invocations\".\"outcome\" in ('in_flight', 'interrupted') and \"model_invocations\".\"error_code\" is null and \"model_invocations\".\"duration_ms\" is null and not \"model_invocations\".\"usage_reported\" and \"model_invocations\".\"commentary\" is null)\n      or (\"model_invocations\".\"duration_ms\" is not null and (\n        (\"model_invocations\".\"outcome\" = 'accepted' and \"model_invocations\".\"error_code\" is null)\n        or (\"model_invocations\".\"commentary\" is null and (\n          (\"model_invocations\".\"outcome\" = 'model_invalid' and \"model_invocations\".\"error_code\" is not null and \"model_invocations\".\"error_code\" = 'model_invalid')\n          or (\"model_invocations\".\"outcome\" = 'provider_error' and \"model_invocations\".\"error_code\" is not null and \"model_invocations\".\"error_code\" <> 'model_invalid')\n          or \"model_invocations\".\"outcome\" = 'discarded'))))"
         },
-        "model_invocations_timing_check": {
-          "name": "model_invocations_timing_check",
-          "value": "(\"model_invocations\".\"turn_elapsed_ms\" is null and \"model_invocations\".\"catalog_ms\" is null and \"model_invocations\".\"inference_ms\" is null)\n        or (\"model_invocations\".\"duration_ms\" is not null and \"model_invocations\".\"turn_elapsed_ms\" is not null\n          and \"model_invocations\".\"turn_elapsed_ms\" between 0 and 9007199254740991\n          and (\"model_invocations\".\"catalog_ms\" is null or \"model_invocations\".\"catalog_ms\" between 0 and \"model_invocations\".\"turn_elapsed_ms\")\n          and (\"model_invocations\".\"inference_ms\" is null or \"model_invocations\".\"inference_ms\" between 0 and \"model_invocations\".\"turn_elapsed_ms\"))"
+        "model_invocations_outcome_timing_check": {
+          "name": "model_invocations_outcome_timing_check",
+          "value": "(\"model_invocations\".\"duration_ms\" is null and \"model_invocations\".\"turn_elapsed_ms\" is null\n          and \"model_invocations\".\"catalog_ms\" is null and \"model_invocations\".\"inference_ms\" is null)\n        or (\"model_invocations\".\"duration_ms\" is not null and \"model_invocations\".\"turn_elapsed_ms\" is not null\n          and \"model_invocations\".\"turn_elapsed_ms\" between 0 and 9007199254740991\n          and (\"model_invocations\".\"catalog_ms\" is null or \"model_invocations\".\"catalog_ms\" between 0 and \"model_invocations\".\"turn_elapsed_ms\")\n          and (\"model_invocations\".\"inference_ms\" is null or \"model_invocations\".\"inference_ms\" between 0 and \"model_invocations\".\"turn_elapsed_ms\"))"
         },
         "model_invocations_usage_check": {
           "name": "model_invocations_usage_check",

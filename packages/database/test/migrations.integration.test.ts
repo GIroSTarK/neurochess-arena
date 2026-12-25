@@ -68,6 +68,15 @@ it.each(journal.entries.slice(0, -1))(
           db.execute(sql`insert into games(owner_user_id, state, result, fen, pgn)
             values (${id}, 'active', '*', 'fen', 'pgn')`),
         ).rejects.toMatchObject({ cause: { code: "23514", constraint: "games_mode_scope_check" } });
+        const game = randomUUID();
+        await db.execute(sql`insert into games(id, owner_user_id, mode, state, result, fen, pgn)
+          values (${game}, ${id}, 'ai_vs_ai', 'active', '*', 'fen', 'pgn')`);
+        await expect(
+          db.execute(sql`insert into game_commands(game_id, command_id, kind, version)
+            values (${game}, gen_random_uuid(), 'pause', 1)`),
+        ).rejects.toMatchObject({
+          cause: { code: "23514", constraint: "game_commands_pause_reason_required" },
+        });
       }
       if (tag === "0003_ai_execution") {
         const defaults = await db.execute(sql`select column_default from information_schema.columns
@@ -96,6 +105,14 @@ it.each(journal.entries.slice(0, -1))(
           pricing_unavailable_reason, cost_unavailable_reason)
           values (${turn}, 1, gen_random_uuid(), gen_random_uuid(), 0, 'openai', 'fixture', '{}', 'interrupted',
             'model_price_unknown', 'dispatch_unknown')`);
+        if (tag === "0003_ai_execution") {
+          await expect(
+            db.execute(sql`update model_invocations set outcome = 'discarded', duration_ms = 1,
+              cost_unavailable_reason = 'model_price_unknown' where turn_id = ${turn}`),
+          ).rejects.toMatchObject({
+            cause: { code: "23514", constraint: "model_invocations_outcome_timing_check" },
+          });
+        }
       }
       const read = async () =>
         (

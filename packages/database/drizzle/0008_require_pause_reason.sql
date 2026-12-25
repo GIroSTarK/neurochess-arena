@@ -1,1 +1,0 @@
-ALTER TABLE "game_commands" ADD CONSTRAINT "game_commands_pause_reason_required" CHECK ("game_commands"."kind" <> 'pause' or "game_commands"."pause_reason" is not null);
