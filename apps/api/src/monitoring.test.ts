@@ -21,7 +21,7 @@ describe("private operational signals", () => {
     expect(current.statusCode).toBe(200);
     expect(current.headers["content-type"]).toContain("application/json");
     expect(operationsSnapshotSchema.parse(current.json())).toMatchObject({
-      protocol: 2,
+      protocol: 1,
       gauges: { smtpPending: 0 },
       counters: { smtpFailures: 0 },
       timings: { gameRestore: { totalMs: 0 } },
@@ -70,7 +70,7 @@ describe("private operational signals", () => {
     expect(failed.statusCode).toBe(200);
     expect(failed.headers["cache-control"]).toBe("no-store");
     expect(failed.json()).toMatchObject({
-      protocol: 2,
+      protocol: 1,
       counters: { httpServerFailures: 1, httpRejected: 1 },
       gauges: { databaseReady: 0 },
     });

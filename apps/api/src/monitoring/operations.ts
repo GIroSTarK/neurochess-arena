@@ -73,7 +73,7 @@ export function createOperations() {
       gauges.uptimeSeconds = (performance.now() - started) / 1000;
       gauges.rssBytes = process.memoryUsage.rss();
       const sample = operationsSnapshotSchema.parse({
-        protocol: 2,
+        protocol: operationsSnapshotSchema.shape.protocol.value,
         counters,
         gauges,
         eventLoopDelayMaxMs: loop?.count ? loop.max / 1e6 : null,

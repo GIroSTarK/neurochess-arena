@@ -43,7 +43,21 @@ const signals = () =>
   });
 
 describe("private operational alert policy", () => {
-  it("requires every protocol 2 measurement before projecting the private snapshot", () => {
+  it("accepts only complete protocol 1 snapshots at both boundaries", () => {
+    const sample = healthy();
+    expect(sample.protocol).toBe(1);
+    expect(parseSnapshot(sample)).toEqual(sample);
+    for (const invalid of [
+      { ...sample, protocol: sample.protocol + 1 },
+      { ...sample, protocol: undefined },
+      { protocol: 1, counters: sample.counters, gauges: sample.gauges },
+    ]) {
+      expect(operationsSnapshotSchema.safeParse(invalid).success).toBe(false);
+      expect(parseSnapshot(invalid)).toBeNull();
+    }
+  });
+
+  it("requires every measurement before projecting the private snapshot", () => {
     const sample = healthy();
     for (const [group, names] of [
       ["counters", operationCounterNames],
@@ -172,7 +186,7 @@ describe("private operational alert policy", () => {
     for (const ms of timingBoundsMs) ops.duration("gameRestore", ms);
     const current = ops.snapshot();
     expect(current.timings.gameRestore.buckets).toEqual([...timingBoundsMs.map(() => 1), 0]);
-    for (const previous of [null, { ...before, protocol: 1 }]) {
+    for (const previous of [null, { ...before, protocol: before.protocol + 1 }]) {
       const baseline = deriveSignals(current, previous, { now: at });
       expect(baseline.apiAvailable).toBe(1);
       expect(baseline.gameRestoreCount).toBeUndefined();
@@ -218,7 +232,7 @@ describe("private operational alert policy", () => {
     Reflect.deleteProperty(incomplete.counters, "controllerSweepFailures");
     for (const invalid of [
       incomplete,
-      { ...before, protocol: 1 },
+      { ...before, protocol: before.protocol + 1 },
       { ...before, timings: undefined },
     ]) {
       expect(deriveSignals(invalid, before, { now: at }).apiAvailable).toBe(0);

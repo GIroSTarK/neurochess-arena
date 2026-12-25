@@ -49,7 +49,7 @@ const stages = Object.keys(timingLabels) as Stage[];
 type Timings = Record<Stage, { totalMs: number; buckets: number[] }>;
 
 export interface Snapshot {
-  protocol: 2;
+  protocol: 1;
   counters: Record<(typeof counters)[number], number>;
   gauges: Record<(typeof gauges)[number], number>;
   eventLoopDelayMaxMs: number | null;
@@ -72,8 +72,8 @@ function count(value: unknown): value is number {
   return finite(value) && Number.isSafeInteger(value);
 }
 
-// The standalone collector has no workspace dependencies. Protocol 2 fixes the
-// first upper bound at 0.25 ms, doubling 20 times, then one overflow bin.
+// The standalone collector has no workspace dependencies. Match the API's
+// 0.25 ms first upper bound, 20 doublings and one overflow bin.
 const boundsMs = Array.from({ length: 21 }, (_, index) => 2 ** (index - 2));
 function parseTimings(value: unknown): Timings | null {
   const input = record(value);
@@ -92,7 +92,7 @@ function parseTimings(value: unknown): Timings | null {
 
 export function parseSnapshot(value: unknown): Snapshot | null {
   const root = record(value);
-  if (root.protocol !== 2) return null;
+  if (root.protocol !== 1) return null;
   const c = record(root.counters),
     g = record(root.gauges);
   for (const key of counters) {

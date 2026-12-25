@@ -59,7 +59,7 @@ export const timingBoundsMs = Object.freeze(
   Array.from({ length: 21 }, (_, index) => 2 ** (index - 2)),
 );
 export const operationsSnapshotSchema = z.strictObject({
-  protocol: z.literal(2),
+  protocol: z.literal(1),
   counters,
   gauges,
   eventLoopDelayMaxMs: measurement.nullable(),
