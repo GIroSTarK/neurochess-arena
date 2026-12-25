@@ -53,11 +53,9 @@ The embedded lite network is by Chris Bao (sscg13).
 The unmodified loader retains its upstream notices. See `Copying.txt` for GPLv3.
 `SOURCE-NOTICES.txt` supplements the unchanged source archive with the licenses
 and attribution for its upstream example dependencies, artwork and build tools.
-The current immutable profile is `sf19-lite-single-v3`, rank 3. The repository's
-`profiles/` directory preserves the manifests for `sf19-lite-single-v1` and
-`sf19-lite-single-v2`. Their saved samples remain readable until replaced by
-current-profile analysis. Keep the corresponding source materials with every
-older release that remains distributed.
+The [manifest](manifest.json) identifies this build as `sf19-lite-single-v1`,
+rank 1. Keep the corresponding source materials with every release that
+remains distributed.
 
 Neurochess Arena's original code is licensed under GPL-3.0-only, selected in
 ADR-0021. The engine and its third-party materials retain their existing terms.

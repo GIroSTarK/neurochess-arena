@@ -7,7 +7,6 @@ import { gameAnalysisSamples, gameSlots } from "@neurochess/database";
 import { eq } from "drizzle-orm";
 import { afterEach, expect, it } from "vitest";
 
-import { analysisProfiles, currentAnalysisProfile } from "../src/analysis/profiles.js";
 import { createAnalysisService } from "../src/analysis/service.js";
 import { positionOf, transportSnapshot } from "../src/games/snapshot.js";
 import { createLoggerOptions } from "../src/logger.js";
@@ -62,17 +61,20 @@ it("accepts earlier history after new moves without touching execution, slots or
   ).toEqual(slots);
 });
 
-const pastProfiles = analysisProfiles.known.filter(
-  (profile) => profile.id !== currentAnalysisProfile.id,
-);
-
-it.each(pastProfiles)("retains $id until a higher rank commits", async (previous) => {
+it("retains saved analysis until a higher rank commits and prevents downgrades on rollback", async () => {
+  const previous = {
+    id: "test-previous",
+    rank: 1,
+    manifestSha256: "a".repeat(64),
+    maxDepth: 18,
+    maxDurationMs: 3000,
+  };
+  const newer = { ...previous, id: "test-current", rank: 2, manifestSha256: "b".repeat(64) };
+  const registry = { current: newer, known: [previous, newer] };
   const { api, owner, snapshot } = await harness.room();
   const old = createAnalysisService(api.repository, { current: previous, known: [previous] });
   const sample = { ...analysisSample(snapshot), profileId: previous.id, depth: 18 };
   const saved = await old.write(owner.principal, snapshot.gameId, { samples: [sample] });
-  const newer = currentAnalysisProfile;
-  const registry = analysisProfiles;
   const current = createAnalysisService(api.repository, registry);
   expect((await current.read(owner.principal, snapshot.gameId, {})).samples).toEqual(saved.samples);
   await expect(
@@ -102,7 +104,7 @@ it.each(pastProfiles)("retains $id until a higher rank commits", async (previous
   );
   await expect(
     failing.write(owner.principal, snapshot.gameId, {
-      samples: [replacement, analysisSample(snapshot, 1)],
+      samples: [replacement, { ...analysisSample(snapshot, 1), profileId: newer.id }],
     }),
   ).rejects.toThrow("Injected storage failure");
   expect((await current.read(owner.principal, snapshot.gameId, {})).samples).toEqual(saved.samples);

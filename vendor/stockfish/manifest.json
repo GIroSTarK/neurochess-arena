@@ -1,6 +1,6 @@
 {
-  "profileId": "sf19-lite-single-v3",
-  "rank": 3,
+  "profileId": "sf19-lite-single-v1",
+  "rank": 1,
   "package": {
     "name": "stockfish",
     "version": "19.0.2",

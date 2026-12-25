@@ -3,9 +3,7 @@
 **Status:** Accepted  
 **Date:** 2026-10-10
 
-**Profile update (2026-10-27):** The [current engine/profile contract](../architecture/analysis.md#engine-and-analysis-profile) uses Stockfish 19.0.1 with profile `sf19-lite-single-v2` and retains readable v1 samples. The 19.0.0 selection below records the original profile; the browser execution, bounded analysis, private samples and distribution policies remain binding.
-
-**Profile update (2026-12-13):** Stockfish 19.0.2 introduced profile `sf19-lite-single-v3`. Saved v1 and v2 samples remain readable. Follow the [engine and profile contract](../architecture/analysis.md#engine-and-analysis-profile) for the current pin.
+**Profile scope (2026-12-25).** Profile numbering restarted before release. The original engine selection below and subsequent development profiles predate the [current baseline](../architecture/analysis.md#engine-and-analysis-profile). Samples from those builds are incompatible with this baseline. The browser execution, private storage and distribution policies still apply.
 
 ## Context
 
