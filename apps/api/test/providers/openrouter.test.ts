@@ -339,7 +339,6 @@ describe("OpenRouter move requests and responses", () => {
       ok: true,
       output: { move: "e7e5" },
       usage: { inputTokens: 50, outputTokens: null, totalTokens: null },
-      providerRequestId: null,
     });
     expect(JSON.stringify(result)).not.toContain(PROVIDER_KEY);
   });

@@ -232,9 +232,7 @@ describe("account session dispatch and revocation races", () => {
         {
           ok: false,
           error: { code: "model_invalid", reason: "illegal_move" },
-          durationMs: 1,
           usage: null,
-          providerRequestId: null,
         },
         output("e2e4"),
       ],

@@ -245,10 +245,7 @@ describe("current browser HTTP and WebSocket contracts", () => {
     const adapter = createScriptedAdapter({
       provider: "openai",
       models: [catalog, catalog],
-      moves: [
-        { ...quotaFailure, durationMs: 7, usage: null, providerRequestId: null },
-        output("e2e4"),
-      ],
+      moves: [{ ...quotaFailure, usage: null }, output("e2e4")],
     });
     const api = await harness.createAuthenticatedApi({ aiAdapters: { openai: adapter } });
     const { cookie } = await harness.account(api);

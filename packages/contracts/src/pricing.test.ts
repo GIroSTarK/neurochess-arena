@@ -38,9 +38,7 @@ describe("cost transport integrity", () => {
       normalizedMoveResponseSchema.parse({
         ok: true,
         output: { move: "e2e4" },
-        durationMs: 1,
         usage: null,
-        providerRequestId: null,
         billing: { status: "reported", rawKey: "secret" },
       }),
     ).toMatchObject({ ok: true, billing: { status: "unavailable", reason: "usage_invalid" } });

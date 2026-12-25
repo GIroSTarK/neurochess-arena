@@ -352,7 +352,6 @@ describe("Google candidates and usage", () => {
     expect(result).toMatchObject({
       ok: true,
       output: { move: "e7e5" },
-      providerRequestId: null,
       usage: { inputTokens: 50, outputTokens: 10, totalTokens: 90 },
     });
     expect(JSON.stringify(result)).not.toContain(PROVIDER_KEY);

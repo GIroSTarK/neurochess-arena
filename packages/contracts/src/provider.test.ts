@@ -123,8 +123,6 @@ describe("normalized provider contracts", () => {
     const response = {
       ok: true,
       output: { move: "e2e4" },
-      durationMs: 12,
-      providerRequestId: null,
       usage: null,
     };
     for (const usage of [
@@ -141,13 +139,13 @@ describe("normalized provider contracts", () => {
       ).toBe(false);
     }
     expect(tokenUsageSchema.safeParse({ inputTokens: 1 }).success).toBe(false);
-    expect(normalizedMoveResponseSchema.safeParse({ ...response, durationMs: -1 }).success).toBe(
+    expect(normalizedMoveResponseSchema.safeParse({ ...response, durationMs: 12 }).success).toBe(
       false,
     );
     expect(
       normalizedMoveResponseSchema.safeParse({
         ...response,
-        providerRequestId: "https://upstream/?key=sentinel",
+        providerRequestId: "upstream-id",
       }).success,
     ).toBe(false);
   });
@@ -168,8 +166,6 @@ describe("normalized provider contracts", () => {
           ok: false,
           error,
           usage: null,
-          durationMs: 1,
-          providerRequestId: null,
         }).success,
       ).toBe(true);
       for (const field of ["message", "stack", "request", "apiKey", "headers", "response"]) {

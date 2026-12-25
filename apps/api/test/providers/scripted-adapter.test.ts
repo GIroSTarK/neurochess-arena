@@ -25,8 +25,6 @@ const accepted: NormalizedMoveResponse = {
   ok: true,
   output: { move: "e2e4" },
   usage: null,
-  durationMs: 10,
-  providerRequestId: null,
 };
 
 describe("dependency-injected scripted provider fixture", () => {
@@ -43,8 +41,6 @@ describe("dependency-injected scripted provider fixture", () => {
           ok: false,
           error: { code: "provider_quota" },
           usage: null,
-          durationMs: 1,
-          providerRequestId: null,
         },
       ],
     });

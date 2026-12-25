@@ -168,8 +168,7 @@ export function runAdapterContract(fixture: AdapterContractFixture) {
       const result = normalizedMoveResponseSchema.parse(
         await fixture.createAdapter(http.transport).requestMove(input),
       );
-      expect(result).toMatchObject({ ok: true, output, usage, providerRequestId: null });
-      expect(result.durationMs).toBeGreaterThanOrEqual(0);
+      expect(result).toMatchObject({ ok: true, output, usage });
       expect(input.context.legalMoves).toContain(output.move);
       expect(await fixture.readMove(http.requests[0]!)).toEqual({
         instructions: input.instructions,
@@ -248,7 +247,7 @@ export function runAdapterContract(fixture: AdapterContractFixture) {
         const result = normalizedMoveResponseSchema.parse(
           await fixture.createAdapter(http.transport).requestMove(contractInput(fixture)),
         );
-        expect(result).toMatchObject({ ok: false, error, providerRequestId: null });
+        expect(result).toMatchObject({ ok: false, error });
         expect(JSON.stringify(result)).not.toContain(PROVIDER_KEY);
         expect(http.transport).toHaveBeenCalledTimes(1);
       },
@@ -281,7 +280,6 @@ export function runAdapterContract(fixture: AdapterContractFixture) {
         ok: false,
         error: { code: "model_invalid", reason: "malformed_output" },
         usage,
-        providerRequestId: null,
       });
       expect(JSON.stringify(result)).not.toContain(PROVIDER_KEY);
       expect(http.transport).toHaveBeenCalledTimes(1);
@@ -593,7 +591,6 @@ export function runAdapterContract(fixture: AdapterContractFixture) {
         ok: true,
         output: { move: "e7e5" },
         usage: fixture.reportedUsage,
-        providerRequestId: null,
       });
       if (result.ok) expect(result.output).not.toHaveProperty("commentary");
     });

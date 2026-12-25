@@ -216,8 +216,6 @@ describe("headless AI vs AI", () => {
           ok: false,
           error: { code: "provider_quota" },
           usage: null,
-          durationMs: 1,
-          providerRequestId: null,
         },
         output("e2e5"),
         output("e2e5"),

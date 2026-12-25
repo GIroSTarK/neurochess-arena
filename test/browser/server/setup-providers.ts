@@ -102,7 +102,7 @@ export function setupProviders() {
               );
             });
           }
-          const base = { durationMs: 1, usage: null, providerRequestId: null };
+          const base = { usage: null };
           if (input.apiKey === "expired-fixture") {
             return { ...base, ok: false as const, error: { code: "provider_auth" as const } };
           }

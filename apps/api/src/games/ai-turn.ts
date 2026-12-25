@@ -4,7 +4,6 @@ import {
   type AiControlledTurnCommand,
   aiControlledTurnCommandSchema,
   type GameSnapshot,
-  type NormalizedMoveResponse,
   type ProviderFailure,
 } from "@neurochess/contracts";
 import type { RunGameTransaction } from "@neurochess/database";
@@ -25,7 +24,7 @@ import {
   type ProviderRequestAccess,
 } from "../providers/adapter.js";
 import { discoverModels, effectiveParameters } from "../providers/discovery.js";
-import { invokeMove } from "../providers/invoke-move.js";
+import { invokeMove, type MeasuredMoveResponse } from "../providers/invoke-move.js";
 import { ProviderRequestTimer } from "../providers/transport.js";
 
 import { type AiAttemptState, commitAiAttempt, type ReceivedAiAttempt } from "./ai-turn-outcome.js";
@@ -44,7 +43,6 @@ import type {
   AiTurnTransaction,
   AiWriteAuthority,
 } from "./transactions.js";
-export { AiTurnError } from "./errors.js";
 
 function parseCommand(input: unknown): AiControlledTurnCommand {
   const parsed = aiControlledTurnCommandSchema.safeParse(input);
@@ -57,8 +55,8 @@ function parseCommand(input: unknown): AiControlledTurnCommand {
   };
 }
 
-function failedRequest(error: ProviderFailure, durationMs: number): NormalizedMoveResponse {
-  return { ok: false, error, durationMs, usage: null, providerRequestId: null };
+function failedRequest(error: ProviderFailure, durationMs: number): MeasuredMoveResponse {
+  return { ok: false, error, durationMs, usage: null };
 }
 
 export function createAiTurnExecutor(options: {
@@ -193,7 +191,7 @@ export function createAiTurnExecutor(options: {
     turnStarted: number,
   ): Promise<ReceivedAiAttempt> {
     const inference = new ProviderRequestTimer(operations);
-    let response: NormalizedMoveResponse;
+    let response: MeasuredMoveResponse;
     if (model.kind === "failed") {
       response = model.failure;
     } else {

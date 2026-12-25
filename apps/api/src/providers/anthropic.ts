@@ -1,5 +1,3 @@
-import { performance } from "node:perf_hooks";
-
 import {
   type ModelDescriptor,
   type ModelDiscoveryResult,
@@ -63,7 +61,7 @@ const invalidResponse: ProviderFailure = {
   reason: "invalid_response",
 };
 
-function extractMove(raw: unknown, input: MoveRequest, durationMs: number): NormalizedMoveResponse {
+function extractMove(raw: unknown, input: MoveRequest): NormalizedMoveResponse {
   const billing = normalizeBilling("anthropic", input.modelId, raw);
   const failure = (
     error: ProviderFailure,
@@ -73,8 +71,6 @@ function extractMove(raw: unknown, input: MoveRequest, durationMs: number): Norm
     error,
     usage,
     billing,
-    durationMs,
-    providerRequestId: null,
   });
   const parsed = responseSchema.safeParse(raw);
   if (!parsed.success) return failure(invalidResponse);
@@ -104,9 +100,7 @@ function extractMove(raw: unknown, input: MoveRequest, durationMs: number): Norm
   return {
     ...parseMoveOutput(text, input.apiKey),
     usage,
-    durationMs,
     billing,
-    providerRequestId: null,
   };
 }
 
@@ -165,14 +159,10 @@ export function createAnthropicAdapter(transport: typeof fetch = fetch): AiProvi
       return { ok: false, error: invalidResponse };
     },
     async requestMove(input) {
-      const started = performance.now();
-      const duration = () => Math.max(0, Math.round(performance.now() - started));
       const failure = (error: ProviderFailure): NormalizedMoveResponse => ({
         ok: false,
         error,
         usage: null,
-        durationMs: duration(),
-        providerRequestId: null,
       });
       if (
         !modelIdSchema.safeParse(input.modelId).success ||
@@ -203,7 +193,7 @@ export function createAnthropicAdapter(transport: typeof fetch = fetch): AiProvi
               }),
         },
       });
-      return response.ok ? extractMove(response.value, input, duration()) : failure(response.error);
+      return response.ok ? extractMove(response.value, input) : failure(response.error);
     },
   };
 }

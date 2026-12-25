@@ -35,9 +35,7 @@ async function execute(message: unknown) {
               {
                 ok: false,
                 error: { code: "model_invalid", reason: "malformed_output" },
-                durationMs: 1,
                 usage: null,
-                providerRequestId: null,
               } satisfies NormalizedMoveResponse,
             ]
           : []),

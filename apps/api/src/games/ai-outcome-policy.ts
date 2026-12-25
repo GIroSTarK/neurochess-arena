@@ -1,13 +1,13 @@
-import type { NormalizedMoveResponse } from "@neurochess/contracts";
+import type { MeasuredMoveResponse } from "../providers/invoke-move.js";
 
 export const MAX_INVALID_OUTPUTS_PER_TURN = 3;
 
 export type ClassifiedAiResponse =
-  | { readonly kind: "legal"; readonly response: Extract<NormalizedMoveResponse, { ok: true }> }
-  | { readonly kind: "invalid"; readonly response: Extract<NormalizedMoveResponse, { ok: false }> }
+  | { readonly kind: "legal"; readonly response: Extract<MeasuredMoveResponse, { ok: true }> }
+  | { readonly kind: "invalid"; readonly response: Extract<MeasuredMoveResponse, { ok: false }> }
   | {
       readonly kind: "providerFailure";
-      readonly response: Extract<NormalizedMoveResponse, { ok: false }>;
+      readonly response: Extract<MeasuredMoveResponse, { ok: false }>;
     };
 
 export type AiOutcome =

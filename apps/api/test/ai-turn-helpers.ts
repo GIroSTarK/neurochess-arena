@@ -101,8 +101,6 @@ export function output(move: string, commentary?: string): NormalizedMoveRespons
     ok: true,
     output: { move, ...(commentary === undefined ? {} : { commentary }) },
     usage: null,
-    durationMs: 1,
-    providerRequestId: null,
   };
 }
 

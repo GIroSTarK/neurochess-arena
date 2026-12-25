@@ -32,8 +32,6 @@ function failure(error: ProviderFailure, usage: TokenUsage | null = null): Norma
     ok: false,
     error,
     usage,
-    durationMs: 987654321,
-    providerRequestId: "ignored-upstream-id",
   };
 }
 const invalid = failure({ code: "model_invalid", reason: "malformed_output" });
@@ -348,7 +346,7 @@ describe("durable AI failure policy and private invocation records", () => {
         effectiveParameters: { temperature: 0 },
       });
       expect(attempt.durationMs).toBeGreaterThanOrEqual(0);
-      expect(attempt.durationMs).toBeLessThan(987654321);
+      expect(Number.isInteger(attempt.durationMs)).toBe(true);
     }
     await expect(gamesService.aiTurn(principal, cmd, access())).rejects.toMatchObject({
       code: "GAME_CONFLICT",

@@ -24,21 +24,24 @@ const outputEnvelopeSchema = normalizedMoveResponseSchema.options[0].extend({
   output: z.unknown(),
 });
 
+export type MeasuredMoveResponse = NormalizedMoveResponse & { readonly durationMs: number };
+
 export function invokeMove(
   adapter: AiProviderAdapter,
   input: MoveRequest,
   operations?: Operations,
-): Promise<NormalizedMoveResponse> {
-  return observeProvider(operations, () => invokeMoveResult(adapter, input));
+): Promise<MeasuredMoveResponse> {
+  return observeProvider(operations, async () => {
+    const started = performance.now();
+    const response = await invokeMoveResult(adapter, input);
+    return { ...response, durationMs: Math.max(0, Math.round(performance.now() - started)) };
+  });
 }
 
 async function invokeMoveResult(
   adapter: AiProviderAdapter,
   input: MoveRequest,
 ): Promise<NormalizedMoveResponse> {
-  // Keep the v1 service duration. Only the HTTP transport can measure inference latency.
-  const started = performance.now();
-  const duration = () => Math.max(0, Math.round(performance.now() - started));
   const failure = (
     error: ProviderFailure,
     usage: TokenUsage | null = null,
@@ -46,10 +49,8 @@ async function invokeMoveResult(
   ): NormalizedMoveResponse => ({
     ok: false,
     error,
-    durationMs: duration(),
     usage,
     ...(billing === undefined ? {} : { billing }),
-    providerRequestId: null,
   });
   const isAborted = () => input.signal.aborted;
   if (isAborted()) return failure(cancellationFailure(input.signal));
@@ -62,11 +63,9 @@ async function invokeMoveResult(
         return {
           ...response,
           output: sanitizeMoveOutput(response.output, input.apiKey),
-          durationMs: duration(),
-          providerRequestId: null,
         };
       }
-      return { ...response, durationMs: duration(), providerRequestId: null };
+      return response;
     }
     const envelope = outputEnvelopeSchema.safeParse(raw);
     return envelope.success

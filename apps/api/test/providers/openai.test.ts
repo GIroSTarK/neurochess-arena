@@ -175,7 +175,7 @@ describe("OpenAI Responses API details", () => {
     const result = await createOpenAiAdapter(http.transport).requestMove(
       contractInput(openAiFixture),
     );
-    expect(result).toMatchObject({ ok: true, output: { move: "e7e5" }, providerRequestId: null });
+    expect(result).toMatchObject({ ok: true, output: { move: "e7e5" } });
     expect(JSON.stringify(result)).not.toContain(PROVIDER_KEY);
   });
 

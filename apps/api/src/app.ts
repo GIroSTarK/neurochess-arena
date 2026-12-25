@@ -50,8 +50,6 @@ import { registerRoomRoutes } from "./rooms/routes.js";
 import type { RoomService } from "./rooms/service.js";
 import { registerSecurityHeaders, securityHeaders } from "./security.js";
 
-export type { ReadinessProbe } from "./monitoring/http.js";
-
 export interface BuildAppOptions {
   readonly operations?: Operations;
   readonly logger?: FastifyServerOptions["logger"];

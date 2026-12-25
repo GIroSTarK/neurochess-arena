@@ -40,20 +40,19 @@ describe("safe move invocation boundary", () => {
       ...output("e2e4", commentary),
       usage,
       billing,
-      providerRequestId: "upstream-id",
     };
     const adapter = createScriptedAdapter({ provider: "openai", moves: [async () => response] });
 
     const result = await invokeMove(adapter, request);
 
-    expect(result).toMatchObject({ ok: true, usage, billing, providerRequestId: null });
+    expect(result).toMatchObject({ ok: true, usage, billing });
+    expect(result.durationMs).toBeGreaterThanOrEqual(0);
     if (!result.ok) throw new Error("Expected a valid move");
     expect(result.output).toEqual(expected);
     expect(response).toEqual({
       ...output("e2e4", commentary),
       usage,
       billing,
-      providerRequestId: "upstream-id",
     });
   });
 
@@ -77,8 +76,6 @@ describe("safe move invocation boundary", () => {
           ok: false,
           error: { code: "provider_unavailable", reason: "unsupported_model" },
           usage: null,
-          durationMs: 0,
-          providerRequestId: null,
         }),
       ],
     });
@@ -106,9 +103,7 @@ describe("safe move invocation boundary", () => {
         async () => ({
           ok: false,
           error: { code: "model_invalid", reason: "malformed_output" },
-          durationMs: 0,
           usage: null,
-          providerRequestId: null,
         }),
       ],
     });
@@ -155,6 +150,11 @@ describe("safe move invocation boundary", () => {
       error: { code: "provider_unavailable", reason: "invalid_response" },
     },
     {
+      name: "adapter-supplied service duration",
+      response: { ...output("e2e4"), durationMs: 12 },
+      error: { code: "provider_unavailable", reason: "invalid_response" },
+    },
+    {
       name: "extra credential field",
       response: { ...output("e2e4"), apiKey: "secret" },
       error: { code: "provider_unavailable", reason: "invalid_response" },
@@ -189,7 +189,6 @@ describe("safe move invocation boundary", () => {
       ok: false,
       error: { code: "provider_unavailable", reason: "upstream" },
       usage: null,
-      providerRequestId: null,
     });
     expect(JSON.stringify(result)).not.toContain(request.apiKey);
   });

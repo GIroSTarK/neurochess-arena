@@ -112,23 +112,16 @@ export const providerFailureSchema = z.discriminatedUnion("code", [
   }),
 ]);
 
-const invocationFields = {
-  durationMs: z.number().nonnegative().max(Number.MAX_SAFE_INTEGER),
+const moveResponseFields = {
   usage: tokenUsageSchema.nullable(),
   // Optional for adapters without billing support. Broken billing metadata must
   // not change move validity, provider error classification, or the retry budget.
   billing: billingUsageSchema.optional().catch({ status: "unavailable", reason: "usage_invalid" }),
-  providerRequestId: z
-    .string()
-    .min(1)
-    .max(128)
-    .regex(/^[a-zA-Z0-9][a-zA-Z0-9_.:-]*(?![\s\S])/)
-    .nullable(),
 };
 
 export const normalizedMoveResponseSchema = z.discriminatedUnion("ok", [
-  z.strictObject({ ...invocationFields, ok: z.literal(true), output: aiMoveOutputSchema }),
-  z.strictObject({ ...invocationFields, ok: z.literal(false), error: providerFailureSchema }),
+  z.strictObject({ ...moveResponseFields, ok: z.literal(true), output: aiMoveOutputSchema }),
+  z.strictObject({ ...moveResponseFields, ok: z.literal(false), error: providerFailureSchema }),
 ]);
 
 export const modelDiscoveryResultSchema = z.discriminatedUnion("ok", [

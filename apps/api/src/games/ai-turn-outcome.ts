@@ -1,14 +1,11 @@
 import type { ChessGame } from "@neurochess/chess";
-import type {
-  AiControlledTurnCommand,
-  InvocationTiming,
-  NormalizedMoveResponse,
-} from "@neurochess/contracts";
+import type { AiControlledTurnCommand, InvocationTiming } from "@neurochess/contracts";
 import type { InvocationResult, StoredModelInvocation } from "@neurochess/database";
 
 import { observe, type Operations } from "../monitoring/operations.js";
 import { calculateCost } from "../pricing/calculator.js";
 import { readBilling, storedPricing } from "../pricing/persistence.js";
+import type { MeasuredMoveResponse } from "../providers/invoke-move.js";
 import { cancellationFailure } from "../providers/transport.js";
 
 import { type ClassifiedAiResponse, decideAiOutcome } from "./ai-outcome-policy.js";
@@ -20,7 +17,7 @@ import type { AiOutcomeTransaction } from "./transactions.js";
 export interface ReceivedAiAttempt {
   readonly kind: "received";
   readonly attempt: StoredModelInvocation;
-  readonly response: NormalizedMoveResponse;
+  readonly response: MeasuredMoveResponse;
   readonly timing: InvocationTiming;
 }
 
@@ -30,7 +27,7 @@ export type AiAttemptState =
   | ReceivedAiAttempt;
 
 function classifyAiResponse(
-  received: NormalizedMoveResponse,
+  received: MeasuredMoveResponse,
   executionGame: ChessGame,
   signal: AbortSignal,
   operations?: Operations,
@@ -55,7 +52,7 @@ function classifyAiResponse(
 }
 
 export function invocationResult(
-  response: NormalizedMoveResponse,
+  response: MeasuredMoveResponse,
   { attempt, timing }: ReceivedAiAttempt,
   discarded = false,
 ): InvocationResult {

@@ -113,9 +113,7 @@ describe("AI reservation invalidation and crash recovery", () => {
         oldGate.resolve({
           ok: false,
           error: { code: "model_invalid", reason: "malformed_output" },
-          durationMs: 1,
           usage: null,
-          providerRequestId: null,
         });
       } else oldGate.reject(new Error("secret-upstream-sentinel"));
       await rejected;
@@ -247,9 +245,7 @@ describe("AI reservation invalidation and crash recovery", () => {
             return {
               ok: false,
               error: { code: "provider_auth" },
-              durationMs: 1,
               usage: null,
-              providerRequestId: null,
             };
           },
         ],
