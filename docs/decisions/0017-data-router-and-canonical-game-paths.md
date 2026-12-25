@@ -8,6 +8,8 @@
 
 **Scope update (2026-12-23):** [ADR-0023](0023-frontend-rewrite.md) replaces React Router with TanStack Router and rewrites the frontend. The router library, loader/action ownership and controller placement below describe the previous frontend. Canonical paths, history behavior, lifetime boundaries, secret handling and the exclusion of server rendering remain binding.
 
+**Deployment follow-up (2026-12-25):** [ADR-0020](0020-single-host-production-deployment.md) resolves the hosting choice below. The [deployment checks](../operations.md#probes-and-acceptance) cover SPA fallback, asset handling and the separate API origin.
+
 ## Context
 
 Native page navigation and query-addressed games obscure route ownership and couple browser transitions to controller lifetimes. Navigation must preserve private authorization, immediate cleanup during pending transitions, and the credential owner of a newly started game. Optional development routes must retain request and build isolation.

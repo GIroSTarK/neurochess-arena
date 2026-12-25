@@ -95,7 +95,11 @@ Keep disabled labels readable and explain the prerequisite nearby. Reserve room 
 
 ## Board
 
-Use the six original SVG silhouettes shared by the approved game and setup (`cq-p`, `cq-r`, `cq-n`, `cq-b`, `cq-q`, `cq-k`). Scale each 65 × 65 viewBox to the full square. The king has a cross, the queen a five-point crown, the bishop a diagonal cut and the knight a left-facing profile. Reserve the solid knight (`cq-logo`) for the brand.
+![Quiet pieces in both colors and the solid knight brand mark](assets/quiet-pieces.svg)
+
+The [Quiet SVG source](assets/quiet-pieces.svg) preserves the seven original symbols shared by the approved game and setup mockups of 2026-12-22. Use the six piece symbols (`cq-p`, `cq-r`, `cq-n`, `cq-b`, `cq-q`, `cq-k`) at the full square size with their 65 × 65 viewBox. Reserve `cq-logo` for the brand. The preview shows both colors. Keep the paths and use theme roles for the outlines, incisions and pupils.
+
+The king has a cross, the queen a five-point crown, the bishop a diagonal cut and the knight a left-facing profile.
 
 Use pale stone (`#d7dbd1`) and sage (`#839c8c`) squares. Outline ivory pieces (`#e2e1dd`) in charcoal (`#353736`) because ivory alone fails 3:1 on both. Give charcoal pieces pale internal strokes. Inset ranks at the upper left and files at the lower right of edge squares. Use dark ink (`#232c28`) for coordinates and interaction marks, including on highlighted squares.
 

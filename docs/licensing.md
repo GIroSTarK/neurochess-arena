@@ -15,26 +15,28 @@ rights held by the project authors.
 
 ## Website source offer
 
-`npm run build` packages `licensing.html`, `LICENSE.txt`, dependency notices and
-`neurochess-arena-source.tar.gz` with the web output. Every application footer
-links to the license page. Source is available without authentication or payment.
+Every web release must package `licensing.html`, `LICENSE.txt`, dependency notices
+and `neurochess-arena-source.tar.gz`. Link the license page from every application
+footer and provide source without authentication or payment. Check [web build
+availability](roadmap.md#phase-6--frontend-redesign) before using the checkout for distribution.
+
 The archive contains the application source and configuration used for that build,
 the npm lockfile, workspace manifests and the supplied Stockfish build inputs.
 Local environments, installed dependencies, generated output, private operations
 configuration and test fixtures are excluded. The full development repository,
 including tests, is linked separately.
 
-To build from the downloaded archive, extract it into an empty directory and use
-Node.js 24.15 or newer within major 24, npm 11 and `tar` on PATH (provided by current
-Windows installations and the deployment build image):
+To rebuild a downloaded release, extract the archive into an empty directory.
+Use Node.js 24.15 or newer within major 24, npm 11 and `tar` on PATH (included
+with current Windows and the deployment build image). Set `VITE_API_BASE_URL`
+to the intended API origin **before** running the build.
 
 ```text
 npm ci
 npm run build
 ```
 
-Set `VITE_API_BASE_URL` to the intended API origin when rebuilding the browser
-application. Environment values and credentials are not part of the source offer.
+Environment values and credentials are excluded from the source offer.
 The archive includes `.env.example` with development placeholders; see the
 [development guide](development.md) for runtime setup. Dependency packages are
 retrieved at the exact versions/integrities in the lockfile. The pinned

@@ -1,6 +1,6 @@
 # Documentation
 
-Neurochess Arena's documentation separates product requirements, system contracts, contributor instructions, and operator procedures. The [roadmap](roadmap.md) is the source for delivery status; specifications describe the current contract unless a section explicitly says otherwise.
+The [roadmap](roadmap.md) tracks delivery, including [which builds and tests are available on the redesign branch](roadmap.md#phase-6--frontend-redesign). Specifications define the behavior to implement.
 
 ## Start with a task
 
@@ -15,6 +15,7 @@ Neurochess Arena's documentation separates product requirements, system contract
 | Configure local email or OAuth             | [Account services](development.md#local-account-services) → [auth endpoints](reference/http-api.md#account-session-foundation)                                                         |
 | Change or upgrade the schema               | [Migration workflow](development.md#migrations) → [compatibility by migration](reference/migrations.md) → [upgrade tests](reference/testing.md#fresh-install-and-migration-acceptance) |
 | Build or change a screen                   | [Frontend instructions](../apps/web/AGENTS.md) → [interaction contract](interaction.md) → [browser architecture](architecture/browser.md) → [design system](design-system.md)          |
+| Check URLs, history or performance         | [Browser reference](reference/browser.md) → [browser acceptance](reference/testing.md#running-acceptance)                                                                              |
 | Run tests or prepare release evidence      | [Testing guide](reference/testing.md) → [release acceptance](operations.md#mvp-release-acceptance)                                                                                     |
 | Deploy or roll back a release              | [Production operations](operations.md)                                                                                                                                                 |
 | Restore data or replace a failed host      | [Backup and recovery](recovery.md)                                                                                                                                                     |

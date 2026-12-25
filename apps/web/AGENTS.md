@@ -30,15 +30,15 @@ Read only what the task needs.
 ## Rules
 
 - Call the API only through `@neurochess/client`. Only `identity` imports `createClient`. Pass scoped operations to other modules. Never resend a gameplay command automatically.
-- Rendering, window focus, route loading and cache refetching never start a gameplay command.
-- Keep provider keys, passwords, reset tokens and invitation codes in page memory. They never enter a Zustand store, query keys, mutation variables, router state, URLs, storage, DevTools or logs.
+- [Preloading](../../docs/architecture/browser.md#route-tree-and-reads) may fetch code only. Rendering, window focus, route loading and cache refetching never start a gameplay command.
+- Keep provider keys, passwords, reset tokens and invitation codes in page memory. Exclude them from stores, query keys, mutation variables, router state, storage, DevTools and logs. The only web URL exceptions are the [invitation link](../../docs/product.md#invitations-and-entry) and [incoming password reset link](../../docs/reference/http-api.md#emailpassword-api). Scrub their fragments before router startup. Never forward them to another URL.
 - Style with semantic theme roles. Add a missing color or size to the theme first.
 - Route every visible string through the localization layer.
 - Colocate unit tests and stories with their owners. Put shared web fixtures, test helpers and setup in `apps/web/test/`. Find elements by role and accessible name.
 
 ## Finishing a roadmap item
 
-1. Use the screen in the browser at 1440px and 390px, including with the keyboard.
+1. Check the screen at 1440px and 390px with the keyboard during development. Before marking it complete, run the [full screen acceptance checklist](../../docs/interaction.md#accessibility-and-acceptance). The [physical browser matrix](../../docs/reference/testing.md#physical-browser-release-matrix) applies to release candidates.
 2. Cover logic with unit tests and components with stories. For each screen, derive new Playwright scenarios in `test/e2e/` from the user goal, permissions, failure modes and recovery rules. Use the [isolated test server](../../docs/reference/testing.md#test-server-and-artifacts) for setup.
 3. Update the document that owns any rule you changed.
 4. Run the [verification baseline](../../docs/development.md#verification).

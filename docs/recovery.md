@@ -12,7 +12,7 @@ The deployment owner selected a **24-hour recovery-point objective (RPO), two-ho
 
 ## Prepare independent secret recovery
 
-Install Node 24 and **age 1.3.2** on the backup/recovery hosts, with the supported OCI CLI on the backup host. Use the upstream release appropriate to the host architecture, verify its release SHA-256 and retain the installation provenance. The automated drill downloads and verifies the Windows AMD64/Linux AMD64/ARM64 artifacts in a temporary directory; it does not install a global tool. [age releases](https://github.com/FiloSottile/age/releases/tag/v1.3.2), [age usage](https://github.com/FiloSottile/age#usage).
+Follow the [host prerequisites](operations.md#host-and-network) for the backup service. Both backup and recovery hosts need Node 24 and **age 1.3.2**. Use the upstream release appropriate to the host architecture, verify its release SHA-256 and retain the installation provenance. The automated drill downloads and verifies the Windows AMD64/Linux AMD64/ARM64 artifacts in a temporary directory; it does not install a global tool. [age releases](https://github.com/FiloSottile/age/releases/tag/v1.3.2), [age usage](https://github.com/FiloSottile/age#usage).
 
 Generate a native age identity on the recovery operator's protected machine. Put only its public recipient on the production host:
 
@@ -38,7 +38,11 @@ oci os object-lifecycle-policy put --namespace-name YOUR_NAMESPACE \
   --from-json file://deploy/recovery/lifecycle.json
 ```
 
-This replaces the policy for that dedicated bucket: inspect the existing policy first. The job checks private access, disabled versioning and the exact enabled seven-day rule before uploading. It checks the complete bounded object inventory and refuses to exceed **8 GiB** in this bucket. Dumps, ciphertext and readback are each capped at **1 GiB**, with a ten-minute deadline per subprocess and a 35-minute service deadline. Reserve at least 3 GiB of staging capacity. These are deliberate MVP limits; a larger database needs a reviewed capacity and recovery-target decision, not a removed limit. OCI's current Always Free allowance is 20 GB across the tenancy's object storage; confirm remaining aggregate capacity, requests and actual console pricing before activation. The bucket cap cannot measure unrelated tenancy usage. [OCI quotas](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm), [lifecycle policy and permissions](https://docs.oracle.com/en-us/iaas/Content/Object/Tasks/usinglifecyclepolicies.htm).
+This replaces the policy for that dedicated bucket: inspect the existing policy first. The job checks private access, disabled versioning and the exact enabled seven-day rule before uploading. It checks the complete bounded object inventory and refuses to exceed **8 GiB** in this bucket.
+
+Dumps, ciphertext and readback are each capped at **1 GiB**, with a ten-minute deadline per subprocess and a 35-minute service deadline. Reserve at least 3 GiB of staging capacity. These are deliberate MVP limits; a larger database needs a reviewed capacity and recovery-target decision, not a removed limit.
+
+OCI's current Always Free allowance is 20 GB across the tenancy's object storage; confirm remaining aggregate capacity, requests and actual console pricing before activation. The bucket cap cannot measure unrelated tenancy usage. [OCI quotas](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm), [lifecycle policy and permissions](https://docs.oracle.com/en-us/iaas/Content/Object/Tasks/usinglifecyclepolicies.htm).
 
 For a new backup job, copy `deploy/recovery/backup.example.json` to `/etc/neurochess/backup.json`, mode 0600. Set the production PostgreSQL container name, namespace and bucket. Keep `role` set to `neurochess` in both cases.
 
@@ -47,25 +51,37 @@ For a new backup job, copy `deploy/recovery/backup.example.json` to `/etc/neuroc
 
 Verify that the container mounts the selected production volume and that `database` matches the API's database name. Never print `DATABASE_URL`. Put the public recipient at the configured path.
 
-The job uses the container's local socket so no database password appears in process arguments. The root/operator-owned service needs Docker administration. Filesystem hardening does not make Docker socket access unprivileged.
+The service uses the container's local socket to keep passwords out of process arguments. It requires Docker administration even with filesystem hardening. Check the [service paths and tools](operations.md#host-and-network) and the bucket budget before installation.
 
-```sh
-node scripts/recovery/run.ts backup /etc/neurochess/backup.json
-```
-
-[Identify the verified backup](#identify-a-verified-backup) before activating the timer. An immediate catch-up run can replace the status file.
+Install both units and run the first backup through the service. Leave the timer disabled until the run has been verified.
 
 ```sh
 install -m 0644 deploy/recovery/neurochess-backup.service /etc/systemd/system/
 install -m 0644 deploy/recovery/neurochess-backup.timer /etc/systemd/system/
 systemctl daemon-reload
+systemctl start neurochess-backup.service
+```
+
+Require a successful exit and [identify this backup](#identify-a-verified-backup) before enabling the timer. An immediate catch-up run can replace the status file. For later manual runs from the release checkout, use `node scripts/recovery/run.ts backup /etc/neurochess/backup.json` and verify each run the same way.
+
+```sh
 systemctl enable --now neurochess-backup.timer
 systemctl list-timers neurochess-backup.timer
 ```
 
-The timer runs at **02:00 and 14:00 UTC**, with a persistent catch-up after downtime. A 12-hour interval leaves room for verification and retries within the 24-hour RPO. Allow for 14 scheduled copies over seven days plus delayed expiry and manual backups. At 512 MiB per encrypted copy, 14 copies consume 7 GiB of the 8 GiB cap. The job refuses any upload that would exceed the cap, so every backup fails once copies outgrow it. Before activation and as data grows, confirm that 16 copies of the latest encrypted backup fit under 8 GiB. Run an additional backup before migrations or a consequential secret/configuration change and review the eight-GiB budget first. PostgreSQL `pg_dump --format=custom` takes a consistent database snapshot while writes continue; it does not capture changes committed after that snapshot, cluster roles or external secrets. Host/root administrators are trusted. [PostgreSQL 18 dump and restore](https://www.postgresql.org/docs/18/backup-dump.html).
+The timer runs at **02:00 and 14:00 UTC**, with a persistent catch-up after downtime. A 12-hour interval leaves room for verification and retries within the 24-hour RPO.
 
-The job encrypts before cloud upload, uses unique object names with no overwrite, verifies the upload checksum, downloads the encrypted object again and compares its SHA-256. Only then, after staging cleanup, does it atomically replace `/var/lib/neurochess-backup/status.json` with fixed status and UTC `startedAt`/`completedAt` timestamps. Child diagnostics and private data never go to the journal. The monitor requires both timestamps and measures age from `startedAt` with `backupMaxAgeSeconds: 86400`. A failed backup or readback emits failure evidence and preserves prior cloud copies. A killed/locked job is detected by stale evidence; monitor absence is independent. A failed job triggers `BackupFailure` until a later backup succeeds. Failure evidence replaces the previous success timestamps, so it cannot start `BackupStale` but keeps an already-firing one open. Success evidence whose snapshot is older than 24 hours triggers `BackupStale` without a grace period. The [monitoring policy](operations.md#install-and-activate-monitoring) rejects invalid or out-of-order evidence and keeps active backup alerts open.
+Allow for 14 scheduled copies over seven days plus delayed expiry and manual backups. At 512 MiB per encrypted copy, 14 copies consume 7 GiB of the 8 GiB cap. The job refuses any upload that would exceed the cap, so every backup fails once copies outgrow it. Before activation and as data grows, confirm that 16 copies of the latest encrypted backup fit under 8 GiB. Run an additional backup before migrations or a consequential secret/configuration change and review the eight-GiB budget first.
+
+PostgreSQL `pg_dump --format=custom` takes a consistent database snapshot while writes continue; it does not capture changes committed after that snapshot, cluster roles or external secrets. Host/root administrators are trusted. [PostgreSQL 18 dump and restore](https://www.postgresql.org/docs/18/backup-dump.html).
+
+### Backup evidence
+
+The job encrypts before cloud upload, uses unique object names with no overwrite, verifies the upload checksum, downloads the encrypted object again and compares its SHA-256. Only then, after staging cleanup, does it atomically replace `/var/lib/neurochess-backup/status.json` with fixed status and UTC `startedAt`/`completedAt` timestamps. Child diagnostics and private data never go to the journal.
+
+The monitor requires both timestamps and measures age from `startedAt` with `backupMaxAgeSeconds: 86400`. A failed backup or readback emits failure evidence and preserves prior cloud copies. A killed/locked job is detected by stale evidence; monitor absence is independent.
+
+A failed job triggers `BackupFailure` until a later backup succeeds. Failure evidence replaces the previous success timestamps, so it cannot start `BackupStale` but keeps an already-firing one open. Success evidence whose snapshot is older than 24 hours triggers `BackupStale` without a grace period. The [monitoring policy](operations.md#install-and-activate-monitoring) rejects invalid or out-of-order evidence and keeps active backup alerts open.
 
 Use the existing bounded monitoring journal namespace. Rehearse a denied upload in isolation, confirm `BackupFailure` firing and resolution after a good job, and verify real delivery to the owner. Monitor expiry, capacity, timer execution and separate secret recoverability as well as success timestamps. A successful backup is never sufficient recovery evidence.
 
@@ -263,6 +279,15 @@ For a failed migration/deployment, keep public ingress restricted and stop the c
 
 ## Repeatable acceptance
 
-First build the reviewed images with `npm run build:deployment:test`, then run `npm run test:recovery` with Docker, OpenSSL and network access to fetch the checksum-pinned age test tool. It provisions disposable PostgreSQL 18 source/target containers on internal networks, including the actual recovery Compose/TLS setup; fixture-only loopback relays connect the host test runner. Application fixtures use real API/auth/database services with injected providers and blocked fetch. Compiled reconciliation/promotion containers have no outbound network route; SMTP uses a deliberately unreachable fixture configuration. There is no public API or real inference/mail. The tests cover real dump/encryption/restore and separately recovered secrets; private legal history, invocations/analysis, key failure, AI recovery, sockets and cascades; reconciliation with expired sessions, superseded-password denial, fresh reset and retained opponent access; and the actual promotion override, fresh sign-in after auth-secret rotation, a private API read and a backup from the promoted database. They explicitly demonstrate that post-backup deletions reappear until reconciled. The OCI boundary is a local storage fixture; it does **not** establish live IAM, cloud durability or notification delivery.
+Build the [rehearsal images](operations.md#probes-and-acceptance) with `npm run build:deployment:test`. Run `npm run test:recovery` after relevant schema, credential or backup changes. It requires Docker, OpenSSL and network access for the checksum-pinned age tool.
 
-The drill prints only aggregate archive bytes and backup/restore/recovery durations and fails above the agreed two-hour target. It verifies same-Docker-host volume adoption, not VM replacement or DNS/certificate cutover. Run it after relevant schema/credential/backup changes. Before launch and quarterly thereafter, rehearse both recovery paths, including replacement capacity, old-host fencing, independent image/secret/cloud retrieval, public routing/certificates, backup and monitoring reactivation. Include [application rollback](operations.md#application-rollback-compatibility) when updating a public release. Record revision, environment, representative data size and measured results in the change/incident evidence outside this canonical document. A small local synthetic drill does not establish full-size Oracle capacity or end-to-end disaster RTO. Preserve live checks as release gates until performed.
+| Stage          | What the local drill verifies                                                                                                                                                                                                                                                                                |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Isolation      | Disposable PostgreSQL 18 source and target on internal networks, recovery Compose and TLS, fixture-only loopback relays. Real API, auth and database services use injected providers and blocked fetch. Compiled reconciliation and promotion run without outbound access, with an unreachable SMTP fixture. |
+| Restore        | Dump, encryption, independently recovered secrets, wrong-key failure, legal private histories, invocations, analysis, AI recovery, sockets and deletion cascades.                                                                                                                                            |
+| Reconciliation | Post-backup deletions reappear until reconciled. Check session expiry, superseded-password denial, fresh reset and retained opponent access.                                                                                                                                                                 |
+| Promotion      | Adopt the volume on the same Docker host with the real override, rotate the auth secret, sign in afresh, read private data and back up the promoted database.                                                                                                                                                |
+
+The drill reports only aggregate archive bytes and elapsed times. It fails above two hours. The local storage fixture cannot verify OCI permissions, durability or notification delivery. A small synthetic restore cannot establish production capacity or end-to-end recovery time.
+
+Before launch and quarterly thereafter, rehearse both recovery paths, including replacement capacity, old-host fencing, independent artifact and secret retrieval, cloud access, DNS, certificates, backups and monitoring. Include [rollback](operations.md#application-rollback-compatibility) when updating a public release. Keep [live checks](operations.md#release-checklist) open until verified. Record revision, environment, representative data size and results in release or incident evidence.

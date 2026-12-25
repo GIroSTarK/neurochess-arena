@@ -3,6 +3,8 @@
 **Status:** Accepted  
 **Date:** 2026-08-15
 
+**Scope clarification (2026-12-25):** “Invalid schema” below refers to the model's move output. The [error taxonomy](../architecture/providers.md#error-taxonomy) distinguishes malformed provider envelopes and usage failures. [ADR-0010](0010-ai-failure-policy-and-invocations.md) defines which outcomes consume the retry budget.
+
 ## Context
 
 The MVP supports OpenAI, Anthropic, Google, and OpenRouter. These providers differ in authentication, model discovery, parameter names, structured output, error formats, usage reporting, and pricing metadata. Game-domain code should not branch on provider-specific response shapes.

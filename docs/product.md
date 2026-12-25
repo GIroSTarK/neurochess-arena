@@ -118,11 +118,13 @@ Each registered participant receives their own retained access when seated. Once
 | Guest identity expires        | Immediately deny all guest reads, commands, subscriptions, replay, and PGN                          | No automatic game result, closure, or seat replacement; a valid owner may still close the room                                       |
 | Last access ends              | No participant can reopen the record                                                                | Physically delete the terminal game and dependent records under the cleanup rule below                                               |
 
-Deleting history is not account deletion: the opponent can still see the living account's current username in their retained game. Removed access cannot be restored through ownership, a seat reference, an old invitation, a repeated join, or a new registration. A non-owner must wait for completion or resign themselves before removing an unfinished game from history; only the owner can close it without a chess result.
+Only terminal games appear in history. In a joined game either participant may resign, and only the owner may close the room without a chess result. Closing a waiting room leaves the owner an aborted game in history.
+
+Removing a history entry leaves the living account's current username visible to an entitled opponent. Ownership, a seat reference, an old invitation, a repeated join or a new registration cannot restore removed access.
 
 Deleting either account aborts a waiting or active room with result `*`, not a win or loss. A terminal result is preserved if completion committed first. Deletion removes the account's owner/seat/access and other identifying bindings, including any stored username/avatar copies, without retaining a deleted account UUID as a tombstone. Remaining displays use a localized **Deleted player** label. Moves, colors, result, and identity-free PGN can remain for the other participant. Ownership is never transferred; an ownerless retained room is terminal. The other account and its credentials are not deleted.
 
-If both accounts delete, the final deletion removes the shared record; concurrent deletion must have the same outcome. An owner deleting a waiting room leaves no opponent entitled to retention. If the only remaining participant is a guest, preserve the aborted/terminal record only while that guest identity remains valid. Lost cookies, sign-in, and newly bootstrapped guests do not transfer access.
+Deleting the owner's account while the room is waiting leaves no other participant entitled to the game. If both accounts in a joined room are deleted, the last deletion removes the record even when the requests are concurrent. If only a guest remains, retain the terminal game only while the original guest identity remains valid. Lost cookies, sign-in and guest replacement never transfer access.
 
 When the final account entitlement is removed from a terminal room with no guest participant binding, physically delete the game in that transaction. Guest-bound terminal records instead pass to cleanup after commit and on periodic/startup sweeps: preserve them while the guest remains valid, and delete once no account entitlement or valid guest remains. Cleanup synchronizes with guest renewal before checking expiry; expiry makes the record immediately eligible with no additional retention grace period. API downtime delays physical cleanup, never access denial. Guest expiry alone does not abort an unfinished game or release its slots: the owner can close it, or account deletion can abort it.
 
@@ -202,17 +204,15 @@ Never put invitations in logs, analytics, referrers, router results/history stat
 
 ### Development sandbox
 
-The [local development sandbox](architecture/games.md#local-development-sandbox) is a development/test-only flow outside the three public modes. One guest controls both colors; only explicit Start bootstraps a guest.
+The [development Sandbox](architecture/games.md#local-development-sandbox) is restricted to development and tests. It sits outside the three public modes. Its API authorizes one guest to control both colors.
 
 Sandbox has an independent limit of one active or paused game per guest session. A session may therefore keep one unfinished game in a public mode and one unfinished Sandbox game at the same time. Creation conflicts and unfinished-game recovery stay within their respective group; Sandbox actions do not change the other game.
 
-The development flow lives at `/sandbox`, with its own navigation item only when `SANDBOX_ENABLED=true`. Disabled Sandbox URLs show an unavailable page without starting sandbox requests. Game links use `/sandbox/games/<uuid>` and follow the [shared navigation policy](#navigation-and-guest-access).
+The [Phase 6 decision about a Sandbox screen](roadmap.md#phase-6--frontend-redesign) does not affect the API or slot limit. If the screen ships, follow the [Sandbox walkthrough](reference/browser.md#sandbox-ui) and [navigation policy](#navigation-and-guest-access).
 
-- Pause and Resume preserve the position and history. Abort stops play without awarding a win or loss. Resign White and Resign Black award the opposite color a win, including while paused or off-turn. Abortion and resignation require confirmation.
-- Refresh or reopening recovers unfinished games as paused, preserving move history and draw counters; Resume is explicit. Uncertain commands preserve the accepted position and block further commands until synchronization or an explicit retry of the identical command.
-- Completed and aborted games show the result and reason, read-only replay starting at the final position, and private PGN copy/download. New game does not delete the previous record; its URL remains accessible only to the owning guest session until access expires. There is no guest history list.
-
-The [sandbox walkthrough](reference/browser.md#sandbox-ui) documents controls and configurable development access expiry.
+- Only explicit Start bootstraps a guest. Require confirmation for Abort and resignation. Either color may resign while paused or off-turn.
+- Pause and Resume preserve position, history and draw counters. Follow [recovery by mode](#recovery-by-mode) after refresh or return.
+- Terminal games allow private replay and PGN export until guest expiry. New game keeps the old record and its private URL. There is no guest history list.
 
 ## Navigation and guest access
 
@@ -287,7 +287,7 @@ The normalized response contract is:
 }
 ```
 
-`move` is required and uses UCI notation. `commentary` is an optional, concise explanation intended for the viewer; it is not hidden chain-of-thought. Missing commentary does not invalidate an otherwise legal move and is displayed as `No commentary provided`.
+`move` is required and uses UCI notation. `commentary` is an optional, concise explanation intended for the viewer; it is not hidden chain-of-thought. Missing commentary does not invalidate an otherwise legal move and uses the [empty commentary message](interaction.md#arena-components).
 
 ### Failure policy
 
@@ -335,7 +335,7 @@ Choose a credential and reload the model catalog for each AI seat. A missing or 
 
 ### Stockfish analysis
 
-All three public modes show asynchronous Stockfish evaluation from the initial position and after every accepted move, including live human rooms. The displayed position takes priority; missing historical positions fill while the page is visible. Slow analysis, hidden tabs, unavailable engines, and upload failures do not delay play or change results. Returning to saved replay needs no provider credentials.
+All three public modes show asynchronous Stockfish evaluation from the initial position and after every accepted move, including live human rooms. The displayed position takes priority; missing historical positions fill while the page is visible. Slow analysis, hidden tabs, unavailable engines, and upload failures do not delay play or change results. Saved replay needs no provider credentials.
 
 Scores favor White when positive and Black when negative; mate names the benefiting color and distance separately. Unknown positions remain graph gaps. Show achieved depth, the engine and [registered profile](architecture/analysis.md#engine-and-analysis-profile) for each saved score, and any gaps while analysis fills in. A game won by resignation or technical loss is not automatically a Stockfish mate. Evaluation is not a win probability. The MVP exposes scores and graphs only, without principal variations, best-move hints, or coaching actions.
 

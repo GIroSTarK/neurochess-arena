@@ -10,11 +10,18 @@ Keep the [migration journal](reference/migrations.md#supported-starting-points) 
 
 ## Local setup
 
-Use Node.js 24 (24.15 or newer) and npm 11. From a clean clone:
+Follow the [quick start](../README.md#quick-start) with Node.js 24 (24.15 or newer) and npm 11. The API reads the root `.env`. Copy `.env.example` for local use only, set `BETTER_AUTH_URL` to the API origin and keep `BETTER_AUTH_SECRET` stable. Never commit production credentials. See [environment settings](#environment-contract) and [optional account services](#local-account-services). Compose publishes development PostgreSQL on `127.0.0.1` only.
 
-```text
-npm ci
-```
+### Starting the web app
+
+Check [Phase 6 availability](roadmap.md#phase-6--frontend-redesign) first. With a web entry point, choose one startup path after migration.
+
+- **Development** — `npm run dev` starts shared package watchers, the API and Vite. Open `http://localhost:5173`. See the [Sandbox walkthrough](reference/browser.md#sandbox-ui) for optional local access.
+- **Preview** — stop development servers and run `npm start` after a full web build.
+
+Both paths start the API. Stop any standalone API process first.
+
+### Toolchain and dependencies
 
 Build, watch, and type-check commands use the stable TypeScript 7 compiler through the `@neurochess/tsc` npm alias, which provides `tsc`. The project-scoped name leaves the `@typescript/native` optional peer for typescript-eslint's experimental backend uninstalled. Keep `typescript` aliased to `@typescript/typescript6` so ESLint and dependency-cruiser can use the TypeScript 6 compiler API. See the [upstream compatibility guidance](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/#running-side-by-side-with-typescript-6-0).
 
@@ -25,25 +32,6 @@ Use `npm ls --all`, `npm outdated --workspaces --include-workspace-root`, and `n
 Declare web-only build tools and React types in `apps/web`. Keep shared lint, formatting and test tools at the root. Both manifests pin the same Vite version because the web build, browser test server and root smoke check use it directly.
 
 `allowScripts` approves esbuild's binary installation for the exact versions in the lockfile. After upgrading dependencies, inspect `npm approve-scripts --allow-scripts-pending` and review changed install scripts before updating those pins. Verify with `npm ci` and `npm audit`.
-
-Copy `.env.example` to `.env`. The committed values are local placeholders only; never place production credentials in the repository.
-
-Set `BETTER_AUTH_SECRET` to a cryptographically random value of at least 32 characters (for example, 32 random bytes encoded as base64). Store it only in the local environment or deployment secret storage; keep it stable across API restarts. The API refuses to start without it. Set `BETTER_AUTH_URL` to the public API origin.
-
-Compose publishes the development PostgreSQL port on `127.0.0.1` only. Start PostgreSQL and wait for its health check:
-
-```text
-npm run infra:up
-```
-
-If reusing a database, check the [supported starting points](reference/migrations.md#supported-starting-points). Apply the reviewed migrations, then start the TypeScript package watchers, Fastify API and Vite app.
-
-```text
-npm run db:migrate
-npm run dev
-```
-
-The API reads the root `.env` file when present. Use the [environment table](#environment-contract) and [optional account setup](#local-account-services) below.
 
 ## Environment contract
 
@@ -77,11 +65,11 @@ The API reads the root `.env` file when present. Use the [environment table](#en
 
 Invalid environment errors contain variable names only. Never add server secrets to a `VITE_` variable.
 
-The web entrypoint validates `VITE_API_BASE_URL` before creating the router or API clients. Invalid origins render the localized configuration error with the variable name only. The HTTP exception is exactly `localhost`, not loopback IPs, LAN addresses, or localhost subdomains; a root trailing slash is allowed. Use non-secret fixtures for local HTTP tests. Use HTTPS for live provider credentials.
+The web entrypoint must validate `VITE_API_BASE_URL` before creating the router or API clients. Invalid origins render the localized configuration error with the variable name only. The HTTP exception is exactly `localhost`, not loopback IPs, LAN addresses, or localhost subdomains; a root trailing slash is allowed. Use non-secret fixtures for local HTTP tests. Use HTTPS for live provider credentials.
 
 The API's `BETTER_AUTH_URL` and `WEB_ORIGIN` accept HTTPS, or HTTP `localhost` outside production. Credentials, paths, trailing slashes, wildcards, queries, and fragments are rejected. Production enforces HTTPS and same-site browser/API origins, including private public-suffix entries; use `localhost` consistently during development. Production database URLs require exactly one `sslmode=verify-full`, optionally with a mounted `sslrootcert`, and reject ambiguous TLS overrides. `NODE_TLS_REJECT_UNAUTHORIZED=0` is rejected in production. Trusted auth origins and credentialed CORS use the exact `WEB_ORIGIN`, never a request-supplied Host or forwarded header. Production requires `TRUSTED_PROXY_IP`; Compose supplies Caddy's fixed address. Leave it unset for direct local requests. The [proxy trust contract](operations.md#host-and-network) defines forwarded client-IP validation and the shared identity used by auth, HTTP limits and socket admission.
 
-Vite explicitly exposes only `SANDBOX_ENABLED` in addition to the public `VITE_` variables. For this flag both applications use the process environment first, then the root `.env`, with a default of `false`. Vite-specific `.env.local` and mode files can override `VITE_` variables but cannot set Sandbox. Restart development services after changing it, or rebuild the web bundle and restart the API when using `npm start`. The web value is fixed at Vite startup/build time; API checks still apply if the configurations differ.
+Configure Vite to expose only `SANDBOX_ENABLED` in addition to the public `VITE_` variables. For this flag use the process environment first, then the root `.env` in both applications, with a default of `false`. Vite-specific `.env.local` and mode files can override `VITE_` variables but cannot set Sandbox. Restart development services after changing it, or rebuild the web bundle and restart the API when using `npm start`. The web value is fixed at Vite startup/build time; API checks still apply if the configurations differ.
 
 ## Local account services
 
@@ -105,12 +93,14 @@ Start sign-in at `/auth/sign-in`. See the [OAuth API](reference/http-api.md#goog
 
 ## Root commands
 
+See [branch availability](roadmap.md#phase-6--frontend-redesign) before running web, browser or deployment commands.
+
 | Command                         | Purpose                                                                                                     |
 | ------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `npm run dev`                   | Build shared packages, watch them, and run both applications                                                |
+| `npm run dev`                   | Build and watch shared packages, start the API and Vite                                                     |
 | `npm run build:packages`        | Compile contracts, client, chess and database packages. `predev` runs this automatically.                   |
-| `npm run build`                 | Build packages and the API. The web build [returns in Phase 6](roadmap.md#phase-6--frontend-redesign)       |
-| `npm start`                     | Run the built API and web preview                                                                           |
+| `npm run build`                 | Build the packages and API. See [Phase 6](roadmap.md#phase-6--frontend-redesign) for web output             |
+| `npm start`                     | Run the API and preview an existing web build                                                               |
 | `npm run lint`                  | Run ESLint with zero warnings                                                                               |
 | `npm run typecheck`             | Type-check project references and tests                                                                     |
 | `npm test`                      | Run unit, PostgreSQL integration, and dependency-boundary checks                                            |

@@ -142,12 +142,10 @@ Design each browser test from the [product rules](../product.md), [interaction c
 Decide what a user can do, which result must be visible, which requests are allowed and
 how the user recovers from failure. Create the scenarios, locators and measurements
 from scratch as each screen is built. Follow the [frontend instructions](../../apps/web/AGENTS.md).
+Check [Phase 6 availability](../roadmap.md#phase-6--frontend-redesign) before installing browsers. Both suites require a web app and matching specs. An empty suite fails collection.
 
-Run `npm run test:e2e -- --list` to inspect collection and `npm run test:e2e -- --project=chromium-desktop --workers=1`
-for one project. Run `npm run test:e2e` for the full matrix and `npm run test:performance`
-separately for the [production budgets](browser.md#responsive-layouts-and-performance-budgets).
-Both commands require a web app and matching specs. An empty suite fails collection.
-See [Phase 6](../roadmap.md#phase-6--frontend-redesign) for availability.
+- Inspect collection with `npm run test:e2e -- --list`. For one project, run `npm run test:e2e -- --project=chromium-desktop --workers=1`.
+- Run `npm run test:e2e` for the full matrix. Measure [production performance](browser.md#responsive-layouts-and-performance-budgets) separately. For a release candidate use the [ordered acceptance steps](#web-and-release-checks).
 
 For independent room verification, run `npm run test:integration -- apps/api/test/room apps/api/test/participant-slots.integration.test.ts`.
 The [provider matrix](../../apps/api/test/provider-matrix.integration.test.ts) exercises all four adapters
@@ -230,7 +228,7 @@ The duration reporter writes `durations.json` in the same output directory. It r
 
 ### CI workflows and evidence
 
-CI runs on pull requests and pushes to `master`. The `checks` job runs Compose and migration checks, `npm run verify:static`, unit and architecture tests, the build and `npm run smoke`. The `integration` matrix runs three independent PostgreSQL shards. The `e2e` matrix splits `chromium-desktop` and `chromium-mobile` into two shards each, while the independent `performance` matrix runs each project once without sharding. The `deployment` matrix builds and rehearses production containers on AMD64 and ARM64, including Chromium/Firefox/WebKit checks through Caddy. The final `verify` check runs even when a dependency fails, is cancelled, or is skipped, and passes only when `checks` and every job in all four matrices succeed.
+CI runs on pull requests and pushes to `master`. The workflow still requires the web jobs during the [redesign](../roadmap.md#phase-6--frontend-redesign). A local `verify` result covers only the contribution baseline. The `checks` job runs Compose and migration checks, `npm run verify:static`, unit and architecture tests, the build and `npm run smoke`. The `integration` matrix runs three independent PostgreSQL shards. The `e2e` matrix splits `chromium-desktop` and `chromium-mobile` into two shards each, while the independent `performance` matrix runs each project once without sharding. The `deployment` matrix builds and rehearses production containers on AMD64 and ARM64, including Chromium/Firefox/WebKit checks through Caddy. The final `verify` check runs even when a dependency fails, is cancelled, or is skipped, and passes only when `checks` and every job in all four matrices succeed.
 
 The separate Cross-browser E2E workflow runs `firefox-desktop` in three shards and both WebKit projects in four. To keep their runner minutes off ordinary changes, it runs weekly, on manual dispatch, and on pull requests that change `package-lock.json`, `playwright.config.ts` or either browser workflow, so dependency and Playwright updates exercise every engine on the pull request. Other Firefox/WebKit regressions can surface up to a week later; dispatch it for changes to focus, scrolling, clipboard, cookies, sockets or workers, and before a release. The run is advisory: it reports separately from `verify` and does not block merging, so check its result before merging a dependency or Playwright update.
 
@@ -268,29 +266,37 @@ Verify cross-device behavior with independent sessions. Expiring one session mus
 
 ### Fresh-install and migration acceptance
 
-Use a clean checkout and a fresh [disposable PostgreSQL service](#postgresql-integration-tests). Never reset a development, shared or production database for this check.
+Use a clean checkout and a fresh [disposable PostgreSQL service](#postgresql-integration-tests). Never reset a development, shared or production database for this check. Keep the disposable services running through the last applicable check.
 
-1. Follow [local setup](../development.md#local-setup) through `npm ci` and root `.env` preparation. Keep the example localhost origins (`BETTER_AUTH_URL`, `WEB_ORIGIN`, `VITE_API_BASE_URL`) and set a random `BETTER_AUTH_SECRET` using the [quick-start command](../../README.md#quick-start). Skip starting the development database and servers.
-2. In this checkout only, copy the example `TEST_DATABASE_URL` value into `DATABASE_URL` as well. Check that no shell overrides redirect either variable. Migrations and the compiled smoke API use `DATABASE_URL`. Integration and browser tests use `TEST_DATABASE_URL`. Keep the test service running throughout.
-3. Install [browser dependencies and engines](#browser-installation). On Windows, start the [Linux browser server](#windows-browser-server) and set the two connection variables before the E2E step below. Defer the test command itself until that step. Stop local development, preview and manual test servers. Integration and browser harnesses share ports 3101, 5174 and 5175. Smoke starts and stops its own API and preview on ports 3001 and 5173, so leave `npm start` stopped.
-4. Run the following commands with the default test service. The query must return zero application tables, including any migration journal. If it does not, provision a fresh disposable instance before continuing.
+1. Follow the [quick start](../../README.md#quick-start) through `npm ci` and root `.env` preparation, including the random `BETTER_AUTH_SECRET`. Keep the example localhost origins (`BETTER_AUTH_URL`, `WEB_ORIGIN`, `VITE_API_BASE_URL`). Skip the development database and servers.
+2. In this checkout only, copy the example `TEST_DATABASE_URL` value into `DATABASE_URL` as well. Check for shell overrides. Migrations and smoke use `DATABASE_URL`. Integration and browser tests use `TEST_DATABASE_URL`.
+3. Stop local development, preview and manual test servers. Integration and browser harnesses share ports 3101, 5174 and 5175. Smoke needs 3001 and 5173.
+4. Start the default test services. The query must return zero application tables, including any migration journal. Otherwise provision a fresh disposable instance before continuing.
 
 ```text
 npm run infra:test:up
 docker compose --profile test exec -T postgres-test psql -XAt -U neurochess -d neurochess_test -c "SELECT count(*) FROM pg_tables WHERE schemaname NOT IN ('pg_catalog','information_schema')"
 ```
 
-Apply the committed journal twice, check its metadata and run the suites sequentially. [Verification](../development.md#verification) builds the services used by [smoke](browser.md#browser-routes).
+Apply the journal twice, check its metadata and run [verification](../development.md#verification). The [integration suites](#postgresql-integration-tests) also check data preservation from populated schemas.
 
 ```text
 npm run db:migrate
 npm run db:migrate
 npm run db:check
 npm run verify
-npm run test:e2e
-npm run smoke
 ```
 
-The [PostgreSQL integration suites](#postgresql-integration-tests) check data preservation and repeated upgrades. The [recovery drill](../recovery.md#repeatable-acceptance) covers credential decryption after restore. See [CI workflows](#ci-workflows-and-evidence) for the checks split across independent runners. After acceptance, stop the disposable services with `npm run infra:test:down` and restore the local development `DATABASE_URL` before reusing the checkout.
+#### Web and release checks
 
-Default acceptance tests use injected email, OAuth and inference transports. See [deployment acceptance](../operations.md#mvp-release-acceptance) for physical devices, live services, hosting, separate secret recovery and offline rotation.
+Check [branch availability](../roadmap.md#phase-6--frontend-redesign). If the web build or required scenarios are missing, record the outstanding checks and proceed to cleanup. A release candidate must pass every step.
+
+1. Install the [browser engines and dependencies](#browser-installation). On Windows, connect to the [Linux browser server](#windows-browser-server) for E2E. Run `npm run test:e2e` once for all five projects. Disconnect the remote browser after the run.
+2. For a release candidate, run `npm run test:performance` separately with the [Chromium lab profile](browser.md#responsive-layouts-and-performance-budgets). Record collection counts, project results and failures. After a fix, rerun the complete affected suite.
+3. With the web build from `verify`, run [`npm run smoke`](browser.md#browser-routes). Leave `npm start` stopped. Smoke manages its own API and preview.
+
+The local suites use injected email, OAuth and inference transports. See [CI workflows](#ci-workflows-and-evidence) for runner isolation and [release acceptance](../operations.md#mvp-release-acceptance) for container, recovery, physical-device and live checks.
+
+#### Cleanup
+
+After the last check, including on failure, stop any temporary browser server, run `npm run infra:test:down` and restore the development `DATABASE_URL` before reusing the checkout.

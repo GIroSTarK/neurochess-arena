@@ -2,7 +2,7 @@
 
 Neurochess Arena is a web application for watching and comparing large language models while they play chess. AI versus AI is the flagship experience, supported by AI versus human and private online human versus human games.
 
-Implementation status and next milestones live in the [roadmap](docs/roadmap.md).
+See [Phase 6](docs/roadmap.md#phase-6--frontend-redesign) for web, test and deployment availability on this branch. The quick start below runs the API independently.
 
 ## Prerequisites
 
@@ -32,27 +32,22 @@ node --input-type=module -e "import { randomBytes } from 'node:crypto'; import {
 
 Keep this value stable across restarts. See the [environment contract](docs/development.md#environment-contract) for optional sign-in, email, and saved-credential configuration.
 
-Start PostgreSQL, apply migrations, and run both applications:
+Start PostgreSQL, apply the reviewed migrations, build the packages and API, then start the API. For an existing database, check [migration compatibility](docs/reference/migrations.md#supported-starting-points) first.
 
 ```text
 npm run infra:up
 npm run db:migrate
-npm run dev
+npm run build
+npm run start --workspace @neurochess/api
 ```
 
-The development services are available at:
+Check [API liveness](http://localhost:3001/health) and [database readiness](http://localhost:3001/ready). Stop the API before running other servers on port 3001. `npm run infra:down` stops PostgreSQL and preserves its data volume.
 
-- web: `http://localhost:5173`
-- API liveness: `http://localhost:3001/health`
-- API readiness: `http://localhost:3001/ready`
-
-`npm run infra:down` stops PostgreSQL but preserves its named data volume.
-
-The development sandbox is disabled by default. Set `SANDBOX_ENABLED=true` in your local `.env` and restart both the API and Vite. For a built preview, rebuild the web bundle and restart the API. See the [sandbox walkthrough](docs/reference/browser.md#sandbox-ui) for play, paused recovery, lifecycle controls, and private replay/export. Production cannot enable it.
+For web development and optional Sandbox access, follow [local setup](docs/development.md#local-setup).
 
 ## Verification
 
-For a clean checkout, follow [fresh-install acceptance](docs/reference/testing.md#fresh-install-and-migration-acceptance) for environment setup, migrations, browser checks and smoke testing.
+Use [fresh-install acceptance](docs/reference/testing.md#fresh-install-and-migration-acceptance) to verify a clean checkout. It separates API and database checks from checks that require a web build.
 
 For routine changes, use `npm run test:unit` for database-free checks. The [full verification baseline](docs/development.md#verification) includes PostgreSQL integration tests. Configure `TEST_DATABASE_URL` for the [disposable test databases](docs/reference/testing.md#postgresql-integration-tests), then run the local checks.
 
@@ -61,7 +56,7 @@ npm run infra:test:up
 npm run verify
 ```
 
-Run [browser acceptance](docs/reference/testing.md#browser-installation) separately. After a build, `npm start` is available for interactive preview. Stop any development or preview servers before `npm run smoke`, which starts its own API and preview against the running, migrated database selected by `DATABASE_URL`.
+[Browser acceptance](docs/reference/testing.md#running-acceptance) and [smoke testing](docs/reference/browser.md#browser-routes) run separately when the web app is available.
 
 ## Database workflow
 
@@ -112,6 +107,6 @@ redistribute and modify the program under those terms. It comes without any
 warranty; see [LICENSE](LICENSE) for the full terms.
 
 [Third-party components](THIRD_PARTY_NOTICES.md) retain their own licenses.
-Production builds include a **Licenses and source** page with the matching
+Each web release must include a **Licenses and source** page with the matching
 application source download, dependency/font notices and Stockfish materials.
 See the [licensing and distribution policy](docs/licensing.md) before publishing.

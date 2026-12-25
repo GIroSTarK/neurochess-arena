@@ -1,41 +1,37 @@
 # Browser integration reference
 
-Use this reference when changing route data, page lifetimes, gameplay presentation or local analysis. Start with the [development guide](../development.md), and keep transport behavior aligned with the [HTTP and WebSocket reference](http-api.md). Test setup and release matrices are in the [testing reference](testing.md).
+Use this reference for browser URLs, navigation, hosting and performance checks. The [browser architecture](../architecture/browser.md) defines module and state ownership. See [Phase 6](../roadmap.md#phase-6--frontend-redesign) for build and screen availability.
 
 ## Browser routes
 
-The entry module validates the environment, consumes auth callback/reset input and room invitations, and only then creates one router and mounts it inside the startup error boundary. Use `Link` or router navigation for local destinations and shared URL builders for game/auth links. Tests use the same route tree rather than a parallel route table.
+The public game path is `/games/<uuid>` for both AI modes and human rooms. The [HTTP reference](http-api.md#shared-game-routes) writes a parameter as `:gameId` and the [TanStack route tree](../architecture/browser.md#route-tree-and-reads) uses `$gameId`. Optional Sandbox paths are `/sandbox` and `/sandbox/games/<uuid>`.
 
-Arena setup is `/`; its live/recovery/replay route is `/games/<uuid>`. Sandbox uses `/sandbox` and `/sandbox/games/<uuid>`. Route segments are case-sensitive. UUIDs accept either case and are validated to lowercase for requests; generated paths use lowercase UUIDs without trailing slashes. A single trailing slash is accepted without a normalization redirect. Missing/malformed IDs, encoded separators, extra segments, `game` queries on entry routes, and mixed path/query game targets show unavailable without application requests or redirects.
+- Match path segments case-sensitively. Accept either UUID case and one trailing slash without redirect. Use lowercase UUIDs for requests and generated links, and omit the trailing slash when generating links.
+- Missing or malformed IDs, encoded separators, extra segments, `game` queries on entry routes and mixed path/query game targets show **Page unavailable** without requests or redirects.
+- Ordinary links push history. Arena creation replaces `/`. Both AI replay setup actions replace the terminal path with `/`. Only [Set up a rematch](../product.md#ai-rematch) carries a draft. Sandbox creation pushes its game path, while discovery replaces `/sandbox`. Skip links keep the form. Back to a different visit of the same URL starts a fresh visit.
+- Auth completion replaces its entry. Allow returns only to `/`, `/history`, `/rooms`, `/rooms/join` or a validated `/games/<uuid>`, without query, fragment, extra segment or trailing slash. Fall back to `/`. Never include invitations or Sandbox in auth returns.
 
-Ordinary links push history. Arena creation replaces setup, and both AI replay setup actions replace the terminal Arena path with `/`. Only **Set up a rematch** hands the next setup entry a draft in page memory. Following the setup skip link keeps the current form. Returning with Back to an earlier visit of the same URL starts a fresh one. Sandbox creation pushes a game path; discovery at `/sandbox` replaces the entry path. Auth completion replaces its entry. Public auth returns allow only `/`, `/history`, `/rooms`, `/rooms/join`, or one validated `/games/<uuid>` path without a query, fragment, extra segment, or trailing slash; invalid targets fall back to `/`. Invitations are never part of an auth return. Sandbox is outside that allowlist.
-
-Keep route handoffs in page memory. The [browser architecture](../architecture/browser.md#browser-routing) defines identity, invalidation and departure behavior. Never put secrets, invitations, private game records or auth return targets in browser history state or scroll storage.
+Follow [browser startup and navigation](../architecture/browser.md#browser-routing) before creating the router. Keep handoffs in page memory. Never put secrets, invitations, private records or auth return targets in history state or scroll storage.
 
 Static hosting must return the web HTML for these document paths while preserving assets and the separate API origin. Do not proxy all `/games/*` or `/sandbox/*` web requests to the API. Verify the selected host's fallback at deployment. The [application rollback checks](../operations.md#application-rollback-compatibility) also require canonical paths.
 
-After building, stop development and preview servers. `npm run smoke` starts the built API and Vite preview using the [local API environment and migrated database](testing.md#fresh-install-and-migration-acceptance). It checks that canonical Arena/Sandbox game paths, account/auth/History and unknown paths return the same SPA HTML without redirects. Emitted scripts/styles retain their asset types and missing assets requested with a non-HTML Accept header return 404. Overlapping private paths on the API origin must still return JSON authorization/not-found responses even with an HTML Accept header.
+For [smoke testing](testing.md#web-and-release-checks), use a build that includes the web app. Stop development and preview servers. `npm run smoke` starts the built API and Vite preview using the [local API environment and migrated database](testing.md#fresh-install-and-migration-acceptance). It checks that canonical Arena/Sandbox game paths, account/auth/History and unknown paths return the same SPA HTML without redirects. Emitted scripts/styles retain their asset types and missing assets requested with a non-HTML Accept header return 404. Overlapping private paths on the API origin must still return JSON authorization/not-found responses even with an HTML Accept header.
 
 Vite preview's generic fallback also returns HTML for missing asset URLs when Accept permits HTML or `*/*`. The [production Caddy artifact and rehearsal](../operations.md#probes-and-acceptance) exclude static asset paths from fallback regardless of Accept and verify document routes, MIME/cache behavior and the separate JSON API origin. `npm run smoke` remains the local preview check; it does not establish live-host deployment behavior.
 
 ### Static legal pages
 
-Public legal documents are separate Vite HTML entries at `/privacy.html` and
-`/terms.html`, rendered at build time from `src/i18n/legal-en.ts`. They use the
-shared theme and need neither JavaScript, an account, nor the API. The common footer opens them in a separate tab to retain
-the current game's page lifetime; the homepage also exposes them without JavaScript.
-Keep their copy aligned with actual data practices, operator/contact details,
-and provider arrangements. These static documents are not application routes.
+Build `/privacy.html` and `/terms.html` as separate Vite HTML entries from `apps/web/src/i18n/legal-en.ts` with the shared theme. Serve them outside the router, without JavaScript, an account or the API. Expose homepage links without JavaScript. Footer links open in a separate tab to preserve the current game. Keep the copy aligned with deployed data practices, operator contact details and providers.
 
 ### Extending routes
 
-The [browser architecture](../architecture/browser.md#route-tree-and-reads) defines the route tree and entry reads for the redesign. Apply the following rules to every route.
+For each addition to the [route tree](../architecture/browser.md#route-tree-and-reads) check the following.
 
-1. Match path segments case-sensitively and give the page its own metadata. Keep literal build gates around development features.
-2. Validate URL parameters before any request. Keep secrets, private records and return destinations out of router state.
-3. Loading or preloading a route may read data. It never creates a guest or sends a gameplay command.
-4. Decide what a repeated read may change. A metadata refresh cannot repeat recovery, replace a newer accepted snapshot or reset keys.
-5. Test the real route tree in memory, then cover native links, history and focus in Playwright. Test-only routes stay outside the production tree and module graph.
+1. Supply page metadata and shared URL builders. Use `Link` or router navigation for local app destinations. Keep literal build gates for development features.
+2. Preload code only. Verify that link hover and focus make no API requests. On navigation, validate the target and check access before any private read.
+3. Neither preload nor a loader creates a guest or sends a gameplay command. Test [activation after navigation](../architecture/browser.md#2-reload-during-play) separately.
+4. A repeat read cannot repeat recovery, replace a newer snapshot or reset keys.
+5. Test the production route tree in memory, then cover links, history and focus in Playwright. Keep test-only routes out of the production tree and module graph.
 
 ### Public identity and authentication data
 
@@ -43,19 +39,17 @@ Every private page resolves identity before its first private read. Account and 
 
 Account writes carry the displayed account and validate their input before the request. After an intentional identity change, continue with the new identity instead of adopting results from the old one.
 
-Use the [identity lifetime rules](../architecture/identity-and-credentials.md#authentication-and-guest-sessions) for observation and stale-account checks. Keep passwords in bounded form/request memory. Clear them after submission and reset forms on identity changes and pagehide. Read the reset token from page memory only on submit. Destroy it after success, departure or pagehide. OAuth leaves through the validated provider URL.
+Follow the [identity lifetime rules](../architecture/browser.md#identity-lifetimes) and [secret input rules](../architecture/browser.md#state-ownership). Reset forms on identity change and `pagehide`. Leave for OAuth only through the validated provider URL.
 
 ### Arena entry data
 
-Open `/` for AI setup. The Arena and Private rooms entries both offer a return to an unfinished game in any of the [public modes](../product.md#game-modes). A first guest visit does not create a session. Setup and unfinished AI play can read masked account key metadata. See the [game entry rules](../architecture/browser.md#game-entry) before changing these reads.
-
-Configure White and Black independently, or choose a human color and configure only the opponent. Start preserves the controller and credentials through the canonical URL change. Use Pause/Resume, Next move on an eligible paused AI turn, and Delay between moves for pacing. Stop requires confirmation. Only the human seat can resign against AI.
-
-On return, use [recovery by mode](../product.md#recovery-by-mode). The authorized server mode determines the game view. A wrong-mode link between Arena and enabled Sandbox offers a link to the correct path without silently switching modes. If recovery requires keys, open **Restore keys** and explicitly choose how to continue.
-
-Open **Private rooms** at `/rooms` to create a room or follow `/rooms/join#invite=…` to join explicitly. Waiting, live play and terminal replay share `/games/:gameId`. The room controller synchronizes each WebSocket connection without acquiring an AI lease or reading credentials. A lost move acknowledgement freezes new commands until an accepted revision resolves it or the user explicitly retries the identical command. [Room reconnection](../architecture/rooms.md#browser-room-reconnection) uses bounded backoff followed by a user retry. Resignation and owner closure always require a fresh confirmation. Departure, pagehide and identity loss retire sockets, requests and private state.
-
-Terminal AI and room entry opens at the final ply with **Moves** selected. Later choices survive data refresh, replay navigation and completion of an already open game. These reads require private game access and no provider credentials. Follow the shared [replay rules](../interaction.md#replay) for synchronized details, archive recovery and PGN/next-game action priority. Sandbox keeps an independent game limit. For an [AI rematch](../product.md#ai-rematch), load each seat's models again and resolve any flagged changes before Start.
+| Destination                | Entry behavior                                                                                                                                                                                                                                                               |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/` and `/rooms`           | Offer a return to any [unfinished public game](../product.md#game-modes) without bootstrapping a guest. AI setup and unfinished AI play can read masked account key metadata.                                                                                                |
+| AI setup → `/games/<uuid>` | The [Start handoff](../architecture/browser.md#start-handoff) keeps credentials and control. Follow the [AI setup](../interaction.md#ai-setup) and [live control](../interaction.md#game-screens) rules for each mode.                                                       |
+| `/rooms/join#invite=…`     | Follow [invitation entry](../product.md#invitations-and-entry). Only explicit Join admits the player. Waiting, play and replay share the public game path.                                                                                                                   |
+| Unfinished game            | The authorized server mode selects [recovery](../product.md#recovery-by-mode). Offer an explicit link for a mismatch with enabled Sandbox. Rooms use [socket synchronization](../architecture/browser.md#7-socket-lost-just-after-a-human-move) without an AI lease or keys. |
+| Terminal game              | Require private access. Open [replay](../interaction.md#replay) with **Moves** selected and no credentials. Preserve the chosen panel when an open game ends, on refresh of the data and during replay.                                                                      |
 
 ### Private history
 
@@ -67,60 +61,37 @@ History rows offer **Delete game**, and **Clear history** covers terminal games 
 
 The [roadmap](../roadmap.md#phase-6--frontend-redesign) leaves open whether Sandbox gets a new screen or is retired. A new screen follows these rules. The [Sandbox client rules](../architecture/browser.md#sandbox-web-client) own its state and recovery, and the [interaction contract](../interaction.md) owns controls, feedback and wording.
 
-Set `SANDBOX_ENABLED=true` in the local `.env`, apply migrations, run `npm run dev` and open `http://localhost:5173/sandbox`. When Sandbox is disabled, navigation omits it and direct links show an unavailable page without mounting the game client. Read service readiness from `/ready`. API creation and access checks remain authoritative if web and API settings differ.
+With a [web build that includes the Sandbox module](../architecture/browser.md#sandbox-web-client), set `SANDBOX_ENABLED=true` in the local `.env`, apply migrations, run `npm run dev` and open `http://localhost:5173/sandbox`. When Sandbox is disabled, navigation omits it and direct links show an unavailable page without mounting the game client. Read service readiness from `/ready`. API creation and access checks remain authoritative if web and API settings differ.
 
 - **Entry.** Show a read-only standard position with a single Start action. Opening the page checks for an unfinished game. It never creates a guest session or submits a move. Sandbox has its own [unfinished-game limit](../product.md#development-sandbox), so it neither changes nor blocks an Arena game.
 - **Play.** One guest controls White and Black. Promotion always requires an explicit piece choice. Flipping the board changes presentation only. Pieces, turn, result and history stay unchanged until an authoritative response arrives.
-- **Uncertain commands.** Keep the original move or lifecycle command in memory. Offer a read of the authorized position and an explicit retry with the original ID, version and payload. A read at the same version is still uncertain because the first request could commit later. Rejections also require synchronization before another command.
-- **Access loss.** Clear the private position, replay and export text, return to the preview and require an explicit fresh Start.
-- **Recovery.** Creation updates the private URL to `/sandbox/games/<uuid>`. Refresh, reopening that URL and opening `/sandbox` with an existing guest find the game without creating another guest. Pause an active game through a versioned command before enabling controls. An already paused game requires no write. Reconcile concurrent active snapshots with at most three pause attempts, then offer an explicit retry. Continuing always requires explicit Resume. Visiting Arena leaves the game unchanged.
-- **Ending a game.** Pause and Resume preserve the position and history. Abort and resignation by either color work while active or paused and require confirmation. Abort keeps result `*` and releases the unfinished-game slot. Resignation awards the other color the win, including when the resigning color is off-turn.
+- **Commands and recovery.** Follow the [Sandbox session rules](../architecture/browser.md#sandbox-web-client) and [uncertain-command rules](../architecture/browser.md#uncertain-commands). Keep the accepted board visible while a result is uncertain. On access loss clear the position, replay and export text, return to preview and require an explicit fresh Start.
+- **Ending a game.** Pause and Resume preserve position and history. Abort and resignation work while active or paused and require confirmation. Abort keeps result `*` and releases the unfinished-game slot. Resignation awards the other color the win, even off-turn.
 - **Finished games.** Show the result and termination reason and follow the shared [replay and export rules](../interaction.md#replay). A download contains the canonical UTF-8 text in `neurochess-<uuid>.pgn`. A new game preserves the previous record and private URL, and browser Back can reopen it. Access remains limited to the owning guest until the [configured inactivity expiry](../development.md#environment-contract). There is no recent-games list or retention cleanup.
 
 ## Account UI
 
-Use `/auth/sign-up`, `/auth/sign-in`, `/auth/verify`, `/auth/forgot-password` and `/auth/reset-password` for the email lifecycle, or the Google/GitHub buttons on the entry forms. Configure [SMTP](../development.md#email-delivery) or [OAuth clients](../development.md#oauth-clients) for the desired methods. An unavailable method offers a safe error and another sign-in path. Registration and verification require a subsequent explicit sign-in. Request acknowledgements describe receipt, never guaranteed email delivery. The password reset form removes its token fragment immediately and requires a fresh sign-in after completion.
+For [email and OAuth entry](../architecture/browser.md#route-tree-and-reads), configure [SMTP](../development.md#email-delivery) or [OAuth](../development.md#oauth-clients). Offer an alternative if a method is unavailable. Acknowledge receipt without promising delivery. Require explicit sign-in after registration, verification or password reset.
 
-Every method reaches username onboarding before account gameplay. `/account` edits the private profile, renames the username, removes an imported avatar, and offers sign-out and [account deletion](http-api.md#account-deletion). Shared onboarding returns to the allowlisted destination. Deletion remains available before onboarding and preserves the recent-sign-in and uncertain-acknowledgement rules. Provider image failures use initials; uploads and arbitrary URLs remain unavailable. When signed in, setup, game controls and recovery in the public modes use account authority without guest bootstrap. Guest games remain separate, and Sandbox remains guest-only. [Provider keys](#credential-ui) opens account credential settings; [History](#private-history) opens private results and terminal game deletion.
-
-Identity changes, expiry and reset invalidation clear page keys and private state. A previously authenticated page that loses its session requires sign-in or explicit guest continuation. Follow the [identity policy](../architecture/identity-and-credentials.md#authentication-and-guest-sessions) and [mode-specific recovery rules](../product.md#recovery-by-mode). See [account acceptance](testing.md#account-lifecycle-acceptance) for fixture setup and verification.
+`/account` supports username and avatar changes, sign-out and [account deletion](http-api.md#account-deletion). Keep deletion available before onboarding. Onboarding returns to the allowlisted destination. Follow the [identity transition policy](../product.md#identity-changes-and-account-linking) and [account acceptance tests](testing.md#account-lifecycle-acceptance).
 
 ## Credential UI
 
-Open **Provider keys** at `/account/credentials` to save a labeled key, inspect masked metadata, revoke one key or clear all saved keys. Management is available before username onboarding. The **Save this key to my account** checkbox starts unchecked. Read the persistence notice and explicitly check the box to enable saving. Submitted raw values clear even when acknowledgement fails. Reconcile [uncertain saves](http-api.md#saved-credential-api) before offering an explicit retry. Revoke/clear dialogs initially focus Cancel and explain [what happens to in-flight requests](../product.md#saved-credential-use-and-revocation). Leaving an AI match for settings ends its controller. Returning requires [paused recovery](../product.md#recovery-by-mode).
+`/account/credentials` opens **Provider keys** before or after onboarding. Follow the [consent and display rules](../interaction.md#credential-and-telemetry-rules) and [management flow](../interaction.md#page-flows). Clear submitted plaintext even on a lost acknowledgement. Reconcile [uncertain saves](http-api.md#saved-credential-api) before explicit retry. Explain [in-flight revocation](../product.md#saved-credential-use-and-revocation) in the Cancel-first confirmation.
 
-Setup and paused recovery default each AI seat to **Use for this tab**. Accounts can explicitly select a saved key from the matching provider. Changing source or provider discards obsolete discovery results and model selections. Metadata refresh never selects a key. See [credential ownership and invalidation](../architecture/identity-and-credentials.md#credential-lifecycle), the [recovery dialog](../interaction.md#credential-and-telemetry-rules) and [browser acceptance](testing.md#account-lifecycle-acceptance).
+Changing source or provider invalidates obsolete model choices. Leaving a game for settings ends control. On return, follow [recovery by mode](../product.md#recovery-by-mode).
 
 ## Browser analysis service
 
-The [Stockfish contract](../architecture/analysis.md#stockfish-worker) owns scheduling, sample identity,
-lifetimes and private persistence. The web app follows these rules when it uses the engine:
-
-- Keep one scheduler per authorized game view, tied to its identity, its game and the
-  complete accepted history. That history only grows.
-- Checking a long history must not block the page. Replay it once with the domain's
-  read-only `replayPositions` iterator and yield at least every eight positions or
-  eight milliseconds.
-- Load saved samples only for verified prefixes. Keep samples from a registered profile until
-  a replacement arrives.
-- Stop on navigation, identity or access loss and acknowledged deletion. When the page
-  becomes visible again, check access before computing.
-- Analysis never sends game commands, calls a provider, looks for games or grants access.
-  Engine Retry and saving Retry stay separate from provider recovery.
+Use the [analysis contract](../architecture/analysis.md) for verified prefixes, scheduling, visibility, identity changes and private persistence. Check [browser integration](../architecture/browser.md#6-telemetry-and-evaluation-during-piece-movement) with a growing history. Verifying a long history must keep the board responsive.
 
 Verify analysis in all public modes and private replay, including independent samples
 for each room participant and recovery after a worker or save failure. Check that
 provider requests exclude analysis, opponent commentary and identities.
 
-The web build verifies and emits the [current lite single-threaded engine](../architecture/analysis.md#engine-and-analysis-profile) under `<base>/engines/<profileId>/`. Its `index.html` links the manifest, exact source archive, embedded network, notices and rebuild instructions from `vendor/stockfish`. Ordinary application entry does not fetch the engine. Builds consume the verified package files directly.
-The source rebuild separately pins Emscripten and Terser through the manifest and
-`build-package-lock.json`. Keep corresponding source materials with every distributed version.
-Follow the [rollback gate](../operations.md#application-rollback-compatibility)
-before changing the active engine to an earlier profile.
-The application license and compatibility policy are selected in
-[ADR-0021](../decisions/0021-project-license-and-source-distribution.md). Web builds
-also package the application build sources and GPL text using `tar` on PATH;
-the [licensing policy](../licensing.md) covers rebuilds and public source/notice checks.
+A release web build must verify and emit the [lite single-threaded JS/WASM pair](../architecture/analysis.md#engine-and-analysis-profile) under `<base>/engines/<profileId>/` from the package files. Link the manifest, exact source archive, embedded network, notices and [rebuild instructions](../../vendor/stockfish/REBUILD.md) from that directory's `index.html`. Check that ordinary entry does not fetch the engine.
+
+The source rebuild pins Emscripten and Terser through the manifest and `build-package-lock.json`. Retain matching materials for every distributed version under the [licensing policy](../licensing.md#website-source-offer). Apply the [rollback gate](../operations.md#application-rollback-compatibility) before changing to an earlier profile.
 
 Cover the protocol, scheduler, lifetimes and distribution files with unit tests. Test
 the real engine in an isolated production build, including a non-root asset base,
@@ -132,11 +103,7 @@ the bounded initialization timeout in the upstream loader.
 
 ### Responsive layouts and performance budgets
 
-Apply the [accessibility and acceptance requirements](../interaction.md#accessibility-and-acceptance)
-to each screen. Test desktop and touch layouts at 320, 390, 768, 1024 and 1440 CSS px,
-with long labels, expanded translations and 200% text. Verify that focused fields and
-actions remain reachable in short viewports. Check on-screen keyboards separately on
-physical devices.
+Use the [screen acceptance checklist](../interaction.md#accessibility-and-acceptance) for widths, keyboard use and enlarged or translated text. Check focused fields and actions in short viewports, then verify on-screen keyboards in the [physical browser matrix](testing.md#physical-browser-release-matrix).
 
 The web build uses `apps/web/build.ts` to set production mode before Vite resolves
 the shared API environment. This keeps development React out of production web

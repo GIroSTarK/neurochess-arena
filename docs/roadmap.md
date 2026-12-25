@@ -47,21 +47,24 @@ The 2026-10-26 deployment at `neurochess-arena.com` and `api.neurochess-arena.co
 
 ## Phase 6 — Frontend redesign
 
-The work happens on the `frontend-redesign` branch. `master` keeps the previous interface until the last item. Take the items in order. The first three produce decisions and documents, and implementation starts after them. Check a screen item when its screens work in the browser at desktop and phone sizes, their tests pass and the documents match the code.
+Work on `frontend-redesign` in the order below. `master` keeps the previous interface until the release merge. Close a screen item after the [screen checks](../apps/web/AGENTS.md#finishing-a-roadmap-item) pass and its documentation matches the code.
 
-The branch has no web app until the foundation item is done. Until then `npm run build` covers the packages and the API, while `npm start`, `npm run smoke` and the production images require the new web build. The previous E2E and browser performance scenarios have been removed. Write new E2E tests with each screen and new production measurements against the [performance budgets](reference/browser.md#responsive-layouts-and-performance-budgets). Both Playwright commands require matching tests and fail on empty suites.
+**Branch availability**
+
+- Until the foundation is complete, use the [API quick start](../README.md#quick-start). `npm run build` builds the packages and API. Vite can start, but there is no web entry point. Preview, smoke, distribution checks and both production images require the new web build.
+- The previous E2E and performance scenarios have been removed. Both Playwright commands fail on empty suites. Add E2E cases with each screen and measure production builds against the [performance budgets](reference/browser.md#responsive-layouts-and-performance-budgets).
 
 - [x] Choose the scope and the [technology stack](decisions/0023-frontend-rewrite.md).
 - [x] Choose the look of [Quiet](design-system.md#quiet) from mockups of a live AI versus AI game, check it on AI setup and record the palette, sizes, motion and piece set.
 - [x] Design and approve the [architecture](architecture/browser.md#what-the-architecture-step-decides) with the chosen screens in view: module boundaries, route tree, state ownership and session lifecycles.
 - [x] Remove the previous frontend, including its Stockfish packaging, license pages and legal pages outside `src/`, with the tests and dependencies that served only it.
-- [ ] Lay the foundation. Add the stack with Storybook, tests and the commit hook. Build the theme, shared components, page shell, identity observation and routing. Return the web build to `npm run build` with its [distribution checks](operations.md#dependency-and-asset-review), and make `npm run smoke` and the production images work again.
+- [ ] Lay the foundation. Add the stack, Storybook, tests and commit hook. Build the theme, shared components, shell, identity observation and routing. Restore web output to `npm run build`, including [source, notices and engine packaging checks](operations.md#dependency-and-asset-review). Restore smoke and production image builds.
 - [ ] AI versus AI from setup through live play and key recovery to replay, including analysis, telemetry and PGN.
 - [ ] AI versus human with either color, including promotion and resignation.
 - [ ] Accounts: registration, sign-in, email verification, password reset, onboarding, profile and account deletion.
 - [ ] Saved provider keys.
 - [ ] Private rooms: creation, invitation, joining, live play, reconnection and replay.
 - [ ] Private history with deletion.
-- [ ] Error, unavailable, legal and license pages.
+- [ ] Finish error, unavailable, legal and license pages. Verify [public links and downloads](licensing.md#release-procedure) against the packaged artifacts.
 - [ ] Development Sandbox: a new screen or a decision to retire it.
 - [ ] Release: the full browser matrix, performance budgets, [release acceptance](operations.md#mvp-release-acceptance) and the merge into `master`.
