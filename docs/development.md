@@ -2,6 +2,12 @@
 
 Start here for local setup, contribution boundaries, verification and schema changes. Use the focused references for [HTTP and WebSocket contracts](reference/http-api.md), [provider adapters and pricing](reference/providers.md), [browser integration](reference/browser.md), and [test environments and acceptance](reference/testing.md). Product behavior, architecture and release status remain in their [canonical documents](../AGENTS.md#sources-of-truth).
 
+## Pre-release compatibility
+
+Until the [first public release](roadmap.md#phase-6--frontend-redesign), support only the current contracts. Change producers, consumers, tests and documentation together. Remove superseded formats and aliases in the same change. Test deployments create no obligation to support their clients, stored data or configuration.
+
+Keep the [migration journal](reference/migrations.md#supported-starting-points) forward-only. Verify fresh installation, upgrades within that journal and recovery of the current build. Follow the [API rollout policy](reference/http-api.md#compatibility-and-rollout) for client changes and the [rollback checks](operations.md#application-rollback-compatibility) before using a previous release.
+
 ## Local setup
 
 Use Node.js 24 (24.15 or newer) and npm 11. From a clean clone:
@@ -147,7 +153,7 @@ Start sign-in at `/auth/sign-in`. See the [OAuth API](reference/http-api.md#goog
 - `apps/api` may consume `packages/contracts`, `packages/chess`, and `packages/database`.
 - Production API modules in `apps/api/src` and operational scripts in `scripts/monitoring` and `scripts/recovery` cannot import first-party test support: app/package `test/` or `src/test/` directories, root `test/` or `test-fixtures/`, or `*.test.*` files. Colocated tests and each production area's own `test/` helpers are excluded from those production categories.
 - The [deployment rehearsal](../test/deployment/run.mjs), architecture fixture runner and API tests may use test infrastructure, including database helpers.
-- `packages/client` exposes the [frontend integration API](reference/frontend-integration.md). Only the [Sandbox module](architecture/browser.md#sandbox-web-client) may import shared transport and validation primitives from `@neurochess/client/compat`. Production code uses Web APIs, `@neurochess/contracts` and Zod. The [Node consumer](../test-fixtures/client-node/consumer.ts) checks the public import without DOM types during `npm run typecheck`.
+- `packages/client` exposes the [frontend integration API](reference/frontend-integration.md). Only the [Sandbox module](architecture/browser.md#sandbox-web-client) may import shared transport and validation primitives from `@neurochess/client/sandbox`. Production code uses Web APIs, `@neurochess/contracts` and Zod. The [Node consumer](../test-fixtures/client-node/consumer.ts) checks the public import without DOM types during `npm run typecheck`.
 - Presentation and browser analysis modules may import pure position and telemetry helpers from `@neurochess/client/presentation`. They cannot import the transport entrypoints.
 - `packages/contracts` and `packages/chess` are infrastructure-independent leaves.
 - `packages/database` is server-only and does not depend on application code.

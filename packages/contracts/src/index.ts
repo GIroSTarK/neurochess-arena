@@ -180,7 +180,6 @@ export {
   authOAuthCallbackQuerySchema,
   type AuthOAuthProvider,
   authSessionResponseSchema,
-  authSignOutResponseSchema,
   authErrorCodeSchema,
   authErrorResponseSchema,
   type AuthSessionResponse,

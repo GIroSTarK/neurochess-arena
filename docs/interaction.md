@@ -97,13 +97,13 @@ Commentary is viewer-facing explanation, never a transcript of hidden reasoning.
 
 ## Stockfish analysis
 
-Apply the [product analysis policy](product.md#stockfish-analysis) to AI observation, either human color against AI, human rooms, and private replay. Label scores as client-computed Stockfish evaluation, expose engine/profile and achieved depth, and distinguish older saved profiles, incomplete backfill, and unsaved local results. Keep the current position's pending/computing state explicit; never borrow a previous ply's score while waiting.
+Apply the [product analysis policy](product.md#stockfish-analysis) to AI observation, either human color against AI, human rooms, and private replay. Label scores as client-computed Stockfish evaluation, expose engine/profile and achieved depth, and distinguish incomplete backfill and unsaved local results. When several [profiles are registered](architecture/analysis.md#engine-and-analysis-profile), label scores from earlier profiles. Keep the current position's pending/computing state explicit; never borrow a previous ply's score while waiting.
 
 Show positive/negative centipawns in pawn units with White/Black meaning independent of board orientation. Mate labels name the benefiting color and moves to mate; verified distance zero reads as checkmate. The game result remains a separate label. Gaps, mate markers, and mixed-profile markers need a textual equivalent; do not join unknown samples or map mate to invented centipawns. Graph/replay selection and the accessible text/table view refer to the same ply and preserve keyboard focus.
 
 Suspension explains that analysis resumes when the page is visible. Unavailable copy gives a concise reason and a distinct analysis Retry action when applicable, without replacing gameplay/provider recovery controls. Do not announce every streamed engine update, steal focus, display principal variations/best moves, or add move-suggestion interactions. Link engine attribution to the distributed license and corresponding source.
 
-Wherever a game screen summarizes the evaluation, keep the selected score, persistence state, pending/unavailable/suspended copy, older/obsolete-profile warnings and applicable Retry visible. The sample's profile and achieved depth may sit behind a disclosure. Closing it never hides Not saved or recovery actions. Retry analysis remains independent of Resume and AI turns.
+Wherever a game screen summarizes the evaluation, keep the selected score, persistence state, pending/unavailable/suspended copy, any warnings about the analysis profile and applicable Retry visible. The sample's profile and achieved depth may sit behind a disclosure. Closing it never hides Not saved or recovery actions. Retry analysis remains independent of Resume and AI turns.
 
 ## Keyboard and chess interaction
 

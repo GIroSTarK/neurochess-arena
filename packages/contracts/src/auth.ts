@@ -62,8 +62,7 @@ export const authSessionResponseSchema = z
   })
   .nullable();
 
-export const authSignOutResponseSchema = z.strictObject({ success: z.literal(true) });
-export const authSuccessResponseSchema = authSignOutResponseSchema;
+export const authSuccessResponseSchema = z.strictObject({ success: z.literal(true) });
 export const authErrorCodeSchema = z.enum([
   "AUTH_INVALID_REQUEST",
   "AUTH_UNAUTHORIZED",

@@ -10,10 +10,10 @@
       "development": "./src/index.ts",
       "import": "./dist/index.js"
     },
-    "./compat": {
-      "types": "./src/compat.ts",
-      "development": "./src/compat.ts",
-      "import": "./dist/compat.js"
+    "./sandbox": {
+      "types": "./src/sandbox.ts",
+      "development": "./src/sandbox.ts",
+      "import": "./dist/sandbox.js"
     },
     "./presentation": {
       "types": "./src/presentation.ts",

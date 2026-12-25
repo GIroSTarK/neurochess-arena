@@ -62,7 +62,7 @@ export async function runReconciliation(
     `${infra.recovery.certificate}:/run/secrets/postgres-cert:ro`,
     "-v",
     `${manifestFile}:/recovery-manifest.json:ro`,
-    process.env.DEPLOY_API_IMAGE ?? "neurochess-api:p5-10",
+    process.env.DEPLOY_API_IMAGE ?? "neurochess-api:rehearsal",
     "node",
     "apps/api/dist/operations/reconcile-cli.js",
     "/recovery-manifest.json",
@@ -106,8 +106,8 @@ export async function promote(
     await writeFile(
       envFile,
       [
-        `API_IMAGE=${process.env.DEPLOY_API_IMAGE ?? "neurochess-api:p5-10"}`,
-        "WEB_IMAGE=neurochess-web:p5-10",
+        `API_IMAGE=${process.env.DEPLOY_API_IMAGE ?? "neurochess-api:rehearsal"}`,
+        "WEB_IMAGE=neurochess-web:rehearsal",
         "WEB_ORIGIN=https://arena.example.com",
         "BETTER_AUTH_URL=https://api.example.com",
         `API_ENV_FILE=${apiEnv.replaceAll("\\", "/")}`,

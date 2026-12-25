@@ -85,14 +85,12 @@ export async function reconcileRestoredDatabase(
       }
     }
     for (const entry of manifest.history) {
-      if (entry.gameId) {
-        const [game] = await tx
-          .select({ state: games.state })
-          .from(games)
-          .where(eq(games.id, entry.gameId));
-        if (game && !["completed", "aborted"].includes(game.state)) {
-          throw new Error("RESTORE_HISTORY_UNFINISHED");
-        }
+      const [game] = await tx
+        .select({ state: games.state })
+        .from(games)
+        .where(eq(games.id, entry.gameId));
+      if (game && !["completed", "aborted"].includes(game.state)) {
+        throw new Error("RESTORE_HISTORY_UNFINISHED");
       }
       await removeAccountHistory(tx, entry.userId, entry.gameId);
     }

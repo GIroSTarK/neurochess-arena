@@ -35,7 +35,7 @@ Finish with the [full verification baseline](../development.md#verification). Us
 
 `npm run api:spec:check` regenerates the [client specification](http-api.md#private-openapi-document) without a listener, database, credentials or provider calls. It validates OpenAPI and local references, then compares the JSON digest with [the reviewed baseline](../../apps/api/openapi/openapi.sha256). This runs in `npm run verify:static`. CI uploads only `dist/openapi.json` as `client-openapi` for seven days in private repositories. Public repositories run the same checks without uploading the document.
 
-Keep operation IDs stable and classify new routes in [the operation table](../../apps/api/openapi/operations.ts). For an intentional change, compare the generated JSON against the previous build, check compatibility, then run `npm run api:spec -- --update` to refresh the digest. Keep the full JSON out of Git. Run `npm run test:unit -- openapi api-contract room-realtime` for route coverage, wire examples and WebSocket validators. The [documentation checks](../README.md#maintaining-the-documentation) verify both directions of the room protocol separately.
+Keep operation IDs stable and classify new routes in [the operation table](../../apps/api/openapi/operations.ts). For an intentional change, review the JSON diff against the previous build and check affected consumers under the [API rollout policy](http-api.md#compatibility-and-rollout). Then run `npm run api:spec -- --update` to refresh the digest. Keep the full JSON out of Git. Run `npm run test:unit -- openapi api-contract room-realtime` for route coverage, wire examples and WebSocket validators. The [documentation checks](../README.md#maintaining-the-documentation) verify both directions of the room protocol separately.
 
 ## Unit test environments
 
@@ -71,7 +71,7 @@ The test Compose profile starts `postgres-test` on loopback port 5433 by default
 
 Vitest assigns every discovered file once. [Integration shard weights](../../test/integration-shards.ts) estimate the most expensive files from serial timings. New files receive a default weight. If groups become uneven, compare the individual CI job durations and refresh the estimates from serial runs, keeping the same ordering inputs on every runner.
 
-Run `npm run test:integration -- packages/database/test/migrations.integration.test.ts` to exercise the [current journal](migrations.md#schema-order) with the real Drizzle migrator. The suite installs the entire journal on an empty database, upgrades a populated database from each intermediate entry, and repeats each run. It reads the starting points from the journal automatically.
+Run `npm run test:integration -- packages/database/test/migrations.integration.test.ts` to exercise the [current journal](migrations.md#schema-order) with the real Drizzle migrator. The suite verifies fresh installation, data preservation from each populated intermediate schema and repeatability. It derives the starting points from the [current baseline](migrations.md#supported-starting-points).
 
 The migration and constraint suites need `CREATEDB` on the disposable PostgreSQL server (included in Compose and CI). They create and drop a unique `_test` database per case to isolate the public schema and migration journal. Keep this privilege confined to the test environment.
 
@@ -121,7 +121,7 @@ projects in `playwright.performance.config.ts`. The CPU and heap probes use CDP.
 
 For each release candidate, perform and record these checks with exact device,
 OS/browser version, revision, observed results and unresolved defects. Acceptance
-status is tracked in the [roadmap](../roadmap.md#phase-5--analysis-polish-and-release-hardening).
+status is tracked in the [roadmap](../roadmap.md#phase-6--frontend-redesign).
 
 | System                      | Required release checks beyond emulation                                                                                                                                                                      |
 | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -262,7 +262,7 @@ For authenticated test preconditions, `createAccount(request)` in `test/browser/
 | Private completed/aborted history, replay and canonical PGN                                                                                    | `history.integration.test.ts`                                                                                                                                              |
 | Scoped game/history deletion and atomic account deletion during in-flight work                                                                 | `history-deletion.integration.test.ts`, `history-deletion-races.integration.test.ts`, `account-deletion.integration.test.ts`, `account-deletion-races.integration.test.ts` |
 | Guest restrictions and separation, guest AI modes and independent enabled/disabled Sandbox                                                     | `account-games.integration.test.ts`, `identity.integration.test.ts`, `ai-human.integration.test.ts`, `games.integration.test.ts`                                           |
-| Fresh/repeated migrations and preservation of populated prior schemas                                                                          | `test/integration-setup.ts`, [database migration suites](../../packages/database/test), `migrations.integration.test.ts`                                                   |
+| Fresh/repeated migrations and preservation of data within the current journal                                                                  | `test/integration-setup.ts`, [database migration suites](../../packages/database/test), `migrations.integration.test.ts`                                                   |
 
 Verify cross-device behavior with independent sessions. Expiring one session must preserve access for the other. Require explicit credential recovery before continuing AI play and fresh authorization for private history and PGN.
 

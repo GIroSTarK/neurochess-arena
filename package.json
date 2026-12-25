@@ -46,7 +46,7 @@
     "verify:static": "npm run format:check && npm run docs:check && npm run api:spec:check && npm run lint && npm run typecheck && npm run test:discovery",
     "verify": "npm run verify:static && npm test && npm run build",
     "smoke": "node scripts/smoke.mjs",
-    "build:deployment:test": "docker build -f deploy/Dockerfile --target api --build-arg VITE_API_BASE_URL=https://localhost:8444 -t neurochess-api:p5-10 . && docker build -f deploy/Dockerfile --target web --build-arg VITE_API_BASE_URL=https://localhost:8444 -t neurochess-web:p5-10 .",
+    "build:deployment:test": "docker build -f deploy/Dockerfile --target api --build-arg VITE_API_BASE_URL=https://localhost:8444 -t neurochess-api:rehearsal . && docker build -f deploy/Dockerfile --target web --build-arg VITE_API_BASE_URL=https://localhost:8444 -t neurochess-web:rehearsal .",
     "test:deployment": "node test/deployment/run.mjs",
     "test:recovery": "node test/recovery/run.mjs",
     "infra:up": "docker compose up -d --wait postgres",

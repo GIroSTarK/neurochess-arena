@@ -17,11 +17,13 @@ Use this reference for cookie authority, requests, responses and recovery. For s
 
 The route tables below and the [shared contracts](../../packages/contracts/src/index.ts) describe the unversioned HTTP routes and room protocol 1. The room subscription selects `protocol: 1` for every frame on that socket. A game's `version` advances with accepted commands. Neither that revision nor a presence sequence selects a wire format.
 
-Before the first public release, support only the current client contract. When a format changes, update the API, shared schemas, typed client, affected consumers, [contract tests](testing.md#local-iteration) and documentation together. The [migration rules](migrations.md) and [rollback checks](../operations.md#application-rollback-compatibility) still apply.
+Under the [pre-release policy](../development.md#pre-release-compatibility), replace a changed format in the API, shared schemas, typed client, consumers and [contract tests](testing.md#local-iteration) together. Do not add parallel routes, response projections or protocol negotiation for test builds. Keep command validation strict. Never probe support by repeating a write or paid inference.
 
-Treat a change as breaking if a supported request stops working or an existing reader can reject or misinterpret a response. This includes new required inputs, changed defaults, status or error codes, removed fields, nullability changes, new enum members, extra fields in strict objects at **any** depth, changes to authorization, revision or retry semantics, and changes to socket ordering or close behavior. An independent route or optional response header is compatible when existing readers can ignore it without losing correctness. Keep command validation strict. Never probe support by repeating a write or paid inference.
+Treat a change as breaking if a supported request stops working or a reader can reject or misinterpret a response. This includes new required inputs, changed defaults, status or error codes, removed fields, nullability changes, new enum members, extra fields in strict objects at **any** depth, changes to authorization, revision or retry semantics, and changes to socket ordering or close behavior. An independent route or optional response header is compatible when existing readers can ignore it without losing correctness.
 
-At the first public release, record the supported formats and rollback window. For subsequent releases, follow these rollout rules.
+### After public launch
+
+At launch, record the supported formats and how long the release will remain available for rollback. Apply the following rules only to updates that serve publicly released clients.
 
 1. Deploy backward-compatible database changes and the API first, following the [stop-first rollout](../operations.md#artifacts-and-rollout). Preserve the current paths, JSON shapes and socket protocol for already loaded tabs. Verify supported clients against the new API before publishing web assets.
 2. For an incompatible change, offer a parallel explicit HTTP version or opt-in projection and a separately negotiated room protocol where needed. Release a client that can reconnect and can fall back safely during rollback.
@@ -101,7 +103,7 @@ The endpoint has a three-per-minute IP limit and never accepts a target account 
 
 Only a successful deletion response confirms deletion. A missing session after a lost acknowledgement cannot establish the outcome. Do not retry automatically. The [recovery policy](../recovery.md#reconcile-and-validate-before-reopening) requires post-snapshot deletion and revocation reconciliation.
 
-Verification links include a signed account UUID. Older links without that binding require **Resend verification link**. The [account deletion transaction](../architecture/identity-and-credentials.md#private-history-and-account-deletion) owns cleanup and late-work handling.
+Verification links require a signed account UUID. If the binding is missing, the API rejects the link. Use **Resend verification link**. The [account deletion transaction](../architecture/identity-and-credentials.md#private-history-and-account-deletion) owns cleanup and late-work handling.
 
 ### Email delivery setup
 
@@ -467,7 +469,7 @@ Use the [common HTTP conventions](#common-http-conventions), including applicati
 - GET accepts `limit` (1–128, default 128) and an optional returned `cursor`. It returns `{ gameId, samples, nextCursor }` in ascending ply order. Cursors are bound to the requesting account and game; every page rechecks access.
 - POST accepts `{ samples }` with 1–32 distinct plies within the [body limit](#request-body-limits) and a 1 KiB limit per scalar sample. Each sample contains `ply`, `fen`, `historyDigest`, `profileId`, `depth`, `durationMs`, and `score`: either `{ kind: "cp", value }` or `{ kind: "mate", winner, moves }`, relative to White. The API verifies the FEN/digest against canonical accepted history, including ply 0. No current game version is required.
 - POST returns `{ gameId, samples }` containing the retained rows with server `recordedAt` timestamps, so duplicate or losing writes converge. GET returns those same sample fields. These are untrusted client evaluations; reads perform no engine/provider work and writes change no canonical game or execution state.
-- Only the registered current profile accepts uploads. Noncurrent or unknown profile IDs return HTTP 409 with `{ code: "profile_obsolete", currentProfileId, requestId }`. Reload to compute the current profile; do not loop retries. Older registered profiles remain readable until a replacement commits. Other failures use the existing game error envelope.
+- Only the registered current profile accepts uploads. Noncurrent or unknown profile IDs return HTTP 409 with `{ code: "profile_obsolete", currentProfileId, requestId }`. Reload to compute the current profile; do not loop retries. Reads can return samples from any [registered profile](../architecture/analysis.md#engine-and-analysis-profile) until a replacement commits. Other failures use the existing game error envelope.
 
 Review the [engine profile](../architecture/analysis.md#engine-and-analysis-profile) and [migration compatibility](migrations.md) before changing analysis persistence or wire limits.
 

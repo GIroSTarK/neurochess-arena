@@ -14,7 +14,6 @@ import {
   authResetPasswordRequestSchema,
   authSessionResponseSchema,
   authSignInRequestSchema,
-  authSignOutResponseSchema,
   authSuccessResponseSchema,
   authVerificationQuerySchema,
   expectedAccountIdSchema,
@@ -106,7 +105,7 @@ export const authOperations = {
     ...post(authEmptyRequestSchema, (body) => ({ body, action: { kind: "signOut" } })),
     cookies: true,
     expectedAccount: expectedAccountSchema,
-    response: authSignOutResponseSchema,
+    response: authSuccessResponseSchema,
   },
   deleteAccount: {
     path: "/delete-account",
@@ -117,7 +116,7 @@ export const authOperations = {
     cookies: true,
     expectedAccount: expectedAccountIdSchema,
     rateLimit: { window: 60, max: 3 },
-    response: authSignOutResponseSchema,
+    response: authSuccessResponseSchema,
   },
   register: {
     path: "/sign-up/email",

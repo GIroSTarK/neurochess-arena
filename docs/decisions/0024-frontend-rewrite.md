@@ -5,6 +5,8 @@
 
 **Scope update (2026-12-24):** The previous frontend is no longer a reference for the new one. Implementation follows the documents and asks the owner about open questions instead of reading the old code or its tests, as the [frontend instructions](../../apps/web/AGENTS.md#where-the-work-stands) describe. The initial bundle budget mentioned below is gone too. Its size is [reported without a limit](../reference/browser.md#responsive-layouts-and-performance-budgets).
 
+**Release clarification (2026-12-25).** References below to the “released interface” and fixes on `master` describe the [Phase 5 test deployment](../roadmap.md#phase-5--analysis-polish-and-release-hardening). It has no public support window. The rewrite follows the [pre-release policy](../development.md#pre-release-compatibility).
+
 ## Context
 
 The backend, the typed client and the [integration guide](../reference/frontend-integration.md) are ready for a new interface. The owner wants a new visual design, called Quiet, and a frontend written from scratch. [Phase 6](../roadmap.md#phase-6--frontend-redesign) tracks the work.

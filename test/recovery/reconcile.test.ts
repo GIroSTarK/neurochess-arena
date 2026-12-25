@@ -133,11 +133,22 @@ it("reconciles deletions and superseded passwords while preserving the surviving
     for (const incomplete of [
       { ...manifest, confirm: "reconcile-isolated-restore-v1" },
       { ...manifest, invalidatePasswords: undefined },
+      { ...manifest, history: [{ userId: peer.principal.userId }] },
     ]) {
       await expect(
         reconcileRestoredDatabase(maintenance, incomplete, abortSharedGame),
       ).rejects.toMatchObject({ name: "ZodError" });
     }
+    await expect(
+      reconcileRestoredDatabase(
+        maintenance,
+        {
+          ...manifest,
+          history: [{ userId: waitingOwner.principal.userId, gameId: waiting.gameId }],
+        },
+        abortSharedGame,
+      ),
+    ).rejects.toThrow("RESTORE_HISTORY_UNFINISHED");
     const peerMethod = eq(authAccounts.userId, peer.principal.userId);
     await maintenance.db
       .update(authAccounts)

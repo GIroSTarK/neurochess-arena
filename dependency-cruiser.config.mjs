@@ -144,17 +144,17 @@ export default {
       to: { path: "(^|/)packages/client/src/(?!(position|telemetry)\\.ts$)" },
     },
     {
-      name: "client-compat-only-sandbox",
+      name: "client-sandbox-entrypoint-restricted",
       comment: "Public modes and transport tests use the typed client directly.",
       severity: "error",
       from: { pathNot: "(^|/)apps/web/src/sandbox/" },
-      to: { path: "(^|/)packages/client/src/compat\\.ts$" },
+      to: { path: "(^|/)packages/client/src/sandbox\\.ts$" },
     },
     {
       name: "client-public-entrypoints-only",
       severity: "error",
       from: { pathNot: "(^|/)packages/client/" },
-      to: { path: "(^|/)packages/client/src/(?!(index|compat|presentation)\\.ts$)" },
+      to: { path: "(^|/)packages/client/src/(?!(index|presentation|sandbox)\\.ts$)" },
     },
     {
       name: "contracts-remain-a-leaf",

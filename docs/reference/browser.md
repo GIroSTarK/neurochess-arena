@@ -6,13 +6,13 @@ Use this reference when changing route data, page lifetimes, gameplay presentati
 
 The entry module validates the environment, consumes auth callback/reset input and room invitations, and only then creates one router and mounts it inside the startup error boundary. Use `Link` or router navigation for local destinations and shared URL builders for game/auth links. Tests use the same route tree rather than a parallel route table.
 
-Arena setup is `/`; its live/recovery/replay route is `/games/<uuid>`. Sandbox uses `/sandbox` and `/sandbox/games/<uuid>`. Route segments are case-sensitive. UUIDs accept either case and are validated to lowercase for requests; generated paths use lowercase UUIDs without trailing slashes. A single trailing slash is accepted without a normalization redirect. Missing/malformed IDs, encoded separators, extra segments, legacy `game` queries on entry routes, and mixed path/query game targets show unavailable without application requests. Old query links are deliberately unsupported and never translated or redirected.
+Arena setup is `/`; its live/recovery/replay route is `/games/<uuid>`. Sandbox uses `/sandbox` and `/sandbox/games/<uuid>`. Route segments are case-sensitive. UUIDs accept either case and are validated to lowercase for requests; generated paths use lowercase UUIDs without trailing slashes. A single trailing slash is accepted without a normalization redirect. Missing/malformed IDs, encoded separators, extra segments, `game` queries on entry routes, and mixed path/query game targets show unavailable without application requests or redirects.
 
 Ordinary links push history. Arena creation replaces setup, and both AI replay setup actions replace the terminal Arena path with `/`. Only **Set up a rematch** hands the next setup entry a draft in page memory. Following the setup skip link keeps the current form. Returning with Back to an earlier visit of the same URL starts a fresh one. Sandbox creation pushes a game path; discovery at `/sandbox` replaces the entry path. Auth completion replaces its entry. Public auth returns allow only `/`, `/history`, `/rooms`, `/rooms/join`, or one validated `/games/<uuid>` path without a query, fragment, extra segment, or trailing slash; invalid targets fall back to `/`. Invitations are never part of an auth return. Sandbox is outside that allowlist.
 
 Keep route handoffs in page memory. The [browser architecture](../architecture/browser.md#browser-routing) defines identity, invalidation and departure behavior. Never put secrets, invitations, private game records or auth return targets in browser history state or scroll storage.
 
-Static hosting must return the web HTML for these document paths while preserving assets and the separate API origin. Do not proxy all `/games/*` or `/sandbox/*` web requests to the API. Verify the selected host's fallback at deployment. Roll back only to a frontend that supports canonical paths, or use a forward fix; an older frontend cannot open newly shared game links even with HTML fallback.
+Static hosting must return the web HTML for these document paths while preserving assets and the separate API origin. Do not proxy all `/games/*` or `/sandbox/*` web requests to the API. Verify the selected host's fallback at deployment. The [application rollback checks](../operations.md#application-rollback-compatibility) also require canonical paths.
 
 After building, stop development and preview servers. `npm run smoke` starts the built API and Vite preview using the [local API environment and migrated database](testing.md#fresh-install-and-migration-acceptance). It checks that canonical Arena/Sandbox game paths, account/auth/History and unknown paths return the same SPA HTML without redirects. Emitted scripts/styles retain their asset types and missing assets requested with a non-HTML Accept header return 404. Overlapping private paths on the API origin must still return JSON authorization/not-found responses even with an HTML Accept header.
 
@@ -101,7 +101,7 @@ lifetimes and private persistence. The web app follows these rules when it uses 
 - Checking a long history must not block the page. Replay it once with the domain's
   read-only `replayPositions` iterator and yield at least every eight positions or
   eight milliseconds.
-- Load saved samples only for verified prefixes. Keep samples of an older profile until
+- Load saved samples only for verified prefixes. Keep samples from a registered profile until
   a replacement arrives.
 - Stop on navigation, identity or access loss and acknowledged deletion. When the page
   becomes visible again, check access before computing.

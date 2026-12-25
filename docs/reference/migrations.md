@@ -2,9 +2,12 @@
 
 ## Supported starting points
 
-Start with an empty database or a database whose applied migrations match a prefix of the [current journal](../../packages/database/drizzle/meta/_journal.json). This also applies to [restored backups](../recovery.md#restore-into-isolation). Compare the recorded release and the hashes in `drizzle.__drizzle_migrations` with the SHA-256 hashes of the corresponding SQL files. If an earlier version of `0002` or `0003` was applied, use a [fresh database](#existing-local-development-volumes) even when the application tables are empty. Drizzle skips already recorded migration timestamps.
+Start the first public installation with an empty database. Keep test deployment data separate. For development, subsequent upgrades and [restored backups](../recovery.md#restore-into-isolation), verify both the schema and the origin of the data before reusing a database.
 
-The [development baseline reset](../decisions/0023-development-migration-baseline.md) replaced the earlier bootstrap history. Databases and backups from that history cannot be upgraded in place by this journal. Keep the matching checkout and database together if you need the old data. Never clear the journal to force a migration.
+- **Schema.** Applied migrations must match a prefix of the [current journal](../../packages/database/drizzle/meta/_journal.json). Compare the timestamps and hashes in `drizzle.__drizzle_migrations` with the journal and the SHA-256 hashes of the SQL files. Drizzle skips recorded timestamps even if the SQL changed.
+- **Data.** Exclude databases from before the [migration reset](../decisions/0023-development-migration-baseline.md) and samples from before the [analysis profile reset](../architecture/analysis.md#engine-and-analysis-profile). Check the source build because a matching SQL journal alone cannot establish sample provenance.
+
+If either check fails or the build is unknown, keep the original database isolated. For development, use a [fresh database](#existing-local-development-volumes). Never clear the journal to force a migration.
 
 ### Existing local development volumes
 
@@ -32,6 +35,6 @@ The [Drizzle migrator](../../packages/database/src/migrations.ts) applies pendin
 
 ## Forward changes
 
-Follow the [schema workflow](../development.md#migrations) and append new migrations. Test upgrades from the affected [populated starting schemas](testing.md#postgresql-integration-tests) as well as [fresh and repeated installs](testing.md#fresh-install-and-migration-acceptance). A database may skip intermediate releases. Avoid relying on a commit between pending files, especially when using a new value of an existing PostgreSQL enum.
+Follow the [schema workflow](../development.md#migrations) and append new migrations. Test upgrades from the affected [populated starting schemas](testing.md#postgresql-integration-tests) as well as [fresh and repeated installs](testing.md#fresh-install-and-migration-acceptance). A single run may apply several pending migrations. Avoid relying on a commit between pending files, especially when using a new value of an existing PostgreSQL enum.
 
 Keep writers stopped throughout the [rollout](../operations.md#artifacts-and-rollout). Verify [rollback compatibility](../operations.md#application-rollback-compatibility) separately before restarting an older binary.

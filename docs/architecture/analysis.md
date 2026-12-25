@@ -12,6 +12,8 @@ Self-host only the lite single-threaded JS/WASM pair from the exact npm package 
 
 Current profile: `sf19-lite-single-v1` (rank 1). This is the first and only registered profile. The [manifest](../../vendor/stockfish/manifest.json) records the engine and package version, artifact and network hashes, source and build provenance, score normalization, and all options below. The [server registry](../../apps/api/src/analysis/profiles.ts) binds each profile to the SHA-256 hash of UTF-8 `JSON.stringify(manifest)`. Tests verify this binding.
 
+The [profile reset](../decisions/0019-browser-analysis-and-private-samples.md) excluded all earlier test profiles. Stored samples carry a profile ID without the manifest hash. Never import pre-reset samples, even if their IDs match. Rules for reading and replacing older samples apply only to profiles in the registry.
+
 Changes to these settings require a new profile ID and a higher rank. Clients cannot choose the rank or arbitrary engine options. Preserve released manifests and review database and transport bounds whenever limits change. See [profile replacement](#private-persistence-and-replacement).
 
 | Resource       | Initial limit                                                                                                                                                       |

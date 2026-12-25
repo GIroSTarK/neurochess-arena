@@ -1,6 +1,6 @@
 # Roadmap
 
-**The MVP is complete and Phase 6 is in progress.** Phases 0–5 delivered the [three game modes](product.md#game-modes): watch two AI models compete, play against an AI, or invite another person to a private online game. Phase 6 gives them a new interface.
+**Phase 6 is in progress. The first public release is pending.** Phases 0–5 delivered the [three game modes](product.md#game-modes): watch two AI models compete, play against an AI, or invite another person to a private online game. Phase 6 gives them a new interface.
 
 ## Phase 0 — Repository foundation
 
@@ -43,11 +43,11 @@
 - [x] Refine desktop and mobile play across browsers, including keyboard navigation, focus, contrast, and reduced motion.
 - [x] Prepare production deployment, security controls, monitoring, backups, and recovery.
 
-On 2026-10-26, the deployment owner confirmed [MVP release acceptance](operations.md#mvp-release-acceptance) for [neurochess-arena.com](https://neurochess-arena.com) and [api.neurochess-arena.com](https://api.neurochess-arena.com).
+The 2026-10-26 deployment at `neurochess-arena.com` and `api.neurochess-arena.com` was a rehearsal. The [pre-release compatibility policy](development.md#pre-release-compatibility) applies.
 
 ## Phase 6 — Frontend redesign
 
-The work happens on the `frontend-redesign` branch. `master` keeps the released interface until the last item. Take the items in order. The first three produce decisions and documents, and implementation starts after them. Check a screen item when its screens work in the browser at desktop and phone sizes, their tests pass and the documents match the code.
+The work happens on the `frontend-redesign` branch. `master` keeps the previous interface until the last item. Take the items in order. The first three produce decisions and documents, and implementation starts after them. Check a screen item when its screens work in the browser at desktop and phone sizes, their tests pass and the documents match the code.
 
 The branch has no web app until the foundation item is done. Until then `npm run build` covers the packages and the API, while `npm start`, `npm run smoke` and the production images require the new web build. The previous E2E and browser performance scenarios have been removed. Write new E2E tests with each screen and new production measurements against the [performance budgets](reference/browser.md#responsive-layouts-and-performance-budgets). Both Playwright commands require matching tests and fail on empty suites.
 

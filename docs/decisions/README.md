@@ -2,6 +2,8 @@
 
 Architecture decision records (ADRs) capture decisions that are consequential, cross-cutting, or expensive to reverse. Product behavior belongs in `docs/product.md`; implementation detail that can change locally does not need an ADR.
 
+[ADR-0023](0023-development-migration-baseline.md) replaced the development migration history. Earlier records describe the original rollout, including backfills and upgrades from intermediate development schemas. Use the [current journal and starting points](../reference/migrations.md#supported-starting-points) for installation and recovery.
+
 ## Index
 
 | ADR                                                             | Status   | Decision                                                                                                                                            |
