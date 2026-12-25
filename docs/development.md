@@ -23,7 +23,7 @@ Both paths start the API. Stop any standalone API process first.
 
 ### Toolchain and dependencies
 
-Build, watch, and type-check commands use the stable TypeScript 7 compiler through the `@neurochess/tsc` npm alias, which provides `tsc`. The project-scoped name leaves the `@typescript/native` optional peer for typescript-eslint's experimental backend uninstalled. Keep `typescript` aliased to `@typescript/typescript6` so ESLint and dependency-cruiser can use the TypeScript 6 compiler API. See the [upstream compatibility guidance](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/#running-side-by-side-with-typescript-6-0).
+Build, watch, and type-check commands use the stable TypeScript 7 compiler through the `@neurochess/tsc` npm alias, which provides `tsc`. The project-scoped name leaves the `@typescript/native` optional peer for typescript-eslint's experimental backend uninstalled. Keep `typescript` aliased to `@typescript/typescript6` so ESLint and dependency-cruiser can use the TypeScript 6 compiler API. See the [upstream compatibility guidance](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/#running-side-by-side-with-typescript-60).
 
 Review root `overrides` against the installed upstream dependency ranges during upgrades. Drizzle Kit's deprecated `@esbuild-kit/esm-loader` / `@esbuild-kit/core-utils` dependency chain still requests esbuild 0.18; retain the scoped override selecting 0.25.12 to address [GHSA-67mh-4wv8-2f99](https://github.com/evanw/esbuild/security/advisories/GHSA-67mh-4wv8-2f99). Remove it only once upstream no longer requires the affected range. The loader deprecation warnings remain until Drizzle Kit removes those dependencies. Inspect audit recommendations before using `npm audit fix --force`, which may select incompatible releases.
 
@@ -117,7 +117,7 @@ See [branch availability](roadmap.md#phase-6--frontend-redesign) before running 
 | `npm run benchmark:sql`         | Inspect [SQL plans and foreign key costs](reference/testing.md#backend-benchmark) on disposable PostgreSQL  |
 | `npm run format`                | Rewrite files using Prettier                                                                                |
 | `npm run format:check`          | Verify Prettier formatting                                                                                  |
-| `npm run docs:check`            | Run [documentation checks](README.md#maintaining-the-documentation)                                         |
+| `npm run docs:check`            | Run [documentation checks](reference/testing.md#documentation-checks)                                       |
 | `npm run api:spec`              | Generate and validate the [private OpenAPI document](reference/http-api.md#private-openapi-document)        |
 | `npm run api:spec:check`        | Regenerate OpenAPI and check the [reviewed digest](reference/testing.md#openapi-verification)               |
 | `npm run verify:static`         | Check formatting, documentation, OpenAPI, lint, types and test discovery                                    |
@@ -148,7 +148,7 @@ See [branch availability](roadmap.md#phase-6--frontend-redesign) before running 
 - `packages/contracts` and `packages/chess` are infrastructure-independent leaves.
 - `packages/database` is server-only and does not depend on application code.
 - Product packages expose explicit entrypoints; consumers must not deep-import their source files.
-- Follow the [web module map](architecture/browser.md#module-map) and [client import rules](architecture/browser.md#dependency-checks-for-the-foundation-step). ESLint checks the factory name and dependency-cruiser checks resolved dependencies.
+- Follow the [web module map](architecture/browser.md#module-map) and [client import rules](architecture/browser.md#module-dependency-checks). ESLint checks the factory name and dependency-cruiser checks resolved dependencies.
 
 Use kebab-case filenames throughout `apps/web`, including React components and hooks (`move-list.tsx`, `use-theme.ts`). Keep exported React component names in PascalCase and hooks in camelCase. Colocate tests with the matching filename and a `.test.ts` suffix, and stories with a `.stories.tsx` suffix.
 

@@ -277,7 +277,7 @@ All eight criteria are required for release.
 3. AI-versus-AI supports independent White and Black configuration and all live controls.
 4. Authentication, private rooms, invitation joining, reconnection, and private history work as specified.
 5. Replay, Stockfish analysis and PGN export work for saved games, with telemetry for AI games.
-6. Session-only and saved API keys meet the security rules in ADR-0004.
+6. Session-only and saved API keys meet the security rules in [ADR-0004](decisions/0004-bring-your-own-key-security.md).
 7. Automated tests cover the critical chess, provider, authorization, persistence, and realtime flows.
 8. The application has a polished, coherent, accessible UI and no known release-blocking defects.
 

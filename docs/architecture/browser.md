@@ -4,7 +4,7 @@
 
 [Phase 6](../roadmap.md#phase-6--frontend-redesign) · [Modules](#module-map) · [State](#state-ownership) · [Routes](#browser-routing) · [Dependency limits](#dependency-limits)
 
-## What the architecture step decides
+## Authority and visits
 
 Build the static React/Vite client in `apps/web` under [ADR-0023](../decisions/0023-frontend-rewrite.md). The [server](../architecture.md#authority-boundaries) decides identity, access, seats, room state, legal moves, positions and results.
 
@@ -57,7 +57,7 @@ flowchart TD
 2. Only `app` knows the typed route tree. It passes link elements and navigation callbacks to screens and the observed scope to the authorized mode.
 3. The mode supplies its typed state, QueryClient and scoped operations to `game.createSession`. It returns `{ View, Status, activate, dispose }` to `app`. Both components read one session store across route matches. Only synchronous typed transitions write it. Keep timers, network and worker effects separate.
 
-### Dependency checks for the foundation step
+### Module dependency checks
 
 Generate [dependency-cruiser](https://github.com/sverweij/dependency-cruiser/blob/main/doc/rules-reference.md) errors from the module table in [the shared configuration](../../dependency-cruiser.config.mjs). Include resolved re-exports, dynamic imports and type-only edges (`tsPreCompilationDeps`).
 

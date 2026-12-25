@@ -9,11 +9,20 @@ import { checkDocumentation, checkDocumentationExamples } from "../scripts/check
 
 const temporaryRoots: string[] = [];
 
+function decision(id: string, status = "Accepted", date = "2026-09-14") {
+  return `# ADR-${id}: Example\n\n**Status:** ${status}  \n**Date:** ${date}\n`;
+}
+
 function repository(files: Record<string, string>): string {
   const root = mkdtempSync(join(tmpdir(), "neurochess-docs-"));
   temporaryRoots.push(root);
+  const guides = new Set(["docs/development.md", ...Object.keys(files)]);
   for (const [path, contents] of Object.entries({
     "package.json": JSON.stringify({ scripts: { lint: "eslint .", "test:unit": "vitest run" } }),
+    "docs/README.md": [...guides]
+      .filter((file) => file.startsWith("docs/") && file.endsWith(".md"))
+      .map((file) => `[Guide](<../${file}>)`)
+      .join("\n"),
     "apps/api/src/env.ts": [
       "const unrelated = { NOT_AN_ENVIRONMENT_VARIABLE: true };",
       "const apiEnvironmentSchema = z",
@@ -116,13 +125,71 @@ describe("documentation drift checks", () => {
   it("reports missing and mismatched decision entries, preserving dated scope notes", () => {
     const root = repository({
       "docs/decisions/README.md": "| [0001](0001-engine.md) | Superseded | Engine |",
-      "docs/decisions/0001-engine.md":
-        "**Status:** Accepted\n\n**Scope update:** Partially replaced.",
-      "docs/decisions/0002-web.md": "**Status:** Accepted",
+      "docs/decisions/0001-engine.md": decision("0001") + "\n**Scope update:** Partially replaced.",
+      "docs/decisions/0002-web.md": decision("0002"),
     });
     expect(checkDocumentation(root).errors).toEqual([
       "docs/decisions/0001-engine.md: index status Superseded differs from Accepted",
       "docs/decisions/0002-web.md: missing ADR index entry",
+    ]);
+  });
+
+  it("rejects reused ADR numbers even when both files have index entries", () => {
+    const root = repository({
+      "docs/decisions/README.md": [
+        "| [0001](0001-engine.md) | Accepted | Engine |",
+        "| [0001](0001-web.md) | Accepted | Web |",
+      ].join("\n"),
+      "docs/decisions/0001-engine.md": decision("0001"),
+      "docs/decisions/0001-web.md": decision("0001"),
+    });
+    expect(checkDocumentation(root).errors).toEqual([
+      "docs/decisions/0001-web.md: ADR-0001 already used by 0001-engine.md",
+    ]);
+  });
+
+  it("rejects an extra index row pointing to an existing decision with another number", () => {
+    const root = repository({
+      "docs/decisions/README.md": [
+        "| [0001](0001-engine.md) | Accepted | Engine |",
+        "| [0002](0001-engine.md) | Accepted | Web |",
+      ].join("\n"),
+      "docs/decisions/0001-engine.md": decision("0001"),
+    });
+    expect(checkDocumentation(root).errors).toEqual([
+      "docs/decisions/README.md:2: invalid index target for ADR-0002",
+    ]);
+  });
+
+  it.each([
+    ["expected heading for ADR-0001", decision("0002"), "Accepted"],
+    ["invalid ADR status", decision("0001", "Current"), "Current"],
+    ["invalid ADR date", decision("0001", "Proposed", "2026-02-29"), "Proposed"],
+    ["invalid ADR status", decision("0001") + "**Status:** Rejected", "Accepted"],
+    ["invalid ADR date", decision("0001") + "**Date:** 2026-09-15", "Accepted"],
+  ])("reports %s (case %#)", (message, record, status) => {
+    const root = repository({
+      "docs/decisions/README.md": `| [0001](0001-engine.md) | ${status} | Engine |`,
+      "docs/decisions/0001-engine.md": record,
+    });
+    expect(checkDocumentation(root).errors).toEqual([`docs/decisions/0001-engine.md: ${message}`]);
+  });
+
+  it("does not silently skip a misnumbered decision file", () => {
+    const root = repository({ "docs/decisions/001-engine.md": decision("0001") });
+    expect(checkDocumentation(root).errors).toEqual([
+      "docs/decisions/001-engine.md: expected NNNN-title.md",
+    ]);
+  });
+
+  it("reports duplicate rows for a single ADR", () => {
+    const row = "| [0001](0001-engine.md) | Accepted | Engine |";
+    const root = repository({
+      "docs/decisions/README.md": `${row}\n${row}`,
+      "docs/decisions/0001-engine.md": decision("0001"),
+    });
+    expect(checkDocumentation(root).errors).toEqual([
+      "docs/decisions/0001-engine.md: duplicate ADR index entry",
     ]);
   });
 
@@ -331,6 +398,70 @@ describe("documentation drift checks", () => {
     });
     expect(checkDocumentation(root).errors).toEqual([
       "docs/reference/http-api.md: missing room server message example",
+    ]);
+  });
+
+  it("does not silently skip a missing documentation index", () => {
+    const root = repository({});
+    rmSync(join(root, "docs/README.md"));
+    expect(checkDocumentation(root).errors).toEqual([
+      "docs/README.md: missing documentation index",
+    ]);
+  });
+
+  it("finds guides unreachable from the index, including isolated cycles", () => {
+    const root = repository({
+      "docs/README.md": "[Setup](development.md#development)\n```md\n[Example](a.md)\n```",
+      "docs/development.md":
+        "| `API_HOST`, `API_PORT` | API |\n# Development\n[More][ref]\n[ref]: reference/more.md",
+      "docs/reference/more.md": "[Index](../README.md)",
+      "docs/a.md": "[Second](b.md)",
+      "docs/b.md": "[First](a.md)",
+    });
+    expect(checkDocumentation(root).errors).toEqual([
+      "docs/a.md: unreachable from docs/README.md",
+      "docs/b.md: unreachable from docs/README.md",
+    ]);
+  });
+
+  it("catches obsolete ADR numbers in prose without reading fenced examples as references", () => {
+    const root = repository({
+      "docs/decisions/README.md": "| [0001](0001-engine.md) | Accepted | Engine |",
+      "docs/decisions/0001-engine.md": decision("0001"),
+      "README.md": "See ADR-0001 and ADR-0012.\n```md\nSee ADR-0013.\n```",
+    });
+    expect(checkDocumentation(root).errors).toEqual(["README.md:1: unknown ADR-0012"]);
+  });
+
+  it("checks an ADR link label against the target even when both decisions exist", () => {
+    const root = repository({
+      "docs/decisions/README.md": [
+        "| [0001](0001-engine.md) | Accepted | Engine |",
+        "| [0002](0002-web.md) | Proposed | Web |",
+      ].join("\n"),
+      "docs/decisions/0001-engine.md": decision("0001") + "[ADR-0002](0002-web.md#decision)",
+      "docs/decisions/0002-web.md": decision("0002", "Proposed") + "## Decision",
+      "README.md": "[ADR-0001](docs/decisions/0002-web.md#decision)",
+    });
+    expect(checkDocumentation(root).errors).toEqual(["README.md:1: ADR-0001 links to 0002-web.md"]);
+  });
+
+  it("rejects machine-specific paths and links outside the checkout", () => {
+    const root = repository({
+      "README.md":
+        "[Local](D:/work/docs/setup.md)\n[File](file:///work/setup.md)\n[Parent](%2E%2E/)",
+    });
+    expect(checkDocumentation(root).errors).toEqual([
+      "README.md:1: use a repository-relative link",
+      "README.md:2: use a repository-relative link",
+      "README.md:3: use a repository-relative link",
+    ]);
+  });
+
+  it("matches local paths case-sensitively on every host", () => {
+    const root = repository({ "README.md": "[Setup](Docs/Development.md)" });
+    expect(checkDocumentation(root).errors).toEqual([
+      "README.md:1: local link target does not exist: Docs/Development.md",
     ]);
   });
 

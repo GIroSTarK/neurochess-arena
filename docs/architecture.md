@@ -1,8 +1,8 @@
 # Architecture
 
-**Status:** Current architecture contract
+**[Product](product.md) · [Subsystems](#components) · [Decisions](decisions/README.md) · [Roadmap](roadmap.md)**
 
-The production system uses a static React application, one Fastify HTTP/WebSocket process, and PostgreSQL. A deterministic chess aggregate owns every accepted position and result. AI providers choose from server-supplied legal moves; browser Stockfish analysis supplies private display data only. Implementation status belongs in the [roadmap](roadmap.md).
+The production design uses a static React application, one Fastify HTTP/WebSocket process, and PostgreSQL. A deterministic chess aggregate owns every accepted position and result. AI providers choose from server-supplied legal moves. Browser Stockfish analysis is private and for display only.
 
 ## Architectural drivers
 
@@ -207,6 +207,6 @@ The foundational Sandbox regression suite must additionally verify:
 
 [ADR-0020](decisions/0020-single-host-production-deployment.md) selects Oracle Always Free in Frankfurt, Caddy for static assets/HTTPS, exactly one long-running API container/socket owner, and self-managed PostgreSQL reached over verified TLS, within a $0 hosting budget. Both applications are containerized. Horizontal socket ownership requires a new ADR and shared pub/sub or connection routing; rolling API overlap is not supported.
 
-The [operations runbook](operations.md) owns artifacts, same-site origins, secrets, database TLS and stop/drain/migrate/restart rollout. See [production limits and response policy](reference/production.md) and [alert response](operations.md#operational-monitoring). Static hosting follows the [SPA fallback contract](reference/browser.md#browser-routes). The [private collector](reference/production.md#operational-monitoring) uses fixed counters, gauges and bounded timing histograms. Monitoring failure cannot affect chess state. The [recovery runbook](recovery.md) owns independent secret recovery, encrypted backups, isolated restore, reconciliation, and controlled promotion.
+The [operations runbook](operations.md) owns artifacts, same-site origins, secrets, database TLS and stop/drain/migrate/restart rollout. See [production limits and response policy](reference/production.md) and [alert response](operations.md#operational-monitoring). Static hosting follows the [SPA fallback contract](reference/browser.md#hosting-and-build-checks). The [private collector](reference/production.md#operational-monitoring) uses fixed counters, gauges and bounded timing histograms. Monitoring failure cannot affect chess state. The [recovery runbook](recovery.md) owns independent secret recovery, encrypted backups, isolated restore, reconciliation, and controlled promotion.
 
-Live SMTP/OAuth/provider configuration, cloud monitoring/recovery, and device verification remain [release checks](operations.md#mvp-release-acceptance), with status in the [roadmap](roadmap.md#phase-5--analysis-polish-and-release-hardening). Custom avatar uploads remain deferred by the [profile policy](product.md#usernames-and-avatars).
+The [release checklist](operations.md#release-checklist) covers live services, recovery and device checks. Track release readiness in [Phase 6](roadmap.md#phase-6--frontend-redesign).

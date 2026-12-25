@@ -56,7 +56,7 @@ Work on `frontend-redesign` in the order below. `master` keeps the previous inte
 
 - [x] Choose the scope and the [technology stack](decisions/0023-frontend-rewrite.md).
 - [x] Choose the look of [Quiet](design-system.md#quiet) from mockups of a live AI versus AI game, check it on AI setup and record the palette, sizes, motion and piece set.
-- [x] Design and approve the [architecture](architecture/browser.md#what-the-architecture-step-decides) with the chosen screens in view: module boundaries, route tree, state ownership and session lifecycles.
+- [x] Approve the [browser architecture](architecture/browser.md#authority-and-visits), including module boundaries, routes, state ownership and session lifetimes.
 - [x] Remove the previous frontend, including its Stockfish packaging, license pages and legal pages outside `src/`, with the tests and dependencies that served only it.
 - [ ] Lay the foundation. Add the stack, Storybook, tests and commit hook. Build the theme, shared components, shell, identity observation and routing. Restore web output to `npm run build`, including [source, notices and engine packaging checks](operations.md#dependency-and-asset-review). Restore smoke and production image builds.
 - [ ] AI versus AI from setup through live play and key recovery to replay, including analysis, telemetry and PGN.

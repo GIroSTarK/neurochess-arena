@@ -123,4 +123,4 @@ The development Sandbox provides an explicitly labeled screen where one guest se
 - Keep sandbox records in the development/test database. The sandbox creates no room, invitation, join flow, public spectator access, or additional public mode.
 - Start each sandbox game from the standard position. Special FEN positions are allowed only as internal test fixtures, never through a game-creation API.
 
-Apply the [guest identity policy](identity-and-credentials.md#authentication-and-guest-sessions) and [Sandbox lifecycle](../product.md#development-sandbox). The [Sandbox client](browser.md#sandbox-web-client) owns recovery, reconciliation and export.
+Apply the [guest identity policy](identity-and-credentials.md#guest-sessions-and-identity-precedence) and [Sandbox lifecycle](../product.md#development-sandbox). The [Sandbox client](browser.md#sandbox-web-client) owns recovery, reconciliation and export.

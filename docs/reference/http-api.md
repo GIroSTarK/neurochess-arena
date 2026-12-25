@@ -5,7 +5,7 @@ Use [OpenAPI](#private-openapi-document) for fields, headers, responses and stat
 - **Start here.** [Identity and limits](#common-http-conventions) · [Guest bootstrap](#guest-bootstrap) · [Failures](#failure-handling)
 - **Games.** [Reads and commands](#shared-game-routes) · [AI operations](#ai-provider-and-game-api) · [Walkthrough](#ai-lifecycle-walkthrough) · [Controller](#arena-controller-api) · [Telemetry](#polling-invocations) · [Analysis](#private-analysis-api)
 - **Rooms.** [Create and join](#private-room-http-api) · [WebSocket protocol](#private-room-websocket-protocol)
-- **Accounts.** [Sessions](#account-session-foundation) · [Email](#emailpassword-api) · [OAuth](#google-and-github-oauth) · [Profile](#profile-api) · [Keys](#saved-credential-api) · [History](#private-game-history) · [Deletion](#account-deletion)
+- **Accounts.** [Sessions](#account-sessions) · [Email](#emailpassword-api) · [OAuth](#google-and-github-oauth) · [Profile](#profile-api) · [Keys](#saved-credential-api) · [History](#private-game-history) · [Deletion](#account-deletion)
 - **Development.** [Sandbox](#sandbox-api) · [Diagnostics](#diagnostics) · [Compatibility and rollout](#compatibility-and-rollout)
 
 ## Private OpenAPI document
@@ -259,9 +259,9 @@ Only an onboarded account can persist its own samples, including in shared rooms
 - Use the [retained rows](../architecture/analysis.md#private-persistence-and-replacement) and server timestamps after duplicate or competing writes. Keep failed samples unsaved for explicit retry.
 - Reads may include earlier registered profiles. Only the [current profile](../architecture/analysis.md#engine-and-analysis-profile) accepts writes. On `profile_obsolete` reload for `currentProfileId` instead of repeating the upload. Check [migration compatibility](migrations.md) before changing persistence or limits.
 
-## Account session foundation
+## Account sessions
 
-[Configure account services](../development.md#local-account-services) to enable email and individual OAuth providers. The [auth allowlist](../../apps/api/src/auth/operations.ts) excludes account linking and built-in deletion. See [session and cookie policy](../architecture/identity-and-credentials.md#authentication-and-guest-sessions).
+[Configure account services](../development.md#local-account-services) to enable email and individual OAuth providers. The [auth allowlist](../../apps/api/src/auth/operations.ts) excludes account linking and built-in deletion. See [session and cookie policy](../architecture/identity-and-credentials.md#account-sessions).
 
 - `GET /api/auth/get-session` returns null for an absent, forged, expired or revoked session. Compare `user.id` and opaque `session.generation` in memory. Renewal changes expiry without replacing the generation. A new sign-in changes it even for the same account. On change or loss [retire the old client](frontend-integration.md#bind-one-client-to-one-observed-identity). Never persist generation or use it as a credential.
 - `POST /api/auth/sign-out` revokes the current session and clears auth cookies. Without an expected account it succeeds even with no cookie. With the displayed UUID, absence or mismatch returns 401 and leaves a replacement session intact.

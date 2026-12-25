@@ -6,7 +6,7 @@ The [architecture overview](../architecture.md) defines the authority boundaries
 
 The API's `auth` service uses Better Auth and the stable Drizzle adapter from the server-only database package. Generated user, account, session, verification and rate-limit tables share the PostgreSQL migration journal.
 
-Fastify exposes the [account allowlist](../reference/http-api.md#account-session-foundation) with strict shared schemas. Clients cannot select identities, profile fields, callback destinations, scopes, direct ID tokens or linking data in auth requests. Keep Better Auth's profile mutation, token/account enumeration, account linking (implicit and explicit) and built-in deletion disabled.
+Fastify exposes the [account allowlist](../../apps/api/src/auth/operations.ts) with strict shared schemas. Clients cannot select identities, profile fields, callback destinations, scopes, direct ID tokens or linking data in auth requests. Keep Better Auth's profile mutation, token/account enumeration, account linking (implicit and explicit) and built-in deletion disabled.
 
 ### Profiles and gameplay access
 
@@ -46,7 +46,7 @@ A separate account resolver verifies the signed cookie against PostgreSQL on eve
 
 Use [configured origins and the server secret](../development.md#environment-contract). Account cookies are host-only, Secure, HttpOnly and SameSite=Lax for top-level OAuth callbacks. Disable cookie session caching. Sessions last seven days and renew after one day through session lookup. Fastify preserves every Set-Cookie header, requires the exact web Origin for auth POSTs and retains Better Auth's CSRF and origin checks.
 
-Apply database-backed limits per verified client IP and endpoint, in addition to the [process-wide limits and proxy rules](../reference/production.md#request-and-socket-limits).
+Apply database-backed limits per verified client IP and endpoint, in addition to the [process-wide limits](../reference/production.md#request-and-socket-limits) and [proxy rules](../operations.md#proxy-trust).
 
 | Endpoint                                                              | Requests per window                        |
 | --------------------------------------------------------------------- | ------------------------------------------ |

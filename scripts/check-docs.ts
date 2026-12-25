@@ -1,5 +1,5 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { dirname, join, posix, relative, resolve } from "node:path";
+import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import { basename, dirname, isAbsolute, join, posix, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
@@ -18,6 +18,7 @@ import {
   apiReferenceErrors,
   playwrightReferenceErrors,
 } from "./docs-reference.js";
+import { checkDecisions, unreachableGuides } from "./docs-structure.js";
 
 const ignoredDirectories = new Set([
   ".git",
@@ -106,13 +107,16 @@ function headingAnchors(lines: string[]): Set<string> {
   return anchors;
 }
 
-const inlineLink = /\]\(\s*(?:<([^>]+)>|([^\s)]+))(?:\s+"[^"]*")?\s*\)/g;
+const inlineLink = /(?:\[ADR-(\d{4}))?\]\(\s*(?:<([^>]+)>|([^\s)]+))(?:\s+"[^"]*")?\s*\)/g;
 const referenceLink = /^ {0,3}\[[^\]]+\]:\s*(?:<([^>]+)>|(\S+))/;
 
-function linkTargets(line: string): string[] {
-  const inline = [...line.matchAll(inlineLink)].map((match) => match[1] ?? match[2] ?? "");
+function linkTargets(line: string) {
+  const inline = [...line.matchAll(inlineLink)].map(([, adr, url, path]) => ({
+    adr,
+    destination: url ?? path ?? "",
+  }));
   const reference = referenceLink.exec(line);
-  if (reference !== null) inline.push(reference[1] ?? reference[2] ?? "");
+  if (reference) inline.push({ adr: undefined, destination: reference[1] ?? reference[2] ?? "" });
   return inline;
 }
 
@@ -150,8 +154,8 @@ export function checkDocumentation(
   root: string,
   analysisProfileId = currentAnalysisProfile.id,
 ): { filesChecked: number; errors: string[] } {
+  root = realpathSync.native(root);
   const { files, tests, testNames } = documentationFiles(root);
-  const errors: string[] = [];
   const { scripts } = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as {
     scripts?: unknown;
   };
@@ -161,23 +165,13 @@ export function checkDocumentation(
   const sources = new Map(files.map((path) => [path, readFileSync(path, "utf8")]));
   const documents = new Map([...sources].map(([path, source]) => [path, proseLines(source)]));
   const anchors = new Map([...documents].map(([path, lines]) => [path, headingAnchors(lines)]));
-  const decisions = documents.get(join(root, "docs/decisions/README.md")) ?? [];
+  const guides = new Map<string, Set<string>>();
+  const { records, errors } = checkDecisions(root, documents);
   for (const [path, source] of sources) {
     const name = relative(root, path).replaceAll("\\", "/");
     const lines = documents.get(path) ?? [];
-    if (/^docs\/decisions\/\d{4}-.+\.md$/.test(name)) {
-      const file = name.slice("docs/decisions/".length);
-      const rows = decisions.filter(
-        (line) => line.split("|")[1]?.trim() === `[${file.slice(0, 4)}](${file})`,
-      );
-      const indexed = rows[0]?.split("|")[2]?.trim();
-      const status = /^\*\*Status:\*\*\s+(\w+)/m.exec(lines.join("\n"))?.[1];
-      if (!indexed) errors.push(`${name}: missing ADR index entry`);
-      else if (rows.length !== 1) errors.push(`${name}: duplicate ADR index entry`);
-      else if (indexed !== status) {
-        errors.push(`${name}: index status ${indexed} differs from ${status ?? "missing status"}`);
-      }
-    }
+    const targets = new Set<string>();
+    if (name.startsWith("docs/")) guides.set(name, targets);
     if (name === "docs/reference/http-api.md") {
       errors.push(...apiReferenceErrors(root, lines, source));
     }
@@ -188,13 +182,23 @@ export function checkDocumentation(
       errors.push(...analysisReferenceErrors(root, lines, analysisProfileId));
     }
     for (const [index, line] of lines.entries()) {
-      for (const destination of linkTargets(line)) {
+      const location = `${name}:${index + 1}`;
+      if (!line.startsWith("# ADR-")) {
+        for (const [label, id] of line.matchAll(/\bADR-(\d{4})\b/g)) {
+          if (id && !records.has(id)) errors.push(`${location}: unknown ${label}`);
+        }
+      }
+      for (const { adr, destination } of linkTargets(line)) {
+        if (/^(?:file:|[a-z]:[\\/])/i.test(destination)) {
+          errors.push(`${location}: use a repository-relative link`);
+          continue;
+        }
         if (/^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(destination)) continue;
         let decoded: string;
         try {
           decoded = decodeURIComponent(destination);
         } catch {
-          errors.push(`${name}:${index + 1}: malformed local link: ${destination}`);
+          errors.push(`${location}: malformed local link: ${destination}`);
           continue;
         }
         const [pathname = "", fragment] = decoded.split("#", 2);
@@ -206,13 +210,27 @@ export function checkDocumentation(
                 targetPath.startsWith("/") ? root : dirname(path),
                 targetPath.replace(/^\//, ""),
               );
-        if (!existsSync(target)) {
-          errors.push(`${name}:${index + 1}: local link target does not exist: ${destination}`);
-        } else if (fragment && target.endsWith(".md")) {
+        const targetName = relative(root, target).replaceAll("\\", "/");
+        if (isAbsolute(targetName) || targetName === ".." || targetName.startsWith("../")) {
+          errors.push(`${location}: use a repository-relative link`);
+          continue;
+        }
+        if (
+          !documents.has(target) &&
+          (!existsSync(target) || realpathSync.native(target) !== target)
+        ) {
+          errors.push(`${location}: local link target does not exist: ${destination}`);
+          continue;
+        }
+        if (adr && !targetName.startsWith(`docs/decisions/${adr}-`)) {
+          errors.push(`${location}: ADR-${adr} links to ${basename(target)}`);
+        }
+        if (documents.has(target)) targets.add(targetName);
+        if (fragment && target.endsWith(".md")) {
           const targetAnchors =
             anchors.get(target) ?? headingAnchors(proseLines(readFileSync(target, "utf8")));
           if (!targetAnchors.has(fragment)) {
-            errors.push(`${name}:${index + 1}: heading anchor does not exist: ${destination}`);
+            errors.push(`${location}: heading anchor does not exist: ${destination}`);
           }
         }
       }
@@ -248,6 +266,7 @@ export function checkDocumentation(
       }
     }
   }
+  errors.push(...unreachableGuides(guides));
   errors.push(...environmentErrors(root, documents.get(join(root, "docs/development.md")) ?? []));
   return { filesChecked: files.length, errors };
 }

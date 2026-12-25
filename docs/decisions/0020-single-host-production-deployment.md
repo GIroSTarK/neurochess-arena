@@ -35,5 +35,5 @@ The same artifacts can move to a paid Linux VM without changing application boun
 ## Alternatives considered
 
 - DigitalOcean VM plus managed PostgreSQL in Frankfurt reduces database administration; its starting VM/database prices exceed the selected budget. [VM pricing](https://www.digitalocean.com/pricing/droplets), [PostgreSQL pricing](https://www.digitalocean.com/pricing/managed-databases)
-- Hetzner in Germany provides a low-cost VM with similar operations, but is paid. [Pricing](https://docs.hetzner.com/general/infrastructure-and-availability/price-adjustment/)
+- Hetzner in Germany provides a low-cost VM with similar operations, but is paid. [Pricing](https://www.hetzner.com/cloud/)
 - Render/Koyeb free compute plus Neon fits intermittent demos, with sleep, quotas and recovery limits. Default rolling replacements need additional coordination to preserve one socket owner. [Render free limits](https://render.com/docs/free), [Render deployment lifecycle](https://render.com/docs/deploys), [Koyeb instances](https://www.koyeb.com/docs/reference/instances), [Neon pricing](https://neon.com/pricing)

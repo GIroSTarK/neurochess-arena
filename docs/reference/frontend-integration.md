@@ -43,7 +43,7 @@ async function enter(origin: string, lifetime: AbortController, clearPrivateStat
 }
 ```
 
-Use this example on fresh entry or explicit guest continuation. If an account was expected but the session is absent, require sign-in or an explicit switch before guest operations. Renewal preserves the binding. A different account or [session generation](http-api.md#account-session-foundation) retires it, even for the same user.
+Use this example on fresh entry or explicit guest continuation. If an account was expected but the session is absent, require sign-in or an explicit switch before guest operations. Renewal preserves the binding. A different account or [session generation](http-api.md#account-sessions) retires it, even for the same user.
 
 - `enter` uses a separate observer for session reads. A mismatch aborts the lifetime, cancelling protected work. A thrown verification error has [different recovery rules](#reconciliation-and-retries).
 - Pass a final `AbortSignal` to cancel one operation. Aborting the lifetime retires all requests and sockets. Either stops waiting for verification immediately. Forward the check signal for dedicated reads. [Shared checks](../architecture/browser.md#identity-lifetimes) need their own lifetime.

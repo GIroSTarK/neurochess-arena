@@ -43,7 +43,7 @@ npm run start --workspace @neurochess/api
 
 Check [API liveness](http://localhost:3001/health) and [database readiness](http://localhost:3001/ready). Stop the API before running other servers on port 3001. `npm run infra:down` stops PostgreSQL and preserves its data volume.
 
-For web development and optional Sandbox access, follow [local setup](docs/development.md#local-setup).
+For web development and optional Sandbox access, see [starting the web app](docs/development.md#starting-the-web-app).
 
 ## Verification
 
@@ -56,7 +56,7 @@ npm run infra:test:up
 npm run verify
 ```
 
-[Browser acceptance](docs/reference/testing.md#running-acceptance) and [smoke testing](docs/reference/browser.md#browser-routes) run separately when the web app is available.
+[Browser acceptance](docs/reference/testing.md#running-acceptance) and [smoke testing](docs/reference/browser.md#hosting-and-build-checks) run separately when the web app is available.
 
 ## Database workflow
 
@@ -78,24 +78,15 @@ Automated architecture checks keep the browser out of API and database code, pre
 
 ## Security model
 
-Environment files are ignored by Git. API startup validates configuration without printing values, request logging strips URL queries and redacts credential-like fields, and errors use a safe public response contract.
+Git ignores local environment files. The API validates configuration without printing values, disables automatic request logging and [redacts diagnostics](docs/reference/http-api.md#diagnostics).
 
 Raw provider keys must never be committed, logged, included in analytics, or stored in browser persistence. See [ADR-0004](docs/decisions/0004-bring-your-own-key-security.md) for the credential policy and the [rotation runbook](docs/credential-rotation.md) for offline maintenance.
 
 ## Project documentation
 
-Start with the [documentation index](docs/README.md) for task-based reading paths and reference ownership.
+Use the [documentation index](docs/README.md) to find a guide by task. Start with the [product](docs/product.md), [architecture](docs/architecture.md) or [roadmap](docs/roadmap.md).
 
-- [Product specification](docs/product.md)
-- [Interaction contract](docs/interaction.md)
-- [Design system](docs/design-system.md)
-- [Architecture](docs/architecture.md)
-- [Roadmap](docs/roadmap.md)
-- [Development guide](docs/development.md)
-- [Production operations](docs/operations.md)
-- [Backup and recovery](docs/recovery.md)
-- [Architecture decisions](docs/decisions/README.md)
-- Instructions for coding agents: [repository](AGENTS.md) and [frontend](apps/web/AGENTS.md)
+Coding agents follow the [repository instructions](AGENTS.md) and [frontend instructions](apps/web/AGENTS.md).
 
 ## License
 

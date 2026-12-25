@@ -119,7 +119,7 @@ Use `motion-safe:` for CSS and follow the same preference in Motion for React. R
 
 ## Theme and component rules
 
-Follow [ADR-0008](decisions/0008-tailwind-css-presentation.md) and ADR-0023.
+Follow [ADR-0008](decisions/0008-tailwind-css-presentation.md) and [ADR-0023](decisions/0023-frontend-rewrite.md#stack).
 
 - Use semantic theme roles. Keep the default Tailwind palette, type scale and breakpoints disabled. Define new colors, sizes and breakpoints in `styles.css`, the only stylesheet. Limit `@utility` to visual primitives markup cannot express. Do not add component classes.
 - Define shared variants with Class Variance Authority. Compose components on pages. Add `cva` and `cn` to Prettier's `tailwindFunctions`.

@@ -255,7 +255,7 @@ For the first public release leave `DEPLOY_ROLLBACK_API_IMAGE` unset. A test dep
 Before updating a public release, qualify a distinct API/web pair against the **candidate's migrated database** and the current secrets.
 
 1. Check schema compatibility, canonical routes and every [registered profile](architecture/analysis.md#engine-and-analysis-profile). Compare both `apps/api/src/analysis/profiles.ts` files and immutable manifests including ranks, hashes and bounds. Missing profiles can break private reads even without SQL changes.
-2. Check [account deletion safeguards](reference/http-api.md#account-deletion), [authorization before provider dispatch](architecture/providers.md#ai-provider-boundary) and [collector compatibility](#operational-monitoring). Keep a matching [reconciliation tool](recovery.md#operator-reconciliation).
+2. Check [account deletion safeguards](reference/http-api.md#account-deletion), [saved-key authorization before dispatch](architecture/identity-and-credentials.md#saved-credential) and [collector compatibility](#operational-monitoring). Keep a matching [reconciliation tool](recovery.md#operator-reconciliation).
 3. Set `DEPLOY_ROLLBACK_API_IMAGE` to the reviewed local fallback for [rehearsal](#probes-and-acceptance). After restart, rollback and return to the candidate, require `GET /games/:gameId/analysis` to preserve the owner's sample, profile, score and recording time and deny the guest opponent. Both APIs must produce valid operations snapshots with a ready database.
 4. The rehearsal switches only the API. Test the matching web build and private replay separately in isolation. For differing profiles, verify [higher-rank convergence](architecture/analysis.md#private-persistence-and-replacement) without repeat uploads. Record both image identities and results.
 
@@ -363,7 +363,7 @@ OCI adds one minute to the eleven local alert gauges, repeats hourly and sends r
 ### Install and activate monitoring
 
 1. On the [selected host](#host-and-network), use the API's release for the collector, including rollback. Its service has Docker administration privileges. Restrict it to operators and supply no application credentials.
-2. Restrict the VM dynamic group to this instance. Grant `use metrics` only in the chosen compartment for `target.metrics.namespace='neurochess_ops'`. Give the human operator metric-read, alarm-management and Notifications permissions. Confirm free quotas, a private topic and owner subscription. See [Metric access example](https://docs.oracle.com/en-us/iaas/Content/Compute/Tasks/transitioning-to-hpc-plugin.htm#required-policies-for-rdma-gpu-monitoring).
+2. Restrict the VM dynamic group to this instance. Grant `use metrics` only in the chosen compartment for `target.metrics.namespace='neurochess_ops'`. Give the human operator metric-read, alarm-management and Notifications permissions. Confirm free quotas, a private topic and owner subscription. See [Metric access example](https://docs.oracle.com/en-us/iaas/Content/connector-hub/overview.htm#custom-metric-target).
 3. Copy the [template](../deploy/monitoring/config.example.json) to `/etc/neurochess/monitor.json` (0600). Set compartment (tenancy OCID for root), topic, container, exact HTTPS origins and paths. Set `backupMaxAgeSeconds` to 86400.
 4. **Run `configure` on every new or replacement host before enabling the service.** It prepares the private output directory required by systemd and writes twelve local alarm files without contacting OCI.
 

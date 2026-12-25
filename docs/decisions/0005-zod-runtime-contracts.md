@@ -3,6 +3,8 @@
 **Status:** Accepted  
 **Date:** 2026-09-01
 
+**Follow-up (2026-12-25).** The [private OpenAPI document](../reference/http-api.md#private-openapi-document) now uses the registered HTTP schemas and auth allowlist. [WebSocket messages](../reference/http-api.md#private-room-websocket-protocol) keep separate schemas.
+
 ## Context
 
 The API, web app, environment loader, WebSocket protocol, and future provider adapters all accept data that TypeScript cannot validate at runtime. Shared transport contracts must remain independent of Fastify implementation code while still supporting inferred TypeScript types and schema-driven route serialization.

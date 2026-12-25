@@ -5,6 +5,7 @@ Use the [development guide](../development.md#verification) for the required con
 | Task                                         | Start here                                                                                                                                       |
 | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Run focused logic or component checks        | [Local iteration](#local-iteration), [unit test environments](#unit-test-environments)                                                           |
+| Check documentation and API examples         | [Documentation checks](#documentation-checks), [OpenAPI verification](#openapi-verification)                                                     |
 | Provision disposable data or verify upgrades | [PostgreSQL integration tests](#postgresql-integration-tests), [fresh-install and migration acceptance](#fresh-install-and-migration-acceptance) |
 | Select a browser or prepare a release matrix | [Supported versions](#supported-browsers-and-version-policy), [physical browser checks](#physical-browser-release-matrix)                        |
 | Run gameplay acceptance                      | [Focused suites](#running-acceptance), [browser installation](#browser-installation), [Windows browser server](#windows-browser-server)          |
@@ -31,15 +32,28 @@ Run `npm run test:integration -- client-contract game-capabilities headless-priv
 
 Finish with the [full verification baseline](../development.md#verification). Use `npm run verify` to include formatting and documentation checks. Run the applicable browser, performance and recovery suites separately.
 
+## Documentation checks
+
+[`npm run docs:check`](../../scripts/check-docs.ts) runs offline as part of `npm run verify:static`.
+
+- Local link targets, exact filename case, heading anchors and paths from the [documentation index](../README.md) to every guide.
+- [ADR](../decisions/README.md) numbers, titles, dates, statuses, index entries and references.
+- Root npm scripts, the API environment table and test filenames in current guides. Test paths in commands and prose start at the repository root, including `./`. Resolve `../` and Markdown links from the document.
+- Playwright image and server versions against the lockfile, and the Stockfish version and API profile against the engine manifest.
+- Inline `GET`, `POST`, `PUT`, `PATCH` and `DELETE` paths in the [API reference](http-api.md) against [route declarations and the auth allowlist](../../scripts/docs-reference.ts). Include both Sandbox routes and the WebSocket upgrade alongside production HTTP operations. Probes and monitoring routes are optional. Review the extractor when registration patterns change.
+- Both directions of the room WebSocket examples and the [AI walkthrough requests](../examples/ai-lifecycle.json), including IDs and revisions across alternative branches.
+
+Review external links and the meaning of each destination separately. The checker validates examples without playing a game.
+
 ## OpenAPI verification
 
 `npm run api:spec:check` regenerates the [client specification](http-api.md#private-openapi-document) without a listener, database, credentials or provider calls. It validates OpenAPI and local references, then compares the JSON digest with [the reviewed baseline](../../apps/api/openapi/openapi.sha256). This runs in `npm run verify:static`. CI uploads only `dist/openapi.json` as `client-openapi` for seven days in private repositories. Public repositories run the same checks without uploading the document.
 
-Keep operation IDs stable and classify new routes in [the operation table](../../apps/api/openapi/operations.ts). For an intentional change, review the JSON diff against the previous build and check affected consumers under the [API rollout policy](http-api.md#compatibility-and-rollout). Then run `npm run api:spec -- --update` to refresh the digest. Keep the full JSON out of Git. Run `npm run test:unit -- openapi api-contract room-realtime` for route coverage, wire examples and WebSocket validators. The [documentation checks](../README.md#maintaining-the-documentation) verify both directions of the room protocol separately.
+Keep operation IDs stable and classify new routes in [the operation table](../../apps/api/openapi/operations.ts). For an intentional change, review the JSON diff against the previous build and check affected consumers under the [API rollout policy](http-api.md#compatibility-and-rollout). Then run `npm run api:spec -- --update` to refresh the digest. Keep the full JSON out of Git. Run `npm run test:unit -- openapi api-contract room-realtime` for route coverage, wire examples and WebSocket validators.
 
 ## Unit test environments
 
-`npm run test:unit` runs without PostgreSQL. The API, the packages, build files and frontend logic are tested in Node.js. [ADR-0023](../decisions/0023-frontend-rewrite.md#stack) tests components in a real browser through Storybook and Vitest Browser Mode. The foundation item of [Phase 6](../roadmap.md#phase-6--frontend-redesign) adds that project. The [browser architecture](../architecture/browser.md#localization-and-tests) says where each kind of test belongs.
+`npm run test:unit` runs API, package, build and frontend logic tests in Node.js without PostgreSQL. [ADR-0023](../decisions/0023-frontend-rewrite.md#stack) specifies Storybook and Vitest Browser Mode for components. See [test placement](../architecture/browser.md#localization-and-tests) and [Phase 6 availability](../roadmap.md#phase-6--frontend-redesign).
 
 Vitest imports are explicit. The Node project incrementally builds shared packages
 before the initial run and watch reruns so nested Vite builds and CLI subprocesses
@@ -293,7 +307,7 @@ Check [branch availability](../roadmap.md#phase-6--frontend-redesign). If the we
 
 1. Install the [browser engines and dependencies](#browser-installation). On Windows, connect to the [Linux browser server](#windows-browser-server) for E2E. Run `npm run test:e2e` once for all five projects. Disconnect the remote browser after the run.
 2. For a release candidate, run `npm run test:performance` separately with the [Chromium lab profile](browser.md#responsive-layouts-and-performance-budgets). Record collection counts, project results and failures. After a fix, rerun the complete affected suite.
-3. With the web build from `verify`, run [`npm run smoke`](browser.md#browser-routes). Leave `npm start` stopped. Smoke manages its own API and preview.
+3. With the web build from `verify`, run [`npm run smoke`](browser.md#hosting-and-build-checks). Leave `npm start` stopped. Smoke manages its own API and preview.
 
 The local suites use injected email, OAuth and inference transports. See [CI workflows](#ci-workflows-and-evidence) for runner isolation and [release acceptance](../operations.md#mvp-release-acceptance) for container, recovery, physical-device and live checks.
 

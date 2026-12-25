@@ -5,6 +5,8 @@
 
 **Scope update (2026-12-13):** [ADR-0015](0015-saved-credential-dispatch-and-revocation.md) adds saved-credential checks alongside the controller lease. Already-dispatched outcomes still require a live controller after credential revocation.
 
+**Scope clarification (2026-12-25).** The [delay between moves](../interaction.md#delay-between-moves) applies only to automatic AI versus AI play. [AI versus human](../product.md#ai-versus-human) has no artificial delay.
+
 ## Context
 
 An AI match must stop when its controlling browser disappears, including between requests. HTTP cancellation and unload events cannot establish presence across tabs, network loss, and API restarts. A paused single step must not expose a temporary active game to another command.
