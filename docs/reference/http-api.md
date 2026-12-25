@@ -1,265 +1,348 @@
 # HTTP and WebSocket API reference
 
-Use this reference for cookie authority, requests, responses and recovery. For setup and migrations, return to the [development guide](../development.md). Browser ownership belongs in the [browser reference](browser.md); upstream normalization and pricing belong in the [provider reference](providers.md).
+Use [OpenAPI](#private-openapi-document) for fields, headers, responses and status codes. This guide explains authorization, state changes and recovery. For calls through `@neurochess/client`, follow [frontend integration](frontend-integration.md).
 
-| Task                                            | Start here                                                                                                                                                                       |
-| ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Send an authorized request or handle throttling | [Common HTTP conventions](#common-http-conventions)                                                                                                                              |
-| Implement account entry, profile or deletion    | [Sessions](#account-session-foundation), [email/password](#emailpassword-api), [OAuth](#google-and-github-oauth), [profile](#profile-api), [account deletion](#account-deletion) |
-| Manage saved keys or terminal games             | [Credentials](#saved-credential-api), [private history](#private-game-history)                                                                                                   |
-| Read a game, play a human move or export PGN    | [Shared game routes](#shared-game-routes)                                                                                                                                        |
-| Run an AI game from discovery through recovery  | [AI lifecycle walkthrough](#ai-lifecycle-walkthrough), [endpoint table](#ai-provider-and-game-api), [controller](#arena-controller-api)                                          |
-| Create, join or synchronize a human room        | [Room HTTP API](#private-room-http-api), [WebSocket protocol](#private-room-websocket-protocol)                                                                                  |
-| Exercise local chess commands                   | [Sandbox API](#sandbox-api)                                                                                                                                                      |
-| Save evaluations or interpret errors            | [Private analysis](#private-analysis-api), [logging and errors](#logging-and-errors)                                                                                             |
-
-## Compatibility and rollout
-
-The [shared contracts](../../packages/contracts/src/index.ts) define unversioned HTTP routes and room protocol 1. The subscription selects `protocol: 1` for every frame on that connection. Keep these counters distinct.
-
-| Value                                                 | What changes it                                                                                                            |
-| ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| Game `version` (revision)                             | Each accepted command, including a Pause without a move. Pausing after the first move can give `version = 2` at `ply = 1`. |
-| `ply`                                                 | Each accepted half-move. The initial position is ply 0.                                                                    |
-| [Invocation revision](#polling-invocations)           | A change to the game revision or invocation report, including an attempt outcome at the same game version.                 |
-| [Presence sequence](#private-room-websocket-protocol) | A presence change on one connection. The sequence restarts on reconnect.                                                   |
-
-Under the [pre-release policy](../development.md#pre-release-compatibility), replace a changed format in the API, shared schemas, typed client, consumers and [contract tests](testing.md#local-iteration) together. Do not add parallel routes, response projections or protocol negotiation for test builds. Keep command validation strict. Never probe support by repeating a write or paid inference.
-
-Treat a change as breaking if a supported request stops working or a reader can reject or misinterpret a response. This includes new required inputs, changed defaults, status or error codes, removed fields, nullability changes, new enum members, extra fields in strict objects at **any** depth, changes to authorization, revision or retry semantics, and changes to socket ordering or close behavior. An independent route or optional response header is compatible when existing readers can ignore it without losing correctness.
-
-### After public launch
-
-At launch, record the supported formats and how long the release will remain available for rollback. Apply the following rules only to updates that serve publicly released clients.
-
-1. Deploy backward-compatible database changes and the API first, following the [stop-first rollout](../operations.md#artifacts-and-rollout). Preserve the current paths, JSON shapes and socket protocol for already loaded tabs. Verify supported clients against the new API before publishing web assets.
-2. For an incompatible change, offer a parallel explicit HTTP version or opt-in projection and a separately negotiated room protocol where needed. Release a client that can reconnect and can fall back safely during rollback.
-3. Keep both formats for at least the following web release and its rollback window. Retire the older one only after old tabs have a tested refresh path, pending commands can be reconciled, and rollback no longer requires it. Otherwise extend the overlap. Roll back the web first and retain API support for tabs already running the newer client.
+- **Start here.** [Identity and limits](#common-http-conventions) · [Guest bootstrap](#guest-bootstrap) · [Failures](#failure-handling)
+- **Games.** [Reads and commands](#shared-game-routes) · [AI operations](#ai-provider-and-game-api) · [Walkthrough](#ai-lifecycle-walkthrough) · [Controller](#arena-controller-api) · [Telemetry](#polling-invocations) · [Analysis](#private-analysis-api)
+- **Rooms.** [Create and join](#private-room-http-api) · [WebSocket protocol](#private-room-websocket-protocol)
+- **Accounts.** [Sessions](#account-session-foundation) · [Email](#emailpassword-api) · [OAuth](#google-and-github-oauth) · [Profile](#profile-api) · [Keys](#saved-credential-api) · [History](#private-game-history) · [Deletion](#account-deletion)
+- **Development.** [Sandbox](#sandbox-api) · [Diagnostics](#diagnostics) · [Compatibility and rollout](#compatibility-and-rollout)
 
 ## Private OpenAPI document
 
-Run `npm run api:spec` to generate and validate `dist/openapi.json` locally. The OpenAPI 3.1 document covers production client HTTP operations with all configurable auth features enabled. The [auth allowlist](../../apps/api/src/auth/operations.ts) expands the Fastify wildcard into individual operations, including each OAuth callback. Probes, internal monitoring, development Sandbox and the [room WebSocket protocol](#private-room-websocket-protocol) are excluded. The API serves no Swagger UI or specification endpoint.
+From the repository root, generate `dist/openapi.json` and inspect an operation. For example, list the possible conflicts for a lifecycle command.
 
-Use the shared Zod validators for cross-field checks such as callback parameter exclusivity and game-state invariants. The document describes wire shapes. The [compatibility policy](#compatibility-and-rollout) and endpoint-specific recovery rules still apply. See [contract verification](testing.md#openapi-verification) when changing an operation.
+```sh
+npm run api:spec
+node -p "require('./dist/openapi.json').paths['/games/{gameId}/lifecycle'].post.responses['409'].description"
+```
+
+For production HTTP calls, look up the route under `paths`. Replace `:gameId` with `{gameId}` and use the lowercase method. Check `parameters`, `requestBody`, `security` and `responses`. Follow local `$ref` links into `components.schemas`. The [shared validators](../../packages/contracts/src/index.ts) enforce cross-field rules such as mutually exclusive callback inputs and legal combinations of game state and result.
+
+The [OpenAPI 3.1 generator](../../apps/api/openapi/document.ts) uses registered schemas and the [auth allowlist](../../apps/api/src/auth/operations.ts) with all optional auth methods enabled. The [operation table](../../apps/api/openapi/operations.ts) maps routes to stable operation IDs.
+
+[Sandbox](#sandbox-api), [WebSocket](#private-room-websocket-protocol), [probes](../operations.md#probes-and-acceptance) and [monitoring](../operations.md#operational-monitoring) have separate contracts. The API serves no spec or Swagger UI. Keep the generated JSON out of Git and follow [OpenAPI verification](testing.md#openapi-verification) when changing routes.
 
 ## Common HTTP conventions
 
-Browser clients use `credentials: "include"`, validated JSON and page-memory request state. Mutating POSTs require `Content-Type: application/json` and an `Origin` exactly matching `WEB_ORIGIN`, including command-line clients. Use HTTPS for live credentials. The [local development exception](../development.md#environment-contract) permits HTTP on `localhost` with fixtures. Private responses are `Cache-Control: no-store`; callers must not persist credentials, session tokens or private game state in browser storage. Each endpoint's strict shared schema defines allowed fields; reject unknown fields rather than forwarding them.
+Use HTTPS for real credentials. Reserve HTTP on `localhost` for [local fixtures](../development.md#environment-contract). Send JSON POSTs with `Content-Type: application/json` and an `Origin` exactly matching `WEB_ORIGIN`, including from CLI clients. POSTs take no query fields. Reject unknown fields.
 
-The web clients for protected game, room, provider and analysis routes send both identity headers on every read and command. Invitation resolution is anonymous. Cookies remain the sole source of authority. Every client must send the expected account UUID for [history deletion and clearing](#private-game-history), [saved credential writes](#saved-credential-api) and [account deletion](#account-deletion). On other routes these assertions are optional and guard against stale tabs and implicit guest fallback.
+Use `credentials: "include"` in browsers and preserve every Set-Cookie on login and renewal in headless clients.
 
-| Header                          | Account client        | Guest client | Purpose                                                                                                                                  |
-| ------------------------------- | --------------------- | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `X-Neurochess-Identity`         | `account`             | `guest`      | Account intent requires sign-in even if the browser has removed an expired cookie. Guest intent cannot override a valid account session. |
-| `X-Neurochess-Expected-Account` | Observed account UUID | `guest`      | Rejects a cookie-derived identity different from the one the page observed, preventing a stale tab from acting on a replacement account. |
+Cookies establish identity. Headers check that the session still matches the user's decision. Neither header grants access or creates a session.
 
-Missing a required UUID or sending a malformed value (including `guest` where a UUID is required) returns `400`. An identity mismatch returns `401` without acting on the replacement identity. Use the account observed when the user chose the action. A valid account takes precedence over a guest cookie. An invalid account cookie fails closed without explicit guest intent and always fails on [protected room routes](#private-room-http-api). Neither header creates a guest or chooses an arbitrary account. Sign-out and account deletion use the `AUTH_*` error family. Auth entry flows do not inherit an existing account's authority. See the [identity architecture](../architecture/identity-and-credentials.md#authentication-and-guest-sessions) and the endpoint-specific profile requirements below.
+| Header                          | Account                         | Guest                                   |
+| ------------------------------- | ------------------------------- | --------------------------------------- |
+| `X-Neurochess-Identity`         | `account` blocks guest fallback | `guest` cannot override a valid account |
+| `X-Neurochess-Expected-Account` | Observed account UUID           | `guest`                                 |
 
-Sandbox creation/discovery and shared routes targeting a stored Sandbox game use its original guest cookie and ignore these identity assertions. Browser WebSockets use the [subscription expectation](#private-room-websocket-protocol) because they cannot carry these custom HTTP headers.
-
-All HTTP clients handle application `429` responses using the [request and socket policy](../operations.md#request-and-socket-limits): honor the exposed integer `Retry-After`, preserve command IDs and require explicit retries for writes. Read polling backs off. Provider quota failures are separate provider results. The same limits apply in development and tests; only the API composition test seam can inject budgets/time. Test forwarded client-IP behavior with the production rehearsal, following the [environment contract](../development.md#environment-contract).
-
-Shared wire definitions are the source for complete field shapes: [game snapshots and commands](../../packages/contracts/src/game.ts), [AI configuration](../../packages/contracts/src/ai-game.ts), [discovery and turn requests](../../packages/contracts/src/ai-http.ts), [model descriptors and provider failures](../../packages/contracts/src/provider.ts), [invocations](../../packages/contracts/src/invocation.ts), and [room messages](../../packages/contracts/src/room-realtime.ts). The [logging and errors](#logging-and-errors) section describes safe error envelopes. For a complete request sequence, follow the [AI lifecycle walkthrough](#ai-lifecycle-walkthrough).
+- The web client sends both headers on protected game, room, provider and analysis operations. It also sends the observed UUID for profile, sign-out and saved keys.
+- **Required for every client.** Send the observed UUID on account deletion, saved-key writes and history deletion or clearing. Elsewhere the assertion is optional. A missing required or malformed value returns 400. Mismatches return 401 without acting on a replacement session.
+- A valid account takes precedence. An invalid account cookie blocks fallback without explicit guest intent, and always blocks [protected room requests](#private-room-http-api) and upgrades. [Sandbox](#sandbox-api) uses its original guest cookie and ignores both headers.
+- Responses use `Cache-Control: no-store` and `Referrer-Policy: no-referrer`. Keep secrets and private state in [page memory](../architecture/browser.md#private-data). Apply [rate limits](../operations.md#request-and-socket-limits) and [failure handling](#failure-handling) across routes.
 
 ### Request body limits
 
-These POST routes have smaller JSON body limits than the [process-wide limit](../operations.md#probes-and-acceptance). Field and item limits in the shared schemas still apply.
+These POST limits apply in addition to schema constraints and the [global request limit](../operations.md#probes-and-acceptance).
 
-| POST routes                                                                                                     | Maximum body |
-| --------------------------------------------------------------------------------------------------------------- | -----------: |
-| [Authentication bridge](#account-session-foundation) under `/api/auth/`, including account deletion             |       16 KiB |
-| [Profile](#profile-api) and onboarding                                                                          |        4 KiB |
-| [Credential save](#saved-credential-api)                                                                        |       16 KiB |
-| Credential revoke and clear                                                                                     |        1 KiB |
-| [Individual game deletion and history clear](#private-game-history)                                             |        1 KiB |
-| [Room creation operation, creation, invitation resolution, join and invitation changes](#private-room-http-api) |        1 KiB |
-| [Private analysis upload](#private-analysis-api)                                                                |       64 KiB |
+| Maximum JSON body | Routes                                                                   |
+| ----------------- | ------------------------------------------------------------------------ |
+| 1 KiB             | Credential revoke/clear, game deletion, history clear and all room POSTs |
+| 4 KiB             | Profile and onboarding                                                   |
+| 16 KiB            | Auth bridge including deletion, credential save                          |
+| 64 KiB            | Private analysis upload                                                  |
 
 ### Guest bootstrap
 
-For guest play in the [public modes](../product.md#game-modes) or the development Sandbox, send `POST /guest-session` with `{}` once on explicit user action. Success returns `200 { "status": "ready" }` and sets the guest cookie. Serialize first use and wait for that cookie. A valid guest is reused. Only bootstrap may replace an expired identity. A replacement cannot recover the old guest's games.
+`POST /guest-session` takes `{}`. Serialize it on explicit user action and wait for the cookie. It reuses a valid guest. Only bootstrap may replace an expired guest, and a replacement cannot reclaim a game or seat.
 
-A `401` during guest discovery indicates an absent or expired session. Never bootstrap during an entry read. See [guest authority](../architecture/identity-and-credentials.md#authentication-and-guest-sessions) for renewal and account precedence.
+For bootstrap, omit `X-Neurochess-Expected-Account` or send `guest`. Sending `guest` while signed in, or supplying an account UUID, returns 401. A malformed value returns 400.
 
-## Account session foundation
-
-`GET /api/auth/get-session` accepts no query fields and returns `{ user: { id, email, emailVerified }, session: { expiresAt, generation } }`, or `null` for a missing, forged, expired, or revoked session. The response excludes internal session IDs, tokens and provider/profile metadata.
-
-Compare `user.id` and the opaque `session.generation` in page memory. Renewal updates `expiresAt` while preserving the generation, controller and page keys. A new sign-in changes the generation even for the same account. On a change or session loss, cancel old work and clear private state. The marker grants no authority. Never persist it or send it as a credential.
-
-`POST /api/auth/sign-out` requires JSON `{}`, the exact `WEB_ORIGIN` and no query fields. It invalidates the session identified by the cookie and clears auth cookies. Without an expected-account assertion, sign-out is idempotent and returns `200 { success: true }` even if the cookie is absent. The web client sends `X-Neurochess-Expected-Account` with the displayed account UUID. A missing session or mismatch then returns `401 AUTH_UNAUTHORIZED` without revoking or clearing a replacement session. [Account deletion](#account-deletion) always requires a valid session.
-
-Both session lookup and sign-out use `credentials: "include"`, `Cache-Control: no-store`, localized `AUTH_*` errors, and `Referrer-Policy: no-referrer`. Preserve every returned Set-Cookie header in server integrations.
-
-The [email lifecycle endpoints](#emailpassword-api) below are available when an email sender is configured, and the [OAuth endpoints](#google-and-github-oauth) when the selected provider is configured. Other auth paths remain unavailable. The server account resolver supplies account authority to the [game API](#ai-provider-and-game-api); Sandbox retains guest authority. Cookie caching and account linking are disabled; built-in deletion stays disabled in favor of the application-owned [account deletion](#account-deletion) path. Session lifetime, cookie policy, and endpoint protections are described in [authentication architecture](../architecture/identity-and-credentials.md#authentication-and-guest-sessions).
-
-See [local account setup](../development.md#local-account-services), [auth schema generation](../development.md#migrations) and [account acceptance tests](testing.md#account-lifecycle-acceptance).
-
-### Account deletion
-
-Account deletion requires a sign-in within the last five minutes, even after session renewal. It is available before profile onboarding. See the [product deletion and shared-retention rules](../product.md#private-history-and-deletion) for the effects on solo and shared games.
-
-`POST /api/auth/delete-account` requires JSON `{ confirm: true }`, no query fields, the exact `WEB_ORIGIN`, a valid account cookie and `X-Neurochess-Expected-Account` from every client. Send the UUID observed when confirming deletion, from `user.id` in the session response. The cookie identifies the account. The header only checks that the account has not changed.
-
-- A missing or malformed assertion, including `guest`, returns `400 AUTH_INVALID_REQUEST`.
-- A missing, invalid, revoked or mismatched session returns `401 AUTH_UNAUTHORIZED`. A mismatch leaves the replacement session intact.
-- A valid session outside the sign-in window returns `403 AUTH_REAUTH_REQUIRED`.
-- Success returns `{ success: true }` with auth-cookie removal after the database transaction commits.
-
-The endpoint has a three-per-minute IP limit and never accepts a target account ID in the body. The library `/delete-user` and `/delete-user/callback` routes stay unavailable.
-
-Only a successful deletion response confirms deletion. A missing session after a lost acknowledgement cannot establish the outcome. Do not retry automatically. The [recovery policy](../recovery.md#reconcile-and-validate-before-reopening) requires post-snapshot deletion and revocation reconciliation.
-
-Verification links require a signed account UUID. If the binding is missing, the API rejects the link. Use **Resend verification link**. The [account deletion transaction](../architecture/identity-and-credentials.md#private-history-and-account-deletion) owns cleanup and late-work handling.
-
-### Email delivery setup
-
-Configure [SMTP](../development.md#email-delivery) before using the email routes. The default disabled transport leaves guest access, session lookup and sign-out available.
-
-SMTP delivery starts after successful auth commit, with bounded connection/greeting/socket timeouts and no automatic send retry. Initiation responses acknowledge receipt without waiting for SMTP or reporting whether an address triggered delivery; display neither “email sent” nor “email delivered.” On failure, the API logs only the fixed `auth_email_delivery_failed` event with its request correlation. Recipients, links, tokens, and raw sender diagnostics are excluded. Graceful shutdown waits for dispatched mail. Abrupt termination can lose in-flight delivery, so users should wait a minute and request a new link if no email arrives. SMTP acceptance does not guarantee inbox delivery. A registration account can already exist after a send failure: recover with verification resend.
-
-### Email/password API
-
-All POSTs require JSON, the exact `WEB_ORIGIN`, and no query fields. Requests are strict: unknown fields, including callback URLs, profile names, and user IDs, are rejected. Success bodies never contain a session token, user profile, or reset/verification token. Fetch session details separately through the safe session endpoint.
-
-| Endpoint                                 | Request                       | Success                                                   |
-| ---------------------------------------- | ----------------------------- | --------------------------------------------------------- |
-| `POST /api/auth/sign-up/email`           | `{ email, password }`         | `200 { status: "accepted", message }`; no session         |
-| `POST /api/auth/send-verification-email` | `{ email }`                   | Same generic acknowledgement                              |
-| `GET /api/auth/verify-email`             | Query `{ token }`; email link | `303` to `${WEB_ORIGIN}/?auth=email-verified`; no session |
-| `POST /api/auth/sign-in/email`           | `{ email, password }`         | `200 { success: true }` plus account cookie               |
-| `POST /api/auth/request-password-reset`  | `{ email }`                   | Same generic acknowledgement                              |
-| `POST /api/auth/reset-password`          | `{ token, newPassword }`      | `200 { success: true }`; revokes all existing sessions    |
-
-The [product policy](../product.md#emailpassword-lifecycle) defines password length, verification requirements, expiry, replay, and explicit sign-in. The internal Better Auth name starts empty; profile onboarding collects the public username. Wrong credentials, unverified email, invalid/expired tokens, throttling, and authentication-service failure use localized `AUTH_*` codes; never display raw library errors. Recipient-specific email failures do not change initiation acknowledgements. Reset token consumption, password changes, and session revocation commit together. A server failure rolls them back; after an uncertain network result, a new reset request remains the recovery path if the token was already consumed. No success is acknowledged if session revocation fails.
-
-Verification tokens occur only in the API email callback query and are removed from successful onward navigation. Reset email links use the fixed web path `/auth/reset-password` and a `token` fragment; the token belongs in the reset POST body, never a subsequent query or redirect. The account UI consumes and removes the reset fragment before rendering, then sends it only in the reset POST body. Invalid or expired verification links opened as HTML navigation redirect to a token-free `/?auth=verification-error&code=AUTH_*` page; JSON clients retain structured errors. All auth responses use `no-store` and `no-referrer`. Do not paste real links, passwords, or cookies into logs, shell command history, or bug reports.
-
-### Google and GitHub OAuth
-
-Configure the [OAuth clients and callback URLs](../development.md#oauth-clients) for each enabled provider. The API fixes redirect targets using the validated origins.
-
-| Endpoint                                                           | Request                                                                             | Result                                                                              |
-| ------------------------------------------------------------------ | ----------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| `POST /api/auth/sign-in/social`                                    | JSON `{ provider: "google" \| "github" }`, exact `WEB_ORIGIN`, credentials included | `{ url }` plus a state cookie; navigate to that URL in the same browser             |
-| `GET /api/auth/callback/google` or `GET /api/auth/callback/github` | Provider authorization code/error and state, with the original state cookie         | `303` to `${WEB_ORIGIN}/?auth=signed-in`, or `/?auth=oauth-error&code=AUTH_OAUTH_*` |
-
-The initiation schema rejects extra fields: no caller callbacks, scopes, direct ID tokens, linking data, or profile fields. GET callbacks accept bounded protocol fields; POST callbacks are unavailable. The authorization URL necessarily carries OAuth state to the provider; do not log or persist it. Onward navigation contains no code, state, provider description, token, or caller-selected URL. Error codes distinguish cancellation, unavailable verified email, an existing-account conflict, and other failures; display localized copy, never provider prose. Fetch `/api/auth/get-session` to confirm success. The account UI supplies both provider entry points and localizes these callback outcomes.
-
-## Profile API
-
-All profile routes require a valid account cookie (`credentials: "include"`). They derive the owner from the session, so the body and query cannot supply a user ID, email, provider identity or URL. Guests cannot read or mutate profiles. Responses use `Cache-Control: no-store` and `Referrer-Policy: no-referrer`. POSTs require JSON within the [body limit](#request-body-limits), the exact `WEB_ORIGIN` and no query fields.
-
-| Method and path            | Request                                     | Result                                                                                      |
-| -------------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `GET /profile`             | No query fields                             | Own username, completion and avatar metadata                                                |
-| `POST /profile/onboarding` | `{ username, avatar?: "remove" }`           | Atomically claim a username under the [product policy](../product.md#usernames-and-avatars) |
-| `POST /profile`            | Nonempty `{ username?, avatar?: "remove" }` | Rename and/or permanently remove the imported avatar                                        |
-
-Success returns `{ username: string | null, completed: boolean, avatar }`. An initials avatar is `{ source: "initials", initials }`; a provider avatar adds a validated `url` and uses `source: "google" | "github"`. Initials use the first two username characters in uppercase, or `?` before onboarding. The initial URL must belong to an actual linked provider: `googleusercontent.com` or one immediate subdomain for Google, or exactly `avatars.githubusercontent.com` for GitHub. It must use HTTPS without credentials, a nondefault port, fragment, whitespace or control characters. The API performs no image fetch or availability probe. Avatar consumers must use the initials fallback when an allowed image is unavailable and render usernames as text. Custom replacement URLs, uploads and avatar reimport are unavailable.
-
-All authentication methods start incomplete; email/provider names never become usernames. A GET does not create a profile. Removing an avatar before choosing a username leaves onboarding incomplete. Concurrent case variants have one winner; `409 PROFILE_USERNAME_TAKEN` preserves the losing account's previous name and avatar. A successful rename releases the old name immediately. Other failures are `400 PROFILE_INVALID_REQUEST`, `401 PROFILE_UNAUTHORIZED`, `403 PROFILE_FORBIDDEN`, or `503 PROFILE_UNAVAILABLE`; display localized copy rather than response exceptions. The safe auth-session projection remains unchanged and intentionally separate from profiles.
-
-Account game/provider operations, including reads and recovery, return `403 PROFILE_REQUIRED` until onboarding completes. Sign-out and profile access remain available. Guest and Sandbox flows remain usable. The [account UI](browser.md#account-ui) supplies shared onboarding and profile editing for all methods.
-
-## Private game history
-
-Use the [History screen](browser.md#private-history) for terminal games. Discover unfinished games in the public modes separately through `GET /games/unfinished` and follow [recovery by mode](../product.md#recovery-by-mode).
-
-`GET /games/history` requires a valid account session and completed profile, with the same expected-account assertion as other game reads. It accepts only `limit` (default 20, range 1–50) and an optional `cursor`. The response contains `games` summaries and `nextCursor` (null at the end). Results sort by terminal `updated_at`, then UUID, both descending. Cursors preserve the full UTC microsecond timestamp and UUID; use the returned cursor unchanged. It is a pagination boundary, never authorization. Newer terminal games appear on refresh; following older pages does not shift offsets when new results arrive. The list excludes active/paused games, Sandbox and guest records.
-
-History reads use a bounded summary projection. Each entry includes `players.white` and `players.black`: null for AI seats, or a strict `kind` of `account` (with current `username`), `guest`, `deleted`, or `unassigned` for a waiting room closed without an opponent. No account/guest identifiers or permanent name copies are included. Shared entries require the requesting account's [retained access](../product.md#shared-room-retention).
-
-Use the [shared game routes](#shared-game-routes) to open an authorized replay or export PGN. Only AI games have invocation records. Neither operation requires a controller or a provider credential.
-
-| Route                        | Body                        | Success                 |
-| ---------------------------- | --------------------------- | ----------------------- |
-| `POST /games/:gameId/delete` | `{ gameId, confirm: true }` | `{ status: "deleted" }` |
-| `POST /games/history/clear`  | `{ confirm: true }`         | `{ status: "deleted" }` |
-
-Both routes require a valid account session and completed profile, exact `WEB_ORIGIN`, the observed UUID in `X-Neurochess-Expected-Account` and strict body/query validation. Missing or malformed assertions return `400 INVALID_REQUEST`. Mismatches return `401 UNAUTHORIZED`. An individual path/body UUID mismatch is invalid. Missing, foreign, guest-owned and Sandbox IDs produce the same successful no-op. An owned or joined active/paused game returns `409 INVALID_GAME_STATE`.
-
-Responses contain no counts or private records. Repeating an individual deletion is safe. Each explicit clear takes a new [serialized history boundary](../product.md#private-history-and-deletion). Never automatically retry either write. After removal, subsequent private reads by that account return `404 NOT_FOUND`. The other room participant may retain access.
-
-## Saved credential API
-
-These account-only endpoints use a valid Better Auth cookie, no-store responses and strict shared contracts. Every POST requires the exact `WEB_ORIGIN` and the observed account UUID in `X-Neurochess-Expected-Account`. Missing or malformed assertions return `400 CREDENTIAL_INVALID_REQUEST`. Mismatches return `401 CREDENTIAL_UNAUTHORIZED`. The assertion is optional for listing. Unknown body/query fields are rejected. Guests never gain access, including when both cookies exist. Profile onboarding is not required for key management.
-
-| Route                      | Body                                                    | Success                     |
-| -------------------------- | ------------------------------------------------------- | --------------------------- |
-| `POST /credentials`        | `{ credentialId, save: true, provider, label, apiKey }` | `201` metadata              |
-| `GET /credentials`         | No query fields                                         | `200 { credentials }`       |
-| `POST /credentials/revoke` | `{ credentialId }`                                      | `200 { status: "deleted" }` |
-| `POST /credentials/clear`  | `{ confirm: true }`                                     | `200 { status: "deleted" }` |
-
-Generate a fresh UUID `credentialId` for each new save. While the row exists, saving that ID again in the same account returns `409 CREDENTIAL_CONFLICT` without overwriting it. The same ID in another account does not conflict or reveal that account's record. References always require the authenticated owner as well as the ID.
-
-If the response is lost, list metadata and reconcile that ID before offering another explicit save. A missing ID cannot rule out a late commit. Reuse the original ID only for an explicit retry of that save until a list or response settles it. Never automatically retry or generate another ID while the outcome is uncertain.
-
-Saves, revokes and clears serialize per account. Revoke and clear delete rows without reserving their IDs, so a later save can insert a new row even under a previously revoked ID. An AI turn already reserved against the previous record reports `provider_auth` on its next dispatch under the [revocation policy](../product.md#saved-credential-use-and-revocation). Repeating revoke or clear succeeds. Absent and foreign revoke IDs are indistinguishable and never delete another account's record.
-
-Distinct IDs may save identical keys or labels. No plaintext fingerprint is stored. Each account can save 100 credentials, with `409 CREDENTIAL_LIMIT_REACHED` beyond that limit. Lists are complete within that bound, newest first with ID as a stable tiebreaker.
-
-Metadata contains only `credentialId`, provider, trimmed label (1–64 characters, no controls), `maskedSuffix`, and `createdAt`. The suffix is the final four ASCII letters/digits/underscore/hyphen only for keys longer than eight characters; otherwise it is `null`. A label containing the submitted key is rejected. Provider keys use the existing 1–4096 visible ASCII boundary (`0x21–0x7E`, excluding spaces and line breaks). Saving does not call a provider or establish key validity. There is no individual read or reveal endpoint. Provider discovery/turn requests accept either `apiKey` or `credentialId` as described [below](#ai-provider-and-game-api).
-
-Without the [encryption pair](../development.md#environment-contract), saves return `503 CREDENTIAL_UNAVAILABLE`. Listing, revoking and clearing remain available. [Revocation](../product.md#saved-credential-use-and-revocation) removes the Arena record only. It cannot revoke the upstream key or erase existing backups. See [credential storage and use](../architecture/identity-and-credentials.md#saved-credential) and [offline key rotation](../credential-rotation.md).
+Never bootstrap on a read. See [first guest discovery](frontend-integration.md#account-and-guest-entry) and [guest precedence](../architecture/identity-and-credentials.md#guest-sessions-and-identity-precedence).
 
 ## Shared game routes
 
-The [identity rules](#common-http-conventions) apply according to the stored game mode. These routes serve both AI modes, private human rooms and enabled Sandbox games.
+The stored mode and [viewer access](../architecture/games.md#game-command-model) determine which actions are available. Missing sessions return 401. Inaccessible games return 404 without a position. Reads never advance play or acquire control.
 
-| Endpoint                        | Request                                                                                | Success                                       |
-| ------------------------------- | -------------------------------------------------------------------------------------- | --------------------------------------------- |
-| `GET /games/:gameId`            | UUID parameter, no query fields                                                        | `200` current authorized snapshot             |
-| `POST /games/:gameId/moves`     | `{ gameId, move, expectedVersion, commandId }`                                         | `200` accepted snapshot                       |
-| `POST /games/:gameId/lifecycle` | `{ gameId, action, expectedVersion, commandId }` plus the action-specific fields below | `200` accepted snapshot                       |
-| `GET /games/:gameId/replay`     | UUID parameter, no query fields                                                        | `200 { snapshot, initialFen }`, terminal only |
-| `GET /games/:gameId/pgn`        | UUID parameter, no query fields                                                        | `200 { gameId, version, pgn }`, terminal only |
+| Read                         | When to use it                                                                                                                                                                 |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET /games/unfinished`      | Find the caller's public slot across all three modes, including either room participant. An empty slot returns `game: null`. A match supplies snapshot and configuration only. |
+| `GET /games/:gameId`         | Read the current authorized snapshot.                                                                                                                                          |
+| `GET /games/:gameId/details` | Choose the mode and inspect [capabilities](#game-capabilities). Only Sandbox has `configuration: null`.                                                                        |
+| `GET /games/:gameId/replay`  | Open the initial position and accepted history for a completed or aborted game.                                                                                                |
+| `GET /games/:gameId/pgn`     | Export canonical PGN for the same game and revision.                                                                                                                           |
 
-- `pause` and `resume` accept an optional `controllerId` in the shared schema. `abort` rejects it and remains available to the owner after controller loss. AI Resume requires a live controller and no outstanding step. A pending step returns `409 AI_TURN_IN_PROGRESS` and a blocked step returns `409 AI_TURN_RECOVERY_REQUIRED`, preserving the revision and reservation. A normal AI Pause sends its controller ID. A recovery Pause omits it to revoke control. See the [controller contract](#arena-controller-api).
-- `resign` requires `losingColor` (`white` or `black`) and rejects `controllerId`. Only the authorized human seat may resign, including off-turn. Enabled Sandbox grants both human seats to the owner.
-- Human rooms reject Pause and Resume with `403 FORBIDDEN`. Only the owner may abort. Resignation requires a joined game. See [room permissions](../product.md#room-lifecycle-and-permissions).
+Replay and PGN reject unfinished games with `INVALID_GAME_STATE`. Neither requires a provider key or controller. For an unfinished game follow [recovery by mode](../product.md#recovery-by-mode).
 
-Use a new command UUID for each move or lifecycle action and reuse the identical command for retries. The body game ID must match the path. After read authorization, stale/future versions and duplicate accepted IDs (including changed payloads or command kinds) return `409 GAME_CONFLICT` with `currentSnapshot`. A creation blocked by an occupied slot returns that same envelope. Refresh client state from that snapshot. Never automatically apply a stale move or user action to a new version. Versions advance once per accepted command, including the terminal command. Lifecycle commands add no move. A duplicate terminal command still returns a conflict snapshot. A fresh terminal or paused move returns `409 INVALID_GAME_STATE`. Illegal moves return `422`. Malformed requests return `400`.
+### Commands
 
-Missing or expired sessions receive `401`. Inaccessible games receive `404` without a snapshot. Replay and PGN reject unfinished games with `409 INVALID_GAME_STATE`. Reads verify complete accepted history without changing lifecycle.
+Match body and path game IDs. Use the accepted [game version](#compatibility-and-rollout) and a fresh command UUID per decision. After authorization a version mismatch or reuse of an accepted command ID returns `GAME_CONFLICT` with the current snapshot, even for a different command kind or after completion. Follow [retry rules](frontend-integration.md#game-commands) on a lost acknowledgement.
 
-After a lost acknowledgement, follow the [client reconciliation and retry rules](frontend-integration.md#reconciliation-and-retries) for that operation. The [server command model](../architecture/games.md#game-command-model) defines when a competing or repeated command conflicts.
+- `POST /games/:gameId/moves` accepts only a legal UCI move for the viewer's active human seat. Distinguish malformed UCI (400), a fresh move while paused or terminal (409) and an illegal move (422).
+- `POST /games/:gameId/lifecycle` changes state without adding a move. The [shared schema](../../packages/contracts/src/game.ts) covers several modes. Apply these additional restrictions.
+
+| Action   | Authorization and effects                                                                                                                           |
+| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pause`  | Send the [AI controller](#arena-controller-api) for ordinary Pause. Omit it for recovery. Rooms reject Pause and Resume.                            |
+| `resume` | AI games require live control and no pending or blocked Step. Resume itself performs no inference.                                                  |
+| `abort`  | Owner only, including a waiting room or after AI control loss. Omit `controllerId`.                                                                 |
+| `resign` | Supply the viewer's own `losingColor` without `controllerId`. Allowed off-turn. Rooms require joined play. Sandbox grants both colors to the owner. |
 
 ### Game capabilities
 
-`GET /games/:gameId/details` returns [personal game details](../../packages/contracts/src/game-details.ts) as `application/json`. The response always contains `snapshot`, `configuration` and `capabilities`. AI game creation and unfinished-game discovery return only the snapshot and configuration for a game. Use the [room view](#private-room-websocket-protocol) for synchronized room actions.
+[Details](../../packages/contracts/src/game-details.ts) describe the current viewer. Creation and command replies omit these flags. Never send them back. The server checks permissions again. Terminal games have all flags off. For live rooms use [synchronized room permissions](#private-room-websocket-protocol).
 
-The flags describe the current viewer's options in that position. Terminal games have all flags off. The server checks every command again. Never send capabilities back with a command.
+| Flag               | Meaning                                                                            |
+| ------------------ | ---------------------------------------------------------------------------------- |
+| `canMove`          | The viewer controls the active human turn. Offer only `snapshot.legalMoves`.       |
+| `canPause`         | Pause active play outside a room or interrupt a pending Step.                      |
+| `canResume`        | Resume a paused non-room game on either turn.                                      |
+| `canStep`          | Advance exactly one paused AI turn.                                                |
+| `canRequestAiTurn` | The active AI seat can take a turn.                                                |
+| `canAbort`         | Owner may stop play or close a room (`canClose`), including while waiting.         |
+| `canResign`        | Human may resign their own color under the [mode rules](../product.md#game-modes). |
+| `aiTurnInProgress` | A reservation may still complete or may have survived a crash.                     |
+| `requiresRecovery` | Blocked execution requires a versioned recovery Pause.                             |
 
-| Flag               | When true                                                                                                                                  |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `canMove`          | The viewer controls the human seat to move in active play. Offer only `snapshot.legalMoves`.                                               |
-| `canPause`         | The owner can pause active play outside rooms or interrupt an outstanding paused AI step.                                                  |
-| `canResume`        | The owner can resume a paused non-room game with no outstanding execution, including on a human turn.                                      |
-| `canStep`          | The owner can request one paused AI move with no outstanding execution.                                                                    |
-| `canRequestAiTurn` | The owner can request the active AI seat's turn with no outstanding execution.                                                             |
-| `canAbort`         | The viewer owns the unfinished game. In a room this corresponds to `canClose`, including while waiting.                                    |
-| `canResign`        | The viewer controls a human seat, including off-turn or paused. Rooms require joined play. Only the Sandbox owner can select either color. |
-| `aiTurnInProgress` | An AI turn or step is reserved and may still finish. A surviving reservation after a crash looks the same.                                 |
-| `requiresRecovery` | A blocked AI execution requires a versioned recovery Pause before continuation.                                                            |
+Either reservation flag blocks Resume, Step and another AI turn. Reservations can change at the same version. Flags alone establish neither live control nor key readiness. On AI re-entry or uncertainty [recover explicitly](#arena-controller-api) even if both flags and `canPause` are false.
 
-An AI reservation can change without advancing the game revision. Both in-flight and blocked reservations disable Resume, Step and another AI dispatch. Neither flag determines whether this tab has a live controller or usable credentials. On re-entry or uncertainty, follow [controller recovery](#arena-controller-api) even if both flags and `canPause` are false. For live rooms, synchronize first and use the latest [room view](#private-room-websocket-protocol).
+## AI provider and game API
+
+Use a guest session or an onboarded account. During discovery and inference supply exactly one [credential source](../../packages/contracts/src/ai-http.ts), either an in-memory `apiKey` or an explicitly selected `credentialId` for that account and provider. Keep keys out of game configuration. An invalid source combination fails before dispatch.
+
+| Operation                     | What to check                                                                                                                                                                                                |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `POST /providers/models`      | Inspect `ok` even on HTTP 200. An empty catalog is a success. Use returned IDs and [supported parameters](../architecture/providers.md#ai-provider-boundary).                                                |
+| `POST /games`                 | Create either AI mode with the chosen seats. A [confirmed Start](#start-recovery) puts White to move at the standard position, version 0. Keep the accepted configuration and claim control immediately.     |
+| `POST /games/:gameId/ai-turn` | Supply the live controller and moving seat's credential. The server uses the saved provider, model and parameters. Inspect the snapshot even on 200. A [pause](#pause-reason) or technical loss is possible. |
+
+Missing, foreign, revoked, unreadable or rejected credentials give `provider_auth` during discovery or a paused turn with telemetry. Guests cannot use saved keys. After a confirmed pause the user can [change credentials and continue](../product.md#saved-credential-use-and-revocation).
+
+`422 AI_PARAMETERS_INVALID` commits a pause **before inference**. Re-read the revision. Changing saved settings requires a new game. If a turn or Step response is lost, **never resend the inference**. Use [Synchronize and pause](frontend-integration.md#lost-ai-turn-response). See [execution and cancellation](../architecture/games.md#ai-turns) for outcomes and deadlines.
+
+### Start recovery
+
+Only an acknowledged 201 permits the [setup handoff](../architecture/browser.md#start-handoff). Creation has no command receipt. Competing Starts share one [unfinished-game slot](../product.md#game-lifecycle) across tabs and devices.
+
+After a lost reply or `GAME_CONFLICT`, [check the slot](frontend-integration.md#game-commands) for configuration. A conflict snapshot identifies the occupying game even if discovery fails. Matching settings do not prove which Start won. An empty read cannot rule out a late commit. Never automatically repeat creation.
+
+### Arena controller API
+
+`POST /games/:gameId/controller` requires the AI game's owner. Match the path ID. Neither operation carries keys or advances the game version.
+
+- **Acquire.** Send a controller UUID and `expectedVersion` to claim the initial lease before expiry or a new lease after recovery. Expect a full snapshot.
+- **Heartbeat.** Renew with that UUID and the latest accepted `knownVersion` on the [controller schedule](../architecture/games.md#ai-controller-presence-and-recovery), including during inference, human turns and ordinary Pause. Keep the snapshot only if the short reply matches game ID, version and state. A different revision returns a full snapshot. Renewal never acknowledges a pending command.
+
+Stop dispatch on session or control loss. `AI_CONTROLLER_BUSY` means another controller holds the lease. `AI_CONTROLLER_LOST` and `AI_TURN_RECOVERY_REQUIRED` require recovery. `AI_TURN_IN_PROGRESS` also blocks Resume, Step and another dispatch.
+
+On authorized return read details, then send a versioned Pause **without `controllerId`**. This advances the revision even when already paused, revokes control and invalidates outstanding work. Reads alone cannot do this. Restore missing credentials and acquire before explicit Resume or Next move.
+
+### AI lifecycle walkthrough
+
+Use the [validated example bodies](../examples/ai-lifecycle.json) by name. The file contains alternatives. Use your own IDs and the latest accepted version. Generate a fresh UUID per controller lifetime and per new command.
+
+1. **Choose identity.** An onboarded account can select a matching [saved key](#saved-credential-api). Guests use `bootstrapGuest` on explicit action, wait for the [cookie](#guest-bootstrap) and substitute `apiKey` for `credentialId` in discovery and turn bodies.
+2. **Set up.** Call `discoverModels` per AI seat. Exclude `moveGeneration: "unsupported"`. Send `createAiGame` with the selected IDs. The required `parameters` object can be empty.
+3. **Play.** At revision 0 send `acquireController` and schedule `heartbeat`. Send `activeTurn` for `configuration.seats[snapshot.turn]`. A successful first move produces active revision 1.
+4. **Pause.** Send `pause` with the current controller. Revision 2 is paused at ply 1. Keep renewing the lease. Choose **one** branch.
+
+| From revision 2 | Example                                              | Result                                                                  |
+| --------------- | ---------------------------------------------------- | ----------------------------------------------------------------------- |
+| Continue        | `resume` with controller                             | Active revision 3. Next turn needs a new command.                       |
+| Single move     | `pausedStep` with `step: true` on the AI turn        | Paused or terminal revision 3, without an intermediate active revision. |
+| Recover         | Read details, then `recoverPause` without controller | Paused revision 3. Discard the previous controller.                     |
+
+On the recovery branch, reselect credentials after reload. On explicit continuation send `acquireRecoveredController` and restart heartbeats. Either Step at revision 3 or send `resumeRecoveredGame` for active revision 4. A confirmed `abort` there ends at revision 5. Stop heartbeats on completion and use [replay or PGN](#shared-game-routes).
+
+For `createAiHumanGame` human White opens with a move from `legalMoves`. Use [human commands](#commands) for moves and self-resignation. Request inference only when AI is to move.
+
+### Invocation timing
+
+[Attempt records](../../packages/contracts/src/invocation.ts) can change without a move. Only `in_flight` and `interrupted` lack both timing and duration. Unmeasured billing can be null. Unavailable cost or billing carries a reason. Use [measurement rules](../architecture/providers.md#telemetry-and-cost) and [client helpers](frontend-integration.md#telemetry-and-cost) for attribution.
+
+### Polling invocations
+
+`GET /games/:gameId/invocations` rechecks access and returns JSON with `X-Neurochess-Invocation-Revision` on success. Human rooms reject this read. Sandbox can return an empty report. Only AI games produce model attempts.
+
+- Send the opaque revision back in the same header only while retaining that exact report. A match returns 200 with `unchanged: true`. Reuse the report only if game ID, version and pause reason also match.
+- A different or absent revision returns the full report. Replace all turns together. Omit the header after a gap or for full refresh. Malformed revisions return 400.
+
+See the [report fixture](../../test/api-responses.ts) and [polling tests](../../packages/client/test/client.test.ts).
+
+### Pause reason
+
+Both report forms carry `pauseReason`. Apply it only to the matching paused game and revision. It is null during active play and after termination.
+
+| Cause                   | Interpretation                                                                                                                        |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `manual`                | Ordinary AI Pause with controller, or Sandbox pause                                                                                   |
+| `step`                  | One requested AI move completed and left play paused                                                                                  |
+| `provider_error`        | Only this cause allows the latest failed attempt on the current ply to explain the pause                                              |
+| `invalid_parameters`    | Saved settings failed validation before inference, including when the 422 was lost                                                    |
+| `controller_expired`    | Controller presence expired and the server paused play                                                                                |
+| `recovery`              | Controller-free Pause from active play without pending work. On an already paused game without pending work, keep the previous cause. |
+| `execution_interrupted` | Recovery interrupted pending work including Step, or cancellation stopped an invalid-output retry. Never redispatch automatically.    |
+
+## Private room HTTP API
+
+Use a verified, onboarded account to create a room. The opponent can use such an account or an explicitly bootstrapped guest. An invalid account cookie blocks protected HTTP and WebSocket access even with guest intent. Re-establish the original identity before retrying. `PROFILE_REQUIRED` or `ROOM_ACCOUNT_UNVERIFIED` requires onboarding or verification. Clear any denied private view.
+
+| Operation                         | Effect and recovery                                                                                                                                                                                                                                        |
+| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /rooms/creation-operation`  | Request a new operation only on explicit Create. Use its ID before expiry.                                                                                                                                                                                 |
+| `POST /rooms`                     | Reserve the owner's slot in a paused, waiting room. An identical retry returns the room with `invitation: null`. A changed color gives `ROOM_OPERATION_CONFLICT`. Unknown, expired, replaced or inaccessible operations give `ROOM_OPERATION_UNAVAILABLE`. |
+| `POST /rooms/invitations/resolve` | Read-only. No session required. Returns only joinable or unavailable. The [typed client](frontend-integration.md#private-human-versus-human) can still verify its bound identity.                                                                          |
+| `POST /rooms/join`                | Atomically consume the invitation, seat the opponent, reserve their slot and activate White. Self-join fails.                                                                                                                                              |
+| `GET /rooms/:gameId`              | Read the caller's [room view](../../packages/contracts/src/room.ts) with their color, permissions and invitation availability. No secret or account identifiers.                                                                                           |
+| `POST /rooms/:gameId/invitation`  | Waiting owner only. Replace issues a new code. Revoke preserves the slot. Use the game revision and a fresh command ID. Stale or repeated accepted commands conflict without reissuing the code.                                                           |
+
+**Invitations.** Use canonical base64url for 32 random bytes. Only fresh creation or replacement returns the raw value. Share a [fragment link or code](../product.md#invitations-and-entry), never an API URL. If lost, explicitly replace it. A game ID or resolution result grants no private access.
+
+**Join receipts.** Generate a globally unique `commandId` per admission. If the acknowledgement is lost, explicitly retry with the same identity, invitation and UUID even if resolution now says unavailable. An authorized repeat returns the current view. A mismatched invitation or opponent gives `ROOM_UNAVAILABLE`. A 404 after the caller removed their history entry ends access even if the opponent still holds the game.
+
+Join and invitation changes advance the game revision. An occupied slot on fresh Create or Join returns `GAME_CONFLICT`. Use [shared commands](#commands) for moves, self-resignation and owner closure. Follow [participant retention](../product.md#shared-room-retention) for replay. Rooms reject AI controller, invocation and turn requests.
+
+### Private room WebSocket protocol
+
+Upgrade `GET /rooms/realtime` with the original HttpOnly cookies and exact `WEB_ORIGIN`. Send no query or subprotocol. Stalled handshakes may time out without a response. Browser clients cannot inspect rejected upgrade responses.
+
+| HTTP status | Handshake rejection                                                                                     |
+| ----------- | ------------------------------------------------------------------------------------------------------- |
+| 400         | Query fields or `Sec-WebSocket-Protocol` supplied                                                       |
+| 401         | Missing, invalid or expired session, including an invalid account cookie alongside a valid guest cookie |
+| 403         | Missing or mismatched Origin, incomplete profile or unverified account                                  |
+| 404         | Ordinary HTTP request without an upgrade                                                                |
+| 429         | Request or connection limit reached. See `Retry-After`.                                                 |
+| 503         | Unexpected failure resolving or authorizing the session                                                 |
+
+Send exactly one text subscription. Substitute the authorized game UUID. Accounts replace `guest` with the observed account UUID. The assertion rejects a mismatch. The socket stays bound to its original session and accepts no gameplay commands.
+
+```json
+{
+  "protocol": 1,
+  "type": "subscribe",
+  "gameId": "22222222-2222-4222-8222-222222222222",
+  "expectedIdentity": "guest"
+}
+```
+
+Validate [protocol 1 frames](../../packages/contracts/src/room-realtime.ts) and ignore retired connections.
+
+- **`snapshot` and `update`** carry a full viewer-specific `room`. Wait for the initial snapshot before enabling actions. Accept nondecreasing `room.snapshot.version`. Permissions and anonymized player labels can change at the same revision.
+- **`presence`** follows the first snapshot. Track `online.white` and `online.black` by connection-local `sequence` starting at 1. A player remains online until their last synchronized tab leaves. Presence changes neither rights nor game state and never renews guest access.
+- **`revision`** confirms the server version every 15 seconds after rechecking session and access. Reconciliation sends a fresh snapshot first if the view changed. A mismatch requires a new authenticated subscription.
+
+```json
+{
+  "protocol": 1,
+  "type": "revision",
+  "gameId": "22222222-2222-4222-8222-222222222222",
+  "version": 3
+}
+```
+
+[Delivery](../architecture/rooms.md#room-transport-and-browser-entry) can combine notifications and suppress duplicate views. There is no replayable event log. Follow [connection timers and backoff](../architecture/rooms.md#browser-room-reconnection) and [server limits](../operations.md#request-and-socket-limits). Never replay commands on reconnect.
+
+| Close or termination | Meaning                                                                                                                                                                                               |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1008                 | Invalid subscription (`error` with `INVALID_MESSAGE`), lost access (`access_lost`) or control-frame limit. A close can arrive without JSON. On access loss clear private state and stop reconnecting. |
+| 1011                 | Synchronization failure (`error` with `UNAVAILABLE`)                                                                                                                                                  |
+| 1013                 | Delivery timeout or excessive buffered data. Reconnect and synchronize.                                                                                                                               |
+| Abrupt end           | A missed pong or transport failure can terminate the socket without a close frame.                                                                                                                    |
+
+## Private analysis API
+
+Only an onboarded account can persist its own samples, including in shared rooms. The API rejects guest and Sandbox persistence. Evaluations are untrusted. Reads run no engine or provider. Writes leave canonical play and execution unchanged.
+
+- `GET /games/:gameId/analysis` returns ascending plies, 1–128 per page (default 128). Pass the returned cursor unchanged. Each page rechecks the account and game.
+- `POST /games/:gameId/analysis` accepts 1–32 distinct plies per [batch](#request-body-limits). Each [sample object](../../packages/contracts/src/analysis.ts) is limited to 1 KiB of serialized JSON. The API verifies FEN and history digest against accepted history, including ply 0. No current game version is needed.
+- Use the [retained rows](../architecture/analysis.md#private-persistence-and-replacement) and server timestamps after duplicate or competing writes. Keep failed samples unsaved for explicit retry.
+- Reads may include earlier registered profiles. Only the [current profile](../architecture/analysis.md#engine-and-analysis-profile) accepts writes. On `profile_obsolete` reload for `currentProfileId` instead of repeating the upload. Check [migration compatibility](migrations.md) before changing persistence or limits.
+
+## Account session foundation
+
+[Configure account services](../development.md#local-account-services) to enable email and individual OAuth providers. The [auth allowlist](../../apps/api/src/auth/operations.ts) excludes account linking and built-in deletion. See [session and cookie policy](../architecture/identity-and-credentials.md#authentication-and-guest-sessions).
+
+- `GET /api/auth/get-session` returns null for an absent, forged, expired or revoked session. Compare `user.id` and opaque `session.generation` in memory. Renewal changes expiry without replacing the generation. A new sign-in changes it even for the same account. On change or loss [retire the old client](frontend-integration.md#bind-one-client-to-one-observed-identity). Never persist generation or use it as a credential.
+- `POST /api/auth/sign-out` revokes the current session and clears auth cookies. Without an expected account it succeeds even with no cookie. With the displayed UUID, absence or mismatch returns 401 and leaves a replacement session intact.
+
+### Account deletion
+
+`POST /api/auth/delete-account` requires explicit confirmation and the [observed account UUID](#common-http-conventions). It accepts no target account in the body. Available before onboarding, it requires sign-in within five minutes. Renewal does not count. On `AUTH_REAUTH_REQUIRED` sign in again and reconfirm.
+
+Success clears cookies after the [deletion transaction](../architecture/identity-and-credentials.md#private-history-and-account-deletion) commits. Only an acknowledgement confirms deletion. After a lost reply a missing session is inconclusive. Never retry automatically. See [shared retention](../product.md#shared-room-retention) and [restore reconciliation](../recovery.md#reconcile-and-validate-before-reopening).
+
+### Email delivery setup
+
+[Enable SMTP](../development.md#email-delivery) for email routes. Disabled mail leaves guest access, session lookup and sign-out available. Registration, verification resend and reset initiation acknowledge receipt without revealing eligibility or delivery.
+
+Delivery starts after commit with bounded timeouts and no automatic retry. Graceful shutdown waits for dispatched mail. Abrupt termination can lose it. After a minute the user may request a new link. Registration may already have succeeded. Log only `auth_email_delivery_failed` and request correlation on failure.
+
+### Email/password API
+
+Follow the [email lifecycle](../product.md#emailpassword-lifecycle). The API accepts no user-supplied identity, profile name or callback URL. Only sign-in establishes a session.
+
+| Operation                                | Effect                                                                                                                                                                                                  |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /api/auth/sign-up/email`           | Request verification. Username onboarding is separate.                                                                                                                                                  |
+| `POST /api/auth/send-verification-email` | Request another signed link bound to the original account UUID.                                                                                                                                         |
+| `GET /api/auth/verify-email`             | The token travels only in this callback query. Redirect to `/?auth=email-verified` on success. HTML errors redirect to `/?auth=verification-error&code=AUTH_*`. JSON callers receive structured errors. |
+| `POST /api/auth/sign-in/email`           | Require verified email. Read the session separately after login.                                                                                                                                        |
+| `POST /api/auth/request-password-reset`  | Send eligible users to `/auth/reset-password` with a `token` fragment. Remove it before rendering.                                                                                                      |
+| `POST /api/auth/reset-password`          | Submit the token in the body only. Consumption, password change and revocation of every session commit together. After an uncertain result with a consumed token request a new reset.                   |
+
+### Google and GitHub OAuth
+
+1. `POST /api/auth/sign-in/social` starts [configured OAuth](../development.md#oauth-clients). Open the returned URL in the same browser. Preserve the state cookie. Reject caller-selected callbacks, scopes, direct tokens and linking data.
+2. `GET /api/auth/callback/google` and `GET /api/auth/callback/github` require the original state cookie, state and exactly one of `code` or `error`. Only GET callbacks are supported.
+3. The API redirects to the configured web origin at `/?auth=signed-in` or `/?auth=oauth-error&code=AUTH_OAUTH_*`. Confirm success by reading the session. Localize cancellation, missing verified email, account conflict and other failures. Never forward code, state, provider prose or tokens.
+
+## Profile API
+
+All three routes derive the account from its cookie. The typed client sends `X-Neurochess-Expected-Account` on reads and writes. No client can supply another identity or an avatar URL.
+
+- `GET /profile` reads without creating a profile.
+- `POST /profile/onboarding` claims a [username](../product.md#usernames-and-avatars) atomically. Incomplete profiles block account game and provider operations, including recovery, with `PROFILE_REQUIRED`.
+- `POST /profile` renames the user or removes their imported avatar. Removal alone leaves incomplete onboarding unchanged. A rename releases the old name immediately. Concurrent case variants have one winner. `PROFILE_USERNAME_TAKEN` preserves the prior name and avatar.
+
+Render usernames as text. Use initials (first two characters, uppercase, or `?` before onboarding) when an image fails. Accept only [validated HTTPS avatars](../../packages/contracts/src/profile.ts) from a linked Google or GitHub identity. No API fetch, upload or reimport.
+
+## Saved credential API
+
+These routes require an account but work before onboarding. Use the [expected UUID](#common-http-conventions) for all writes. Operations serialize per account.
+
+| Operation                  | Semantics                                                                                                                                                                                                           |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /credentials`        | Require explicit opt-in and a fresh ID. An existing ID in this account conflicts without overwriting. Keys and labels can repeat under distinct IDs. A label cannot contain the key. Saving never tests a provider. |
+| `GET /credentials`         | List up to 100 records, the account limit, newest first with ID as tiebreaker. Only masked metadata is available.                                                                                                   |
+| `POST /credentials/revoke` | Remove one record. Missing and foreign IDs give the same successful no-op.                                                                                                                                          |
+| `POST /credentials/clear`  | Remove the account's current records after confirmation.                                                                                                                                                            |
+
+The [credential metadata](../architecture/identity-and-credentials.md#saved-credential) includes a suffix only for keys longer than eight characters whose final four match `[A-Za-z0-9_-]{4}`. No reveal endpoint or plaintext fingerprint exists. Without the [encryption pair](../development.md#environment-contract) saving is unavailable. List, revoke and clear still work.
+
+After a lost save, reconcile metadata by original ID. A missing row cannot exclude a late commit. [Explicit retries](frontend-integration.md#other-operations) reuse the same save ID. Revocation frees the ID, so recheck before repeating removal. A new record never replaces a reserved turn's credential. Revocation affects future Arena dispatches only. It cannot cancel upstream charges, revoke the provider key or erase backups. See [revocation](../product.md#saved-credential-use-and-revocation) and [offline rotation](../credential-rotation.md).
+
+## Private game history
+
+`GET /games/history` lists terminal games for an onboarded account, excluding guest and Sandbox records. Results sort by terminal `updated_at` then UUID, both descending. Pass `nextCursor` unchanged to retain microsecond precision. Null ends pagination. Refresh for new results. A cursor grants no access.
+
+Summaries expose current participant labels without account or guest IDs. AI seats have no human label. A waiting room closed before Join has an unassigned seat. [Retained access](../product.md#shared-room-retention) governs shared entries.
+
+- `POST /games/:gameId/delete` requires matching path and body IDs. An owned or joined unfinished game returns `409 INVALID_GAME_STATE`. Missing, foreign, guest and Sandbox IDs succeed without effect.
+- `POST /games/history/clear` skips unfinished games. Every explicit clear takes a new [history boundary](../product.md#private-history-and-deletion) across all pages.
+
+Both require the observed UUID and separate confirmation. Neither returns counts. After removal, private reads by that account return 404. A room opponent can retain access. Refresh before [explicit retry](frontend-integration.md#other-operations).
 
 ## Sandbox API
 
-Set `NODE_ENV=development` and `SANDBOX_ENABLED=true` in the local `.env`, apply migrations, and start the API. Production configuration rejects enablement; disabled servers also reject access to already-persisted sandbox games. The [web sandbox](browser.md#sandbox-ui) uses these endpoints unchanged.
+Set `NODE_ENV=development` and `SANDBOX_ENABLED=true` in the local `.env`, migrate and start the API. Production rejects enablement. Disabled servers also reject existing Sandbox games. The [optional screen](browser.md#sandbox-ui) uses the same guest-only API.
 
-| Endpoint                        | Request         | Success                                            |
-| ------------------------------- | --------------- | -------------------------------------------------- |
-| `POST /sandbox/games`           | `{}`            | `201` standard-position active snapshot, version 0 |
-| `GET /sandbox/games/unfinished` | No query fields | `200 { snapshot }`, unfinished Sandbox or `null`   |
+| Operation                       | Request                                        | Success                                                          |
+| ------------------------------- | ---------------------------------------------- | ---------------------------------------------------------------- |
+| `POST /sandbox/games`           | `{}` after [guest bootstrap](#guest-bootstrap) | 201, active standard-position snapshot at version 0              |
+| `GET /sandbox/games/unfinished` | No query fields                                | 200, `{ snapshot }` with the unfinished Sandbox position or null |
 
-Use the [guest bootstrap](#guest-bootstrap) before creating a Sandbox game.
-
-Use the [shared game routes](#shared-game-routes) for moves, controls, replay and export. Creation accepts no FEN, history, owner, seat, mode or privilege fields. Completed and aborted records remain private until guest expiry. A cookie jar contains a bearer credential. Do not print, commit or share its contents.
-
-PowerShell example (with `curl.exe`; retain the temporary jar only while continuing this CLI session):
+Use [shared game routes](#shared-game-routes) for both colors, lifecycle, replay and PGN. Guest access lasts until expiry. Never print, share or commit the temporary cookie jar. This PowerShell example creates a game and plays one move.
 
 ```powershell
 $guestCookieJar = Join-Path ([IO.Path]::GetTempPath()) ("neurochess-" + [guid]::NewGuid() + ".cookies")
@@ -273,238 +356,45 @@ curl.exe -sS -b $guestCookieJar -c $guestCookieJar "http://localhost:3001/games/
 Remove-Item -LiteralPath $guestCookieJar
 ```
 
-## Private room HTTP API
-
-Use [Private rooms](browser.md#arena-entry-data) for browser entry. Both participants use `/games/:gameId` for waiting, play and authorized replay. Reconnection preserves the game lifecycle.
-
-Room routes use the same cookie-derived account precedence and identity expectation headers as AI game routes. Every POST requires the exact `WEB_ORIGIN`; all responses are `no-store` with `no-referrer`. Creation requires a verified account and completed profile. Joining accepts that account or an already-bootstrapped guest; `POST /guest-session` remains a separate explicit user action. Resolution is read-only and needs neither account nor guest bootstrap.
-
-Guest bootstrap establishes only the guest cookie. Protected `/rooms` requests and the WebSocket upgrade return `401` if an invalid account cookie remains, even alongside a valid guest cookie and explicit guest intent. This rejection precedes invitation consumption and slot reservation. Re-establish the intended identity before retrying. A `403 ROOM_ACCOUNT_UNVERIFIED` on a room read or invitation change ends access to the private view.
-
-| Endpoint                          | Request                                                                 | Success (`200`)                           |
-| --------------------------------- | ----------------------------------------------------------------------- | ----------------------------------------- |
-| `POST /rooms/creation-operation`  | `{}`                                                                    | `{ operationId, expiresAt }`              |
-| `POST /rooms`                     | `{ operationId, ownerColor }`                                           | `{ room, invitation }`                    |
-| `POST /rooms/invitations/resolve` | `{ invitation }`                                                        | `{ status: "joinable" \| "unavailable" }` |
-| `POST /rooms/join`                | `{ invitation, commandId }`                                             | `RoomView`                                |
-| `GET /rooms/:gameId`              | UUID, no query fields                                                   | Private `RoomView`                        |
-| `POST /rooms/:gameId/invitation`  | `{ gameId, commandId, expectedVersion, action: "replace" \| "revoke" }` | `{ room, invitation }`                    |
-
-Strict request/response schemas live in `packages/contracts/src/room.ts` and are registered as the Fastify route schemas for OpenAPI conversion. No route accepts a starting FEN, claimed participant identity, or raw invitation in its URL. `RoomView` contains the canonical snapshot, waiting/joined admission state, owner color, current player labels, viewer color/ownership, invitation availability and capabilities. It contains no account/session identifiers or invitation digests. Game UUIDs and invitation resolution grant no private access.
-
-Request a new [creation operation](../architecture/rooms.md#shared-room-persistence-and-access) only on an explicit creation action. Use its `operationId` before `expiresAt`. Success creates a paused room. An identical retry returns that room with `invitation: null`. A changed color returns `409 ROOM_OPERATION_CONFLICT`. Unknown, expired, replaced or no-longer-accessible results return `409 ROOM_OPERATION_UNAVAILABLE`, including after physical cleanup.
-
-Invitations are canonical base64url encodings of 32 random bytes. Only issuance returns the raw code: fresh creation or replacement. Recovery reads cannot retrieve it; an owner who lost it explicitly replaces it. Replacement/revocation uses aggregate revisions and accepted command IDs; retries or stale commands return the authorized `GAME_CONFLICT` snapshot without reissuing a secret. Revoke leaves the waiting room's slot reserved. Share only a fragment-carried web link, `/rooms/join#invite=…`, under the [entry policy](../product.md#invitations-and-entry), and submit the code in POST bodies.
-
-Generate a fresh `commandId` UUID for every distinct join. The server records each accepted join ID both [within the game](#shared-game-routes) and [across all rooms](../architecture/rooms.md#shared-room-persistence-and-access), where it must be unique. Reuse the ID only to retry the identical invitation as the same authorized opponent. That retry returns the current view. Reusing a recorded join ID with a different invitation or opponent returns `409 ROOM_UNAVAILABLE`.
-
-Join assigns the opposite color, reserves the joining participant's slot, consumes the invitation and activates White's turn in one transaction. A consumed invitation can no longer resolve as joinable, even when the original join acknowledgement was lost.
-
-| Admission response                                  | Meaning and client action                                                                                                |
-| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `400 INVALID_REQUEST`                               | Correct malformed fields or a noncanonical invitation before submitting again.                                           |
-| `401 UNAUTHORIZED`                                  | Re-establish the original identity. A new guest cannot recover another guest's seat.                                     |
-| `403 PROFILE_REQUIRED` or `ROOM_ACCOUNT_UNVERIFIED` | Complete onboarding or verify the account before admission. Reopen the invitation after leaving entry.                   |
-| `403 FORBIDDEN`                                     | Check the exact allowed Origin.                                                                                          |
-| `404 NOT_FOUND`                                     | An identical join retry can find a retained game after the caller removed their access. Do not restore the private view. |
-| `409 GAME_CONFLICT`                                 | A fresh create or join conflicts with an occupied unfinished-game slot. Offer the authorized `currentSnapshot` game.     |
-| `409 ROOM_SELF_JOIN`                                | The owner cannot occupy both seats.                                                                                      |
-| `409 ROOM_UNAVAILABLE`                              | The invitation is unavailable or the retry no longer matches an accessible admission. Do not infer private room details. |
-| `429 RATE_LIMITED`                                  | Honor `Retry-After`. Keep any pending command ID for explicit retry. Resolution and join have separate budgets.          |
-
-Use the [shared commands](#shared-game-routes) for moves, self-resignation and owner closure. Join and invitation changes advance the same revision as moves. Rooms reject AI controller, invocation and turn endpoints. `GET /games/unfinished` covers either participant. [Participant retention](../product.md#shared-room-retention) governs terminal access.
-
-### Private room WebSocket protocol
-
-Open `GET /rooms/realtime` as a WebSocket upgrade with existing HttpOnly cookies and the exact `WEB_ORIGIN`. Omit query parameters and subprotocols. The API can reject the handshake before upgrading.
-
-| HTTP status | Handshake rejection                                                                                       |
-| ----------- | --------------------------------------------------------------------------------------------------------- |
-| 400         | Query parameters or a `Sec-WebSocket-Protocol` header were supplied.                                      |
-| 401         | Missing, invalid or expired identity, including an invalid account cookie alongside a valid guest cookie. |
-| 403         | Missing or mismatched Origin, incomplete account profile or unverified account.                           |
-| 404         | Ordinary HTTP request without a WebSocket upgrade.                                                        |
-| 429         | Request rate or connection capacity limit reached. The response includes `Retry-After`.                   |
-| 503         | Unexpected failure while resolving or authorizing the identity.                                           |
-
-A stalled handshake can time out without an HTTP response. Browser WebSockets cannot inspect rejected upgrade responses. Follow the [browser reconnection policy](../architecture/rooms.md#browser-room-reconnection).
-
-After upgrade, send one text subscription. Replace the example UUID with the authorized room game ID. An account uses its observed account UUID instead of `guest`.
-
-```json
-{
-  "protocol": 1,
-  "type": "subscribe",
-  "gameId": "22222222-2222-4222-8222-222222222222",
-  "expectedIdentity": "guest"
-}
-```
-
-The expectation only rejects identity mismatches. Cookie authority, account precedence, completed/verified account profiles, and participant/retained access still apply. Invalid account cookies cannot fall back to a guest. The connection stays bound to its original session; it never bootstraps an identity or accepts moves/lifecycle commands.
-
-`packages/contracts/src/room-realtime.ts` defines strict protocol-v1 messages. `snapshot` and `update` each carry a full, validated `room: RoomView`, including that recipient's capabilities. Use `room.snapshot.version` as the canonical aggregate revision, not the number of moves. Pending notifications coalesce into current full views; duplicate views are suppressed. Terminal player anonymization can change the projection without changing the game revision. Safe failures contain only `error` with `INVALID_MESSAGE`/`UNAVAILABLE`, or `access_lost`, followed by closure.
-
-The single API process installs the subscription before reading its baseline, buffers a pending invalidation during reads, and publishes notifications only after command/deletion commits. Every 15 seconds, each connection checks its exact session and room access together with the revision, lifecycle, invitation availability, viewer and current player labels in one fresh SQL statement. An unchanged view skips move replay. New subscriptions and changed views require a full restoration and a fresh access check before delivery.
-
-Periodic reconciliation sends a changed view as a `snapshot` followed by a revision signal. Unchanged views still produce the signal. For example, a server confirming version 3 sends
-
-```json
-{
-  "protocol": 1,
-  "type": "revision",
-  "gameId": "22222222-2222-4222-8222-222222222222",
-  "version": 3
-}
-```
-
-This recovers missed publications and fences idle sessions and access. Fence frames from prior connections, accept full views monotonically and compare the signal with the accepted snapshot version. A mismatch requires a fresh authenticated subscription. No event log or socket state survives restart.
-
-After its first snapshot, a connection receives `{ protocol: 1, type: "presence", gameId, sequence, online: { white, black } }`. Presence counts all synchronized connections for each seat; only the last departing tab marks that player offline. `sequence` increases on each changed presence frame within that connection and starts at one on reconnect; it is independent of the game revision. Vacant/disconnected seats are offline. Presence never pauses, aborts, or forfeits a game, releases its slot, renews a guest, or changes seat ownership. Clients must fence frames from previous connections and synchronize before interaction.
-
-Follow the [server limits](../operations.md#request-and-socket-limits) for subscriptions, buffering and heartbeat deadlines. Browsers answer transport pings automatically. Slow connections close with `1013` and recover through a new subscription. Invalid subscriptions and lost access close with `1008`, and unexpected synchronization failures close with `1011`. Application shutdown disposes connections, subscriptions, presence and timers. Players have no gameplay deadline to return. HTTP commands remain authoritative.
-
-See [room acceptance](testing.md#running-acceptance) for protocol, authorization, restart and reconnection coverage.
-
-## AI provider and game API
-
-Use the [common identity and transport rules](#common-http-conventions) with a profile-complete account or explicitly bootstrapped guest. Submit keys only in discovery and turn bodies on these routes. Account and guest games remain separate. An account's [unfinished-game limit](../product.md#game-lifecycle) spans all devices.
-
-`GET /games/unfinished` returns `{ game: null }` for an empty slot or `{ game: { snapshot, configuration } }` for an active or paused game. Discovery covers all three public modes. `POST /games` returns only an active AI game at revision 0, with White to move and an empty move history. Both responses require a non-null configuration when a game is present. [Sandbox discovery](#sandbox-api) uses its own endpoint. `GET /games/:gameId/details` includes [game capabilities](#game-capabilities) for all authorized reads, including terminal games and Sandbox.
-
-Check for `configuration: null` before reading `configuration.mode`. Only Sandbox games have no mode. Skip AI and room recovery for them and use the server-provided capabilities to determine available actions. For configured games, open terminal snapshots in replay and recover unfinished games by mode.
-
-- `human_vs_human` uses the [room view and subscription](#private-room-http-api) without Pause or a controller.
-- `ai_vs_ai` and `ai_vs_human` use the [controller procedure](#arena-controller-api).
-
-| Endpoint                         | Request                                                                                                                       | Success                                                                            |
-| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| `POST /providers/models`         | `{ provider, apiKey }` or `{ provider, credentialId }`                                                                        | `200 { ok: true, models }` or `{ ok: false, error }`                               |
-| `POST /games`                    | Strict `{ mode, seats: { white, black } }` AI configuration, no keys                                                          | `201 { snapshot, configuration }`                                                  |
-| `GET /games/unfinished`          | No query fields                                                                                                               | `200 { game }`, private details or `null`                                          |
-| `GET /games/:gameId/details`     | UUID, no query fields                                                                                                         | `200 { snapshot, configuration, capabilities }`                                    |
-| `GET /games/:gameId/invocations` | UUID, no query fields                                                                                                         | `200 { gameId, version, pauseReason, turns }` or [unchanged](#polling-invocations) |
-| `POST /games/:gameId/ai-turn`    | `{ gameId, expectedVersion, commandId, controllerId, step?, apiKey }` or the same body with `credentialId` replacing `apiKey` | `200` authoritative snapshot, including provider-error pauses                      |
-
-Use the [shared game routes](#shared-game-routes) for snapshot, human moves, lifecycle, replay and PGN. The server takes the provider, model and settings from the saved AI seat. Ownership alone cannot authorize a human move on an AI seat.
-
-Discovery and turn requests require exactly one `apiKey` or `credentialId`. Both, neither, malformed references or extra fields return `400`. Guests cannot resolve saved credentials. References must match the authenticated owner and provider. Missing, revoked, foreign, undecryptable and rejected credentials return the same `provider_auth` discovery error or a paused turn snapshot with failure telemetry. Explicit continuation may supply a new credential. See [dispatch and revocation](../product.md#saved-credential-use-and-revocation). Empty catalogs are successful discovery results.
-
-`409` AI errors include `AI_TURN_IN_PROGRESS`, `AI_TURN_RECOVERY_REQUIRED`, `AI_TURN_CANCELLED`, and `AI_ADAPTER_UNAVAILABLE`. `422 AI_PARAMETERS_INVALID` means the game was paused because an advertised range or enumeration no longer accepts the saved settings; no inference attempt was dispatched. AI-specific errors contain only `code` and `requestId`. Shared game errors retain their existing envelopes. Missing or ambiguous credential sources fail strict body validation before dispatch. Reads never pause or resume a game.
-
-See the [AI turn transport policy](../architecture/games.md#ai-turns) for cancellation, deadlines, and uncertain outcomes, and the [provider boundary](../architecture/providers.md#ai-provider-boundary) for capability filtering.
-
-### Start recovery
-
-Only an acknowledged `201` from `POST /games` permits the [setup handoff](../architecture/browser.md#start-handoff). Start has no receipt. The [unfinished-game slot](../product.md#game-lifecycle) serializes competing Starts across tabs. While occupied, it returns `409 GAME_CONFLICT` with the authorized snapshot. Another tab may have won even if every setting matches.
-
-After a conflict or an uncertain reply, follow [Start reconciliation](frontend-integration.md#game-commands). Never automatically repeat creation. `GET /games/unfinished` returns the configuration needed to identify the game. The conflict snapshot still identifies it if that read fails. An empty read cannot rule out a later commit.
-
-### Invocation timing
-
-Each attempt in a [full report](../../packages/contracts/src/invocation.ts) includes `timing`, `billing` and `cost`. Only `in_flight` and `interrupted` attempts have null timing and duration. Billing can be `null` when unmeasured. An explicitly unavailable billing or cost result carries a reason.
-
-For `{ catalogMs, inferenceMs, turnElapsedMs }`, `durationMs` and per-move attribution, see [measurements and cost](../architecture/providers.md#telemetry-and-cost) and the [client helpers](frontend-integration.md#telemetry-and-cost).
-
-### Polling invocations
-
-Every successful `GET /games/:gameId/invocations` returns JSON and an opaque 64-character lowercase hexadecimal `X-Neurochess-Invocation-Revision` header. Send that revision in the same request header only while retaining the exact report. The server reauthorizes each read.
-
-- A match returns `200 { gameId, version, pauseReason, unchanged: true }` with the same header. Reuse the report only if all three metadata fields match.
-- A missing or different revision returns the [full report](#ai-provider-and-game-api). Replace all turns together. Omit the header after a gap or for a full refresh.
-- An invalid header returns `400 INVALID_REQUEST`.
-
-See the [full report fixture](../../test/api-responses.ts) and [polling examples](../../packages/client/test/client.test.ts) for both responses and validation failures.
-
-### Pause reason
-
-Both invocation responses require `pauseReason`. It is `null` for active and terminal games. Apply a [recorded cause](../../packages/contracts/src/invocation.ts) only to the matching paused `gameId` and `version`. Discard it when the revision changes.
-
-| Value                   | Meaning                                                                                                                                                            |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `manual`                | Explicit Pause with the AI controller ID, or a Sandbox pause.                                                                                                      |
-| `step`                  | A requested single move completed and left the game paused.                                                                                                        |
-| `provider_error`        | Provider or dispatch failure. Only here may the latest failed attempt on the current ply explain the pause.                                                        |
-| `invalid_parameters`    | Settings failed validation before inference. Equivalent to the committed pause behind `422 AI_PARAMETERS_INVALID`, even if the response was lost.                  |
-| `controller_expired`    | The server paused the game after losing controller presence.                                                                                                       |
-| `recovery`              | Controller-free Pause on an active game with no pending work. On an already paused game with no pending work, preserve its previous cause.                         |
-| `execution_interrupted` | Recovery interrupted outstanding work, including a pending Step on a paused game, or cancellation stopped an invalid-output retry. Never automatically redispatch. |
-
-### Arena controller API
-
-`POST /games/:gameId/controller` requires the owner's cookie and exact Origin. The body game UUID must match the path. Claims return the full authorized snapshot. Claims and heartbeats carry no provider keys and do not advance the revision.
-
-| Action    | Request                                                        | When to use it                                                                                              |
-| --------- | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| Acquire   | `{ gameId, controllerId, action: "acquire", expectedVersion }` | On creation, claim the unexpired initial lease. After recovery, claim a new lease on explicit continuation. |
-| Heartbeat | `{ gameId, controllerId, action: "heartbeat", knownVersion }`  | Renew a live matching lease, including during inference and an intentional pause.                           |
-
-Every heartbeat sends the latest accepted snapshot version as `knownVersion`, a nonnegative safe integer in the JSON body. A matching revision returns `200 { gameId, version, state }`. Retain the snapshot only when all three fields match. A different revision returns the full authorized snapshot in the same response. Missing or invalid versions return `400 INVALID_REQUEST`. A heartbeat cannot acknowledge a pending command.
-
-`409 AI_CONTROLLER_BUSY` identifies another live controller. `409 AI_CONTROLLER_LOST` requires recovery. For an unfinished AI game, read authorized details, then send a versioned Pause **without** `controllerId`. This advances the revision and revokes prior control even when already paused. An authorized read alone cannot fence an uncertain step. Re-enter missing credentials or explicitly choose saved ones. Acquire control before Resume or Next move.
-
-A session change or loss of control ends dispatch. Check [presence and recovery](../architecture/games.md#ai-controller-presence-and-recovery) for timing and the [browser flow](browser.md#arena-entry-data) for navigation and wrong-mode links.
-
-### AI lifecycle walkthrough
-
-Use the [validated request bodies](../examples/ai-lifecycle.json). Substitute the returned `gameId` in both path and body. Choose your own credential and discovered model IDs in place of the examples. Generate a UUID for each controller lifetime and each new command. The revisions here illustrate a successful sequence. Always use the latest accepted `snapshot.version`.
-
-1. **Choose an identity.** For an account, sign in, read `GET /api/auth/get-session`, complete onboarding and set [both identity headers](#common-http-conventions). Explicitly select a matching key from `GET /credentials`. For a guest, send `bootstrapGuest` to `POST /guest-session` once on user action. Wait for the cookie and use a page-memory `apiKey` instead of `credentialId`.
-2. **Discover each seat's models.** Send `discoverModels` with that seat's source to `POST /providers/models`. Require `ok: true` and a returned `models[].id` whose `capabilities.moveGeneration` is not `unsupported`. Never guess a model. The required `parameters` object may be empty. Offer only options supported by `capabilities.parameters`.
-3. **Start.** Send `createAiGame` with the selected models and no keys to `POST /games`. A `201` returns the active standard position at revision 0. Keep its ID in page memory. For any uncertainty use [Start recovery](#start-recovery).
-4. **Maintain control.** Immediately send `acquireController` at revision 0 to `POST /games/:gameId/controller`. Send `heartbeat` there on the [controller schedule](../architecture/games.md#ai-controller-presence-and-recovery), including during inference and intentional pauses. Neither advances the revision. On lost authority stop dispatch and [recover explicitly](#arena-controller-api).
-5. **Request one move.** Send `activeTurn` to `POST /games/:gameId/ai-turn` with the live controller, current revision, new command ID and source for `configuration.seats[snapshot.turn]`. The API uses the stored model and validates its move. Wait for the snapshot. Even HTTP `200` can mean a provider pause or technical loss.
-6. **Pause.** After a successful first move at active revision 1, send `pause` to `POST /games/:gameId/lifecycle`. Expect paused revision 2 with no extra move. Keep the matching heartbeat running. Choose one of the following branches.
-
-| Intent from paused revision 2                         | Example body and endpoint                                                                                                         | Accepted result                                                                                                                                        |
-| ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Resume continuous play                                | `resume` → `POST /games/:gameId/lifecycle`                                                                                        | Active revision 3. A later AI turn uses revision 3 and a fresh command UUID. Resume alone performs no inference.                                       |
-| Advance one AI move                                   | `pausedStep` → `POST /games/:gameId/ai-turn`                                                                                      | Paused revision 3, or a terminal result. `step: true` requires an AI side to move and a live controller; no intermediate active revision is persisted. |
-| Recover after refresh, uncertainty or controller loss | [On recovery](frontend-integration.md#lost-ai-turn-response), read details, then `recoverPause` → `POST /games/:gameId/lifecycle` | Paused revision 3. Omitting `controllerId` revokes the old controller and fences unfinished work, even if the game was already paused.                 |
-
-After `recoverPause`, discard the old controller and choose credentials again on reload. On explicit continuation, send `acquireRecoveredController` with a new UUID at revision 3 and restart heartbeats. Send `resumeRecoveredGame` for active revision 4 or a single `step: true` turn at paused revision 3. Reconcile any `GAME_CONFLICT.currentSnapshot` before another decision.
-
-After Resume, a confirmed Stop sends `abort` at revision 4 and returns terminal revision 5. Stop heartbeats and use [replay or PGN](#shared-game-routes). Natural completion uses the same reads without Abort. Cancel requests and clear page keys on departure or access loss.
-
-In `createAiHumanGame`, human White opens with a move from `legalMoves` via `POST /games/:gameId/moves`. Use a new command UUID and the current revision. Request inference only for an AI turn. Only the human may [resign](#shared-game-routes), supplying their own `losingColor`.
-
-A lost turn response leaves the outcome unknown even if the game version has not changed. Never resend that inference request. Follow [explicit turn recovery](frontend-integration.md#lost-ai-turn-response) before any new dispatch. A confirmed [provider pause](#pause-reason) permits user-directed continuation with a fresh command and, if necessary, a replacement credential.
-
-## Private analysis API
-
-Use the [common HTTP conventions](#common-http-conventions), including application `429` handling. An analysis upload failure retains unsaved samples for explicit Retry.
-
-`GET /games/:gameId/analysis` and `POST /games/:gameId/analysis` use the current profile-complete account session and the existing expected-account/identity headers. Writes require the exact web Origin. Responses are private `no-store`; guests and Sandbox cannot persist analysis. Each account reads only its own samples, including in shared rooms. The [analysis contract](../architecture/analysis.md#private-persistence-and-replacement) owns authorization, score limits, replacement and deletion semantics.
-
-- GET accepts `limit` (1–128, default 128) and an optional returned `cursor`. It returns `{ gameId, samples, nextCursor }` in ascending ply order. Cursors are bound to the requesting account and game; every page rechecks access.
-- POST accepts `{ samples }` with 1–32 distinct plies within the [body limit](#request-body-limits) and a 1 KiB limit per scalar sample. Each sample contains `ply`, `fen`, `historyDigest`, `profileId`, `depth`, `durationMs`, and `score`: either `{ kind: "cp", value }` or `{ kind: "mate", winner, moves }`, relative to White. The API verifies the FEN/digest against canonical accepted history, including ply 0. No current game version is required.
-- POST returns `{ gameId, samples }` containing the retained rows with server `recordedAt` timestamps, so duplicate or losing writes converge. GET returns those same sample fields. These are untrusted client evaluations; reads perform no engine/provider work and writes change no canonical game or execution state.
-- Only the registered current profile accepts uploads. Noncurrent or unknown profile IDs return HTTP 409 with `{ code: "profile_obsolete", currentProfileId, requestId }`. Reload to compute the current profile; do not loop retries. Reads can return samples from any [registered profile](../architecture/analysis.md#engine-and-analysis-profile) until a replacement commits. Other failures use the existing game error envelope.
-
-Review the [engine profile](../architecture/analysis.md#engine-and-analysis-profile) and [migration compatibility](migrations.md) before changing analysis persistence or wire limits.
-
 ## Logging and errors
 
 ### Failure handling
 
-Use the [route and status tables](../../packages/contracts/src/http-errors.ts) for each method and path. `httpRouteErrors` lists route-specific JSON codes and `httpErrorStatus` maps each code to its status. `matchesHttpError` also accepts two failures before route admission on every path. A malformed trusted-proxy address returns `400 INVALID_REQUEST` and an application limit returns `429 RATE_LIMITED`. Both use the [shared error envelopes](../../packages/contracts/src/system.ts). A failed CORS preflight can prevent the browser from receiving an HTTP response for the requested operation.
+Use [OpenAPI](#private-openapi-document) for the allowed responses to each operation. The client checks method, path, status and code against [`httpRouteErrors` and `httpErrorStatus`](../../packages/contracts/src/http-errors.ts). [WebSocket](#private-room-websocket-protocol), probes and monitoring have separate formats.
 
-The reader preserves the auth bridge's 4xx/5xx fallbacks and 400 or 401 for invalid tokens. OAuth start failures with a 5xx status use `AUTH_UNAVAILABLE`. OAuth callback redirects can carry `AUTH_OAUTH_FAILED`. Deleting an absent game succeeds. [WebSocket upgrades and frames](#private-room-websocket-protocol), probe statuses and private monitoring responses have their own formats.
-
-| Outcome                                                   | Client behavior                                                                                                                                                                                               |
-| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Network failure, timeout, cancellation or malformed reply | Treat dispatched writes as unconfirmed. Follow [operation-specific recovery](frontend-integration.md#reconciliation-and-retries). Never replay an uncertain inference request.                                |
-| Validated HTTP rejection                                  | Read `code` and `requestId`. Use localized copy by code. Discard server `message` and unrecognized identifiers. AI-specific errors and `profile_obsolete` omit `message`.                                     |
-| 409                                                       | Only `GAME_CONFLICT` includes `currentSnapshot`. Validate the game ID for targeted commands. Other codes carry no snapshot. `profile_obsolete` supplies `currentProfileId`.                                   |
-| 429 on any route                                          | `RATE_LIMITED` or the auth bridge's `AUTH_RATE_LIMITED`. Honor `Retry-After` even with an unreadable body. The browser accepts 1–3600 whole seconds and otherwise waits 60. Retry writes only on user action. |
-| Provider failure                                          | Discovery returns a typed failure with HTTP 200. A failed turn normally returns a paused snapshot with HTTP 200. Read the private attempt separately. Provider quota never sets an application cooldown.      |
-| 422                                                       | `ILLEGAL_MOVE` leaves the position unchanged. `AI_PARAMETERS_INVALID` commits a pause before rejection. Read the new revision before continuing.                                                              |
+- **JSON errors.** Use `code` for localized feedback and `requestId` for correlation. Discard server prose. [AI-specific codes](../../packages/contracts/src/ai-http.ts) and `profile_obsolete` omit `message`. Only `GAME_CONFLICT` carries an authorized `currentSnapshot`. Check the targeted game ID. Only `profile_obsolete` adds `currentProfileId`.
+- **Before route admission.** Any route can reject malformed trusted-proxy input with `400 INVALID_REQUEST` or hit `429 RATE_LIMITED`. Auth also uses `AUTH_RATE_LIMITED`. Honor `Retry-After` even without a readable body. Back off reads, retain pending IDs and require user action for writes. [Provider quota](providers.md) is separate.
+- **Auth.** Preserve the bridge's 4xx and 5xx fallbacks, including 400 or 401 for invalid tokens. OAuth initiation failures in the 5xx range use `AUTH_UNAVAILABLE`. Callback redirects may carry `AUTH_OAUTH_FAILED`.
+- **422.** `ILLEGAL_MOVE` leaves the position unchanged. `AI_PARAMETERS_INVALID` commits a pause. Read the new revision before continuing.
+- **Uncertain writes.** A network failure, cancellation, timeout, server failure or malformed response cannot rule out a commit. A failed CORS preflight can leave no visible response. Apply [operation-specific recovery](frontend-integration.md#reconciliation-and-retries). Never repeat an uncertain inference.
 
 ### Diagnostics
 
-The router rejects malformed URL encoding with HTTP 400 and oversized path parameters with HTTP 414. Both responses use the system error envelope with `REQUEST_REJECTED`, omit the raw URL and carry the same security headers as routed responses.
+Malformed URL encoding (400) and oversized path parameters (414) return [system errors](../../packages/contracts/src/system.ts) with `REQUEST_REJECTED` and no raw URL. Corrupt stored history or projections fail safely with 500 and leave data unchanged. Invalid history diagnostics can identify the one-based ply.
 
-Automatic API request logs are disabled. Structured diagnostics use fixed events and process-local request IDs; the logger redacts private fields/game paths, strips URL credentials/queries and masks unknown auth paths that may contain protocol tokens. Raw exceptions retain only allowlisted diagnostic names/codes; all other values use a generic fallback. Better Auth's console logger and telemetry are disabled; auth errors emit fixed application diagnostics without raw library errors. The [operational monitoring contract](../operations.md#operational-monitoring) defines bounded counters, private scraping, dashboards, alerting and retention separately from private game telemetry.
+Disable automatic request logs and Better Auth's console logging and telemetry. Use fixed events, process-local IDs and allowlisted diagnostic names or codes. Redact private paths, unknown auth paths, URL credentials, queries and private fields. Keep raw exceptions, passwords, tokens, cookies, email links and provider data out of logs and reports. Test redaction and errors at new boundaries.
 
-Idle PostgreSQL pool errors write a fixed, credential-free diagnostic to stderr without terminating the API. The pool remains available for new connections, and `/ready` checks current database availability on every request, returning `503` when its query fails. Pool acquisition/connections and readiness queries each have a five-second deadline. The [operations runbook](../operations.md) defines the container shutdown, network and rollout boundaries.
+Idle pool errors emit a fixed diagnostic without terminating the API. Pool acquisition, connection and readiness queries have five-second deadlines. `GET /ready` checks the database on every request and returns 503 on failure. See [operational monitoring](../operations.md#operational-monitoring) and [deployment checks](../operations.md#probes-and-acceptance).
 
-System errors retain `code`, `message`, and `requestId`. Structured game errors use the same envelope with enumerated codes; only `GAME_CONFLICT` additionally requires an already-authorized `currentSnapshot`. Messages come from the API's English error catalog, never domain/engine exceptions. Domain failures expose codes and, for an invalid history entry, its one-based ply only. No error accepts arbitrary details or raw exception payloads. Guest/game responses are `no-store`, and the raw guest token appears only in its cookie. Corrupted persisted history or projections yield a safe `500` and leave game data unchanged. Add logging and error tests whenever a new boundary accepts credentials or provider payloads.
+## Compatibility and rollout
+
+HTTP paths are unversioned. Every frame on a room connection uses the subscribed protocol (currently 1).
+
+| Counter                                               | Advances on                                                                                          |
+| ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| Game `version`                                        | Each accepted game command, including Pause. Pausing after the first move gives revision 2 at ply 1. |
+| `ply`                                                 | Each accepted half-move, from zero at the initial position                                           |
+| [Invocation revision](#polling-invocations)           | A game revision or report change, even at the same game version                                      |
+| [Presence sequence](#private-room-websocket-protocol) | Presence changes per connection. Restarts on reconnect.                                              |
+
+[Before public release](../development.md#pre-release-compatibility) update API, shared schemas, client, consumers, docs and [tests](testing.md#local-iteration) together. Keep validation strict. Avoid parallel formats for test builds. Never probe support by repeating a write or inference.
+
+A change is breaking if a supported request fails or a reader can reject or misinterpret the result. Check required inputs, defaults, status and error codes, removed fields, nullability, enum additions and extra fields at any strict nesting depth. Include access rules, revisions, retries, socket ordering and close behavior. Independent routes and optional response headers are compatible only when safe to ignore.
+
+### After public launch
+
+At launch record supported formats and the rollback window. Use this sequence for later releases.
+
+1. Deploy compatible database changes and the API first via [stop-first rollout](../operations.md#artifacts-and-rollout). Verify already loaded clients against the new API before publishing assets.
+2. For breaking changes offer a parallel HTTP version or opt-in projection and negotiate a separate socket protocol as needed. Ship clients that can reconnect and fall back safely.
+3. Support both formats through at least the next web release and its rollback window. Retire the old one only after testing refresh for old tabs, reconciling pending commands and confirming rollback no longer needs it. Roll back web first while the API still supports newer tabs.
