@@ -51,27 +51,28 @@ describe("standalone client", () => {
     const { client, reply, fetch } = harness();
     const header = "x-neurochess-invocation-revision";
     const revision = "a".repeat(64);
-    const headers = { [header]: revision, "x-neurochess-pause-reason": "provider_error" };
-    const same = { gameId, version: 1, unchanged: true };
+    const headers = { [header]: revision };
+    const same = { gameId, version: 1, pauseReason: "provider_error", unchanged: true };
     reply(quotaTelemetry, 200, headers);
     const first = await client.games.invocations(gameId);
     reply(same, 200, headers);
     expect(await client.games.pollInvocations(gameId, first)).toBe(first);
     expect(new Headers(fetch.mock.calls[1]?.[1]?.headers).get(header)).toBe(revision);
     expect(first.pauseReason).toBe("provider_error");
-    for (const mismatch of [{ gameId: account }, { version: 0 }, { unchanged: false }]) {
+    for (const mismatch of [
+      { gameId: account },
+      { version: 0 },
+      { unchanged: false },
+      { pauseReason: "manual" },
+      { pauseReason: null },
+      { pauseReason: undefined },
+    ]) {
       reply({ ...same, ...mismatch }, 200, headers);
       await expect(client.games.pollInvocations(gameId, first)).rejects.toMatchObject(malformed);
     }
-    for (const invalid of [
-      { ...headers, [header]: "b".repeat(64) },
-      { [header]: revision },
-      { ...headers, "x-neurochess-pause-reason": "manual" },
-    ]) {
-      reply(same, 200, invalid);
-      await expect(client.games.pollInvocations(gameId, first)).rejects.toMatchObject(malformed);
-    }
-    const other = { gameId: account, version: 0, turns: [] };
+    reply(same, 200, { [header]: "b".repeat(64) });
+    await expect(client.games.pollInvocations(gameId, first)).rejects.toMatchObject(malformed);
+    const other = { gameId: account, version: 0, pauseReason: null, turns: [] };
     reply(other, 200, { [header]: revision });
     expect(await client.games.pollInvocations(other.gameId, first)).toEqual(other);
     expect(new Headers(fetch.mock.calls.at(-1)?.[1]?.headers).has(header)).toBe(false);
@@ -270,7 +271,6 @@ describe("standalone client", () => {
       pausedGame,
     );
     reply(quotaTelemetry, 200, {
-      "X-Neurochess-Pause-Reason": "provider_error",
       "X-Neurochess-Invocation-Revision": "a".repeat(64),
     });
     const report = await client.games.invocations(gameId);

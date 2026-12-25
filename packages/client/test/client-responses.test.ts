@@ -42,19 +42,18 @@ describe("current API responses in the typed client", () => {
     }
   });
 
-  it("reads pause metadata from the response header", async () => {
-    const read = (reason: string) =>
+  it("validates the pause reason in the report", async () => {
+    const read = (pauseReason: string | undefined) =>
       testClient({
-        fetch: async () =>
-          Response.json(quotaTelemetry, {
-            headers: { ...revision, "X-Neurochess-Pause-Reason": reason },
-          }),
+        fetch: async () => Response.json({ ...quotaTelemetry, pauseReason }, { headers: revision }),
       }).games.invocations(gameId, signal);
     await expect(read("invalid_parameters")).resolves.toEqual({
       ...quotaTelemetry,
       pauseReason: "invalid_parameters",
     });
-    await expect(read("private-canary")).rejects.toMatchObject({ kind: "malformed" });
+    for (const invalid of [undefined, "unknown", "private-canary"]) {
+      await expect(read(invalid)).rejects.toMatchObject({ kind: "malformed" });
+    }
   });
   it("separates transport failure, application throttling and provider quota without retrying", async () => {
     const discover = async (fetch: typeof globalThis.fetch) =>

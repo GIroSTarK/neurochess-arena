@@ -30,8 +30,9 @@ The [Drizzle migrator](../../packages/database/src/migrations.ts) applies pendin
 | [Private analysis](../../packages/database/drizzle/0005_private_analysis.sql)               | Account-specific evaluation samples linked to games                                     |
 | [Room operation index](../../packages/database/drizzle/0006_room_creation_game_index.sql)   | Partial index on non-null game IDs for clearing creation results on game deletion       |
 | [Invocation timing](../../packages/database/drizzle/0007_require_invocation_timing.sql)     | Require elapsed time on each resolved invocation                                        |
+| [Pause receipts](../../packages/database/drizzle/0008_require_pause_reason.sql)             | Require a reason on each pause command                                                  |
 
-Migration `0007` rejects resolved attempts without elapsed time. Use a [fresh development database](#existing-local-development-volumes) for incompatible pre-release data. Never infer missing measurements from service duration.
+Migration `0007` rejects resolved attempts without elapsed time. Migration `0008` rejects pause commands without a recorded reason. Use a [fresh development database](#existing-local-development-volumes) for incompatible pre-release data. Never infer missing measurements from service duration.
 
 ## Forward changes
 

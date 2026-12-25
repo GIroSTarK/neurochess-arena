@@ -1,10 +1,10 @@
 import type { ChessSnapshot, DomainResult } from "@neurochess/chess";
-import { isAiGameMode, type LifecycleCommand } from "@neurochess/contracts";
-import type { NewGameCommand } from "@neurochess/database";
+import { isAiGameMode, type LifecycleCommand, type PauseReason } from "@neurochess/contracts";
 
 import type { Principal } from "../identity/principal.js";
 
 import { authorizeGameControl, authorizeHumanSeat } from "./authorization.js";
+import { requirePauseReason } from "./command-persistence.js";
 import type { PreparedGameCommand } from "./command-preparation.js";
 import { requireController } from "./controller-presence.js";
 import { GameRequestError } from "./errors.js";
@@ -12,7 +12,7 @@ import type { LifecycleTransaction } from "./transactions.js";
 
 export interface HumanCommandResult {
   readonly accepted: DomainResult<ChessSnapshot>;
-  readonly pauseReason?: NewGameCommand["pauseReason"];
+  readonly pauseReason?: PauseReason;
   readonly resumeControllerId?: string | undefined;
 }
 
@@ -44,13 +44,13 @@ export async function applyLifecycle(
   }
   if (command.action !== "pause") return { accepted: game[command.action]() };
 
-  let pauseReason: NewGameCommand["pauseReason"] = "manual";
+  let pauseReason: PauseReason = "manual";
   if (ai && !command.controllerId) {
     // Re-entry fences even an already paused game. Keep its cause unless we interrupted a step.
     pauseReason = hasReservation
       ? "execution_interrupted"
       : stored.state === "paused"
-        ? await tx.getPauseReason(stored.id, stored.version)
+        ? await requirePauseReason(tx, stored)
         : "recovery";
     await tx.clearAiController(stored.id);
   }

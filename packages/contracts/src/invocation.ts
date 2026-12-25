@@ -11,7 +11,6 @@ import {
   tokenUsageSchema,
 } from "./provider.js";
 
-export const pauseReasonHeader = "x-neurochess-pause-reason";
 export const pauseReasonSchema = z.enum([
   "manual",
   "provider_error",
@@ -20,7 +19,6 @@ export const pauseReasonSchema = z.enum([
   "invalid_parameters",
   "execution_interrupted",
   "step",
-  "unknown",
 ]);
 export type PauseReason = z.infer<typeof pauseReasonSchema>;
 
@@ -119,16 +117,19 @@ export const aiTurnRecordSchema = z
         (turn.acceptedMovePly === null ? 0 : 1),
   );
 
-export const gameInvocationsSchema = z.strictObject({
+const invocationMetadata = z.strictObject({
   gameId: gameIdSchema,
   version: gameVersionSchema,
+  pauseReason: pauseReasonSchema.nullable(),
+});
+export const gameInvocationsSchema = invocationMetadata.extend({
   turns: z.array(aiTurnRecordSchema),
 });
 
 export const invocationRevisionHeader = "x-neurochess-invocation-revision";
 export const invocationRevisionSchema = z.string().regex(/^[a-f0-9]{64}$/);
 export const invocationResponseSchema = z.union([
-  z.strictObject({ gameId: gameIdSchema, version: gameVersionSchema, unchanged: z.literal(true) }),
+  invocationMetadata.extend({ unchanged: z.literal(true) }),
   gameInvocationsSchema,
 ]);
 
@@ -136,4 +137,3 @@ export type InvocationTiming = z.infer<typeof invocationTimingSchema>;
 export type ModelInvocation = z.infer<typeof modelInvocationSchema>;
 export type AiTurnRecord = z.infer<typeof aiTurnRecordSchema>;
 export type GameInvocations = z.infer<typeof gameInvocationsSchema>;
-export type InvocationReport = GameInvocations & { readonly pauseReason?: PauseReason };

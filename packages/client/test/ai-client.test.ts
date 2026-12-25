@@ -87,7 +87,7 @@ describe("AI HTTP client", () => {
       jsonResponse({ ...details, capabilities: { ...activeAiCapabilities, canResign: true } }),
       jsonResponse({ game: details }),
       Response.json(
-        { gameId: GAME_ID, version: 0, turns: [] },
+        { gameId: GAME_ID, version: 0, pauseReason: null, turns: [] },
         { headers: { "X-Neurochess-Invocation-Revision": "b".repeat(64) } },
       ),
     ];

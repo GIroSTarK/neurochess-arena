@@ -51,6 +51,7 @@ export const quotaFailure = { ok: false, error: { code: "provider_quota" } } as 
 export const quotaTelemetry = {
   gameId: initialGame.gameId,
   version: 1,
+  pauseReason: "provider_error",
   turns: [
     {
       id: "22222222-2222-4222-8222-222222222222",

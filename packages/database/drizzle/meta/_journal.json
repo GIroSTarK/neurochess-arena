@@ -57,6 +57,13 @@
       "when": 1798170035722,
       "tag": "0007_require_invocation_timing",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798170181673,
+      "tag": "0008_require_pause_reason",
+      "breakpoints": true
     }
   ]
 }

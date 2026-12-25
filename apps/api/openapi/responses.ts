@@ -8,8 +8,6 @@ import {
   invocationRevisionHeader,
   invocationRevisionSchema,
   matchesHttpError,
-  pauseReasonHeader,
-  pauseReasonSchema,
 } from "@neurochess/contracts";
 import type { OpenAPIV3_1 as OpenAPI } from "openapi-types";
 
@@ -47,10 +45,6 @@ function success(
           description: "Opaque report revision.",
           required: true,
           schema: ref(invocationRevisionSchema),
-        },
-        [pauseReasonHeader]: {
-          description: "Present only while paused.",
-          schema: ref(pauseReasonSchema),
         },
       },
       content: { "application/json": json },

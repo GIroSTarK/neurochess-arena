@@ -9,6 +9,7 @@ import {
   aiTurnRequestSchema,
   type CreatedAiGame,
   createdAiGameSchema,
+  type GameInvocations,
   gamePgnResponseSchema,
   gameReplayResponseSchema,
   type GameSnapshot,
@@ -17,7 +18,6 @@ import {
   guestSessionResponseSchema,
   heartbeatResponseSchema,
   heartbeatVersionHeader,
-  type InvocationReport,
   invocationResponseSchema,
   invocationRevisionHeader,
   invocationRevisionSchema,
@@ -29,9 +29,6 @@ import {
   modelDiscoveryResultSchema,
   type MoveCommand,
   moveCommandSchema,
-  type PauseReason,
-  pauseReasonHeader,
-  pauseReasonSchema,
   type ProviderCredentialSource,
   providerCredentialSourceSchema,
 } from "@neurochess/contracts";
@@ -66,8 +63,8 @@ interface GamesApi extends GameCommandApi, PublicGameApi {
     this: void,
     gameId: string,
     signal: AbortSignal,
-    previous?: InvocationReport,
-  ): Promise<InvocationReport>;
+    previous?: GameInvocations,
+  ): Promise<GameInvocations>;
   controller(
     this: void,
     command: AiControllerRequest,
@@ -85,7 +82,7 @@ interface GamesApi extends GameCommandApi, PublicGameApi {
 export function createGames(apiBaseUrl: string, options: TransportOptions): GamesApi {
   const request = createGameRequest(apiBaseUrl, options);
   // Bind each revision to the exact report without keeping private data alive.
-  const revisions = new WeakMap<InvocationReport, string>();
+  const revisions = new WeakMap<GameInvocations, string>();
   async function submit(
     path: "moves" | "lifecycle" | "ai-turn" | "controller",
     body: MoveCommand | LifecycleCommand | AiTurnRequest | AiControllerRequest,
@@ -223,15 +220,12 @@ export function createGames(apiBaseUrl: string, options: TransportOptions): Game
       const path = gamePath(gameId) + "/invocations";
       const known = previous?.gameId === gameId.toLowerCase() ? revisions.get(previous) : undefined;
       let revision: string | undefined;
-      let pauseReason: PauseReason | undefined;
       const result = await request(path, invocationResponseSchema, signal, undefined, {
         errorContext: gameId,
         ...(known ? { headers: { [invocationRevisionHeader]: known } } : {}),
         onHeaders(headers) {
           const token = headers.get(invocationRevisionHeader);
           if (token !== null) revision = inputForGame(invocationRevisionSchema, token);
-          const value = headers.get(pauseReasonHeader);
-          if (value !== null) pauseReason = inputForGame(pauseReasonSchema, value);
         },
       });
       if (!revision || result.gameId !== gameId.toLowerCase()) throw new ApiFailure("malformed");
@@ -240,15 +234,14 @@ export function createGames(apiBaseUrl: string, options: TransportOptions): Game
           !known ||
           revision !== known ||
           result.version !== previous?.version ||
-          pauseReason !== previous.pauseReason
+          result.pauseReason !== previous.pauseReason
         ) {
           throw new ApiFailure("malformed");
         }
         return previous;
       }
-      const report = pauseReason ? { ...result, pauseReason } : result;
-      revisions.set(report, revision);
-      return report;
+      revisions.set(result, revision);
+      return result;
     },
     async turn(command, credential, signal) {
       const source = inputForGame(providerCredentialSourceSchema, credential);

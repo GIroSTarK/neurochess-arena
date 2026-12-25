@@ -402,11 +402,11 @@ When `timing` is present as an object, read `{ catalogMs, inferenceMs, turnElaps
 
 Every successful invocation read includes `X-Neurochess-Invocation-Revision`, an opaque 64-character lowercase hexadecimal value. It covers the game revision, logical turns and attempt outcomes. An in-flight or interrupted attempt can change even at the same game version.
 
-While retaining that exact report, send its revision in the request header of the same name. The server reauthorizes every request. A match returns `200 { gameId, version, unchanged: true }` with the same revision header. Reuse the report only for that game and version. Otherwise replace the entire report with the returned turns, including all earlier attempts. Omit the header to recover after a gap or request a full refresh. Invalid revision headers return `400 INVALID_REQUEST`.
+While retaining that exact report, send its revision in the request header of the same name. The server reauthorizes every request. A match returns `200 { gameId, version, pauseReason, unchanged: true }` with the same revision header. Reuse the report only for the same game, version and pause reason. Otherwise replace the entire report with the returned turns, including all earlier attempts. Omit the header to recover after a gap or request a full refresh. Invalid revision headers return `400 INVALID_REQUEST`.
 
 ### Pause reason
 
-For a paused game, `GET /games/:gameId/invocations` returns the CORS-exposed `X-Neurochess-Pause-Reason` header on full and unchanged responses. Apply the [validated value](../../packages/contracts/src/invocation.ts) only to a paused snapshot matching both `gameId` and `version` in that response. Discard it when the revision changes. Active and terminal games omit the header. If the header is missing, treat the cause of a paused game as unknown.
+`GET /games/:gameId/invocations` includes `pauseReason` in both full and unchanged JSON responses. A paused game requires a [recorded cause](../../packages/contracts/src/invocation.ts) for the exact revision. Active and terminal games return `null`. Apply the cause only to a paused snapshot matching both `gameId` and `version`. Discard it when the revision changes.
 
 | Value                   | Meaning                                                                                                                                           |
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -417,7 +417,6 @@ For a paused game, `GET /games/:gameId/invocations` returns the CORS-exposed `X-
 | `controller_expired`    | The server paused the game after losing controller presence.                                                                                      |
 | `recovery`              | A controller-free pause recovered an active game without pending work. Recovery of a paused game preserves the existing cause.                    |
 | `execution_interrupted` | Recovery fenced outstanding work or cancellation stopped an invalid-output retry. Never automatically redispatch.                                 |
-| `unknown`               | No recorded cause for this revision. Do not infer one from previous attempts.                                                                     |
 
 ### Arena controller API
 

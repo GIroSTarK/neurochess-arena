@@ -603,7 +603,7 @@ describe("reviewed PostgreSQL migration and structural constraints", () => {
   it.each([
     {
       name: "reused command ID at a new revision",
-      patch: { version: 2, kind: "abort" },
+      patch: { version: 2, kind: "abort", pauseReason: null },
       code: "23505",
       constraint: "game_commands_game_id_command_id_pk",
     },
@@ -625,6 +625,7 @@ describe("reviewed PostgreSQL migration and structural constraints", () => {
       gameId: created.id,
       commandId: randomUUID(),
       kind: "pause" as const,
+      pauseReason: "manual" as const,
       version: 1,
     };
     await database.db.insert(gameCommands).values(receipt);
@@ -640,6 +641,7 @@ describe("reviewed PostgreSQL migration and structural constraints", () => {
       gameId: created.id,
       commandId: randomUUID(),
       kind: "pause" as const,
+      pauseReason: "manual" as const,
       version: 1,
     };
     await database.db.insert(gameCommands).values(receipt);

@@ -242,6 +242,10 @@ export const gameCommands = pgTable(
     uniqueIndex("game_commands_version_unique").on(table.gameId, table.version),
     check("game_commands_version_check", sql`${table.version} between 1 and 9007199254740991`),
     check(
+      "game_commands_pause_reason_required",
+      sql`${table.kind} <> 'pause' or ${table.pauseReason} is not null`,
+    ),
+    check(
       "game_commands_pause_reason_kind_check",
       sql`${table.pauseReason} is null
       or (${table.kind} = 'move' and ${table.pauseReason} = 'step')

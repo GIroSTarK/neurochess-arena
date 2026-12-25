@@ -57,6 +57,7 @@ it("allows a step receipt on a move or recovery pause and rejects unrelated caus
     await tx.execute(sql`insert into game_commands(game_id, command_id, kind, version, pause_reason)
       values (${game}, gen_random_uuid(), 'move', 1, 'step'), (${game}, gen_random_uuid(), 'pause', 2, 'step')`);
     for (const [kind, reason] of [
+      ["pause", null],
       ["pause", "raw diagnostic"],
       ["move", "manual"],
       ["resume", "step"],

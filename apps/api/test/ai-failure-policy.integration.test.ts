@@ -109,7 +109,7 @@ describe("durable AI failure policy and private invocation records", () => {
       const records = await gamesService.invocations(principal, snapshot.gameId);
       if (invalidNumber < 3) {
         expect(records).toMatchObject({ pauseReason: "execution_interrupted" });
-      } else expect(records).not.toHaveProperty("pauseReason");
+      } else expect(records.pauseReason).toBeNull();
       expect(records.turns[0]?.invalidOutputCount).toBe(invalidNumber);
       expect(records.turns[0]?.attempts).toHaveLength(invalidNumber);
       expect(records.turns[0]?.attempts.at(-1)).toMatchObject({
@@ -172,7 +172,7 @@ describe("durable AI failure policy and private invocation records", () => {
       }
       const report = await service.invocations(principal, snapshot.gameId);
       expect(report.pauseReason).toBe(
-        interruption === "cancellation" ? "execution_interrupted" : undefined,
+        interruption === "cancellation" ? "execution_interrupted" : null,
       );
       expect(report.turns).toMatchObject([
         {

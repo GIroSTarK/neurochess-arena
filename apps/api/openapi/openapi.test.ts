@@ -1,8 +1,4 @@
-import {
-  heartbeatVersionHeader,
-  invocationRevisionHeader,
-  pauseReasonHeader,
-} from "@neurochess/contracts";
+import { heartbeatVersionHeader, invocationRevisionHeader } from "@neurochess/contracts";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import { expect, it } from "vitest";
 
@@ -226,10 +222,22 @@ it("distinguishes a newly created AI game from a recoverable public game", () =>
 
 it("describes full and unchanged reports as JSON with a revision header", () => {
   const invocations = "get /games/{gameId}/invocations";
-  const unchanged = { gameId: initialGame.gameId, version: 1, unchanged: true };
+  const unchanged = {
+    gameId: initialGame.gameId,
+    version: 1,
+    pauseReason: "recovery",
+    unchanged: true,
+  };
   const validate = accepts(invocations, 200);
   expect(validate(quotaTelemetry)).toBe(true);
   expect(validate(unchanged)).toBe(true);
+  for (const payload of [unchanged, quotaTelemetry]) {
+    expect(validate({ ...payload, pauseReason: null })).toBe(true);
+    expect(validate({ ...payload, pauseReason: "unknown" })).toBe(false);
+    const missing = { ...payload };
+    Reflect.deleteProperty(missing, "pauseReason");
+    expect(validate(missing)).toBe(false);
+  }
   const missingTiming = structuredClone(quotaTelemetry);
   Object.assign(missingTiming.turns[0]!.attempts[0]!, { timing: null });
   expect(validate(missingTiming)).toBe(false);
@@ -246,10 +254,7 @@ it("describes full and unchanged reports as JSON with a revision header", () => 
   expect(report.responses[200]!.headers![invocationRevisionHeader]).toMatchObject({
     required: true,
   });
-  expect(Object.keys(report.responses[200]!.headers!)).toEqual([
-    invocationRevisionHeader,
-    pauseReasonHeader,
-  ]);
+  expect(Object.keys(report.responses[200]!.headers!)).toEqual([invocationRevisionHeader]);
   expect(report.parameters.some((p) => p.name === invocationRevisionHeader)).toBe(true);
   expect(
     paths["/games/{gameId}/controller"]!.post!.parameters.some(

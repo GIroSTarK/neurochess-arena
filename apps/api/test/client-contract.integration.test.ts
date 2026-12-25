@@ -295,15 +295,16 @@ describe("current browser HTTP and WebSocket contracts", () => {
       url: base + "/invocations",
       headers: { cookie, origin: WEB_ORIGIN },
     });
-    expect(response.headers["x-neurochess-pause-reason"]).toBe("provider_error");
+    expect(response.headers["x-neurochess-pause-reason"]).toBeUndefined();
     expect(
       response.headers["access-control-expose-headers"]?.toString().toLowerCase().split(/,\s*/),
-    ).toContain("x-neurochess-pause-reason");
+    ).not.toContain("x-neurochess-pause-reason");
     const telemetry = body(response, 200, gameInvocationsSchema);
     const example = quotaTelemetry.turns[0]!;
     expect(telemetry).toStrictEqual({
       gameId,
       version: quotaTelemetry.version,
+      pauseReason: "provider_error",
       turns: [
         {
           ...example,
@@ -345,7 +346,8 @@ describe("current browser HTTP and WebSocket contracts", () => {
     );
     expect(stepped).toMatchObject({ state: "paused", version: 2, moves: [{ uci: "e2e4" }] });
     expect(
-      (await harness.get(api, cookie, base + "/invocations")).headers["x-neurochess-pause-reason"],
+      body(await harness.get(api, cookie, base + "/invocations"), 200, gameInvocationsSchema)
+        .pauseReason,
     ).toBe("step");
     const recovered = body(
       await post("/lifecycle", {
@@ -359,7 +361,8 @@ describe("current browser HTTP and WebSocket contracts", () => {
     );
     expect(recovered).toEqual({ ...stepped, version: 3 });
     expect(
-      (await harness.get(api, cookie, base + "/invocations")).headers["x-neurochess-pause-reason"],
+      body(await harness.get(api, cookie, base + "/invocations"), 200, gameInvocationsSchema)
+        .pauseReason,
     ).toBe("step");
     expect(adapter.moveCalls).toBe(2);
   });

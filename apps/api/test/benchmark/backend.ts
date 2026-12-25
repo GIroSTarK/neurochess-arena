@@ -287,7 +287,12 @@ async function run(harness: RoomApiHarness) {
         const response = await telemetry({
           [invocationRevisionHeader]: revision,
         });
-        assert.deepEqual(response.json(), { gameId, version: ai.version, unchanged: true });
+        assert.deepEqual(response.json(), {
+          gameId,
+          version: ai.version,
+          pauseReason: null,
+          unchanged: true,
+        });
         return bytes(response);
       },
       maintainControl,

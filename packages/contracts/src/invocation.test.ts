@@ -48,7 +48,7 @@ describe("private normalized invocation contracts", () => {
       acceptedMovePly: 1,
       attempts: [{ ...accepted, timing }],
     };
-    const report = { gameId: id, version: 1, turns: [turn] };
+    const report = { gameId: id, version: 1, pauseReason: null, turns: [turn] };
     expect(gameInvocationsSchema.parse(report)).toEqual(report);
     for (const invalid of [
       { ...turn, acceptedMovePly: null },

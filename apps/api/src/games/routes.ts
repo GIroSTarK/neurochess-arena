@@ -28,7 +28,6 @@ import {
   invocationRevisionSchema,
   lifecycleCommandSchema,
   moveCommandSchema,
-  pauseReasonHeader,
   unfinishedGameDetailsSchema,
   unfinishedGameResponseSchema,
 } from "@neurochess/contracts";
@@ -236,9 +235,7 @@ export async function registerGameRoutes(
         known.data,
       );
       reply.header(invocationRevisionHeader, revision);
-      const { pauseReason, ...records } = report;
-      if (pauseReason) reply.header(pauseReasonHeader, pauseReason);
-      return records;
+      return report;
     },
   );
 

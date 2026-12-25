@@ -32,12 +32,12 @@ export type GameQueryReader = GameLookupReader &
 export type HistoryReader = IdentityReader & Pick<GameStateReader, "findAccountHistory">;
 
 export type InvocationRecordsReader = Pick<AiExecutionReader, "getAiTurns" | "getModelInvocations">;
-export type InvocationReportReader = InvocationRecordsReader &
-  MoveReader &
-  Pick<GameStateReader, "getPauseReason">;
+export type InvocationReportReader = InvocationRecordsReader & MoveReader;
 export type InvocationReader = InvocationReportReader &
   Pick<AiExecutionReader, "getInvocationRevision">;
-export type InvocationQueryReader = GameLookupReader & InvocationReader;
+export type InvocationQueryReader = GameLookupReader &
+  InvocationReader &
+  Pick<GameStateReader, "getPauseReason">;
 
 export type SlotCheckTransaction = UnfinishedGameReader &
   GameRestorationReader &

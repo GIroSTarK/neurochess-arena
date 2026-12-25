@@ -97,7 +97,7 @@ it("requires the configuration field and rejects extra fields in HTTP and room p
   expect(
     gameInvocationsSchema.safeParse({
       ...quotaTelemetry,
-      pauseReason: "manual",
+      pauseReason: "unknown",
     }).success,
   ).toBe(false);
 });

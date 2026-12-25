@@ -274,13 +274,14 @@ describe("protected discovery and ordinary AI HTTP operations", () => {
     });
     const { gameId } = snapshot;
     const url = "/games/" + gameId;
-    const header = "x-neurochess-pause-reason";
     const first = await post(api, guest, url + "/ai-turn", {
       ...turnCommand(snapshot, gameId),
       apiKey,
     });
     const paused = gameSnapshotSchema.parse(first.json());
-    expect((await get(api, guest, url + "/invocations")).headers[header]).toBe("provider_error");
+    expect((await get(api, guest, url + "/invocations")).json()).toMatchObject({
+      pauseReason: "provider_error",
+    });
     const second = await post(api, guest, url + "/ai-turn", {
       ...turnCommand(paused, gameId),
       apiKey,
@@ -294,16 +295,16 @@ describe("protected discovery and ordinary AI HTTP operations", () => {
     const restarted = await harness.createApi();
     const read = () => get(restarted, guest, url + "/invocations");
     const report = await read();
-    expect(report.headers[header]).toBe("invalid_parameters");
     expect(report.body).not.toContain(apiKey);
     expect(gameInvocationsSchema.parse(report.json())).toMatchObject({
       gameId,
       version: 2,
+      pauseReason: "invalid_parameters",
       turns: [{ attempts: [{ outcome: "provider_error" }] }],
     });
     const denied = await get(restarted, await harness.guest(restarted), url + "/invocations");
     expect(denied.statusCode).toBe(404);
-    expect(denied.headers[header]).toBeUndefined();
+    expect(denied.json()).not.toHaveProperty("pauseReason");
 
     const recover = async (expectedVersion: number) => {
       const result = await post(restarted, guest, url + "/lifecycle", {
@@ -317,25 +318,28 @@ describe("protected discovery and ordinary AI HTTP operations", () => {
     };
     const recovered = await recover(2);
     expect(recovered.version).toBe(3);
-    expect((await read()).headers[header]).toBe("invalid_parameters");
+    expect((await read()).json()).toMatchObject({ pauseReason: "invalid_parameters" });
     await claimController(restarted, guest, recovered, gameId);
     const resumed = gameSnapshotSchema.parse(
       (
         await post(restarted, guest, url + "/lifecycle", control(recovered, "resume", gameId))
       ).json(),
     );
-    expect((await read()).headers[header]).toBeUndefined();
+    expect((await read()).json()).toMatchObject({ pauseReason: null });
     const manual = gameSnapshotSchema.parse(
       (await post(restarted, guest, url + "/lifecycle", control(resumed, "pause", gameId))).json(),
     );
-    expect((await read()).headers[header]).toBe("manual");
-    await restarted.database.db
-      .update(gameCommands)
-      .set({ pauseReason: null })
-      .where(eq(gameCommands.gameId, gameId));
-    expect((await read()).headers[header]).toBe("unknown");
-    await recover(manual.version);
-    expect((await read()).headers[header]).toBe("unknown");
+    expect((await read()).json()).toMatchObject({ pauseReason: "manual" });
+    await restarted.database.db.delete(gameCommands).where(eq(gameCommands.gameId, gameId));
+    expect((await read()).statusCode).toBe(500);
+    const broken = await post(restarted, guest, url + "/lifecycle", {
+      gameId,
+      commandId: randomUUID(),
+      action: "pause",
+      expectedVersion: manual.version,
+    });
+    expect(broken.statusCode).toBe(500);
+    expect((await get(restarted, guest, url)).json()).toEqual(manual);
   });
 
   it.each(["discovery", "inference"] as const)(

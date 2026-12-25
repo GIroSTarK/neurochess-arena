@@ -55,7 +55,7 @@ it("authorizes unchanged telemetry on every request without replaying moves or r
   const revision = first.headers[header];
   expect(first.headers["content-type"]).toContain("application/json");
   expect(revision).toMatch(/^[a-f0-9]{64}$/);
-  expect(first.json()).toEqual({ gameId, version: 0, turns: [] });
+  expect(first.json()).toEqual({ gameId, version: 0, pauseReason: null, turns: [] });
   expect(first.headers["access-control-expose-headers"]?.toString().toLowerCase()).toContain(
     header,
   );
@@ -63,7 +63,7 @@ it("authorizes unchanged telemetry on every request without replaying moves or r
   const reads = await countReads(async () => {
     const next = await read(revision);
     expect(next.headers[header]).toBe(revision);
-    expect(next.json()).toEqual({ gameId, version: 0, unchanged: true });
+    expect(next.json()).toEqual({ gameId, version: 0, pauseReason: null, unchanged: true });
   });
   expect(reads.moves).toBeUndefined();
   // The revision query joins both tables. Loading the full report would read them again.
@@ -79,12 +79,15 @@ it("authorizes unchanged telemetry on every request without replaying moves or r
   });
   expect(paused.statusCode).toBe(200);
   const changed = await read(revision);
-  expect(changed.json()).toEqual({ gameId, version: 1, turns: [] });
+  expect(changed.json()).toEqual({ gameId, version: 1, pauseReason: "recovery", turns: [] });
   expect(changed.headers[header]).not.toBe(revision);
-  expect(changed.headers["x-neurochess-pause-reason"]).toBe("recovery");
   const pausedPoll = await read(String(changed.headers[header]));
-  expect(pausedPoll.json()).toEqual({ gameId, version: 1, unchanged: true });
-  expect(pausedPoll.headers["x-neurochess-pause-reason"]).toBe("recovery");
+  expect(pausedPoll.json()).toEqual({
+    gameId,
+    version: 1,
+    pauseReason: "recovery",
+    unchanged: true,
+  });
   await api.database.db
     .update(guestSessions)
     .set({ lastSeenAt: new Date(0), expiresAt: new Date(1) })
