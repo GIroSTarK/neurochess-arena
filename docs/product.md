@@ -1,228 +1,131 @@
 # Product specification
 
-**Scope:** Canonical MVP behavior and permissions; see the [roadmap](roadmap.md) for implementation status
+This guide defines MVP behavior and permissions. See the [roadmap](roadmap.md) for delivery status, the [interaction contract](interaction.md) for controls and the [design system](design-system.md) for layout.
 
 ## Vision
 
-Neurochess Arena is a public web application where people can configure different large language models, watch them play chess, and compare how they reason about the same position. The defining experience is not merely playing chess against a bot; it is observing AI-versus-AI competition with enough context to understand performance, behavior, speed, and cost.
-
-## Primary audience
-
-The product is accessible to a broad audience, with AI enthusiasts as the primary early users. Secondary audiences include chess players curious about LLM behavior and developers evaluating models.
-
-## Product goals
-
-1. Make it simple to run a fair AI-versus-AI chess game using user-selected models.
-2. Make every game understandable through moves, concise model commentary, Stockfish evaluation, latency, token usage, and estimated cost.
-3. Support three polished [public modes](#game-modes).
-4. Protect user-provided provider credentials through an explicit bring-your-own-key security model.
-5. Establish a foundation that can later support more locales and time-controlled chess.
+Neurochess Arena lets people watch two language models play chess and compare their moves, commentary, speed, token usage and estimated cost. AI enthusiasts are the primary audience, alongside chess players and developers evaluating models. Keep comparisons fair under the same [model input rules](#model-input).
 
 ## MVP non-goals
 
-- Ratings or ranked matchmaking
-- Tournaments
-- Chat
-- Social feeds, follows, reactions, or other social features
-- Payments or subscriptions
-- Public live spectators
-- Custom model system prompts or personalities
-- Chess clocks or provider-response time controls
-- Arbitrary FEN starting positions or chess variants
+- Ratings, ranked matchmaking, tournaments, chat, social features, payments and subscriptions
+- Public live spectators, custom model prompts or personalities
+- Chess clocks, provider-response time controls, arbitrary starting FENs and chess variants
 
 ## Roles
 
-### Guest
+Guests and registered users can watch two models play, play against AI, join by invitation and [recover a game](#recovery-by-mode). Both roles have the same [unfinished-game limit](#game-lifecycle).
 
-A guest can:
-
-- start AI-versus-AI and AI-versus-human games using session-only API keys;
-- join a private human game through an invitation link or code;
-- recover an unfinished game with the original guest session under the [recovery rules for its mode](#recovery-by-mode);
-- play subject to the same [unfinished-game limit](#game-lifecycle) as a registered user.
-
-A guest cannot:
-
-- create a human-versus-human room;
-- save API keys;
-- retain completed games in account history.
-
-### Registered user
-
-A registered user can do everything a guest can and can also:
-
-- maintain a unique username and avatar;
-- create a private human game and send an invitation;
-- retain private game history;
-- optionally save provider keys in encrypted form;
-- delete an individual game, clear all game history, or delete the account and associated data.
-
-Registration supports email/password, Google, and GitHub. Email verification and password reset are required for email/password accounts.
-
-### Email/password lifecycle
-
-Email/password sign-in requires a verified email. Registration and verification do not sign the user in automatically. Passwords must contain 12–128 characters; allow spaces and Unicode without composition rules. Registration does not select a public username or complete profile onboarding.
-
-Verification and password-reset links expire after one hour. A repeated valid verification link is idempotent and never creates a session. A reset token can change the password only once, including concurrent submissions. A successful reset revokes every existing account session and requires explicit sign-in with the new password; resetting an unverified account does not bypass email verification.
-
-Registration, verification resend, and reset initiation acknowledge request receipt without confirming account eligibility or email delivery. Their public acknowledgement is the same when delivery succeeds or fails, and does not wait for SMTP completion. Delivery failures are reported internally without account details or secrets. If no email arrives, wait a minute and explicitly request a new link; a registration account can already exist even when its email did not arrive. Validation, origin, rate-limit, and authentication-service failures retain their normal errors. Sign-in does not send mail automatically. Sign-out revokes the current session.
-
-### Identity changes and account linking
-
-Guest games remain separate from accounts. Signing in does not import or transfer guest games, their human seats, or their unfinished-game slot. Explain this before sign-in. Guest access remains governed by the original guest session; an account request gains no guest authority merely because both cookies exist.
-
-On routes that support accounts, a valid account session takes precedence over a guest session. A failed or expired authenticated operation requires sign-in or an explicit return to guest play; it must not silently become a new guest game. The development Sandbox remains explicitly guest-only, including when an account cookie is present.
-
-Sign-in, sign-out, account switching, and session expiry end the old page's controller activity, cancel obsolete requests, clear page-owned provider keys and private state, and fence late responses. Returning to any unfinished AI game requires paused recovery and explicit continuation. Signing in never starts background play.
-
-Do not automatically merge password, Google, or GitHub accounts because their emails match, even when a provider reports a verified email. A conflict guides the user to their existing sign-in method or password recovery without granting access to that account. Linking another method requires a deliberate action from the signed-in account and fresh proof of control of both the existing account and the new method; matching email alone is insufficient.
-
-### Google and GitHub sign-in
-
-OAuth sign-in requires a valid email currently reported as verified by the provider. Missing, malformed, or unverified email fails without creating an account or session; the user must correct it at the provider or use their existing sign-in method. GitHub's email API must verify the selected address, including when the public profile hides it.
-
-The immutable Google subject or GitHub user ID identifies a returning account. A changed verified provider email does not merge accounts or overwrite the local email/profile, even if it matches another account. Provider names never select a public username; only validated provider avatars may initialize the avatar, and later sign-ins preserve removal.
-
-Account linking remains unavailable until a flow proving control of both methods is supplied. Password recovery applies only to an existing password method; it must not add a password to an OAuth-only account. Reset initiation keeps the same generic acknowledgement for those accounts. Canceled consent, invalid/expired callbacks, and provider failures require an explicit new sign-in attempt; no automatic retries create a session.
-
-### Usernames and avatars
-
-Every authentication method uses the same username onboarding requirement before account gameplay. The user chooses the name; neither an email address nor an OAuth display name silently becomes the username.
-
-- Trim surrounding whitespace, then require 3–24 ASCII letters, digits, or underscores. Preserve the chosen letter case for display and store a lowercase normalized value with database-enforced uniqueness. Reject other characters instead of transliterating them.
-- Reserve the normalized names `admin`, `administrator`, `api`, `arena`, `auth`, `guest`, `help`, `login`, `logout`, `moderator`, `neurochess`, `root`, `security`, `support`, `system`, and `www`.
-- Users may change their username subject to the same validation and uniqueness rules. A successful atomic change releases the old name; a failed change preserves it. Ownership and human-seat authority use immutable account IDs, never usernames. No rename cooldown or old-name redirect is required.
-- Use initials by default, or a validated HTTPS avatar URL supplied by the user's Google/GitHub authentication provider on an allowed provider host. Treat avatar metadata as untrusted. Users can remove an imported avatar; subsequent sign-ins must respect removal. Custom uploads, arbitrary user-supplied avatar URLs, and API-side image fetching are deferred.
-
-### Private history and deletion
-
-Account history lists completed and aborted games from all three public modes together, newest first, with explicit state/result labels and private replay access. Keep active/paused recovery separate. Sandbox and temporary guest records never appear in account history.
-
-For solo games, individual deletion and Clear history affect only terminal account-owned games and their dependent records. Active or paused games must first be stopped through lifecycle controls. Account deletion removes associated application/authentication data, including unfinished solo games and saved credentials, and prevents late work from recreating deleted data. Database deletion does not claim deletion from external backups. The shared-room exception is defined [below](#shared-room-retention).
-
-Game deletion and history clearing have separate explicit confirmations describing the removed game data, with Cancel initially focused. An individual deletion can be repeated safely; a missing or out-of-scope game has the same successful response without revealing its existence. Clear-history includes every page and serializes with that account's game writes: solo games finished before the clear acquires the account lock are removed; games finishing afterward remain. The shared-room policy extends this boundary to completion by either participant. Each explicitly repeated clear takes a new boundary. Neither operation removes unfinished games, saved credentials, profiles, separate guest games, or another account's retained access. A failed acknowledgement requires an explicit refresh or retry; the browser never automatically retries deletion.
-
-Account deletion has its own Cancel-first confirmation in Account, available before profile onboarding too. Password, Google and GitHub users must have signed in within the last five minutes; session renewal does not count as a new sign-in. Otherwise sign in again, return to Account and confirm explicitly. Deletion atomically removes the profile, saved credentials, all owned solo games and their dependent records, every device session, login methods and account recovery records. It fences new commands, controller renewal, provider retries and late outcomes through the account's write lock. Already-dispatched provider requests and charges cannot be undone. Separate guest games and other accounts' identities remain untouched; shared-game effects are defined below.
-
-The browser clears page-owned keys and private state when deletion starts, and confirms deletion only after a successful acknowledgement. A failed or lost acknowledgement shows an unconfirmed outcome and requires an explicit status check or retry; a missing session alone does not prove deletion. Old cookies cannot repeat deletion successfully or access deleted data. A new registration is a separate account, even with the same email: verification links are bound to their original account. The [backup and recovery policy](recovery.md#retention-and-ownership) governs copies retained after deletion.
-
-#### Shared-room retention
-
-Each registered participant receives their own retained access when seated. Once the game is completed or aborted, that access permits a history entry, direct private reads, replay, and PGN. Room ownership controls closure and invitations; it does not control the opponent's history. A guest receives temporary participant access through the original unexpired guest identity, including terminal replay/PGN, but no account-history entry.
-
-| Operation                     | Requesting participant                                                                              | Other participant and shared record                                                                                                  |
-| ----------------------------- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| Delete one terminal room game | Remove the account's retained access, including direct URL, replay, and PGN access                  | Preserve the other participant's access and the game while anyone remains entitled                                                   |
-| Clear history                 | Apply the same removal to every terminal retained game at the serialized boundary, across all pages | Preserve unfinished games and the other participant's access                                                                         |
-| Delete either account         | Remove its access and identifying bindings from every associated room, even previously hidden games | Abort an unfinished room, release both unfinished-game slots, and retain an anonymized record for any remaining entitled participant |
-| Guest identity expires        | Immediately deny all guest reads, commands, subscriptions, replay, and PGN                          | No automatic game result, closure, or seat replacement; a valid owner may still close the room                                       |
-| Last access ends              | No participant can reopen the record                                                                | Physically delete the terminal game and dependent records under the cleanup rule below                                               |
-
-Only terminal games appear in history. In a joined game either participant may resign, and only the owner may close the room without a chess result. Closing a waiting room leaves the owner an aborted game in history.
-
-Removing a history entry leaves the living account's current username visible to an entitled opponent. Ownership, a seat reference, an old invitation, a repeated join or a new registration cannot restore removed access.
-
-Deleting either account aborts a waiting or active room with result `*`, not a win or loss. A terminal result is preserved if completion committed first. Deletion removes the account's owner/seat/access and other identifying bindings, including any stored username/avatar copies, without retaining a deleted account UUID as a tombstone. Remaining displays use a localized **Deleted player** label. Moves, colors, result, and identity-free PGN can remain for the other participant. Ownership is never transferred; an ownerless retained room is terminal. The other account and its credentials are not deleted.
-
-Deleting the owner's account while the room is waiting leaves no other participant entitled to the game. If both accounts in a joined room are deleted, the last deletion removes the record even when the requests are concurrent. If only a guest remains, retain the terminal game only while the original guest identity remains valid. Lost cookies, sign-in and guest replacement never transfer access.
-
-When the final account entitlement is removed from a terminal room with no guest participant binding, physically delete the game in that transaction. Guest-bound terminal records instead pass to cleanup after commit and on periodic/startup sweeps: preserve them while the guest remains valid, and delete once no account entitlement or valid guest remains. Cleanup synchronizes with guest renewal before checking expiry; expiry makes the record immediately eligible with no additional retention grace period. API downtime delays physical cleanup, never access denial. Guest expiry alone does not abort an unfinished game or release its slots: the owner can close it, or account deletion can abort it.
-
-Clear-history must serialize with room completion by either player, not just the requester. A room becoming terminal before the clear's shared-room/account boundary loses only that account's access; a room finishing after it remains visible. [The lock protocol](architecture/rooms.md#shared-room-write-order) defines that boundary. Reads already in progress may finish with their consistent pre-deletion view; subsequent requests cannot regain removed access. Acknowledged deletion clears the requesting browser's cached views, and subscriptions must stop delivering protected data after access is lost. Downloaded PGNs and copies already delivered to another participant cannot be recalled.
-
-## Saved credential use and revocation
-
-Accounts explicitly choose a saved credential for each AI seat or use a session-only key. A saved reference grants no account, game, seat, or controller authority and is never automatically selected by provider. Saving a key never bypasses [explicit recovery](#recovery-by-mode) or enables background play.
-
-Revoking or clearing a saved credential prevents future authorized provider dispatches, including discovery pagination and invalid-output retries. A new save under the same ID cannot replace the credential selected for a reserved AI turn, even if the key text is identical. A missing or replaced record pauses the game at the next dispatch and requires explicit continuation.
-
-An already-dispatched result may complete if its account session, game revision, and controller remain authorized. Revocation cannot undo an upstream request or its charge. Missing, revoked, undecryptable, or provider-rejected credentials cause a recoverable provider-auth failure. Invalid output already received still counts under the [failure policy](#failure-policy). Stop, session revocation, and controller loss retain their existing outcome fences.
+| Access         | Guest                                                                | Registered user                                        |
+| -------------- | -------------------------------------------------------------------- | ------------------------------------------------------ |
+| AI credentials | Session-only keys                                                    | Session-only keys or explicitly saved encrypted keys   |
+| Private rooms  | Join by invitation                                                   | Create and invite, or join                             |
+| History        | Temporary access through the original guest session, no history list | Private history, individual deletion and Clear history |
+| Profile        | None                                                                 | Unique username, avatar and account deletion           |
 
 ## Game modes
 
-The **public modes** available in production are AI versus AI, AI versus human and private online human versus human. Access to each game and replay stays private to authorized owners and participants. The development Sandbox is separate.
+The three public modes are AI versus AI, AI versus human and private human versus human. Only authorized owners and participants can access a game or replay. The [development Sandbox](#development-sandbox) is separate.
 
 ### AI versus AI
 
-This is the flagship mode.
+The flagship mode starts from the standard position. Configure White and Black independently with a provider, a model from its current catalog, supported parameters and a [credential source](#saved-credential-use-and-revocation). Both colors may use the same provider and model.
 
-The user configures White and Black independently:
-
-- provider;
-- model selected from the provider's current model list;
-- supported parameters such as temperature, reasoning effort, and maximum output tokens;
-- either a session-only provider key or an explicitly saved credential.
-
-The same provider and model may be selected for both colors. The game starts from the standard initial chess position and has no chess clock. The user can pause, resume, request the next move, adjust playback speed, or stop the game.
-
-Closing the controlling browser tab stops background play. On return, follow [recovery by mode](#recovery-by-mode).
+The observer can pause, resume, advance one AI move while paused or stop. Only this mode offers [adjustable pacing](interaction.md#delay-between-moves) between automatic turns. Closing the controlling tab stops background play.
 
 ### AI versus human
 
-The user selects their color and configures the AI opponent with the same provider, model, parameter, and credential controls used by AI-versus-AI mode. The chess engine validates human and AI moves. The game has no chess clock.
+Choose a color and configure the opposing AI as above. White opens. The AI responds as soon as eligible, without an artificial delay. The human can move only on their turn and resign their own color even off-turn or paused.
+
+Pause, Resume and Stop work on either turn. Next move requires a paused AI turn. The [rules engine](#source-of-truth) validates every move.
 
 ### Human versus human
 
-A registered user creates a private room, chooses their color, and shares an invitation link or code. A registered user or guest can join. There is no public room directory or automatic matchmaking.
-
-If a participant disconnects, the game remains available for reconnection without a gameplay deadline. The room owner may close the room; this marks the game as `aborted` rather than deleting the record. Completed and aborted games appear in the history of registered participants. A guest has no durable history. Indefinite reconnection does not extend a session's validity.
+A verified account with a completed profile chooses a color and creates a private room. The other player joins by [invitation](#invitations-and-entry) using a verified, onboarded account or an explicitly bootstrapped guest session. There is no public directory or matchmaking.
 
 #### Room lifecycle and permissions
 
-Creation requires a valid account session and completed profile. Create one standard-position game in `paused` with separate room admission state `waiting`, reserve the creator's [unfinished-game slot](#game-lifecycle), and assign their chosen color. Waiting is not a new chess state. A successful explicit join assigns the opposite color, reserves the joiner's slot, consumes admission, and changes the game to `active` in one transaction. White moves first even when the owner chose Black. Revoking an invitation leaves the waiting room and its reserved slot intact.
+| Room                                    | Game state                        | Permitted actions                                                                                                       | Occupied slots |
+| --------------------------------------- | --------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | -------------- |
+| Waiting                                 | `paused` at the standard position | Owner can replace or revoke the invitation or close. One eligible opponent can join.                                    | Owner          |
+| Joined                                  | `active`                          | Move on your own turn or resign your own color, even off-turn. Only the owner can close.                                | Both players   |
+| Finished by chess result or resignation | `completed`                       | [Retained participants](#shared-room-retention) can read, replay and export PGN. Each account controls its own history. | None           |
+| Closed or stopped by account deletion   | `aborted` with result `*`         | Same retained access as a completed game, including a waiting room closed by its owner.                                 | None           |
 
-| Room condition                             | Canonical game state                      | Who can act                                                                                       | Transition                                                                                  | Slots occupied  |
-| ------------------------------------------ | ----------------------------------------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | --------------- |
-| Waiting, one seated owner                  | `paused`                                  | Owner may replace/revoke the invitation or close; eligible invitee may join                       | Join → joined/active; close or owner account deletion → aborted                             | Creator only    |
-| Joined, both seats assigned                | `active`                                  | Side to move may move; either player may resign themselves; owner may close                       | Legal play → completed; resignation → completed; close or either account deletion → aborted | Both identities |
-| Either/both disconnected, or API restarted | Unchanged waiting/paused or joined/active | Valid connected participants keep their ordinary permissions; returning clients synchronize first | Reconnection does not issue Pause/Resume or advance the game                                | Unchanged       |
-| Completed                                  | `completed`                               | Entitled participants may read/replay/export; accounts may delete retained access                 | No return to play or admission                                                              | None            |
-| Aborted, including closure before join     | `aborted`, result `*`                     | Same retained-access rules as completed                                                           | No return to play or admission                                                              | None            |
+- **Join.** In one transaction, consume the invitation, assign the opposite color, reserve the second slot and activate the game. White moves first. An identity cannot occupy both seats, even through a second cookie. Competing joins admit one player with no partial changes for the loser.
+- **Disconnect or restart.** Preserve lifecycle, seats and slots. Reconnect without a deadline or forfeiture and synchronize before acting. A connected player keeps ordinary permissions while the opponent is offline. Expiry still ends access. Seat replacement and ownership transfer are unavailable.
+- **End.** Closing requires confirmation. [Account deletion](#shared-room-retention) is the only system exception to owner-only closure. Waiting owners cannot resign. Rooms have no Pause, Resume, AI control or provider credentials.
 
-| Capability                                 | Owner                                                               | Joined opponent                                                             | Invitation holder / outsider                                                             |
-| ------------------------------------------ | ------------------------------------------------------------------- | --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| Private board, moves, metadata, replay/PGN | Participant access; terminal reads require retained access          | Same                                                                        | None before successful join                                                              |
-| Join the open seat                         | Self-join is rejected                                               | An identical accepted-join retry may recover the same still-authorized seat | One valid account or explicitly bootstrapped guest, subject to the unfinished-game limit |
-| Move / resign                              | Own color only; moves on turn, resignation also off-turn after join | Same                                                                        | None                                                                                     |
-| Replace/revoke invitation                  | Waiting only                                                        | None                                                                        | None                                                                                     |
-| Close room                                 | Waiting or active, with confirmation                                | None                                                                        | None                                                                                     |
-| Delete terminal history                    | Own account's access only                                           | Own account's access only; guests have no history-delete control            | None                                                                                     |
-
-No room Pause/Resume, AI controller, provider credential, seat replacement, ownership transfer, or disconnect forfeiture is introduced. Waiting owners cannot resign an absent opponent into a win. An expired guest cannot reconnect as a replacement identity; the owner may close that unfinished game. A disconnected opponent does not prevent the connected player from making their legal move, resigning themselves, or, if owner, closing. Account deletion is the explicit system-abort exception to owner-only closure.
-
-Create/join retries must not create another room or seat. Two competing joins yield one admitted opponent, with no partial slot, seat, or invitation changes for the loser. A retry after lost acknowledgement may recover only the same principal's existing admission; it cannot restore deleted access. The same identity cannot occupy both seats, and valid account precedence cannot be bypassed using its guest cookie.
-
-An identical creation retry within the [creation operation's lifetime](architecture/rooms.md#shared-room-persistence-and-access) can recover only the original room while access remains. If recovery is unavailable, creating another room requires a new explicit action under the [unfinished-game limit](#game-lifecycle). Expiry of the retry window leaves the waiting room and invitation intact.
+[Create and Join retries](reference/frontend-integration.md#game-commands) can recover only the original room or seat for the same identity while access remains. Expiry of the [creation operation](architecture/rooms.md#shared-room-persistence-and-access) leaves the waiting room and invitation intact. A new room requires fresh explicit action.
 
 #### Invitations and entry
 
-An invitation admits exactly one opponent; it never grants a preview, private read, replay, or spectator subscription. Use an [unguessable link or code](architecture/rooms.md#room-transport-and-browser-entry). It stays usable while the room is waiting unless the owner revokes or replaces it; there is no separate invitation deadline. Replacement invalidates the old value. Join, closure, and account deletion invalidate admission. Only the owner can issue a replacement while waiting; a lost raw value cannot be read back from storage.
+An [unguessable link or code](architecture/rooms.md#room-transport-and-browser-entry) admits one opponent. It reveals only **joinable** or **unavailable** before admission. No game ID, participant data, board, history, replay or spectator access. Opening a link is read-only. Joining and guest bootstrap require explicit action.
 
-Use `/rooms` for setup and `/rooms/join` for link/code entry, followed by the authorized canonical `/games/:gameId` for waiting, play, and replay. A shared link carries the secret only in `/rooms/join#invite=…`. Scrub the fragment before router initialization and retain the value only in page memory; manual codes follow the same policy. Resolve/join through POST bodies, never API URLs. Before join, resolution returns only **joinable** or **unavailable**, without a game ID, identities, colors, board, or history. Opening a link is read-only: joining and guest bootstrap require an explicit action.
+Only the waiting owner can replace or revoke the invitation. A lost code cannot be read back. Revocation preserves the room and slot. Replacement, admission, closure and account deletion invalidate the old code. There is no separate invitation deadline.
 
-Never put invitations in logs, analytics, referrers, router results/history state, browser storage, or authentication return URLs. Token-free room entry paths may be allowlisted as auth returns. Clear the secret on successful join, leaving the entry flow, identity change, or pagehide. Sign-in/onboarding that leaves this flow, including OAuth/full-document navigation, requires reopening the link or pasting the code again; explain that before departure. An authenticated owner returning without the raw value can replace the invitation. Canonical game URLs carry only the game UUID and still require participant authorization.
+Follow [room entry](reference/browser.md#arena-entry-data) and [private data handling](architecture/browser.md#private-data) for both links and pasted codes. Send codes to the API only in resolution or Join POST bodies. Never include them in referrers or auth returns. Clear on successful Join, departure, identity change or `pagehide`. Leaving for sign-in or onboarding requires reopening the link or pasting the code again. Warn before departure.
 
-### Development sandbox
+### Development Sandbox
 
-The [development Sandbox](architecture/games.md#local-development-sandbox) is restricted to development and tests. It sits outside the three public modes. Its API authorizes one guest to control both colors.
+The [Sandbox](architecture/games.md#local-development-sandbox) is restricted to development and tests. One guest controls both colors in a separate unfinished-game slot, even with an account session. Public games and Sandbox never block or recover each other.
 
-Sandbox has an independent limit of one active or paused game per guest session. A session may therefore keep one unfinished game in a public mode and one unfinished Sandbox game at the same time. Creation conflicts and unfinished-game recovery stay within their respective group; Sandbox actions do not change the other game.
+- Only explicit Start bootstraps a guest. Confirm Abort and resignation. Either color can resign while paused or off-turn.
+- Pause and Resume preserve position, history and draw counters. Terminal replay and PGN remain private until guest expiry. New game preserves the previous record and URL.
 
-The [Phase 6 decision about a Sandbox screen](roadmap.md#phase-6--frontend-redesign) does not affect the API or slot limit. If the screen ships, follow the [Sandbox walkthrough](reference/browser.md#sandbox-ui) and [navigation policy](#navigation-and-guest-access).
+The [decision about the Sandbox screen](roadmap.md#phase-6--frontend-redesign) leaves its API and slot limit unchanged. If included, follow the [Sandbox walkthrough](reference/browser.md#sandbox-ui).
 
-- Only explicit Start bootstraps a guest. Require confirmation for Abort and resignation. Either color may resign while paused or off-turn.
-- Pause and Resume preserve position, history and draw counters. Follow [recovery by mode](#recovery-by-mode) after refresh or return.
-- Terminal games allow private replay and PGN export until guest expiry. New game keeps the old record and its private URL. There is no guest history list.
+## Live game experience
+
+All three public modes show players and colors, the interactive board, move history, turn, game state and [Stockfish evaluation](#stockfish-analysis) with its graph. Human rooms show connection and presence. Model information appears only in AI games.
+
+For each AI seat show the provider and model, optional move commentary, response latency, reported input, output and total tokens, and estimated move and cumulative cost. Keep attempts, provider interruptions and retry state inspectable. Apply the [measurement rules](architecture/providers.md#display-and-totals) when data is incomplete. See [game screens](interaction.md#game-screens) for the controls and views by mode.
+
+## Post-game experience
+
+For completed and aborted games in all three public modes, offer private [move-by-move replay](interaction.md#replay), result, termination reason, Stockfish graph and PGN copy or download. Replay navigates the recorded moves without changing game state.
+
+In AI games, reconstruct each model's latest commentary as of the selected move. Never reveal commentary from later moves. Per-move measurements follow the selection. Game and seat totals stay fixed. Replay requires neither provider credentials nor a controller.
+
+### AI rematch
+
+After a completed or stopped AI game, **Set up a rematch** opens a one-use draft for the current identity in page memory. Carry over the mode, colors, providers, model IDs and advanced settings. Never copy keys, saved credential selections, discovery results, moves or commentary. **Start with different settings** opens a fresh setup.
+
+Choose a credential and reload the model catalog for each AI seat. A missing or unsupported model requires a new selection. If a setting is no longer supported or outside its valid range, require an explicit choice or correction before Start. Either setup path respects the [unfinished-game limit](#game-lifecycle). Only an explicit Start creates a new game at the standard initial position. The previous result stays private and unchanged.
+
+### Stockfish analysis
+
+All three public modes evaluate the initial position and every accepted move asynchronously during play and replay. Prioritize the displayed position and backfill missing positions while visible. Slow, unavailable or unsaved analysis never delays play or changes results. Retrying analysis is independent of game recovery and AI requests.
+
+Show scores and graphs only. Exclude principal variations, best-move hints and coaching. Follow the [score, depth, profile and gap rules](interaction.md#stockfish-analysis).
+
+Each account automatically retains its own [verified samples](architecture/analysis.md#private-persistence-and-replacement) for accessible games. Room participants may see different scores and never receive each other's samples. Removing a participant’s retained room access deletes only their samples. Physical account or game deletion removes the associated samples, subject to [backup limits](recovery.md#retention-and-ownership).
+
+Guest and Sandbox analysis stays in page memory. Reloading may recompute samples. Signing in never transfers them. See [ADR-0019](decisions/0019-browser-analysis-and-private-samples.md) and the [worker contract](architecture/analysis.md#stockfish-worker).
+
+## Game lifecycle
+
+Each account or guest session may have one `active` or `paused` game across public modes, including an AI match with no human seat. [Rooms](#room-lifecycle-and-permissions) reserve slots for seated participants regardless of connection. Every terminal transition releases all occupied slots atomically.
+
+AI games and Sandbox start from the standard position. The [engine](architecture/games.md#deterministic-domain-and-core-contracts) begins in `configuring`. Start creates an `active` game.
+
+| From                 | To          | Trigger                                                                                                |
+| -------------------- | ----------- | ------------------------------------------------------------------------------------------------------ |
+| `active`             | `paused`    | Pause or recovery. AI games also pause for [recoverable failures](#failure-policy) or controller loss. |
+| `paused`             | `active`    | Explicit Resume                                                                                        |
+| `paused`             | `paused`    | AI recovery revokes the old controller. Next move advances one AI move unless terminal.                |
+| `active` or `paused` | `completed` | Terminal chess move, human resignation or model technical loss where permitted                         |
+| `active` or `paused` | `aborted`   | Confirmed Stop or Abort                                                                                |
+
+Terminal games reject further play. Keep the specific termination reason for checkmate, draw type, resignation, technical loss or abort.
 
 ## Navigation and guest access
 
-Arena is the default page at `/`, with AI-versus-AI observation and AI-versus-human play with either color. All three public modes use `/games/<uuid>`. Private room entry follows the [invitation policy](#invitations-and-entry).
+Arena opens at `/`. The same [private game URL](reference/browser.md#browser-routes) covers live play, recovery and replay. A UUID or link alone grants no access. Follow the [browser rules](reference/browser.md#arena-entry-data) for navigation, invalid targets and mode mismatches.
 
-The same private game path covers live play, recovery, and completed/aborted replay. A game UUID grants no access. A `game` query parameter on `/`, `/sandbox` or a game path makes the page unavailable, even when empty or repeated. Show **Page unavailable** without redirects, guest bootstrap or unfinished-game discovery. Entry URLs without that parameter keep unfinished-game discovery. Opening a game through the wrong mode preserves the authorized explanation and explicit link; it does not automatically change modes.
+In-app navigation keeps the document open. Leaving play immediately stops control and clears page-owned keys, even while the destination loads. Cancelled departure requires explicit recovery. [Confirmed Start](architecture/browser.md#start-handoff) preserves the controller and keys.
 
-In-app links and Back/Forward keep the document open. Leaving a game stops its controller and clears page-owned keys immediately, including while the destination loads. Canceling a departure requires explicit recovery. Successful Start preserves its controller and keys while changing to the canonical game path.
-
-Production guest access uses a 24-hour sliding expiry. The [shared-room cleanup policy](#shared-room-retention) applies when guest participation ends; physical retention and automated purging of expired solo guest records remain separate decisions. The [recovery policy](recovery.md#retention-and-ownership) defines backup retention and its deletion limitations.
+Production guest access has a sliding 24-hour expiry. Apply [shared-room cleanup](#shared-room-retention) when guest access ends. Retention of expired solo guest records remains [open](#open-product-decisions).
 
 ### Recovery by mode
 
@@ -235,7 +138,7 @@ Opening an authorized game URL first reads the accepted state. The same private 
 | Private human room  | Synchronize the waiting or joined room over an authorized WebSocket. Preserve its lifecycle. | After synchronization, use the viewer's current permissions. No Pause, Resume, AI controller or provider key applies. |
 | Development Sandbox | Pause an active game. An already paused game needs no write.                                 | Resume explicitly with the original guest identity.                                                                   |
 
-For either AI mode, re-enter session-only keys or explicitly choose saved credentials after a reload. A normal pause in the same view retains available keys. Completed and aborted games open in [private replay](#post-game-experience) without a controller or credentials.
+For either AI mode, re-enter session-only keys or explicitly choose saved credentials after a reload. A normal pause in the same view retains available keys. Completed and aborted games open in [private replay](#post-game-experience) without a controller or provider credentials.
 
 ## Chess and AI behavior
 
@@ -247,38 +150,23 @@ AI models cannot resign in the MVP.
 
 ### Automatic draw policy
 
-All three game modes and the development sandbox use the same automatic adjudication. Neither a person nor a model submits a draw claim, and play cannot continue after a draw threshold is reached.
+All modes and Sandbox use automatic draws without claims or offers. Check for these outcomes before the next turn, in order.
 
-| Condition after an accepted move                                | Outcome                        |
-| --------------------------------------------------------------- | ------------------------------ |
-| The current position occurs for the third time                  | Draw by threefold repetition   |
-| 100 consecutive half-moves occur without a pawn move or capture | Draw under the fifty-move rule |
+1. Checkmate, including on a draw threshold.
+2. Stalemate.
+3. Insufficient material.
+4. Threefold repetition. Count the initial position and all later positions, even nonconsecutive occurrences. Compare side to move, placement, castling rights and legal en passant availability.
+5. Fifty-move rule. Count 100 consecutive half-moves (50 moves per side) without a pawn move or capture. Either resets the counter.
 
-A half-move is one move by one side: 100 half-moves means 50 moves by each side. A pawn move or capture resets that counter. Repetition counts positions across the complete game, including the initial position; occurrences need not be consecutive. Position equality includes side to move, piece placement, castling rights, and legal en passant availability.
-
-Evaluate results before allowing the next turn, in this order: checkmate, stalemate, insufficient material, threefold repetition, then the fifty-move rule. Checkmate on the accepted move takes priority even at the half-move threshold. A draw records `completed`, result `1/2-1/2`, and its specific termination reason. Pausing, restoring, or replaying a game never resets its history or counters.
-
-This policy keeps the model's action limited to selecting a legal move and requires no draw-claim or draw-offer flow. It deliberately differs from the FIDE claim procedure: articles 9.2–9.3 use claims for threefold repetition and fifty moves, while article 9.6 provides automatic draws at fivefold repetition and 75 moves. Arena finishes at the earlier thresholds. See the [FIDE Laws of Chess, article 9](https://handbook.fide.com/chapter/e012023).
+Draws end play with `completed`, `1/2-1/2` and the specific reason. Pause, recovery and replay preserve history and counters. Arena applies the earlier claim thresholds automatically. [FIDE article 9](https://handbook.fide.com/chapter/e012023) distinguishes claims at three repetitions or 50 moves from automatic draws at five repetitions or 75 moves.
 
 ### Model input
 
-Each model receives the same relevant chess context:
-
-- current FEN;
-- complete PGN up to the current move;
-- the model's color;
-- the legal move list;
-- the standard Neurochess Arena response instruction.
-
-Models do not receive:
-
-- Stockfish evaluation or suggested lines;
-- opponent commentary;
-- opponent provider or model identity.
+Supply the same context fields to each model on its turn. Include current FEN, complete PGN, side to move, legal moves and the standard response instruction. Exclude Stockfish output, opponent commentary and the opponent's provider and model identity.
 
 ### Model output
 
-The normalized response contract is:
+A model must choose one of the supplied legal moves. It may include a short explanation.
 
 ```json
 {
@@ -287,99 +175,108 @@ The normalized response contract is:
 }
 ```
 
-`move` is required and uses UCI notation. `commentary` is an optional, concise explanation intended for the viewer; it is not hidden chain-of-thought. Missing commentary does not invalidate an otherwise legal move and uses the [empty commentary message](interaction.md#arena-components).
+Validate `move` in UCI against the legal list before applying it. Missing `commentary` leaves a legal move valid. [Commentary](interaction.md#commentary) explains the move to viewers. Never expose hidden reasoning.
 
 ### Failure policy
 
-- The game automatically retries invalid model output up to twice per chess turn. Invalid output includes malformed move JSON, an unknown or illegal move, refusal and truncation.
-- A third invalid output on the same turn ends the game as a technical loss for that model.
-- A provider, network, authentication, quota, or timeout failure pauses the game and allows the user to retry. It does not count as an invalid chess response or technical loss.
-- Retry attempts and terminal reasons are visible in the game event history.
+| Outcome                                                                          | Effect on the game                                                                                                                                                                                                                   |
+| -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Malformed move JSON, unknown or illegal move, refusal or truncation              | The API retries up to twice per logical turn. The third invalid output is a technical loss for that model.                                                                                                                           |
+| Provider, network, authentication, quota or timeout failure confirmed by the API | Pause for user-directed retry. Preserve the invalid-output count without incrementing it.                                                                                                                                            |
+| Unsupported saved settings (`invalid_parameters`)                                | Pause before inference. No invalid output. Changing immutable settings requires a new game.                                                                                                                                          |
+| Lost AI turn or Step response                                                    | The outcome is unknown. A charge may already have occurred. Never repeat that inference. Require [explicit synchronization and pause](reference/frontend-integration.md#lost-ai-turn-response) before continuing an unfinished game. |
 
-## Live game experience
+Show [attempts, retries and terminal reasons](interaction.md#game-state-and-recovery) separately.
 
-The game screen shows:
+## Accounts and access
 
-- interactive chessboard;
-- players, colors, providers, and model names where applicable;
-- move list;
-- concise commentary for each AI move;
-- live Stockfish evaluation after every move;
-- evaluation graph;
-- response latency per AI move;
-- input, output, and total token usage when reported by the provider;
-- estimated per-move and cumulative cost when pricing information is available;
-- provider errors and retry state;
-- pause, resume, next-move, speed, and stop controls where relevant.
+### Email/password lifecycle
 
-Cost is explicitly labeled as estimated. If reliable usage or pricing metadata is unavailable for a model, the UI displays an unavailable state rather than inventing a value.
+Require 12–128 characters for passwords. Allow spaces and Unicode without composition rules. Username onboarding happens separately. Sign-in requires verified email. Neither registration nor verification creates a session.
 
-## Post-game experience
+- Verification and reset links expire after one hour. Reusing a valid verification link is idempotent.
+- A reset works once, even under concurrent submission. Success revokes all sessions and requires explicit sign-in with the new password. Unverified accounts still need verification.
+- Registration, resend and reset initiation acknowledge receipt without disclosing eligibility or delivery. Return the same acknowledgement regardless of delivery outcome, without waiting for SMTP. Report delivery failures internally without account details or secrets. Validation, origin, rate limits and service errors still apply.
+- If registration mail is missing, the account may already exist. Wait a minute before explicitly requesting another link. Sign-in never sends mail automatically. Sign-out revokes the current session.
 
-The result page provides:
+### Identity changes and account linking
 
-- interactive move-by-move replay;
-- Stockfish evaluation graph;
-- model commentary associated with moves;
-- token, estimated cost, and latency totals and per-move details;
-- final result and termination reason;
-- PGN copy and download.
+A valid account takes precedence on account-aware routes. Guest games, seats and slots stay with the original guest session. Explain this before sign-in. A failed or expired account operation requires sign-in or explicit guest continuation. Never silently fall back to a guest.
 
-Saved games are private in the MVP. No link makes a game publicly accessible or grants live spectator access.
+Sign-in, sign-out, switching accounts and expiry end the old [identity lifetime](architecture/browser.md#identity-lifetimes). Cancel obsolete work, clear private state and keys, and ignore late responses. Sign-in never starts play or replaces [recovery](#recovery-by-mode).
 
-### AI rematch
+Never merge accounts by email, even a verified one. Direct conflicts to the existing sign-in method or password recovery without granting access. Linking remains unavailable until a signed-in user can deliberately prove control of both methods with fresh evidence.
 
-After a completed or stopped AI game, **Set up a rematch** opens a one-use draft for the current identity in page memory. Carry over the mode, colors, providers, model IDs and advanced settings. Never copy keys, saved credential selections, discovery results, moves or commentary. **Start with different settings** opens a fresh setup.
+### Google and GitHub sign-in
 
-Choose a credential and reload the model catalog for each AI seat. A missing or unsupported model requires a new selection. If a setting is no longer supported or outside its valid range, require an explicit choice or correction before Start. Either setup path respects the [unfinished-game limit](#game-lifecycle). Only an explicit Start creates a new game at the standard initial position. The previous result stays private and unchanged.
+Require a valid email currently verified by the provider. GitHub's email API must verify the selected address even if the public profile hides it. Missing, malformed or unverified email creates no account or session. Correct it at the provider or use the existing sign-in method.
 
-### Stockfish analysis
+Identify returning users by immutable Google subject or GitHub user ID. A change to the provider email leaves the local email, profile and account bindings intact. Cancelled consent, invalid or expired callbacks and provider failures require a new explicit sign-in attempt.
 
-All three public modes show asynchronous Stockfish evaluation from the initial position and after every accepted move, including live human rooms. The displayed position takes priority; missing historical positions fill while the page is visible. Slow analysis, hidden tabs, unavailable engines, and upload failures do not delay play or change results. Saved replay needs no provider credentials.
+Password recovery only resets an existing password method. OAuth-only accounts receive the same generic acknowledgement and gain no password.
 
-Scores favor White when positive and Black when negative; mate names the benefiting color and distance separately. Unknown positions remain graph gaps. Show achieved depth, the engine and [registered profile](architecture/analysis.md#engine-and-analysis-profile) for each saved score, and any gaps while analysis fills in. A game won by resignation or technical loss is not automatically a Stockfish mate. Evaluation is not a win probability. The MVP exposes scores and graphs only, without principal variations, best-move hints, or coaching actions.
+### Usernames and avatars
 
-In all three public modes, accounts automatically retain their own client-computed samples for each game they can access. Room participants never receive each other's samples and may see different scores. Guests and Sandbox keep analysis only in page memory. Reloading may recompute missing samples, and signing in does not transfer guest analysis. Removing a participant's retained room access removes that account's samples while preserving the opponent's access and samples; solo game/account deletion removes the corresponding analysis. Existing backup and already-delivered-copy limitations still apply.
+Before account gameplay, require users of every sign-in method to choose a username. Never derive it from email or a provider name.
 
-Analysis has its own availability and Retry control. Retrying analysis neither retries an AI turn nor resumes a game. Locally computed but unsaved results stay visibly unsaved after a persistence failure. The [accepted policy](decisions/0019-browser-analysis-and-private-samples.md) and [architecture](architecture/analysis.md#stockfish-worker) define limits, replacement, and privacy boundaries.
+- Trim surrounding whitespace. Require 3–24 ASCII letters, digits or underscores. Reject other characters without transliteration. Preserve display case and enforce lowercase uniqueness in the database.
+- Reserve the normalized names `admin`, `administrator`, `api`, `arena`, `auth`, `guest`, `help`, `login`, `logout`, `moderator`, `neurochess`, `root`, `security`, `support`, `system`, and `www`.
+- Apply the same rules to edits. A successful atomic change releases the old name. Failure preserves it. Ownership and seats use immutable account IDs. No cooldown or old-name redirect is required.
+- Default to initials. Accept only validated HTTPS avatars from allowed Google or GitHub provider hosts. Treat metadata as untrusted. Respect removal on later sign-ins. Defer uploads, arbitrary URLs and API-side image fetching.
 
-## Game lifecycle
+### Private history and deletion
 
-The canonical game states are `configuring`, `active`, `paused`, `completed`, and `aborted`. AI games and Sandbox use these transitions:
+History lists completed and aborted account games across all three public modes, newest first. Include result, state and private replay. Offer unfinished games separately for recovery. Exclude Sandbox and guest records.
 
-| From                 | To          | Trigger                                                                                         |
-| -------------------- | ----------- | ----------------------------------------------------------------------------------------------- |
-| `configuring`        | `active`    | Start                                                                                           |
-| `active`             | `paused`    | Pause or recovery; AI games also pause on provider failure or controller loss                   |
-| `paused`             | `active`    | Explicit Resume                                                                                 |
-| `paused`             | `paused`    | AI recovery fences the previous controller. A nonterminal Next move advances the position once. |
-| `active` or `paused` | `completed` | A terminal chess move, human resignation, or model technical loss, where the mode permits       |
-| `active` or `paused` | `aborted`   | Confirmed Stop/Abort                                                                            |
+| Confirmed action | Scope                                                                                                                                                                                            |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Delete game      | Remove one terminal solo game and its dependent records, or only the requester's [shared access](#shared-room-retention). Repeating is safe. Missing and out-of-scope IDs give the same success. |
+| Clear history    | Apply the same rule to all terminal games across every page at the [serialized boundary](architecture/rooms.md#shared-room-write-order). Each explicit repeat takes a new boundary.              |
+| Delete account   | Atomically remove profile, credentials, all owned solo games including unfinished ones, dependent records, all sessions, login methods and recovery records. Apply shared retention separately.  |
 
-Next move executes one AI turn while paused and leaves the game paused unless that turn completes it. Terminal states have no outgoing transitions. Human rooms use the separate [room lifecycle](#room-lifecycle-and-permissions).
+History actions preserve unfinished games, credentials, profiles, separate guest records and other accounts' access. A clear includes solo games finished before the account lock and rooms finished by either participant before the shared-room and account locks. Later completions remain visible.
 
-`completed` includes normal chess results and technical losses. The termination reason distinguishes checkmate, draw type, human resignation, and model technical loss.
+Account deletion is available before onboarding. Require sign-in within the last five minutes for every method. Session renewal does not count. Otherwise sign in again, return to Account and confirm. The account lock blocks new commands, controller renewal, retries and late outcomes. Already dispatched requests and charges cannot be undone. Guest games and other accounts remain separate.
 
-Only one game across the three public modes may be `active` or `paused` for a given authenticated user or guest session. The [development sandbox](#development-sandbox) has a separate limit.
-Paused games count toward this limit. Completion or abortion releases the slot. Completed and aborted games reject further moves; replay does not modify their accepted positions or result.
+Clear browser secrets and private data when account deletion starts. Only an acknowledgement confirms deletion. If acknowledgement fails or is lost, show the outcome as unconfirmed. A missing session alone cannot prove deletion. Never retry deletion automatically. Follow [status checks and retry rules](reference/frontend-integration.md#other-operations) and [confirmation behavior](interaction.md#history-and-deletion).
 
-Under the [room lifecycle](#room-lifecycle-and-permissions), waiting reserves the owner's slot and joined play reserves both participants' slots, regardless of color or ownership. Terminal transitions release every participant's slot atomically. AI-versus-AI still reserves its owner's slot despite having no human seat. Connection/presence changes neither occupy a new slot nor release an existing one.
+Old cookies cannot repeat account deletion or regain access. A new registration is a new identity even with the same email. Verification links remain bound to the original account. [Backups](recovery.md#retention-and-ownership) have separate retention.
+
+#### Shared-room retention
+
+Each seated account receives its own retained access. Guests keep temporary access through the original unexpired session, without a history list. Only the owner manages invitations and closure. Either participant may retain a terminal game independently.
+
+- **Remove a history entry.** Revoke that account's history, direct reads, replay, PGN and private analysis. An entitled opponent keeps their access and sees the living account's current username. Ownership, seat, old invitation, repeated Join or new registration cannot restore access.
+- **Delete either account.** Include previously hidden rooms. Abort unfinished rooms with `*` and free the slots. Preserve results committed first. Remove all identifying bindings, name and avatar copies, without a deleted UUID tombstone. Retained games show **Deleted player** and preserve moves, colors, result and identity-free PGN. An ownerless room is always terminal.
+- **Expire a guest.** Immediately deny reads, commands, subscriptions, replay and PGN. Lost cookies, sign-in and guest replacement never transfer access. An unfinished room stays open with its slots occupied until an authorized ending.
+
+With no guest binding, physically delete a terminal game and dependents in the transaction removing the last account entitlement. This covers deletion of a waiting owner and concurrent deletion of both accounts.
+
+For guest-bound terminal games, [cleanup](architecture/rooms.md#shared-room-write-order) runs after commit, periodically and at startup. Synchronize with renewal. Delete once no account entitlement or valid guest remains, without a grace period. Downtime delays cleanup only.
+
+A consistent read already in progress may finish. Stop protected delivery on loss of access, deny subsequent reads and evict acknowledged deletions from the requesting browser. Copies already delivered, including downloaded PGNs, cannot be recalled.
+
+## Saved credential use and revocation
+
+Accounts explicitly choose a saved credential for each AI seat or use a session-only key. A saved reference grants no account, game, seat, or controller authority and is never automatically selected by provider. Saving a key never bypasses [explicit recovery](#recovery-by-mode) or enables background play.
+
+Revoking or clearing a saved credential prevents future authorized provider dispatches, including discovery pagination and invalid-output retries. A new save under the same ID cannot replace the credential selected for a reserved AI turn, even if the key text is identical. A missing or replaced record pauses the game at the next dispatch and requires explicit continuation.
+
+An already-dispatched result may complete if its account session, game revision, and controller remain authorized. Revocation cannot undo an upstream request or its charge. Missing, revoked, undecryptable, or provider-rejected credentials cause a recoverable provider-auth failure. Invalid output already received still counts under the [failure policy](#failure-policy). Stop, session revocation, and controller loss retain their existing outcome fences.
 
 ## Localization and responsive design
 
-English is the only shipped MVP locale, but user-facing strings must use a localization layer from the beginning. The interface is desktop-first and fully usable on smartphones, with a highly legible chessboard and accessible controls in any visual design.
-
-The [interaction contract](interaction.md) defines interface behavior, copy and accessibility. The [design system](design-system.md) defines the visual direction, theme roles and layout.
+Ship English first and [localize all copy](interaction.md#localization-and-copy) from the outset. Design for desktop first and keep every flow, board and control accessible on smartphones. Leave room for future locales and time controls beyond the MVP.
 
 ## MVP acceptance criteria
 
-The MVP is ready when:
+All eight criteria are required for release.
 
 1. All three game modes work end to end on the [supported desktop and mobile browsers](reference/testing.md#supported-browsers-and-version-policy).
 2. OpenAI, Anthropic, Google, and OpenRouter can list models and complete legal turns through a shared provider contract.
 3. AI-versus-AI supports independent White and Black configuration and all live controls.
 4. Authentication, private rooms, invitation joining, reconnection, and private history work as specified.
-5. Replay, Stockfish analysis, telemetry, and PGN export work for completed saved games.
+5. Replay, Stockfish analysis and PGN export work for saved games, with telemetry for AI games.
 6. Session-only and saved API keys meet the security rules in ADR-0004.
 7. Automated tests cover the critical chess, provider, authorization, persistence, and realtime flows.
 8. The application has a polished, coherent, accessible UI and no known release-blocking defects.

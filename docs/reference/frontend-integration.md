@@ -117,7 +117,7 @@ Claim the initial lease with `acquire`. Schedule `games.heartbeat(current, contr
 | Next move on a paused AI turn | `requestAiMove(client, current, controllerId, source, true)` directly. Stay paused unless terminal   |
 | Confirmed Stop                | `games.lifecycle({ ...commandFor(current), action: "abort" })`                                       |
 
-Wait for a complete, still-current turn response and the selected delay before dispatching again. Keep lifecycle controls available. Stop dispatch on pause. Only the API retries [invalid model output](../product.md#failure-policy).
+In AI versus AI, wait for a complete, still-current turn response and the [selected delay](../interaction.md#delay-between-moves) before dispatching again. Keep lifecycle controls available. Stop dispatch on pause. Only the API retries [invalid model output](../product.md#failure-policy).
 
 ### Return, refresh or server restart
 
@@ -129,7 +129,7 @@ On explicit return to either unfinished AI mode, call `games.lifecycle({ ...comm
 
 Follow the AI sequence with one source. Use `games.create({ mode: "ai_vs_human", seats: { white: { type: "human" }, black: aiSeat } })` for human White. Swap seats for human Black and let AI White open after acquisition.
 
-Send `games.move({ ...commandFor(current), move })` only on the active human turn. Choose from `current.legalMoves`, including an explicit promotion suffix. Keep the accepted board until acknowledgement. `422 ILLEGAL_MOVE` leaves it unchanged. Dispatch AI only when the accepted position gives it the turn.
+Send `games.move({ ...commandFor(current), move })` only on the active human turn. Choose from `current.legalMoves`, including an explicit promotion suffix. Keep the accepted board until acknowledgement. `422 ILLEGAL_MOVE` leaves it unchanged. When the accepted position gives AI the turn, dispatch as soon as eligible without a pacing delay.
 
 Only the human can confirm `games.lifecycle({ ...commandFor(current), action: "resign", losingColor })` for their own color, including off-turn or paused.
 

@@ -2,32 +2,24 @@
 
 **Quiet** is the approved visual design for Neurochess Arena. [Phase 6](roadmap.md#phase-6--frontend-redesign) tracks implementation.
 
-## Purpose and authority
-
-This guide defines color, typography, spacing, shape, motion, layout and component states. The [interaction contract](interaction.md) owns behavior and accessibility. The [product specification](product.md) owns game rules and permissions.
-
-The values below define Quiet until the foundation step. At that step, move the token values into `apps/web/src/styles.css` and keep only roles and usage here.
+This guide owns visual roles and layout. Follow the [interaction contract](interaction.md) for behavior and accessibility and the [product specification](product.md) for rules and permissions. At the foundation step move token values to `apps/web/src/styles.css` and keep roles and usage here.
 
 ## Quiet
 
-On desktop, keep the header, board, player rows and main action in place as a match starts. Use one continuous surface, generous space and thin rules between sections. Reserve filled surfaces for controls, choices and feedback.
+Give the board priority. Use one continuous surface, generous space and thin rules. Reserve filled surfaces for controls, choices and feedback. Keep decoration away from squares and text.
 
 [ADR-0023](decisions/0023-frontend-rewrite.md) specifies one semantic theme, Manrope Variable with tabular figures for changing numbers, Lucide action icons and shadcn/ui on Base UI for general controls. The project owns the game components, chess pieces and brand.
 
 ## Fixed constraints
 
-- **The board comes first.** Pieces are conventional, recognizable at a glance and readable on both square colors. Decoration stays off the board and away from text people read.
-- **Both seats are equal.** White and Black get the same space and prominence, including in a match between identical models. Provider branding never identifies a seat.
-- **Contrast, focus and target sizes** meet the [accessibility contract](interaction.md#accessibility-and-acceptance) in every state and on every surface. Calm colors do not lower these limits.
-- **Color is never the only cue.** Status, selection and results also use text, an icon or a shape.
-- **Text can grow.** Layouts survive 200% text, translations 50% longer than English and long model identifiers. Essential instructions never use the smallest text size.
-- **Motion is optional.** CSS transitions and animations use `motion-safe:` variants. Motion for React follows the same preference and reacts when it changes. The interface stays clear without either.
-- **Desktop comes first, and every flow works on a phone.** Use the widths from the [acceptance checklist](interaction.md#accessibility-and-acceptance).
-- **Assets are self-hosted.** Fonts, icons and images ship with the app under a license that fits the [licensing policy](licensing.md). The production content security policy blocks remote fonts and styles.
+- **Equal seats.** Give White and Black equal space and prominence, even for identical models. Use a color disc and explicit label. Show provider and model as text with the same styling for every seat. Omit provider logos and brand colors throughout the MVP.
+- **Accessibility.** Meet [contrast, focus, target and text expansion requirements](interaction.md#accessibility-and-acceptance) in both themes. Pair color with text, icons or shapes for status, selection and results. Keep essential instructions above caption size.
+- **Responsive layout.** Design desktop first. Keep every flow usable on a phone at the acceptance widths.
+- **Assets.** Self-host fonts, icons and artwork under the [licensing policy](licensing.md). Production blocks remote fonts and styles.
 
 ## Color
 
-Dark is the default. The header’s sun or moon switches between dark and light. The board keeps its colors in both.
+Default to dark. Use a sun or moon for the [theme switch](interaction.md#navigation-and-layout-changes). Keep the board palette fixed.
 
 | Role                | Dark                  | Light                 | Use                                                  |
 | ------------------- | --------------------- | --------------------- | ---------------------------------------------------- |
@@ -44,9 +36,8 @@ Dark is the default. The header’s sun or moon switches between dark and light.
 | Sage                | `#a6c6b0`             | `#326149`             | Focus, links, active indicators and evaluation trace |
 | Turn text / fill    | `#c0dfcb` / `#36473d` | `#28553c` / `#d9e9dc` | Moves first, side to move and selected move          |
 | Warning text / fill | `#ffc6aa` / `#50362f` | `#873616` / `#f7e5da` | Interrupted play and corrective guidance             |
-| Apricot             | `#f0a882`             | `#aa5027`             | Claude mark alongside the model name                 |
 
-Use canvas text on foreground for primary actions. Foreground on sage fails text contrast in both modes. Use secondary text on hover because muted text falls below 4.5:1 on dark hover surfaces. Dividers and the preview field edges (`#555b5b` dark, `#b8c1bc` light) fall below 3:1. Use the strong edge wherever a boundary carries meaning.
+Use canvas text on foreground for primary actions. Foreground on sage fails text contrast in both modes. Use secondary text on hover because muted text falls below 4.5:1 on dark hover. Dividers are decorative. Use Strong edge wherever a boundary conveys meaning, including field outlines and the selected segment.
 
 ## Typography
 
@@ -69,29 +60,35 @@ Use a 4px spacing scale. Allow 8–12px between related labels and icons, 12–1
 
 ## Layout
 
-Center a shell up to 1360px wide with 3–4% side insets. The knight and wordmark on the left open navigation. Keep account access available at every width. Put session or game status, theme and full-screen controls on the right.
+Center a shell up to 1360px wide with 3–4% side insets. Place the knight and wordmark on the left. Keep account access available at every width. On the right put session or game status, theme and the [full-screen control](interaction.md#navigation-and-layout-changes) when supported. Keep the [footer links](reference/browser.md#static-legal-pages) accessible below the content.
 
 At 1125px, the header is about 63px tall. Leave 25px below its rule, then place a 518px square board and a 469px details column 56px apart. At 1440px the board grows to about 628px. Narrow the gap on smaller desktops and stack the columns when the available width falls below 700px or 43.75rem, whichever is larger.
 
 ### AI setup
 
-Show the standard position on the left. Center **Start game** below the board between the delay selector and more options. On the right, place the mode switch above equal White and Black sections, White first. In one column, put setup and start controls before the board preview.
+Show the standard position on the left. Reserve the player rows so the board and primary action stay in place through Start. Center **Start game** below the board. In AI versus AI, place the [delay selector](interaction.md#delay-between-moves) beside it. In AI versus human, leave Start game centered on its own.
 
-Give each seat a color disc, label and collapsed **Advanced** control. Pair Provider and Model at 390px and above, stacking them when needed. Search results float over the form with full model identifiers and a check beside the selected row. Keep the key source, masked key, reveal control, lifetime hint and **Load models** together for each seat. Show [guest saving guidance](interaction.md#ai-setup) once below both.
+On the right, place the mode switch above equal White and Black sections, White first. In one column put setup and Start before the board preview.
+
+- Pair Provider and Model at 390px and above, stacking as needed. Float results over the form with full identifiers and a check beside the selection.
+- Group key source, masked key, reveal, lifetime hint and **Load models**. Keep **Advanced** inside each AI seat. Show [guest saving guidance](interaction.md#ai-setup) once below the form.
 
 ### Live play and replay
 
-Put the far player above the board and the near player below it. Pair each model name with a disc and explicit color. Show the turn beside the active player. Place live controls below the players. In replay, center **Play** between the previous and next move buttons. On a phone, put the board, players and controls before the details. At 390px the board is about 360px wide.
+Place the far player above the board, the near player below and the turn beside the active player. Put live controls below the players. In replay center **Play** between previous and next. On phones show the board, players and controls before details. At 390px the board is about 360px wide.
 
-In AI games the right column has a segmented strip for Commentary, Moves and Analysis. Open on [Moves](interaction.md#game-screens) and keep Events accessible. Separate the two equal commentary entries with a rule. Align model identity with move notation, then show the explanation above latency, tokens and estimated cost.
+Follow the [mode matrix](interaction.md#game-screens) for the details column.
 
-Keep the Stockfish score, favored side and analysis state visible below the panel. Use a thin sage trace, a dashed zero line and a circular marker with a halo for the selected ply. Leave missing samples as gaps. Keep the [text alternative and evaluation details](interaction.md#stockfish-analysis) available.
+- **AI games.** Use three segments in order — Commentary, Moves, Statistics. Put **Events** inside Statistics. For two models split Commentary into equal sections with a rule between them. Against a human show a single AI entry.
+- **Commentary.** Align model identity with move notation. Place the explanation above latency, tokens and estimated cost. Show [full text](interaction.md#commentary) in the shared dialog.
+- **Human rooms.** Show the move list directly, without a tab strip.
+- **All modes.** Keep the Stockfish score, favored side, status and graph below the details, outside the panels. Use a thin sage trace, dashed zero line and circular marker with a halo at the selected ply. Leave gaps for missing samples. Keep [evaluation details and the text alternative](interaction.md#stockfish-analysis) accessible.
 
 ## Controls and feedback
 
-Aim for 48px fields and buttons, with at least 44px for primary actions. Use one high-emphasis action per region. Keep secondary actions quiet and utility icons around 18–22px. Use a filled segment and heavier text for selection, a check for a chosen option and a separate 2px sage focus outline with 3px clearance. Hover and press change the surface without shifting content.
+Aim for 48px fields and buttons, at least 44px for primary actions. Use one high-emphasis action per region and utility icons around 18–22px. Mark selection with a filled segment, strong edge and heavier text. Mark a chosen option with a check. Keep the 2px sage focus outline separate with 3px clearance.
 
-Keep disabled labels readable and explain the prerequisite nearby. Reserve room for a loading label and activity icon. Keep field errors with the input. Show an interruption beside game controls with an icon, cause and recovery action while retaining the board. Follow the [control state contract](interaction.md#control-behavior) for keyboard and touch behavior.
+Reserve room for loading labels and activity. Place errors beside fields and interruptions beside game controls, keeping the board visible. Follow the [control contract](interaction.md#control-behavior) for disabled states, interaction and recovery.
 
 ## Board
 
@@ -106,7 +103,7 @@ Use pale stone (`#d7dbd1`) and sage (`#839c8c`) squares. Outline ivory pieces (`
 | State             | Mark                                                                                                                        |
 | ----------------- | --------------------------------------------------------------------------------------------------------------------------- |
 | Last move         | Pale gold origin (`#e6ddaa`) and deeper gold destination (`#efde8c`), with a small origin ring and destination corner marks |
-| Check             | Coral square (`#f4a18a`), dark red ring (`#8b3426`) around the king and visible “In check” text                             |
+| Check             | Coral square (`#f4a18a`), dark red ring (`#8b3426`) with a coral gap around the king and visible “In check” text            |
 | Selection         | Solid inset square outline                                                                                                  |
 | Legal destination | Center dot on an empty square                                                                                               |
 | Capture           | Four short arcs around the occupied square                                                                                  |
@@ -114,21 +111,22 @@ Use pale stone (`#d7dbd1`) and sage (`#839c8c`) squares. Outline ivory pieces (`
 
 ## Motion
 
-Transition field and button colors over 140–145ms. Animate the evaluation marker and piece movement over 160ms with ease-out. Start piece movement only on an accepted move or a replay step. The next move interrupts the animation. Keep the board still during telemetry updates. A loading icon may rotate once per 1.2 seconds beside a persistent label. With reduced motion, apply the final state immediately, including when the preference changes mid-transition.
+Use `motion-safe:` for CSS and follow the same preference in Motion for React. Reduced motion applies the final state immediately, even mid-transition.
+
+- Transition field and button colors over 140–145ms without shifting layout.
+- Animate the evaluation marker and accepted or replayed moves over 160ms with ease-out. A new move interrupts movement. Telemetry updates keep the board still.
+- A loading icon may rotate once per 1.2 seconds beside a persistent label.
 
 ## Theme and component rules
 
-[ADR-0008](decisions/0008-tailwind-css-presentation.md) and ADR-0023 govern the implementation.
+Follow [ADR-0008](decisions/0008-tailwind-css-presentation.md) and ADR-0023.
 
-- Components use semantic roles such as `bg-surface`. The default Tailwind palette stays disabled, so a new color, size or breakpoint starts in the theme.
-- `styles.css` is the only stylesheet. Register an `@utility` only for a visual primitive that markup cannot express, and do not add component classes.
-- Shared components describe their variants with Class Variance Authority. Pages compose these components instead of repeating utility strings. Prettier sorts classes inside `cva` and `cn` calls too, so list both in its `tailwindFunctions`.
-- Add shadcn/ui components one at a time. Each arrives with its own role names and text sizes, so map them to the theme before using it.
-- Register custom theme names, such as text sizes, in the class merge helper. `tailwind-merge` otherwise reads an unknown `text-*` size as a color and can drop one of the two.
-- Keep colors opaque where contrast depends on them. Opacity on a parent also weakens its text, icons and borders.
-- Put decorative clipping on a separate non-interactive layer, so it cannot cut off content, focus rings or pointer targets.
-- Some libraries insert styles that production blocks. Apply the [defaults to change](architecture/browser.md#library-defaults-to-change) when adding them.
+- Use semantic theme roles. Keep the default Tailwind palette, type scale and breakpoints disabled. Define new colors, sizes and breakpoints in `styles.css`, the only stylesheet. Limit `@utility` to visual primitives markup cannot express. Do not add component classes.
+- Define shared variants with Class Variance Authority. Compose components on pages. Add `cva` and `cn` to Prettier's `tailwindFunctions`.
+- Add shadcn/ui primitives individually. Map colors and sizes to the theme. Register custom names with `tailwind-merge` to avoid dropping a `text-*` size as a conflicting color.
+- Preserve opacity where contrast matters. Clip decoration on a separate non-interactive layer to protect content, focus and pointer targets.
+- Apply [library defaults](architecture/browser.md#library-defaults-to-change) for production style restrictions.
 
 ## Storybook
 
-Storybook shows every shared and game component in all its states, with synthetic data. Review components there, and update their stories in the same change. The same stories run as component tests in Vitest Browser Mode. Storybook is a development tool and never ships with the app.
+Show every state of shared and game components using synthetic data. Review and update stories alongside components. Reuse them in Vitest Browser Mode. Exclude Storybook from production.

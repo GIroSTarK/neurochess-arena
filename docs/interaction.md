@@ -1,254 +1,256 @@
 # Interaction contract
 
-**Scope:** How the interface behaves in any visual design
+This guide defines user actions, feedback, recovery, keyboard play, copy and accessibility. The [product specification](product.md) owns permissions, the [design system](design-system.md) owns appearance and the [architecture](architecture.md) follows the [accepted decisions](decisions/README.md).
 
-## Purpose and authority
-
-This contract owns controls, feedback, recovery, keyboard play, copy and accessibility. It leaves color, typography, sizes and placement to the [design system](design-system.md), which can change without changing these rules.
-
-[Product behavior](product.md), [architecture](architecture.md) and the [accepted ADRs](decisions/README.md) remain authoritative for domain rules, permissions and data flow.
-
-Labels given here are part of the contract. Browser tests find controls by role and accessible name, so changing a label means updating the localization catalog and the affected tests in the same change.
+Labels are part of the contract. When one changes, update the localized catalog and tests that use its accessible name together.
 
 ## Navigation and layout changes
 
-Navigation offers Arena, Private rooms, History and account access on every screen size and marks the current page with `aria-current`. Guests see “Guest session” and “Sign in”. A private game marks Arena for AI play and Private rooms for human play. The development Sandbox has its own item, separate from Arena, only when it is enabled.
+The knight and wordmark open navigation at every width. Offer Arena, Private rooms, History and account access. Mark the current destination with `aria-current`. AI games belong to Arena and human games to Private rooms. Include Sandbox only when enabled. Guests see **Guest session** and **Sign in**.
 
-Never hide an essential action to fit a screen into one viewport. Normal vertical scrolling is fine.
+The [header](design-system.md#layout) shows session status outside play and game status during play. Keep identity, activity, lifecycle and connection distinct.
 
-Resizing, rotation and text enlargement keep the board, its keyboard position, orientation and pending promotion. They also keep open details, dialogs and entered values. A layout change never focuses a hidden control or starts new data work.
+- **Theme.** Name the action **Switch to light theme** or **Switch to dark theme**. Follow the [document lifetime](architecture/browser.md#state-ownership) across navigation, sign-in and reload. Keep the board colors fixed.
+- **Full screen.** Offer **Enter full screen** only when native full screen is available. Expand the entire app, including navigation, board, details and controls. Use **Exit full screen** or Escape to leave. Reflect the browser's actual state, including after a rejected request or browser-initiated exit.
+- **Footer.** Follow the [legal and source links](reference/browser.md#static-legal-pages). Open them in a separate tab to keep the current game intact.
+
+Preserve the position, orientation, keyboard square, pending promotion, panels, dialogs and entered values through rotation, resizing, zoom, theme and full-screen changes. Never focus a hidden control or start data work on reflow. Allow vertical scrolling to keep essential actions reachable.
 
 ## Game screens
 
-In AI games, Pause/Resume, Next move, own-color resignation when applicable and confirmed Stop are the primary actions. Keep them near the board and reachable before secondary tools at every text size. Next move is enabled only for an eligible paused AI turn. AI observation never offers resignation. **Delay between moves** offers 0.5, 1.5 and 5 seconds, and terminal replay omits it. Pacing, board flip and keyboard help never resume paused play.
+| Mode               | Game details, live and replay    | Live controls                                             |
+| ------------------ | -------------------------------- | --------------------------------------------------------- |
+| AI versus AI       | Commentary, Moves, Statistics    | Pause/Resume, Next move, Stop, Delay between moves        |
+| AI versus human    | Commentary, Moves, Statistics    | Pause/Resume, Next move, Stop, Resign for the human color |
+| Private human room | Moves alone, without a tab strip | [Room actions](#private-room-interaction)                 |
 
-Give both models' latest commentary equal prominence. Use the latest ply during play and the selected ply during replay, including its own pending, missing, human-move or initial-position message. A full-text view belongs to the move it was opened for. Continued play and resizing keep that view and its text.
+Open on **Moves**. Preserve the chosen view through refreshes of game data, completion and replay navigation. Keep [Stockfish](#stockfish-analysis) visible below the details in every mode. In AI games, open [Events](#statistics-and-events) within **Statistics**.
 
-A new or newly opened game starts with its moves selected. Completion, data refresh and replay navigation keep the detail view the viewer chose. Human rooms offer Moves and Analysis only, without commentary, telemetry or cost.
-
-New commentary, pending measurements and routine guidance must not move the controls or the move list. Reserve their space before the first move and while details load.
-
-Background checks of saved keys and game telemetry keep the current text, data, and controls in place while the request is pending. Apply changed results when they arrive and show failures or loss of access. New-move details stay pending until records for that move arrive, without borrowing the preceding move's explanation or usage. Analysis totals retain the history boundary of their last successful read. Analysis and Events label stale records and explicit refreshes. Leaving a game or losing access clears retained private data.
-
-Follow the [telemetry accounting contract](architecture/providers.md#telemetry-and-cost): label costs as USD estimates and identify all-attempt totals separately from accepted-call measurements. Show concise unavailable reasons, partial coverage and a clearly labeled known estimate subtotal when available. Complete-game and seat totals remain independent of replay selection; per-move details follow the selected ply. Events keep known failed/discarded calls and turns without an accepted move inspectable.
+Keep primary game controls near the board, reachable before secondary tools at every text size. Follow [action permissions](architecture/browser.md#ai-game-session). Confirm Stop and self-resignation separately. Never offer AI resignation. Board flip, keyboard help and speed changes never resume play.
 
 ### AI setup
 
-Treat both seats equally and put White before Black in reading order. Keep the provider, credential, discovery and model fields of a seat together. Advanced parameters are optional and start collapsed. Show guest saving guidance once, while every session-key field keeps its lifetime explanation.
+Show White before Black. Keep each seat's provider, credential, model discovery and model together. **Advanced** starts collapsed and contains only that seat’s model settings. Omit a separate match options menu. For AI versus human, offer a color choice and one AI configuration.
 
-Keep both seat forms mounted. Layout changes preserve all entries. When a mode or color change [turns an AI seat into a human seat](architecture/games.md#human-turns), clear only that seat's AI settings, tab key or saved-key selection and model list. Switching it back to AI requires choosing a source and loading models again. Preserve the other AI seat's entries.
+- Keep seat forms mounted across layout changes. When [a seat becomes human](architecture/games.md#human-turns), clear only its AI fields, credential selection or tab key, and model list. Switching back requires fresh selection and discovery.
+- If a completed seat collapses, mask its key, show color and model, and allow reopening. Expand automatically when its validation blocks Start.
+- Give each key field its [lifetime hint](#credential-and-telemetry-rules). Show guest saving guidance once.
 
-If the design collapses a finished seat, mask its key, show its color and model, and offer a way to reopen it. When validation blocks Start for a collapsed seat, open that seat automatically.
+### Delay between moves
+
+Only AI versus AI offers **Delay between moves**. Choose **0.5, 1.5 or 5 seconds** during setup and change it during play. Default to **1.5 seconds**. Carry the selection through Start and ordinary Pause. Reload resets it.
+
+Apply the delay between an accepted move and the next automatic AI request. It never sets a chess clock or provider deadline. AI versus human adds no wait. [Replay](#replay) uses its own timer.
 
 ### Development Sandbox
 
-If the [Sandbox screen](reference/browser.md#sandbox-ui) is included, show both participants, turn, lifecycle and service readiness. Keep orientation and inspection before the final abort action in keyboard order.
-
-## Control behavior
-
-Apply this shared state contract to each control family where relevant:
-
-| State           | Behavior                                                                                                                                                                                                                                                        |
-| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Default         | Persistent label and a clear enabled action. A placeholder is supplemental.                                                                                                                                                                                     |
-| Hover / pressed | Never changes the layout. Touch users retain the same actions.                                                                                                                                                                                                  |
-| Focus           | Always visible around the full target. Selection, focus and validation are separate cues.                                                                                                                                                                       |
-| Disabled        | Keep text readable and explain the unmet prerequisite nearby. Do not make a disabled action the only path to its explanation. Mark an unavailable action with `aria-disabled` so it stays focusable and rejects activation instead of blurring a keyboard user. |
-| Loading         | Keep the label and reserved space, add a short activity message and prevent duplicate submissions. Announce completion once. Do not fabricate progress percentages or countdowns for provider requests.                                                         |
-| Empty           | State what is absent and give a useful next action. Empty discovery, empty history, and missing commentary use different copy.                                                                                                                                  |
-| Error           | Pair a safe cause with recovery, retain non-secret entered values, and associate field errors with the affected control.                                                                                                                                        |
-
-On narrow screens and with enlarged text, long labels, names and model identifiers wrap instead of being cut off, and controls grow with them. Tables retain headers, using a labeled local scroll area only when the content cannot reflow. Dialog actions stay reachable above the mobile keyboard, as do the focused field and the recovery action.
-
-| Component          | State and interaction requirements                                                                                                                                                                                                                                                                                                                                                     |
-| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Button             | One primary action per task region. Pending keeps width and label context; prevent duplicate submission. An icon-only button has an accessible name and a tooltip that also opens on focus. The conventional dialog close icon needs only the accessible name.                                                                                                                         |
-| Field              | Connect hint/error through accessible descriptions. Validate on submit or completed interaction, not each initial keystroke. Never rely on placeholder text as the label.                                                                                                                                                                                                              |
-| Secret field       | Mask by default and after clearing the field. Offer an explicit show/hide control and disable it while the field is empty. Explain persistence. Reveal only the value currently entered in memory. Saved credentials display masked metadata and never reveal stored plaintext. No real keys in examples.                                                                              |
-| Model combobox     | Search within the selected provider. Results overlay the form without moving neighboring fields and fit the available viewport. Arrow keys scroll within the list; Enter selects; Escape closes. Label loading, empty results, discovery failure, and unsupported capability distinctly. Provider/model options come from the backend. Keep the selected identifier available in full. |
-| Parameter controls | Render only supported fields with server-provided bounds/options. Reconcile dependent fields when the model changes. Never invent a universal temperature/reasoning matrix.                                                                                                                                                                                                            |
-| Checkbox / radio   | Space changes checkbox; radio group uses arrows. Saved-key opt-in starts unchecked and appears only for authenticated users.                                                                                                                                                                                                                                                           |
-| Tabs               | Roving tab stop, arrows move focus, Enter/Space activates. Preserve local panel state. Avoid automatic activation when loading would be expensive.                                                                                                                                                                                                                                     |
-| Status indicator   | Combine a label with an icon or shape. Separate identity, activity, lifecycle, and connection roles. Do not use color alone or a spinner without explanation.                                                                                                                                                                                                                          |
-| Banner             | Give a short cause, the consequence and a recovery action. Persistent when action is needed. Provider errors belong beside game controls; field errors stay beside fields. Announce changes once.                                                                                                                                                                                      |
-| Dialog / sheet     | Move focus inside, contain it, allow Escape, and restore focus to the trigger. If the trigger is no longer visible, focus the control that replaced it. Destructive confirmation initially focuses the safe action. Dismissing key recovery leaves the game paused.                                                                                                                    |
-| Tooltip            | Available on hover and keyboard focus. Essential instructions and unavailable-state explanations must also work on touch.                                                                                                                                                                                                                                                              |
-| Table / list       | Use actual table semantics for tabular data. Keep unavailable distinct from zero, and skeletons distinct from empty results.                                                                                                                                                                                                                                                           |
+If the [Sandbox screen](reference/browser.md#sandbox-ui) ships, show both participants, turn, lifecycle and service readiness. Put orientation and inspection before Abort in keyboard order. Follow [Sandbox permissions](product.md#development-sandbox).
 
 ## Arena components
 
-| Component            | Required behavior                                                                                                                                                                                                                                                                                                                                                                           |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Player summary       | Explicit White/Black label, human name or provider and model, optional avatar, activity. Equal prominence for both seats, including identical-model matches. Provider branding never replaces the seat label. Human seats omit AI-only fields. If a compact name is shortened, pointer, touch and keyboard users can open the complete identity as text from a control named with the seat. |
-| Chessboard           | Exactly 8×8 with 64 usable squares; White at bottom by default for AI observation, the human's color at bottom for play. Coordinates remain correct after a flip. Server-accepted state is authoritative.                                                                                                                                                                                   |
-| Board overlays       | Selection, legal target, capture, last move, check and keyboard focus each have a distinct cue that works without color and on both square colors. Check also appears as text.                                                                                                                                                                                                              |
-| Evaluation indicator | Label “Stockfish evaluation”; positive numeric scores favor White, negative favor Black. Mate values name the benefiting color. Pending/unavailable remains explicit; never imply an evaluation is a win probability.                                                                                                                                                                       |
-| Live controls        | Follow the [game screen rules](#game-screens) and [action permissions](architecture/browser.md#ai-game-session). Delay controls presentation pacing. It sets neither a chess clock nor a provider response deadline.                                                                                                                                                                        |
-| Move list            | Move number, White SAN, Black SAN, current/selected move. UCI remains the machine format. A long list scrolls within its own area so later actions stay reachable. Preserve reader scroll when they inspect earlier rows. Replay selection synchronizes the displayed position, commentary, evaluation, and per-move metrics.                                                               |
-| Commentary entry     | Color, model, associated move, concise text, optional measurements.                                                                                                                                                                                                                                                                                                                         |
-| Telemetry row        | Accepted-call latency/input/output tokens and all-attempt move estimate. Events expose individual calls; Analysis compares game and seat totals with incomplete coverage explicit. Use consistent units.                                                                                                                                                                                    |
-| Evaluation graph     | Move/ply axis, neutral baseline, selected-move marker, labeled score or mate. Keep unknown samples as gaps. Provide selected values and an accessible tabular/text equivalent. Do not draw mate as an invented numeric centipawn score.                                                                                                                                                     |
-| Event history        | Group ordered AI attempts by logical turn. Show each attempt number, outcome and safe failure reason, explain retries and show the game's terminal reason. Keep invalid-output counts separate from attempt numbers. Never include raw provider payloads or credentials.                                                                                                                    |
-| Result summary       | Result, winner where applicable, termination reason, totals, replay actions, PGN copy/download. Draw, technical loss, and stopped game receive their own wording. A generic “Error” cannot replace the result.                                                                                                                                                                              |
+### Players and moves
 
-**Events** uses [private invocation records](architecture/games.md#ai-failure-policy-and-invocation-records) and the terminal reason from the game snapshot. Show Pause, Resume and controller recovery as live match feedback. Events has no persistent timeline of those actions.
+- **Players.** Show White or Black, activity, and either the human name with optional avatar or the provider and model as text. Keep seats equally prominent even with identical models. If a name is shortened, expose the complete identity through a seat-labeled control usable by keyboard, touch and pointer.
+- **Moves.** List move number, White SAN and Black SAN. Mark the current or selected move. Scroll long lists locally and respect readers inspecting earlier rows. Keep UCI for commands.
+- **Updates.** Keep controls, status and the move list steady as commentary, measurements or guidance arrive. Reserve space for localized feedback without duplicating controls. Errors may expand. Completion may change layout.
 
-Commentary is viewer-facing explanation, never a transcript of hidden reasoning. Render it as untrusted text; the empty state is exactly **No commentary provided**. Keep it visually separate from Stockfish analysis. Neither commentary nor analysis changes legal move authority or enters the opponent's model prompt.
+### Commentary
+
+Use the latest accepted ply during live play and the selected ply during replay. For **each AI seat**, find its last move at or before that ply. Show two equally prominent entries for AI versus AI and one for AI versus human.
+
+For example, after `1. e4 e5 2. Nf3 Nc6`, selecting `2. Nf3` shows the comments for White’s `Nf3` and Black’s `e5`. The comment for `Nc6` appears only when replay reaches that move.
+
+- Label each entry with color, model and its own move. Match commentary and measurements to that exact move. Never fill a pending or missing entry with an earlier response.
+- Distinguish the initial position, a seat that has yet to move, a human move and pending data. A human move has no model commentary. Keep the AI's last entry tied to its own move.
+- Show **No commentary provided** when the accepted call has none. Render explanations as untrusted text. Keep them separate from Stockfish and never present them as hidden reasoning.
+- Open long text in a [dialog](#control-behavior). Keep the original move and text fixed through continued play and resizing.
+
+### Statistics and Events
+
+**Statistics** compares seat and game totals. Per-move details follow the selected ply. Apply [measurement and cost accounting](architecture/providers.md#display-and-totals).
+
+- Show accepted-call latency and reported tokens, plus the estimated cost of all attempts for that move. Latency measures elapsed response time.
+- Label estimates **Estimated cost** or **Est. cost** in USD. For missing usage or pricing show **Unavailable**, its cause where known, coverage and any known subtotal. Preserve reported zero and available per-move data.
+- Open **Events** for [individual calls](architecture/games.md#ai-failure-policy-and-invocation-records) grouped by logical turn. Include failed and discarded calls and turns without an accepted move. Show [attempt counts](#game-state-and-recovery), outcome, safe failure reason and retries. Take the terminal reason from the snapshot. Pause, Resume and controller recovery are live feedback only.
+
+Keep the last successful report and its history boundary during background checks. Mark new moves pending and label stale records, failures and explicit refreshes in Statistics and Events. A change of access or departure clears affected private data.
 
 ## Stockfish analysis
 
-Apply the [product analysis policy](product.md#stockfish-analysis) to AI observation, either human color against AI, human rooms, and private replay. Label scores as client-computed Stockfish evaluation, expose engine/profile and achieved depth, and distinguish incomplete backfill and unsaved local results. When several [profiles are registered](architecture/analysis.md#engine-and-analysis-profile), label scores from earlier profiles. Keep the current position's pending/computing state explicit; never borrow a previous ply's score while waiting.
+Follow [product scope](product.md#stockfish-analysis). Keep the graph, **Stockfish evaluation**, favored side and current analysis state visible independently of the selected panel. Identify scores as computed in the browser. Never suggest a move or represent evaluation as a win probability or game result.
 
-Show positive/negative centipawns in pawn units with White/Black meaning independent of board orientation. Mate labels name the benefiting color and moves to mate; verified distance zero reads as checkmate. The game result remains a separate label. Gaps, mate markers, and mixed-profile markers need a textual equivalent; do not join unknown samples or map mate to invented centipawns. Graph/replay selection and the accessible text/table view refer to the same ply and preserve keyboard focus.
+- Express centipawns in pawn units. Positive favors White and negative favors Black regardless of orientation. Name the benefiting side and moves to mate. Verified distance zero means checkmate.
+- Mark the move axis, neutral baseline and selected ply. Leave unknown samples as gaps. Give mate its own marker. Describe gaps, mate and mixed profiles in an accessible text or table alternative. Keep its replay selection synchronized with the graph without taking focus.
+- Identify incomplete backfill, earlier [profiles](architecture/analysis.md#engine-and-analysis-profile), pending work and unsaved samples. Never borrow an earlier score. Engine, profile and achieved depth may use a disclosure. Keep warnings, **Not saved** and applicable Retry visible when closed.
+- Explain suspension until the page is visible. Give a concise unavailable reason and a distinct Retry for engine or save failures. Preserve gameplay recovery controls. Link attribution to the distributed license and source.
 
-Suspension explains that analysis resumes when the page is visible. Unavailable copy gives a concise reason and a distinct analysis Retry action when applicable, without replacing gameplay/provider recovery controls. Do not announce every streamed engine update, steal focus, display principal variations/best moves, or add move-suggestion interactions. Link engine attribution to the distributed license and corresponding source.
+## Control behavior
 
-Wherever a game screen summarizes the evaluation, keep the selected score, persistence state, pending/unavailable/suspended copy, any warnings about the analysis profile and applicable Retry visible. The sample's profile and achieved depth may sit behind a disclosure. Closing it never hides Not saved or recovery actions. Retry analysis remains independent of Resume and AI turns.
+Use persistent labels. Keep targets stable on hover, press and loading. Give touch users the same actions. Keep focus visible around the entire target, distinct from selection and validation.
+
+| State    | Behavior                                                                                                                                                                  |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Disabled | Use `aria-disabled` for unavailable actions. Keep them focusable, visibly disabled and readable. Reject activation, including held keys. Explain the prerequisite nearby. |
+| Loading  | Reserve space, keep the label, show activity, prevent duplicate submissions and announce completion once. Avoid fabricated provider progress or countdowns.               |
+| Empty    | Identify what is missing and the next action. Distinguish empty results from loading or failure.                                                                          |
+| Error    | Pair a safe cause with recovery. Preserve non-secret fields. Connect errors and hints to the input.                                                                       |
+
+| Control          | Interaction                                                                                                                                                               |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Button           | One primary action per region. Icon buttons require an accessible name and a tooltip. A conventional dialog close icon needs only the name.                               |
+| Field            | Keep the label visible with or without a placeholder. Validate on submit or completed interaction.                                                                        |
+| Secret field     | Mask by default and after clearing. Disable reveal when empty. Reveal only the current input. Explain persistence and never show saved plaintext. Use synthetic examples. |
+| Model combobox   | Search backend results within the selected provider. Overlay results within the viewport. Arrows scroll, Enter selects, Escape closes. Keep full identifiers available.   |
+| Parameters       | Show only supported fields and server bounds or options. Reconcile dependencies on model change.                                                                          |
+| Checkbox / radio | Space toggles a checkbox. Arrows select within a radio group.                                                                                                             |
+| Tabs             | One tab stop. Arrows move focus. Enter or Space activates. Preserve local panel state.                                                                                    |
+| Status           | Pair a label with an icon or shape. Explain activity in text.                                                                                                             |
+| Banner           | Give cause, consequence and recovery. Persist while action is needed. Announce changes once. Keep provider errors beside game controls.                                   |
+| Dialog / sheet   | Move focus inside, contain it, support Escape and restore focus to the trigger or its replacement. Destructive confirmations start on Cancel.                             |
+| Tooltip          | Show on hover and focus. Keep essential instructions and disabled-state explanations available on touch.                                                                  |
+| Table            | Use semantic headers. Provide a labeled local scroll area only when reflow fails.                                                                                         |
+
+Let controls grow and long labels, names and model identifiers wrap. Keep the focused field, recovery actions and dialog buttons reachable above mobile keyboards.
 
 ## Keyboard and chess interaction
 
-### Replay
-
-Open the replay paused at the final ply. If the archive fails to load, keep the accepted final board and ply count visible with explicit Retry. Replay needs no provider credentials.
-
-- **Play** advances from the selected position by one ply every 1.5 seconds. At the final ply, Play first shows the initial position. With no moves, keep Play focusable but unavailable and explain why.
-- During playback the same button becomes **Pause**. Stop at the last ply, on manual navigation (including SAN and graph selections), or when the document becomes hidden. Preserve the selected position. Only Play starts the timer again.
-- Playback changes only the local cursor. Keep board, last-move markers, selected SAN, commentary, per-move measurements and evaluation in sync. The initial position has no previous move or commentary. Result, termination reason and totals stay fixed. Never send a gameplay command or use the live delay setting.
-- Keep the selected SAN visible without moving page scroll or keyboard focus. At the initial position scroll the list to the beginning.
-
-Copy PGN and Download PGN are secondary actions. Export failure remains retryable, and denied clipboard access exposes selectable canonical PGN text. Sandbox offers New game. Rooms offer New private room to an eligible account or Join another room to a guest.
-
-In private AI replay, offer the primary **Set up a rematch** and secondary **Start with different settings** with the result. After a confirmed Stop or resignation removes the focused control, reveal and focus the result heading if focus fell to the document body. Passive completion preserves the viewer’s focus.
-
-Follow the [AI rematch contract](product.md#ai-rematch). Focus the setup heading, show the previous model pending fresh discovery, and explain any required model or setting correction before Start.
-
 ### Board
 
-Use an accessible [grid interaction pattern](https://www.w3.org/WAI/ARIA/apg/patterns/grid/) with one square in the page tab order. Arrows move by the board's visible orientation; square labels always announce the actual algebraic coordinate, piece/color, and applicable selection/check state. Enter or Space selects a movable piece and confirms a legal destination; Escape cancels the selection. Home/End move within a row; Ctrl+Home/End move to the first/last visual square. Keyboard navigation scrolls its destination into view; restoring focus after the promotion dialog closes preserves the scroll position. Tab leaves the board.
+Use the [accessible grid pattern](https://www.w3.org/WAI/ARIA/apg/patterns/grid/) for all 64 squares of the 8×8 board. Keep one square in the page tab order. Start with White at the bottom for observation and the human's own color at the bottom for play. Flipping affects presentation only. Distinguish selection, legal move, capture, last move, check and focus without relying on color. Show check in text too.
 
-Support click/tap source then destination as well as optional dragging. A promotion opens a keyboard-operable choice of queen, rook, bishop, or knight; never silently force a queen. Label all four choices and give each a primary-size target, including on narrow screens and with enlarged text. Name the destination and color, move focus into the choice, and keep the accepted board position visible. Cancel returns to the pending selection. Pending human submissions lock further move submission, preserve the accepted position, and announce confirmation or a safe rejection. In AI observation and replay, allow inspection without enabling human moves.
+| Input                       | Action                                                                                                                                            |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Arrows                      | Follow the visible orientation and scroll the destination into view. Announce the actual algebraic coordinate, piece, color, selection and check. |
+| Home / End                  | First or last square of the visible row. Add Ctrl for the first or last square of the board.                                                      |
+| Enter / Space, click or tap | Select a movable piece, then a legal destination. Dragging is optional. Observation and replay allow inspection only.                             |
+| Escape / Tab                | Cancel selection / leave the board.                                                                                                               |
 
-Announce accepted moves, turn changes, check, and results through a concise polite live region. Do not steal focus on a move or announce every changing metric. A reconnect must restore an authorized snapshot before interaction resumes.
+For promotion, name destination and color. Focus a keyboard-operable choice of queen, rook, bishop or knight. Give all four labeled, primary-size targets even with enlarged text on a phone. Require a choice. Cancel returns to the pending selection. Restore focus without scrolling.
 
-Stepping quickly through moves interrupts the previous piece movement. No network command waits for an animation to finish, and a telemetry update never replays a move.
+While submitting a move, lock further submissions and keep the accepted board. Announce acceptance or safe rejection. Use a concise polite live region for accepted moves, turn changes, check and results. Preserve focus and omit streaming metrics. New moves interrupt motion. Commands never wait for animation.
+
+### Replay
+
+Open paused at the final ply. On archive failure keep the final board and ply count with Retry. Follow the [post-game rules](product.md#post-game-experience).
+
+- **Play** advances one ply every 1.5 seconds, independent of live pacing. At the end, Play starts from the initial position. With no moves keep it focusable but unavailable and explain why.
+- Change Play to **Pause** during playback. Stop at the last ply, on manual navigation (including SAN or graph selection) or when hidden. Preserve the cursor. Only Play restarts it.
+- Change the local cursor without gameplay commands. Synchronize board, last move, selected SAN, [commentary](#commentary), per-move measurements and evaluation. Keep selected SAN visible without page scrolling or focus changes. At ply zero scroll the list to the beginning. Keep result, reason and totals fixed.
+- **Copy PGN** and **Download PGN** are secondary. Offer Retry and a selectable fallback for denied clipboard access.
+- AI games offer primary **Set up a rematch** and secondary **Start with different settings**. Follow [draft rules](product.md#ai-rematch). Focus the setup heading, mark previous models pending discovery and explain required corrections.
+- Offer **New private room** to eligible accounts, **Join another room** to guests and **New game** in Sandbox.
 
 ### Focus during commands
 
-Routine move/lifecycle feedback preserves the positions of the status summary, controls and move history. Reserve room for localized variants without duplicating interactive controls. Error details may expand for readability; the terminal result/replay view is a separate layout transition.
+Pause and Resume keep focus on the same control while pending and after acceptance. Responses never steal focus. When Start or Sandbox New game disappears, focus the current square only if the user has not moved focus. Page-load recovery never moves focus.
 
-Pause and Resume preserve focus on the same control during pending and accepted commands. Unavailable actions, including lifecycle, replay navigation, PGN export, Start, and New game, remain focusable and visibly disabled through `aria-disabled`, but reject activation and a held activation key. Returning responses must not steal focus if the user has moved elsewhere. When an accepted Start or Sandbox New game removes the activated control, focus lands on the board's current square; recovery on page load never moves focus. Updated game state invalidates destructive confirmations independently of control focus.
+If a confirmed Stop or resignation removes the focused control and focus falls to the document body, reveal and focus the result heading. Preserve focus on passive completion. Invalidate destructive confirmations on game state changes regardless of focus.
 
 ## Game state and recovery
 
-Keep **game lifecycle**, **turn activity**, and **connection status** separate. “Thinking”, “Retrying”, and “Reconnecting” are presentation/activity descriptions, not additional canonical game states.
+Keep [lifecycle](product.md#game-lifecycle) separate from activity and connection. Thinking, Retrying and Reconnecting describe current work. Apply [failure policy](product.md#failure-policy) and [retry rules](reference/frontend-integration.md#game-commands).
 
-Use three distinct counts from the [logical turn](architecture/games.md#ai-failure-policy-and-invocation-records). **Attempt N** numbers every recorded attempt without a fixed total. **Invalid outputs N of 3** counts only invalid model responses. Show **Automatic retry N of 2** only when a retry is observed in the current command, using the turn's cumulative invalid count. After an invalid output, a provider failure and another invalid output on manual continuation, Events shows three attempts and two invalid outputs. Attempt 4 is automatic retry 2 of 2.
+| Situation                                                                                                                                     | Feedback and action                                                                                                                                                                      |
+| --------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Setup                                                                                                                                         | Explain missing fields. Enable Start game when ready. Offer **Return to game** if the slot is occupied.                                                                                  |
+| AI turn                                                                                                                                       | Keep the board visible and show “Black is choosing a move…” for Black. Prevent duplicate requests.                                                                                       |
+| Observed automatic retry                                                                                                                      | Show “Invalid response. Retrying (1 of 2)…” or “(2 of 2)…”. Expose attempts in [Events](#statistics-and-events).                                                                         |
+| Technical loss                                                                                                                                | Name the losing color and explain three invalid outputs. Offer replay without Retry.                                                                                                     |
+| Paused by user                                                                                                                                | Show “Game paused” with Resume, eligible Next move and Stop.                                                                                                                             |
+| Provider authentication                                                                                                                       | Identify the affected seat with “This key is unavailable or was rejected”. Offer [key recovery](#credential-and-telemetry-rules).                                                        |
+| Confirmed provider interruption                                                                                                               | Preserve the paused board. Explain the safe cause and offer user-directed retry.                                                                                                         |
+| [`422 AI_PARAMETERS_INVALID`](reference/http-api.md#failure-handling) or recovered [`invalid_parameters`](reference/http-api.md#pause-reason) | Read the committed pause. Explain unsupported settings. Offer confirmed Stop and [rematch](product.md#ai-rematch). Never stop automatically or request a replacement key for this alone. |
+| Lost AI turn or Step reply                                                                                                                    | Preserve the board. Explain that the provider may have processed the request. Offer [**Synchronize and pause**](reference/frontend-integration.md#lost-ai-turn-response).                |
+| Stale or duplicate command                                                                                                                    | Show brief synchronization feedback and refresh. Never append a speculative move.                                                                                                        |
+| Completed or stopped                                                                                                                          | Show result, winner if applicable, reason, relevant totals and [replay](#replay). Label aborts “Game stopped”. Distinguish draws, technical losses and stops. No continuation controls.  |
 
-| Situation                                                 | Treatment                                                                                       | Action / outcome                                                                                                                                                                                |
-| --------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Configuring                                               | Clear missing-field guidance                                                                    | Start game only when configuration is ready. Existing active/paused game shows Return to game.                                                                                                  |
-| Active AI turn                                            | Activity indicator and “Black is choosing a move…”                                              | Prevent duplicate turn requests; keep the last accepted position visible.                                                                                                                       |
-| Automatic retry after invalid model output                | Warning “Invalid response. Retrying (1 of 2)…” or “(2 of 2)…”                                   | Show only an observed retry. Keep attempt details in Events.                                                                                                                                    |
-| Third invalid model response                              | Completed result with “Technical loss” and the losing color                                     | Offer replay without a retry action.                                                                                                                                                            |
-| User-paused AI game                                       | “Game paused”                                                                                   | Resume; Next move when ready; Stop.                                                                                                                                                             |
-| Provider auth failure                                     | Paused with “This key is unavailable or was rejected” for the affected seat                     | Update key, then user-directed retry.                                                                                                                                                           |
-| Provider quota, timeout, network, or availability failure | Paused; a specific safe cause and preserved board                                               | Retry move when the user chooses. These failures never count as a technical loss.                                                                                                               |
-| Settings no longer supported (`invalid_parameters`)       | Show the accepted paused board and explain that the model no longer accepts the saved settings. | Re-read the committed revision. To change settings, confirm Stop and [set up a rematch](product.md#ai-rematch). Never stop automatically or prompt for a replacement key solely for this cause. |
-| Lost AI turn or Next move response                        | Keep the accepted board. Explain that the provider may already have processed the request.      | Offer [**Synchronize and pause**](reference/frontend-integration.md#lost-ai-turn-response). Never retry that inference.                                                                         |
-| AI refresh recovery                                       | Paused; session-key re-entry or explicit account saved-key selection                            | Supply a credential for each configured AI seat, then Resume or Next move.                                                                                                                      |
-| Human-room disconnect                                     | Connection warning; preserve position and identify the disconnected participant                 | Reconnect without countdown or forfeiture. Follow the server lifecycle; do not invent a timeout loss.                                                                                           |
-| Stale/duplicate command                                   | Brief synchronization feedback                                                                  | Refresh current state; never append a speculative move.                                                                                                                                         |
-| Normal completion                                         | Neutral result with explicit reason                                                             | Replay and PGN export; no continuation controls.                                                                                                                                                |
-| Stopped/owner-aborted game                                | Neutral “Game stopped”, state `aborted`                                                         | Retain history for registered participants; no misleading completed/chess-loss label.                                                                                                           |
+While Pause or Stop is pending, show progress and follow the returned state. Never promise cancellation of a provider request or avoidance of charges.
 
-Show the same settings guidance for [`422 AI_PARAMETERS_INVALID`](reference/http-api.md#failure-handling) and a recovered [`invalid_parameters` pause](reference/http-api.md#pause-reason). Neither adds an invalid model output. An illegal human move leaves the game unchanged.
+Use three counts for a [logical turn](architecture/games.md#ai-failure-policy-and-invocation-records).
 
-While a pause/stop request is pending, show that the command is being applied and follow the returned server state. Do not promise that a provider request already in flight was canceled or that its cost was avoided.
+- **Attempt N** includes every recorded call with no fixed total.
+- **Invalid outputs N of 3** includes only invalid model responses.
+- **Automatic retry N of 2** appears only for observed retries within the current command. Use the turn's cumulative invalid count.
+
+For example, an invalid output, a provider failure and another invalid output on manual continuation give three attempts and two invalid outputs. Attempt 4 is automatic retry 2 of 2.
 
 ### Private room interaction
 
-Follow the [room state and permission matrices](product.md#room-lifecycle-and-permissions) and [shared retention policy](product.md#shared-room-retention). Reuse the board, promotion, player summaries, replay, localization, and confirmation primitives. Keep the board oriented to the viewer's assigned color, including a Black owner.
+Apply [room permissions](product.md#room-lifecycle-and-permissions) to the shared board, [replay](#replay) and confirmation controls. Keep turn, viewer color, room connection and each participant's presence visible.
 
-| Situation                         | Presentation and permitted actions                                                                                                                                                                                                                                                                                                                                                           |
-| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Setup at `/rooms`                 | Account/profile-gated creation, explicit color choice, and an explanation that waiting occupies the unfinished-game slot. Guests can follow a separate invitation-join path.                                                                                                                                                                                                                 |
-| Invitation entry at `/rooms/join` | Link/code input, bounded joinable/unavailable feedback, and explicit Join. Show no opponent identity, color, board, moves, or private game link before admission. Sign-in guidance explains that leaving for authentication/onboarding requires reopening or pasting the invitation.                                                                                                         |
-| Waiting at `/games/:gameId`       | **Waiting for opponent** identifies the unfilled seat, rather than Offline. Show the waiting color and room connection with the board. No legal moves or resignation. Owner can focus the sharing region with **Invite opponent**, or confirm Close room. Revocation keeps the waiting room and slot. After reload, offer replacement rather than imply the raw invitation can be recovered. |
-| Joined and synchronized           | Show each player's own label, color, and presence; White moves first regardless of ownership. Turn and room connection stay visible with the board. Enable only the viewer's legal turn and confirmed self-resignation. Owner alone also sees Close room. No Pause/Resume, provider inputs, or AI activity controls.                                                                         |
-| Disconnect, return, or restart    | Keep connection/presence separate from game state. Preserve the last accepted board while reconnecting and block new commands until synchronization. Put the cause and explicit connection retry or identical pending-move retry near the board. An offline opponent does not disable an otherwise authorized local move or owner closure. No countdown, forfeiture, or recovery Pause.      |
-| Access or identity lost           | Clear private views and stop commands/subscriptions. Explain session/sign-in recovery without suggesting a new guest or old invitation can reclaim the seat. Guest expiry does not end the opponent's game.                                                                                                                                                                                  |
-| Terminal room                     | Read-only result/reason, replay, and PGN while entitled. Aborted waiting games remain distinguishable from chess losses. Use **Guest** or **Deleted player** labels as supplied by safe participant projections; never label both human seats with the viewing account's name.                                                                                                               |
+| Situation    | Feedback and actions                                                                                                                                                                                                                                                     |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Setup        | Offer eligible accounts creation and a color choice. Explain that waiting occupies the unfinished slot. Guests can sign in or follow the invitation path.                                                                                                                |
+| Invitation   | Accept a [link or code](product.md#invitations-and-entry). Show only joinable or unavailable before explicit Join. Warn about losing the code before leaving for authentication or onboarding.                                                                           |
+| Waiting      | Show **Waiting for opponent** for the empty color. Owner actions are **Invite opponent** and confirmed **Close room**. After reload offer replacement for a lost code.                                                                                                   |
+| Joined       | Show each player's own identity, color and presence. White opens. Allow legal moves on turn and confirmed self-resignation. Only the owner sees **Close room**. Omit AI controls.                                                                                        |
+| Reconnecting | Keep the accepted board. Identify the disconnected player. Explain the cause and offer [connection retry](architecture/rooms.md#browser-room-reconnection) near the board. Block commands until synchronized. An opponent being offline leaves local permissions intact. |
+| Access lost  | Clear private views and end commands and subscriptions. Explain sign-in or session recovery. A new guest or old invitation cannot reclaim a seat.                                                                                                                        |
+| Terminal     | Show the result and reason, including closure before Join. Use **Guest** and **Deleted player** from the safe participant data.                                                                                                                                          |
 
-Group invitation explanation, selectable link/code, Copy feedback and fallback, Replace, and Revoke in one labeled sharing region. **Invite opponent** moves focus and scrolls to that region without navigation, a new invitation, or a gameplay command. The region has a visible keyboard focus indicator. Joining removes it; invitation ownership and page-memory lifetime remain unchanged.
+**Invite opponent** focuses and scrolls to a labeled sharing region without navigation or issuing a code. Group instructions, selectable link/code, Copy with accessible feedback and fallback, Replace and Revoke. Remove the region on admission. Never recover invitations from storage or auth returns.
 
-Self-resignation and owner closure have separate Cancel-first confirmations. Resignation awards the opponent a win; **Close room** stops the game as aborted, preserves eligible history, and frees both slots (only the creator's while waiting). Stale destructive commands require synchronization and a fresh decision. Do not automatically repeat them after reconnect.
-
-For shared terminal games, deletion copy must explain that the requester loses history, replay and PGN access, the opponent can retain access, and the living account's username remains visible to them. Clear-history explains the same per-participant effect for shared games and the existing permanent removal of solo games. Account deletion must explain that unfinished shared games stop and anonymized shared records may remain for the opponent, including temporary guest access. Do not promise to erase another participant's record or downloaded PGN. Keep Cancel initially focused, prevent duplicate submissions, and distinguish confirmed from uncertain outcomes.
-
-Invitation secrets remain only in the active entry/issuance lifetime described by the [product invitation policy](product.md#invitations-and-entry); never recover them from browser storage or auth return URLs. Copy success and failure have accessible feedback and a selectable fallback. On desktop/mobile, preserve keyboard/touch moves and promotion, visible focus, reduced motion, and longer text. Announce waiting, join, connection, and result changes without moving focus on ordinary updates or revalidation.
+Confirm self-resignation and closure separately. State who wins on resignation and that closure stops play without a winner. On stale state synchronize before a new decision. Offer [identical move retry](reference/frontend-integration.md#game-commands) only when permitted. Announce waiting, join, connection and result changes without moving focus.
 
 ### Credential and telemetry rules
 
-- Default to **Use for this tab**. Show **Cleared when you leave the game, refresh or close this tab.** Apply the [session-only key lifetime](architecture/identity-and-credentials.md#session-only-credential) in setup and play.
-- Authenticated users may explicitly select an existing saved credential or check **Save this key to my account**. Explain persistence before submission. Never preselect the save checkbox, imply guests can save, or claim a key stays only on the user's device.
-- On refresh, show which seats/providers need keys. Accounts may choose a saved key explicitly for each seat; never preselect one or restore its previous selection. Dismissing recovery leaves a persistent banner. Preserve configuration and accepted position, but never restore raw keys from browser storage.
-- Ordinary Pause keeps the available keys and the commentary and details, without a key-editing action. Missing, unavailable or rejected credentials show **Restore keys** near the board. Follow the [credential policy](product.md#saved-credential-use-and-revocation) in setup, recovery and Events. A `provider_auth` failure alone does not establish that the provider received a request.
-- Recovery never opens automatically or replaces the game details. Restore keys opens a dialog with only the affected AI-seat fields, reveal controls, explicit session/saved source selection where available, the persistence explanation, and gated Resume. Keep fields mounted for that paused revision even when typing makes them ready.
-- **Keep paused**, the dialog close control, and Escape close recovery without a lifecycle request. Retain entered values in the existing page-memory owner and form DOM, mask them on dismissal, and restore focus to Restore keys. Closed dialog content is inert and absent from the accessibility tree. Reopening retains those same fields and source choices; refresh, route departure, identity loss, and existing credential/revision boundaries still clear them. Typing and source changes never resume or step; Resume or an eligible Next move remains explicit. The board and open details keep their state behind the dialog across resizing. Both continuation and dismissal remain reachable on narrow or enlarged layouts.
-- Keep provider continuation and [command recovery](#game-state-and-recovery) near the board. Offer identical-command retry only [where permitted](reference/frontend-integration.md#game-commands). Keep analysis Retry independent.
-- Use **Estimated cost** or **Est. cost** where space is limited. Unknown usage or pricing displays **Unavailable**, with a concise reason where available. Do not substitute zero or sum incomplete data as a complete total. Keep per-move details available even when an aggregate is unavailable.
-- “Latency” is measured response duration; it is not a countdown. All provider names, model names, usernames, avatars, commentary, and error details are untrusted rendering inputs.
+Use [Statistics and Events](#statistics-and-events) for measurements. Never expose credentials, raw provider payloads or server errors in the UI.
 
-## Page flows
+- Default to **Use for this tab**. Show **Cleared when you leave the game, refresh or close this tab.** Follow [key lifetimes](architecture/identity-and-credentials.md#session-only-credential). Never imply keys stay only on the device.
+- Accounts may choose a saved key or check **Save this key to my account**. Explain persistence before submission. Never preselect a key or consent. Guests cannot save.
+- On [return](product.md#recovery-by-mode), show the seats and providers needing keys. Require explicit sources for each AI seat. Ordinary Pause keeps keys and details without a key editor. Missing, unavailable or rejected keys expose **Restore keys** near the board.
+- **Restore keys** opens a dialog only on request. Include affected seats, source selection, reveal, persistence guidance and gated Resume. Keep fields mounted for the paused revision even when ready. Preserve board and details behind the dialog.
+- **Keep paused**, close and Escape dismiss without a command. Mask fields, restore focus to Restore keys and keep the banner. The closed dialog is inert and absent from the accessibility tree. Reopening preserves values and choices in page memory and the form until the credential, revision or visit lifetime ends.
+- Typing and selection never resume or step. Require explicit Resume or eligible Next move. Keep provider and command recovery near the board, separate from Stockfish Retry.
+- Preserve masked metadata during checks. Show changes, failures and lost access. Follow [revocation policy](product.md#saved-credential-use-and-revocation) in setup, recovery and Events. A `provider_auth` record alone cannot establish provider dispatch.
 
-History rows show the participants, result and the native Open replay link, with mode and date as supporting details. Each row can expose its complete game identifier. A deletion control's accessible name and confirmation always contain the full reference so identical games remain distinguishable. Retain focus recovery after deletion.
+## Account and history
 
-Saved-key management presents the existing keys before the add-key form in reading and keyboard order. Reflow and metadata refresh preserve the single mounted form, entered key, and explicit consent. Keep the persistence explanation with Save, show masked metadata only, and require confirmation for revoke/clear. Profile keeps account deletion apart from avatar and username editing.
+### Authentication and profile
 
-| Flow            | Requirements                                                                                                                                                                                                                                                                                                                                       |
-| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| AI versus human | Reuse one AI configuration section plus the human color choice. Permit moves only on the authorized human turn. Human resignation uses explicit confirmation; no AI-resign control.                                                                                                                                                                |
-| Authentication  | Email/password, Google, GitHub, verification, and password-reset forms use the same controls. Allow paste and password managers. Explain guest-game separation before sign-in and follow the [identity-transition and linking policy](product.md#identity-changes-and-account-linking). Give actionable feedback and preserve a clear return path. |
-| Private rooms   | Authenticated owner creates and chooses color. Invitation link/code admits a participant, with no spectator access. Guests may join; creation requires sign-in. Follow the [room interaction contract](#private-room-interaction).                                                                                                                 |
-| History         | Private rows show players, mode, date, result/state, and replay access. List completed and aborted games together, newest first, with distinct state labels; keep unfinished recovery separate. Include empty/load-error states and explain how to sign in and guests' lack of durable account history.                                            |
-| Credentials     | Provider, user label, masked metadata, and revoke action. No plaintext readback. Explain effects when a selected credential is revoked.                                                                                                                                                                                                            |
-| Deletion        | Separate terminal game deletion, terminal history clearing, credential revocation, and account deletion confirmations. Follow the [deletion scope](product.md#private-history-and-deletion), focus Cancel initially, and prevent duplicate submission.                                                                                             |
-| Identity        | Use the same username onboarding for every sign-in method. Initials replace a missing or failed avatar. Provider avatars are removable; follow the [profile policy](product.md#usernames-and-avatars). Uploads and arbitrary avatar URLs are deferred.                                                                                             |
+Use shared controls for email, Google, GitHub, verification and password reset. Allow paste and password managers. Explain [guest separation](product.md#identity-changes-and-account-linking) before sign-in. Give actionable feedback and a [return path](reference/browser.md#account-ui).
 
-The [product non-goals](product.md#mvp-non-goals) apply to every screen. Do not add background AI play.
+Use the same username onboarding for every method. Show initials for a missing or failed avatar and allow [provider avatar removal](product.md#usernames-and-avatars). Keep account deletion separate from username and avatar editing.
+
+### Saved keys
+
+On [Provider keys](reference/browser.md#credential-ui), list provider, user label, masked metadata and Revoke before the add form in reading and keyboard order. Keep one mounted form, entered key and explicit consent through reflow and metadata refresh. Keep the persistence explanation beside Save. Confirm revoke and clear separately and explain effects on selected keys.
+
+### History and deletion
+
+Follow [history scope and sign-in requirements](product.md#private-history-and-deletion) and the [browser flow](reference/browser.md#private-history). Show participants, distinct state and result, native **Open replay** link, mode and date. Provide empty and load-error states. Explain sign-in and the absence of guest history.
+
+Expose the complete game ID in each row and include it in the deletion control's accessible name and confirmation. Restore focus after deletion. Confirm each destructive action separately with Cancel focused first. Prevent duplicate submission and distinguish confirmed from uncertain outcomes.
+
+| Confirmation   | Explain                                                                                                                                                                                                                                                   |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Delete game    | Solo removal is permanent. For a shared game the requester loses history, replay and PGN. An entitled opponent can keep the game and see the current username.                                                                                            |
+| Clear history  | Apply those effects across all pages of terminal games.                                                                                                                                                                                                   |
+| Delete account | Keep available before onboarding. Require [recent sign-in](product.md#private-history-and-deletion). Explain that unfinished shared games stop and [anonymized records](product.md#shared-room-retention) may remain for the opponent, including a guest. |
+
+Never promise removal of another participant's record or downloaded PGN.
 
 ## Localization and copy
 
-Route strings through the localization layer from the first component implementation. Domain/transport code supplies codes and data, not display prose. Translate complete messages with named placeholders; format dates, numbers, and currency through locale-aware formatters. Preserve chess/provider identifiers rather than translating them.
+Route all copy through [feature catalogs](architecture/browser.md#localization-and-tests). Translate complete messages with named placeholders. Format dates, numbers and currency by locale. Preserve chess and provider identifiers. The [API catalog](../apps/api/src/locales/en.ts) owns server messages.
 
-Write new copy from this contract and keep it in the catalog of the [module that shows it](architecture/browser.md#localization-and-tests). The [API catalog](../apps/api/src/locales/en.ts) owns server messages. Keep protected data and credentials out of diagnostic copy.
-
-| Situation                          | What the reader needs                                                                                                                      |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| Model discovery                    | Distinguish an empty catalog, no search matches, an unsupported model and a failed request.                                                |
-| Missing commentary or measurements | Name what is unavailable. Keep a reported zero distinct from missing data.                                                                 |
-| Invalid AI output                  | Use the [retry labels](#game-state-and-recovery). For a technical loss, identify the losing color and explain the three invalid responses. |
-| Provider interruption              | Explain the safe cause and available next action. Distinguish credential replacement from retrying a paused turn.                          |
-| Existing game                      | Offer a way back to the authorized game and explain why another game cannot start.                                                         |
-
-Copy should identify the condition and the useful next action. Avoid technical error dumps, claims of model understanding, or promises about provider response time. Allow at least 50% text expansion in review fixtures and complete wrap for long model identifiers.
+Describe the condition and the next useful action. During discovery distinguish an empty catalog, no search matches, an unsupported model and a failed request. Avoid technical dumps, claims of model understanding or promises about latency. Treat names, avatars, commentary and error details as untrusted. Keep protected data out of diagnostics.
 
 ## Accessibility and acceptance
 
-Target WCAG 2.2 AA. Normal text requires at least [4.5:1 contrast](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html); essential graphical/control indicators require [3:1 against adjacent colors](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html). Primary controls are at least 44px high; the standard's [minimum target-size guidance](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html) also governs dense board/table interactions.
+Target WCAG 2.2 AA. Normal text requires at least [4.5:1 contrast](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html). Essential graphical/control indicators require [3:1 against adjacent colors](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html). Primary controls are at least 44px high. The standard's [minimum target-size guidance](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html) also governs dense board/table interactions.
 
 Never clip or cover focus. On board squares, focus stays distinguishable from selection on both square colors. Provide semantic landmarks and headings, labeled fields, accessible error associations, chart alternatives, and polite state announcements. No essential information depends solely on color, animation, dragging, hovering, or icons. `prefers-reduced-motion: reduce` removes movement and pulsing while a static activity label remains, including when the preference changes during a transition.
 
-Review the following before accepting an implementation:
+Check each screen before accepting it.
 
-1. At 320, 390, 768, 1024, and 1440px, keep the full board and every primary action reachable without horizontal page scrolling. Check 200% text enlargement, mobile keyboards, long names, and translated-text expansion.
-2. Operate setup, tabs, dialogs, board selection, castling, en passant, promotion/underpromotion, replay, and export by keyboard. Check focus return and reduced motion.
-3. Distinguish attempt numbers, invalid outputs and automatic retries across provider pauses. Check refresh key loss, missing commentary/metrics, stale commands, human disconnects, checkmate, draws, technical loss, and aborted games.
-4. Confirm identical-model matches remain distinguishable, both colors receive equal space, and a guest cannot see saved-key or room-creation controls as available actions.
-5. Check each rendered screen against this contract and the [design system](design-system.md). Validate legal positions independently; visual appeal cannot excuse a wrong square or piece.
-6. Run the configured formatting, lint, typecheck, test, and build baseline. Add or update tests for behavior changes and verify runtime accessibility and game correctness.
+1. Check both themes at 320, 390, 768, 1024 and 1440px. Keep the board and primary actions reachable without horizontal page scrolling. Check 200% text, mobile keyboards, long identifiers and 50% text expansion.
+2. Use the keyboard for navigation, theme and full screen, setup, tabs, dialogs, board selection, castling, en passant, promotion and underpromotion, replay and export. Check visible focus, focus return and reduced motion. Verify native exit and the unsupported full-screen case.
+3. Check the [mode matrix](#game-screens) in play and replay, including Events access, equal seats for identical models and delay reset on reload. Test missing commentary, the [replay example](#commentary) and an open full-text dialog across moves.
+4. Check [recovery](#game-state-and-recovery) across retries, provider pauses, lost replies, refresh key loss, missing metrics, stale commands, disconnects, checkmate, draws, technical loss and aborts. Verify guest restrictions on saved keys and room creation.
+5. Check each screen against [Quiet](design-system.md). Verify board positions independently. Run the [baseline](development.md#verification) and update tests for behavior changes.
 
-Record actual commands, results, the tested revision/environment, and retained evidence in the change summary, PR, or CI. Never include credential-bearing artifacts. Apply this contract to each delivered flow and track milestone completion only in the [roadmap](roadmap.md).
+Keep revision, environment, commands, results and safe evidence with the change or CI. Track milestone completion in the [roadmap](roadmap.md).
 
 ### Validation limits
 

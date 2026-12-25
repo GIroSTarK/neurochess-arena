@@ -36,11 +36,11 @@ Offer alternatives for unavailable [email](../development.md#email-delivery) or 
 
 ### Credential UI
 
-`/account/credentials` opens **Provider keys** before or after onboarding. Leaving play for settings ends control. Follow [consent](../interaction.md#credential-and-telemetry-rules), [management](../interaction.md#page-flows) and [save recovery](frontend-integration.md#other-operations) rules. Explain [in-flight revocation](../product.md#saved-credential-use-and-revocation) with Cancel focused first.
+`/account/credentials` opens **Provider keys** before or after onboarding. Leaving play for settings ends control. Follow [consent](../interaction.md#credential-and-telemetry-rules), [management](../interaction.md#saved-keys) and [save recovery](frontend-integration.md#other-operations) rules. Explain [in-flight revocation](../product.md#saved-credential-use-and-revocation) with Cancel focused first.
 
 ### Private history
 
-`/history` opens on the newest page. Use Older/Newer for pages of 20 [terminal games](../interaction.md#page-flows). **Delete game** targets one result. **Clear history** spans all pages. Use separate [confirmations](../product.md#private-history-and-deletion) and explain [shared retention](../product.md#shared-room-retention).
+`/history` opens on the newest page. Use Older/Newer for pages of 20 [terminal games](../interaction.md#history-and-deletion). **Delete game** targets one result. **Clear history** spans all pages. Use separate [confirmations](../product.md#private-history-and-deletion) and explain [shared retention](../product.md#shared-room-retention).
 
 After success, [evict old data](../architecture/browser.md#identity-lifetimes), announce the outcome and focus the list heading. A failed refresh must never suggest the games are still saved. On uncertainty keep the dialog open for [explicit retry](frontend-integration.md#other-operations) or Cancel and refresh.
 
