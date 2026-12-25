@@ -7,7 +7,16 @@ import { ACCOUNT, GAME_ID, initial, OTHER_GAME_ID, testClient } from "./fixtures
 import { jsonResponse, requestBody, requestPath } from "./http-fixtures.js";
 
 const signal = () => new AbortController().signal;
-const details = () => ({ configuration: null, snapshot: initial });
+const details = () => ({
+  configuration: {
+    mode: "ai_vs_human",
+    seats: {
+      white: { type: "human" },
+      black: { type: "ai", provider: "openai", modelId: "fixture", parameters: {} },
+    },
+  },
+  snapshot: initial,
+});
 const view = () => ({
   ...details(),
   capabilities: {
@@ -136,6 +145,8 @@ describe("public game HTTP client", () => {
     await expect(api.games.getDetails(GAME_ID, signal())).rejects.toMatchObject({
       kind: "malformed",
     });
+    fetch.mockResolvedValue(jsonResponse({ game: { ...details(), configuration: null } }));
+    await expect(api.games.unfinished(signal())).rejects.toMatchObject({ kind: "malformed" });
     fetch.mockResolvedValue(
       jsonResponse({ game: { ...details(), snapshot: { ...initial, turn: "black" } } }),
     );

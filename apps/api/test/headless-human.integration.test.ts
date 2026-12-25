@@ -1,4 +1,4 @@
-import type { AiGameConfiguration, ChessColor } from "@neurochess/contracts";
+import type { AiGameConfiguration, ChessColor, GameSnapshot } from "@neurochess/contracts";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { control, output, turnCommand, whiteAi } from "./ai-turn-helpers.js";
@@ -103,7 +103,7 @@ describe.each(["white", "black"] as const)("headless human playing %s", (human) 
       line.filter((_, index) => index % 2 !== humanIndex),
     );
     const { games } = page.client;
-    let current = snapshot;
+    let current: GameSnapshot = snapshot;
     for (const uci of line.slice(0, 9 + humanIndex)) {
       if (current.turn === human) {
         if (uci.length === 5) {

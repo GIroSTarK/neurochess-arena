@@ -28,7 +28,11 @@ export function verifyAlertDrill(alert, fault, recovery, previous = recovery) {
     now,
     edgeAvailable: true,
     diskUsedPercent: 10,
-    backup: { status: "success", completedAt: new Date(now).toISOString() },
+    backup: {
+      status: "success",
+      startedAt: new Date(now).toISOString(),
+      completedAt: new Date(now).toISOString(),
+    },
     backupMaxAgeSeconds: 3600,
   };
   const failed = deriveSignals(fault, previous, context);

@@ -1,53 +1,50 @@
 import { z } from "zod";
 
-export const operationCounterNames = [
-  "httpResponses",
-  "httpServerFailures",
-  "httpRejected",
-  "httpLimited",
-  "httpSlow",
-  "httpDurationMs",
-  "analysisReads",
-  "analysisWrites",
-  "analysisFailures",
-  "controllerSweepFailures",
-  "providerCalls",
-  "providerTimeouts",
-  "providerUnavailable",
-  "providerUnsupported",
-  "providerAuth",
-  "providerQuota",
-  "modelInvalid",
-  "providerCancelled",
-  "providerDurationMs",
-  "roomAccepted",
-  "roomClosed",
-  "roomSynchronized",
-  "roomFailures",
-  "roomRejected",
-  "roomTimeouts",
-] as const;
-export const operationGaugeNames = [
-  "databaseReady",
-  "uptimeSeconds",
-  "processStartedSeconds",
-  "rssBytes",
-  "eventLoopUtilization",
-  "poolWaiting",
-  "poolTotal",
-  "roomConnections",
-] as const;
+const measurement = z.number().nonnegative().max(Number.MAX_SAFE_INTEGER);
+const count = z.int().nonnegative();
+const counters = z.strictObject({
+  httpResponses: count,
+  httpServerFailures: count,
+  httpRejected: count,
+  httpLimited: count,
+  httpSlow: count,
+  httpDurationMs: measurement,
+  analysisReads: count,
+  analysisWrites: count,
+  analysisFailures: count,
+  controllerSweepFailures: count,
+  providerCalls: count,
+  providerTimeouts: count,
+  providerUnavailable: count,
+  providerUnsupported: count,
+  providerAuth: count,
+  providerQuota: count,
+  modelInvalid: count,
+  providerCancelled: count,
+  providerDurationMs: measurement,
+  roomAccepted: count,
+  roomClosed: count,
+  roomSynchronized: count,
+  roomFailures: count,
+  roomRejected: count,
+  roomTimeouts: count,
+  smtpFailures: count,
+});
+const gauges = z.strictObject({
+  databaseReady: count.max(1),
+  uptimeSeconds: measurement,
+  processStartedSeconds: measurement,
+  rssBytes: count,
+  eventLoopUtilization: measurement.max(1),
+  poolWaiting: count,
+  poolTotal: count,
+  roomConnections: count,
+  smtpPending: count,
+});
+export const operationCounterNames = Object.freeze(counters.keyof().options);
+export const operationGaugeNames = Object.freeze(gauges.keyof().options);
 export type OperationCounter = (typeof operationCounterNames)[number];
 export type OperationGauge = (typeof operationGaugeNames)[number];
-const measurement = z.number().nonnegative().max(Number.MAX_SAFE_INTEGER);
-export const operationsSnapshotSchema = z.strictObject({
-  protocol: z.literal(1),
-  counters: z.record(z.enum(operationCounterNames), measurement),
-  gauges: z.record(z.enum(operationGaugeNames), measurement),
-});
-export type OperationsSnapshot = z.infer<typeof operationsSnapshotSchema>;
-
-export const timedOperationsMediaType = "application/vnd.neurochess.operations.v2+json";
 export const operationTimingNames = [
   "gameRestore",
   "aiTurn",
@@ -61,18 +58,20 @@ export type OperationTiming = (typeof operationTimingNames)[number];
 export const timingBoundsMs = Object.freeze(
   Array.from({ length: 21 }, (_, index) => 2 ** (index - 2)),
 );
-const count = z.int().nonnegative();
-export const timedOperationsSnapshotSchema = z.strictObject({
+export const operationsSnapshotSchema = z.strictObject({
   protocol: z.literal(2),
-  counters: z.record(z.enum([...operationCounterNames, "smtpFailures"]), measurement),
-  gauges: z.record(z.enum([...operationGaugeNames, "smtpPending"]), measurement),
+  counters,
+  gauges,
   eventLoopDelayMaxMs: measurement.nullable(),
   timings: z.record(
     z.enum(operationTimingNames),
     z.strictObject({
       totalMs: measurement,
-      buckets: z.array(count).length(timingBoundsMs.length + 1),
+      buckets: z
+        .array(count)
+        .length(timingBoundsMs.length + 1)
+        .refine((bins) => Number.isSafeInteger(bins.reduce((sum, n) => sum + n, 0))),
     }),
   ),
 });
-export type TimedOperationsSnapshot = z.infer<typeof timedOperationsSnapshotSchema>;
+export type OperationsSnapshot = z.infer<typeof operationsSnapshotSchema>;

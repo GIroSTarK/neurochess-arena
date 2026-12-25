@@ -1,5 +1,5 @@
 import { type AiGameConfiguration, gameSnapshotSchema } from "@neurochess/contracts";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, expectTypeOf, it, vi } from "vitest";
 
 import {
   activeAiCapabilities,
@@ -89,6 +89,13 @@ describe("standalone client", () => {
       reply(quotaTelemetry, 200, invalid);
       await expect(client.games.invocations(gameId)).rejects.toMatchObject(malformed);
     }
+  });
+  it("rejects an unknown cost reason even when the invocation revision is valid", async () => {
+    const { client, reply } = harness();
+    const report = structuredClone(quotaTelemetry);
+    report.turns[0]!.attempts[0]!.cost.reason = "invented";
+    reply(report, 200, { "X-Neurochess-Invocation-Revision": "a".repeat(64) });
+    await expect(client.games.invocations(gameId)).rejects.toMatchObject(malformed);
   });
   it("keeps the acknowledged heartbeat position or adopts the server's complete revision in one request", async () => {
     const { client, reply, fetch } = harness();
@@ -288,6 +295,31 @@ describe("standalone client", () => {
         expect(init?.body ?? "").not.toContain(source.apiKey);
       }
     }
+  });
+
+  it("returns only an initial AI position on creation and allows unfinished human rooms", async () => {
+    const { client, reply } = harness();
+    const human = { type: "human" };
+    const room = { mode: "human_vs_human", seats: { white: human, black: human } };
+    reply(details, 201);
+    const created = await client.games.create(configuration);
+    expectTypeOf(created.configuration).toEqualTypeOf<AiGameConfiguration>();
+    expectTypeOf(created.snapshot.state).toEqualTypeOf<"active">();
+    expectTypeOf(created.snapshot.version).toEqualTypeOf<0>();
+    for (const invalid of [
+      { ...details, configuration: room },
+      { ...details, snapshot: pausedGame },
+      { ...details, snapshot: { ...initialGame, version: 2 } },
+      { ...details, snapshot: { ...initialGame, inCheck: true } },
+    ]) {
+      reply(invalid, 201);
+      await expect(client.games.create(configuration)).rejects.toMatchObject(malformed);
+    }
+    const waiting = { snapshot: pausedGame, configuration: room };
+    reply({ game: waiting });
+    const unfinished = await client.games.unfinished();
+    expectTypeOf(unfinished!.snapshot.state).toEqualTypeOf<"active" | "paused">();
+    expect(unfinished).toEqual(waiting);
   });
 
   it("refuses mismatched Start acknowledgements and malformed or misdirected snapshots", async () => {

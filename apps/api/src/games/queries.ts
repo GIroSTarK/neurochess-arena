@@ -11,9 +11,15 @@ import type { Principal } from "../identity/principal.js";
 import { requireActivePrincipal } from "../identity/validity.js";
 
 import { gameCapabilities } from "./capabilities.js";
-import { GameRequestError } from "./errors.js";
+import { GameIntegrityError, GameRequestError } from "./errors.js";
 import { restoreAuthorizedGame } from "./restoration.js";
 import type { GameQueryReader } from "./transactions.js";
+
+function requireUnfinished(
+  snapshot: GameSnapshot,
+): asserts snapshot is NonNullable<UnfinishedGameResponse["snapshot"]> {
+  if (snapshot.state !== "active" && snapshot.state !== "paused") throw new GameIntegrityError();
+}
 
 export function createGameQueries(
   repository: { read: RunGameTransaction<GameQueryReader> },
@@ -71,6 +77,8 @@ export function createGameQueries(
           stored,
           sandboxEnabled,
         );
+        if (!configuration) throw new GameIntegrityError();
+        requireUnfinished(snapshot);
         return { game: { snapshot, configuration } };
       });
     },
@@ -81,6 +89,7 @@ export function createGameQueries(
         const stored = await reader.findUnfinishedGame(principal.guestSessionId, "sandbox");
         if (!stored) return { snapshot: null };
         const { snapshot } = await restoreAuthorizedGame(reader, principal, stored, sandboxEnabled);
+        requireUnfinished(snapshot);
         return { snapshot };
       });
     },

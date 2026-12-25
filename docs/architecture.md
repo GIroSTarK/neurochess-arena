@@ -144,7 +144,7 @@ erDiagram
 
 Stable relational fields stay in typed columns. Bounded provider-specific parameters, usage/billing metadata, and rates may use `jsonb`; provider keys never appear in JSON metadata. The [room persistence contract](architecture/rooms.md#shared-room-persistence-and-access) defines creation-operation lifetime and game deletion behavior.
 
-Solo games have exactly one owner, `owner_guest_session_id` or `owner_user_id`; Sandbox requires a guest owner. Human seats have at most one guest/account reference, and an identity occupies at most one seat per game; AI seats have neither. [Slot reservations](architecture/rooms.md#shared-room-persistence-and-access) enforce the [unfinished-game limit](product.md#game-lifecycle) for owners and joined participants. Legacy guest owners and unassigned Sandbox Black seats remain supported.
+Solo games have exactly one owner, `owner_guest_session_id` or `owner_user_id`; Sandbox requires a guest owner. Human seats have at most one guest/account reference, and an identity occupies at most one seat per game; AI seats have neither. [Slot reservations](architecture/rooms.md#shared-room-persistence-and-access) enforce the [unfinished-game limit](product.md#game-lifecycle) for owners and joined participants. Sandbox allows an unassigned Black seat and is the only scope without a game mode.
 
 Account foreign keys do not cascade user deletion into games. The dedicated lifecycle removes solo games explicitly and applies the [shared-room retention policy](product.md#shared-room-retention). Only terminal human-room records may become ownerless. Full-history restoration verifies cached FEN/PGN and move projections; inconsistent data is rejected rather than silently repaired.
 

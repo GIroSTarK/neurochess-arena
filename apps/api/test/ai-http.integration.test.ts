@@ -19,10 +19,11 @@ import {
   gameCommands,
   gameParticipants,
   games,
+  gameSlots,
   modelInvocations,
   moves,
 } from "@neurochess/database";
-import { eq, inArray } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createLoggerOptions } from "../src/logger.js";
@@ -899,6 +900,35 @@ describe("protected discovery and ordinary AI HTTP operations", () => {
       currentSnapshot: { state: "aborted" },
     });
     expect(adapter.moveCalls).toBe(0);
+  });
+
+  it("rejects crossed guest slots on discovery and creation without exposing either position", async () => {
+    const api = await harness.createApi();
+    const guest = await harness.guest(api);
+    const sandbox = await createSandbox(api, guest);
+    const { snapshot: ordinary } = await createControlledGame(api, guest);
+    await api.database.db
+      .update(gameSlots)
+      .set({
+        gameId: sql`case when ${gameSlots.scope} = 'sandbox' then ${ordinary.gameId}::uuid else ${sandbox.gameId}::uuid end`,
+      })
+      .where(eq(gameSlots.guestSessionId, guest.id));
+
+    const restarted = await harness.createApi();
+    for (const response of [
+      await get(restarted, guest, "/games/unfinished"),
+      await get(restarted, guest, "/sandbox/games/unfinished"),
+      await post(restarted, guest, "/games", configuration),
+      await post(restarted, guest, "/sandbox/games", {}),
+    ]) {
+      expect(response.statusCode).toBe(500);
+      expect(gameErrorResponseSchema.parse(response.json()).code).toBe("INTERNAL_SERVER_ERROR");
+      expect(response.body).not.toContain(ordinary.gameId);
+      expect(response.body).not.toContain(sandbox.gameId);
+    }
+    for (const snapshot of [ordinary, sandbox]) {
+      expect((await get(restarted, guest, `/games/${snapshot.gameId}`)).json()).toEqual(snapshot);
+    }
   });
 
   it("preserves Sandbox control with separate unfinished slots and discovery for ordinary games", async () => {

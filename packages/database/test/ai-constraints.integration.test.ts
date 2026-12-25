@@ -28,12 +28,28 @@ async function createTurn(tx: MigrationTransaction) {
   await tx.execute(sql`insert into ai_turns(id, game_id, ply, color, attempt_count, invalid_output_count)
     values (${turn}, ${game}, 1, 'white', 2, 1)`);
   await tx.execute(sql`insert into model_invocations(turn_id, attempt_number, reservation_id, command_id,
-    expected_version, provider, model_id, effective_parameters, outcome, error_code, error_reason, duration_ms)
+    expected_version, provider, model_id, effective_parameters, outcome, error_code, error_reason, duration_ms,
+    pricing_unavailable_reason, cost_unavailable_reason)
     values (${turn}, 1, gen_random_uuid(), gen_random_uuid(), 0, 'openrouter', 'vendor/model', '{}',
-      'model_invalid', 'model_invalid', 'illegal_move', 123),
+      'model_invalid', 'model_invalid', 'illegal_move', 123, 'routing_price_unknown', 'routing_price_unknown'),
       (${turn}, 2, gen_random_uuid(), gen_random_uuid(), 0, 'openrouter', 'vendor/model', '{}',
-      'in_flight', null, null, null)`);
+      'in_flight', null, null, null, 'routing_price_unknown', 'dispatch_unknown')`);
+  return turn;
 }
+
+it("rejects missing pricing or cost provenance on insert", async () => {
+  await withMigratedDatabase(async (tx) => {
+    const turn = await createTurn(tx);
+    for (const supplied of ["pricing_unavailable_reason", "cost_unavailable_reason"]) {
+      await expectConstraintViolation(
+        tx,
+        sql`insert into model_invocations(turn_id, attempt_number,
+        reservation_id, command_id, expected_version, provider, model_id, effective_parameters, ${sql.identifier(supplied)})
+        values (${turn}, 3, gen_random_uuid(), gen_random_uuid(), 0, 'openrouter', 'vendor/model', '{}', 'routing_price_unknown')`,
+      );
+    }
+  });
+});
 
 it("allows a step receipt on a move or recovery pause and rejects unrelated causes", async () => {
   await withMigratedDatabase(async (tx) => {
@@ -115,15 +131,17 @@ it("requires bounded cost estimates with usage and pricing provenance", async ()
   await withMigratedDatabase(async (tx) => {
     await createTurn(tx);
     const { rows } = await tx.execute(
-      sql`select cost_amount, cost_unavailable_reason from model_invocations`,
+      sql`select cost_amount, cost_unavailable_reason from model_invocations order by attempt_number`,
     );
-    expect(rows).toEqual(
-      Array(2).fill({ cost_amount: null, cost_unavailable_reason: "legacy_record" }),
-    );
+    expect(rows).toEqual([
+      { cost_amount: null, cost_unavailable_reason: "routing_price_unknown" },
+      { cost_amount: null, cost_unavailable_reason: "dispatch_unknown" },
+    ]);
     for (const change of [
       sql`cost_amount = 0`,
       sql`cost_unavailable_reason = null`,
       sql`cost_unavailable_reason = 'invented'`,
+      sql`pricing_unavailable_reason = 'invented'`,
       sql`cost_currency = 'EUR'`,
       sql`pricing_version = '2026-10-11.1'`,
       sql`billing_usage = '[]'::jsonb`,

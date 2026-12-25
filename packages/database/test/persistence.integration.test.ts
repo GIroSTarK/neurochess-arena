@@ -51,10 +51,11 @@ async function guest(guestIds = testGuestIds) {
   return result;
 }
 
-function gameValues(ownerGuestSessionId: string): NewGame {
+function gameValues(ownerGuestSessionId: string, sandbox = false): NewGame {
   return {
     id: randomUUID(),
     ownerGuestSessionId,
+    ...(sandbox ? { isSandbox: true, mode: null } : { mode: "ai_vs_human" }),
     state: "active",
     result: "*",
     terminationReason: null,
@@ -105,6 +106,8 @@ async function invocation(outcome: "accepted" | "in_flight" = "accepted", guestI
       provider: "openai",
       modelId: "fixture",
       effectiveParameters: { temperature: 0 },
+      pricingUnavailableReason: "model_price_unknown",
+      costUnavailableReason: outcome === "in_flight" ? "dispatch_unknown" : "model_price_unknown",
       outcome,
       durationMs: outcome === "accepted" ? 1 : null,
     })
@@ -586,13 +589,15 @@ describe("reviewed PostgreSQL migration and structural constraints", () => {
     ).rejects.toMatchObject({ cause: { code: "22P02" } });
   });
 
-  it("rejects a public AI mode on a Sandbox game", async () => {
-    const created = await game();
-    await database.db.update(games).set({ isSandbox: true }).where(eq(games.id, created.id));
-    await expect(
-      database.db.update(games).set({ mode: "ai_vs_ai" }).where(eq(games.id, created.id)),
-    ).rejects.toMatchObject({ cause: { code: "23514", constraint: "games_sandbox_mode_check" } });
-  });
+  it.each([{ isSandbox: true }, { mode: null }])(
+    "rejects a scope and mode mismatch %j",
+    async (patch) => {
+      const created = await game();
+      await expect(
+        database.db.update(games).set(patch).where(eq(games.id, created.id)),
+      ).rejects.toMatchObject({ cause: { code: "23514", constraint: "games_mode_scope_check" } });
+    },
+  );
 
   it.each([
     {
@@ -707,8 +712,8 @@ describe("reviewed PostgreSQL migration and structural constraints", () => {
       const second = integrationDatabase();
       try {
         const results = await Promise.allSettled([
-          database.db.insert(games).values({ ...gameValues(owner.id), isSandbox }),
-          second.db.insert(games).values({ ...gameValues(owner.id), state: "paused", isSandbox }),
+          database.db.insert(games).values(gameValues(owner.id, isSandbox)),
+          second.db.insert(games).values({ ...gameValues(owner.id, isSandbox), state: "paused" }),
         ]);
         expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
         expect(results.filter((result) => result.status === "rejected")).toHaveLength(1);
@@ -728,9 +733,7 @@ describe("reviewed PostgreSQL migration and structural constraints", () => {
     try {
       await Promise.all([
         database.db.insert(games).values(gameValues(owner.id)),
-        second.db
-          .insert(games)
-          .values({ ...gameValues(owner.id), state: "paused", isSandbox: true }),
+        second.db.insert(games).values({ ...gameValues(owner.id, true), state: "paused" }),
       ]);
       expect(await database.db.$count(games, eq(games.ownerGuestSessionId, owner.id))).toBe(2);
     } finally {

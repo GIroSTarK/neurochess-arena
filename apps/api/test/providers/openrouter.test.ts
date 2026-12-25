@@ -49,7 +49,7 @@ describe("OpenRouter discovery", () => {
       });
       expect(result).toMatchObject({ ok: false, error: { reason: "network" } });
       expect(requestTimer.durationMs()).toBe(20);
-      const { providerRequest } = operations.timedSnapshot().timings;
+      const { providerRequest } = operations.snapshot().timings;
       expect(providerRequest.totalMs).toBe(20);
       expect(providerRequest.buckets.reduce((sum, n) => sum + n)).toBe(2);
     } finally {

@@ -104,7 +104,7 @@ function requestAiMove(
 
 ### Return, refresh or server restart
 
-Read details again. Send terminal games to [replay](#replay-history-and-analysis). A null configuration identifies a legacy or Sandbox projection with no public recovery mode. For a human room, [synchronize](#private-human-versus-human) without taking control.
+Read details again. Send terminal games to [replay](#replay-history-and-analysis). Only Sandbox returns a null configuration. Skip public game recovery in that case. For a human room, [synchronize](#private-human-versus-human) without taking control.
 
 For either unfinished AI mode, on explicit return to the game send a versioned `pause` **without** `controllerId`, even if already paused. This revokes the previous lease and outstanding execution. A read alone cannot do so. Use the returned revision, request fresh seat sources and wait for explicit Resume or Next move. Acquire with a new page UUID first. Resume sends the lifecycle command before dispatch. Next move executes one paused AI turn directly. Never infer permission to play from a recovered game or a saved key.
 

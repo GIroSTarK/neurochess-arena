@@ -9,14 +9,7 @@ import {
   type LifecycleCommand,
   unfinishedGameResponseSchema,
 } from "@neurochess/contracts";
-import {
-  gameCommands,
-  gameParticipants,
-  games,
-  gameSlots,
-  guestSessions,
-  moves,
-} from "@neurochess/database";
+import { gameCommands, gameParticipants, games, guestSessions, moves } from "@neurochess/database";
 import { and, eq, sql } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -362,41 +355,9 @@ describe("private discovery, replay and PGN", () => {
     expect((await send(api, owner, control(current, { action: "abort" }))).statusCode).toBe(401);
   });
 
-  it("keeps ordinary lifecycle ownership and human-seat authority distinct", async () => {
+  it("refuses to resign an AI seat even for the Sandbox owner", async () => {
     const api = await harness.createApi();
     const owner = await harness.guest(api);
-    const opponent = await harness.guest(api);
-    const initial = await createSandbox(api, owner);
-    await api.database.db
-      .update(games)
-      .set({ isSandbox: false })
-      .where(eq(games.id, initial.gameId));
-    await api.database.db
-      .update(gameSlots)
-      .set({ scope: "ordinary" })
-      .where(eq(gameSlots.gameId, initial.gameId));
-    await api.database.db
-      .update(gameParticipants)
-      .set({ guestSessionId: opponent.id })
-      .where(and(eq(gameParticipants.gameId, initial.gameId), eq(gameParticipants.color, "black")));
-    await api.repository.write((tx) =>
-      tx.reserveGameSlot({
-        gameId: initial.gameId,
-        scope: "ordinary",
-        guestSessionId: opponent.id,
-      }),
-    );
-    for (const action of ["pause", "resume", "abort"] as const) {
-      expect((await send(api, opponent, control(initial, { action }))).statusCode).toBe(403);
-    }
-    expect(
-      (await send(api, owner, control(initial, { action: "resign", losingColor: "black" })))
-        .statusCode,
-    ).toBe(403);
-    expect((await get(api, owner, "/sandbox/games/unfinished")).json()).toEqual({ snapshot: null });
-    expect(
-      (await apply(api, opponent, initial, { action: "resign", losingColor: "black" })).result,
-    ).toBe("1-0");
     const sandbox = await createSandbox(api, owner);
     await api.database.db
       .update(gameParticipants)

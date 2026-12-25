@@ -1,10 +1,15 @@
 const counters = [
   "httpResponses",
   "httpServerFailures",
+  "httpRejected",
   "httpLimited",
   "httpSlow",
   "httpDurationMs",
+  "analysisReads",
+  "analysisWrites",
   "analysisFailures",
+  "controllerSweepFailures",
+  "smtpFailures",
   "providerCalls",
   "providerTimeouts",
   "providerUnavailable",
@@ -14,8 +19,11 @@ const counters = [
   "modelInvalid",
   "providerCancelled",
   "providerDurationMs",
+  "roomAccepted",
   "roomClosed",
+  "roomSynchronized",
   "roomFailures",
+  "roomRejected",
   "roomTimeouts",
 ] as const;
 const gauges = [
@@ -25,7 +33,9 @@ const gauges = [
   "rssBytes",
   "eventLoopUtilization",
   "poolWaiting",
+  "poolTotal",
   "roomConnections",
+  "smtpPending",
 ] as const;
 const timingLabels = {
   gameRestore: "Chess replay",
@@ -39,14 +49,11 @@ const stages = Object.keys(timingLabels) as Stage[];
 type Timings = Record<Stage, { totalMs: number; buckets: number[] }>;
 
 export interface Snapshot {
-  protocol: 1 | 2;
-  counters: Record<(typeof counters)[number], number> & {
-    controllerSweepFailures?: number;
-    smtpFailures?: number;
-  };
-  gauges: Record<(typeof gauges)[number], number> & { smtpPending?: number };
-  eventLoopDelayMaxMs?: number | null;
-  timings?: Timings;
+  protocol: 2;
+  counters: Record<(typeof counters)[number], number>;
+  gauges: Record<(typeof gauges)[number], number>;
+  eventLoopDelayMaxMs: number | null;
+  timings: Timings;
 }
 function record(value: unknown): Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value)
@@ -85,41 +92,32 @@ function parseTimings(value: unknown): Timings | null {
 
 export function parseSnapshot(value: unknown): Snapshot | null {
   const root = record(value);
-  if (root.protocol !== 1 && root.protocol !== 2) return null;
+  if (root.protocol !== 2) return null;
   const c = record(root.counters),
     g = record(root.gauges);
-  if (!counters.every((key) => finite(c[key])) || !gauges.every((key) => finite(g[key]))) {
-    return null;
+  for (const key of counters) {
+    const validate = key === "httpDurationMs" || key === "providerDurationMs" ? finite : count;
+    if (!validate(c[key])) return null;
+  }
+  for (const key of gauges) {
+    const validate =
+      key === "uptimeSeconds" || key === "processStartedSeconds" || key === "eventLoopUtilization"
+        ? finite
+        : count;
+    if (!validate(g[key])) return null;
   }
   if (Number(g.databaseReady) > 1 || Number(g.eventLoopUtilization) > 1) return null;
+  const timings = parseTimings(root.timings);
+  const delay = root.eventLoopDelayMaxMs;
+  if (!timings || (delay !== null && !finite(delay))) return null;
   // Reconstruct only fixed numeric fields, discarding all other input before retention/export.
-  const snapshot: Snapshot = {
+  return {
     protocol: root.protocol,
-    counters: {
-      ...Object.fromEntries(counters.map((key) => [key, c[key]])),
-      ...(finite(c.controllerSweepFailures)
-        ? { controllerSweepFailures: c.controllerSweepFailures }
-        : {}),
-    } as Snapshot["counters"],
+    counters: Object.fromEntries(counters.map((key) => [key, c[key]])) as Snapshot["counters"],
     gauges: Object.fromEntries(gauges.map((key) => [key, g[key]])) as Snapshot["gauges"],
+    eventLoopDelayMaxMs: delay,
+    timings,
   };
-  if (root.protocol === 2) {
-    const timings = parseTimings(root.timings);
-    const delay = root.eventLoopDelayMaxMs;
-    if (
-      !timings ||
-      !count(c.smtpFailures) ||
-      !count(g.smtpPending) ||
-      (delay !== null && !finite(delay))
-    ) {
-      return null;
-    }
-    snapshot.timings = timings;
-    snapshot.counters.smtpFailures = c.smtpFailures;
-    snapshot.gauges.smtpPending = g.smtpPending;
-    snapshot.eventLoopDelayMaxMs = delay;
-  }
-  return snapshot;
 }
 
 function timingFields<T>(values: (name: Stage) => [T, T, T]) {
@@ -161,7 +159,56 @@ interface Context {
   backup?: unknown;
   backupMaxAgeSeconds?: number;
 }
-export function deriveSignals(current: unknown, previous: unknown, context: Context) {
+
+function utcTimestamp(value: unknown): number {
+  if (typeof value !== "string") return NaN;
+  const iso = value.length === 20 && value.endsWith("Z") ? value.slice(0, -1) + ".000Z" : value;
+  if (iso.length !== 24) return NaN;
+  const ms = Date.parse(iso);
+  // Date.parse normalizes impossible calendar dates, including February 29 in a common year.
+  return Number.isFinite(ms) && new Date(ms).toISOString() === iso ? ms : NaN;
+}
+
+export function createBackupMonitor() {
+  let latest: { started: number; completed: number; failed: boolean } | undefined;
+  return ({ backup, now, backupMaxAgeSeconds }: Context) => {
+    const evidence = record(backup);
+    const started = utcTimestamp(evidence.startedAt);
+    const completed = utcTimestamp(evidence.completedAt);
+    const failed = evidence.status === "failure";
+    // The same file is read every minute. Only a newer job can supersede it.
+    const current =
+      !latest ||
+      (started === latest.started && completed === latest.completed && failed === latest.failed) ||
+      (started > latest.started && completed > latest.completed);
+    if (
+      (!failed && evidence.status !== "success") ||
+      !(started <= completed && completed <= now) ||
+      !current
+    ) {
+      return { backupFailure: undefined, backupStale: undefined, backupUnknown: 1 };
+    }
+    latest = { started, completed, failed };
+    const cadence = finite(backupMaxAgeSeconds) && backupMaxAgeSeconds > 0;
+    return {
+      backupFailure: failed || cadence ? Number(failed) : undefined,
+      backupStale:
+        !failed && cadence ? Number(now - started > backupMaxAgeSeconds * 1000) : undefined,
+      backupUnknown: Number(!failed && !cadence),
+    };
+  };
+}
+
+function mean(total: number | undefined, samples: number | undefined) {
+  return samples && total !== undefined ? total / samples : undefined;
+}
+
+export function deriveSignals(
+  current: unknown,
+  previous: unknown,
+  context: Context,
+  observeBackup = createBackupMonitor(),
+) {
   const sample = parseSnapshot(current),
     before = parseSnapshot(previous);
   const restarted = Boolean(
@@ -171,54 +218,34 @@ export function deriveSignals(current: unknown, previous: unknown, context: Cont
       sample.gauges.uptimeSeconds < before.gauges.uptimeSeconds),
   );
   const interval = context.intervalSeconds ?? 60;
-  const counterWindowAvailable = Boolean(sample && before && interval > 0 && interval <= 90);
-  const delta = (key: (typeof counters)[number]) =>
+  const counterWindowAvailable = Boolean(
+    sample &&
+    before &&
+    interval > 0 &&
+    interval <= 90 &&
+    (restarted || counters.every((key) => sample.counters[key] >= before.counters[key])),
+  );
+  const delta = (...keys: (typeof counters)[number][]) =>
     sample && before && counterWindowAvailable
-      ? Math.max(0, sample.counters[key] - (restarted ? 0 : before.counters[key]))
-      : 0;
-  const optionalDelta = (key: "controllerSweepFailures" | "smtpFailures") => {
-    const value = sample?.counters[key];
-    const baseline = before?.counters[key];
-    return counterWindowAvailable && value !== undefined && baseline !== undefined
-      ? Math.max(0, value - (restarted ? 0 : baseline))
+      ? keys.reduce(
+          (sum, key) => sum + (sample.counters[key] - (restarted ? 0 : before.counters[key])),
+          0,
+        )
       : undefined;
-  };
-  const backup = record(context.backup);
-  const completed = typeof backup.completedAt === "string" ? Date.parse(backup.completedAt) : NaN;
-  const started =
-    backup.startedAt === undefined
-      ? completed
-      : typeof backup.startedAt === "string"
-        ? Date.parse(backup.startedAt)
-        : NaN;
-  const validBackup =
-    (backup.status === "success" || backup.status === "failure") &&
-    Number.isFinite(completed) &&
-    Number.isFinite(started) &&
-    started <= completed &&
-    completed <= context.now;
-  const cadence = finite(context.backupMaxAgeSeconds) && context.backupMaxAgeSeconds > 0;
-  const backupFailure = validBackup && backup.status === "failure";
-  const backupStale =
-    validBackup &&
-    backup.status === "success" &&
-    cadence &&
-    context.now - started > (context.backupMaxAgeSeconds ?? 0) * 1000;
+  const requests = delta("httpResponses");
   return {
     apiAvailable: Number(Boolean(sample)),
     counterWindowAvailable: Number(counterWindowAvailable),
-    databaseReady: sample?.gauges.databaseReady ?? 0,
+    databaseReady: sample?.gauges.databaseReady,
     edgeAvailable: Number(context.edgeAvailable === true),
     serverFailures: delta("httpServerFailures"),
     slowRequests: delta("httpSlow"),
-    requests: delta("httpResponses"),
+    requests,
     limitedRequests: delta("httpLimited"),
-    meanHttpLatencyMs: delta("httpResponses")
-      ? delta("httpDurationMs") / delta("httpResponses")
-      : 0,
+    meanHttpLatencyMs: mean(delta("httpDurationMs"), requests),
     analysisFailures: delta("analysisFailures"),
-    controllerSweepFailures: optionalDelta("controllerSweepFailures"),
-    smtpFailures: optionalDelta("smtpFailures"),
+    controllerSweepFailures: delta("controllerSweepFailures"),
+    smtpFailures: delta("smtpFailures"),
     smtpPending: sample?.gauges.smtpPending,
     eventLoopDelayMaxMs: sample?.eventLoopDelayMaxMs ?? undefined,
     ...timingSignals(
@@ -226,33 +253,33 @@ export function deriveSignals(current: unknown, previous: unknown, context: Cont
       counterWindowAvailable ? before?.timings : undefined,
       restarted,
     ),
-    providerFailures: delta("providerTimeouts") + delta("providerUnavailable"),
+    providerFailures: delta("providerTimeouts", "providerUnavailable"),
     providerTimeouts: delta("providerTimeouts"),
     providerAuth: delta("providerAuth"),
     providerUnsupported: delta("providerUnsupported"),
     providerQuota: delta("providerQuota"),
     modelInvalid: delta("modelInvalid"),
     providerCancelled: delta("providerCancelled"),
-    meanProviderLatencyMs: delta("providerCalls")
-      ? delta("providerDurationMs") / delta("providerCalls")
-      : 0,
-    roomFailures: delta("roomFailures") + delta("roomTimeouts"),
+    meanProviderLatencyMs: mean(delta("providerDurationMs"), delta("providerCalls")),
+    roomFailures: delta("roomFailures", "roomTimeouts"),
     roomDisconnects: delta("roomClosed"),
-    roomConnections: sample?.gauges.roomConnections ?? 0,
-    rssBytes: sample?.gauges.rssBytes ?? 0,
-    eventLoopUtilization: sample?.gauges.eventLoopUtilization ?? 0,
-    poolWaiting: sample?.gauges.poolWaiting ?? 0,
+    roomConnections: sample?.gauges.roomConnections,
+    rssBytes: sample?.gauges.rssBytes,
+    eventLoopUtilization: sample?.gauges.eventLoopUtilization,
+    poolWaiting: sample?.gauges.poolWaiting,
     diskUsedPercent:
       finite(context.diskUsedPercent) && context.diskUsedPercent <= 100
         ? context.diskUsedPercent
         : 100,
-    backupFailure: Number(backupFailure),
-    backupStale: Number(backupStale),
-    backupUnknown: Number(!validBackup || (!cadence && backup.status !== "failure")),
-    restarted: Number(restarted),
+    ...observeBackup(context),
+    restarted: counterWindowAvailable ? Number(restarted) : undefined,
   };
 }
 export type Signals = ReturnType<typeof deriveSignals>;
+
+function atLeast(value: number | undefined, threshold: number) {
+  return value !== undefined && value >= threshold;
+}
 
 export const alertRules = [
   {
@@ -275,7 +302,7 @@ export const alertRules = [
     id: "ServerFailures",
     seconds: 120,
     severity: "CRITICAL",
-    test: (s: Signals) => s.serverFailures >= 5,
+    test: (s: Signals) => atLeast(s.serverFailures, 5),
     action:
       "Check database readiness and fixed error codes, then compare the release. Follow schema-compatible rollback if needed.",
   },
@@ -284,11 +311,11 @@ export const alertRules = [
     seconds: 300,
     severity: "WARNING",
     test: (s: Signals) =>
-      s.rssBytes >= 900 * 1024 * 1024 ||
-      s.eventLoopUtilization >= 0.9 ||
-      s.poolWaiting > 0 ||
+      atLeast(s.rssBytes, 900 * 1024 * 1024) ||
+      atLeast(s.eventLoopUtilization, 0.9) ||
+      atLeast(s.poolWaiting, 1) ||
       s.diskUsedPercent >= 85 ||
-      s.roomConnections >= 900,
+      atLeast(s.roomConnections, 900),
     action:
       "Check memory, event-loop load, database waits and disk. Stop nonessential work; do not add a second API owner.",
   },
@@ -296,7 +323,7 @@ export const alertRules = [
     id: "ProviderFailures",
     seconds: 120,
     severity: "WARNING",
-    test: (s: Signals) => s.providerFailures >= 3,
+    test: (s: Signals) => atLeast(s.providerFailures, 3),
     action:
       "Check provider status and outbound connectivity. Games stay paused for explicit user retry; never replay inference automatically.",
   },
@@ -304,7 +331,7 @@ export const alertRules = [
     id: "RoomRecoveryFailures",
     seconds: 120,
     severity: "WARNING",
-    test: (s: Signals) => s.roomFailures >= 5 || s.roomDisconnects >= 30,
+    test: (s: Signals) => atLeast(s.roomFailures, 5) || atLeast(s.roomDisconnects, 30),
     action:
       "Check API/database availability, proxy upgrades and connection pressure. Clients resynchronize; do not change game results.",
   },
@@ -312,7 +339,7 @@ export const alertRules = [
     id: "AnalysisFailures",
     seconds: 120,
     severity: "WARNING",
-    test: (s: Signals) => s.analysisFailures >= 5,
+    test: (s: Signals) => atLeast(s.analysisFailures, 5),
     action:
       "Check database health and analysis API failures. Chess remains independent; clients retain explicit persistence retry.",
   },
@@ -320,7 +347,7 @@ export const alertRules = [
     id: "SlowRequests",
     seconds: 300,
     severity: "WARNING",
-    test: (s: Signals) => s.slowRequests >= 10,
+    test: (s: Signals) => atLeast(s.slowRequests, 10),
     action:
       "Check database waits, event-loop load and resource pressure. Provider turn/discovery latency is displayed separately.",
   },
@@ -346,14 +373,14 @@ export const alertRules = [
     severity: "WARNING",
     test: (s: Signals) => Boolean(s.backupUnknown),
     action:
-      "Backup evidence or agreed cadence is missing. Configure the P5-14 status producer and maximum age before release; do not claim recoverability.",
+      "Check the backup job, its start and completion timestamps and the configured maximum age.",
   },
 ] as const;
 export type AlertId = (typeof alertRules)[number]["id"];
 export type ActiveAlerts = Record<AlertId, boolean>;
 function observationAvailable(alert: AlertId, signals: Signals) {
-  if (alert === "BackupFailure") return Boolean(!signals.backupUnknown || signals.backupFailure);
-  if (alert === "BackupStale") return !signals.backupUnknown && !signals.backupFailure;
+  if (alert === "BackupFailure") return signals.backupFailure !== undefined;
+  if (alert === "BackupStale") return signals.backupStale !== undefined;
   if (alert === "DatabaseUnavailable") return Boolean(signals.apiAvailable);
   if (alert === "ResourcePressure") {
     return Boolean(signals.apiAvailable || signals.diskUsedPercent >= 85);
@@ -440,40 +467,6 @@ const labels: Record<keyof Signals, string> = {
   backupUnknown: "Backup evidence unknown",
   restarted: "API restarted",
 };
-const counterSignals: readonly (keyof Signals)[] = [
-  "requests",
-  "limitedRequests",
-  "serverFailures",
-  "slowRequests",
-  "meanHttpLatencyMs",
-  "analysisFailures",
-  "providerFailures",
-  "providerTimeouts",
-  "providerAuth",
-  "providerUnsupported",
-  "providerQuota",
-  "modelInvalid",
-  "providerCancelled",
-  "meanProviderLatencyMs",
-  "roomFailures",
-  "roomDisconnects",
-  "restarted",
-];
-const apiGauges: readonly (keyof Signals)[] = [
-  "databaseReady",
-  "rssBytes",
-  "eventLoopUtilization",
-  "poolWaiting",
-  "roomConnections",
-];
-function measurementAvailable(name: keyof Signals, signals: Signals) {
-  if (signals[name] === undefined) return false;
-  if (name === "backupStale") return observationAvailable("BackupStale", signals);
-  return (
-    (!counterSignals.includes(name) || Boolean(signals.counterWindowAvailable)) &&
-    (!apiGauges.includes(name) || Boolean(signals.apiAvailable))
-  );
-}
 export function renderDashboard(
   signals: Signals,
   active: ActiveAlerts,
@@ -482,7 +475,7 @@ export function renderDashboard(
 ) {
   const rows = (Object.keys(labels) as (keyof Signals)[])
     .map((key) => {
-      const value = measurementAvailable(key, signals) ? signals[key] : undefined;
+      const value = signals[key];
       return `<tr><th>${labels[key]}</th><td>${value?.toFixed(2) ?? "unavailable"}</td></tr>`;
     })
     .join("");
@@ -506,7 +499,7 @@ export function ociMetrics(
     Heartbeat: 1,
     ...Object.fromEntries(
       (Object.keys(labels) as (keyof Signals)[])
-        .filter((name) => !localOnly.has(name) && measurementAvailable(name, signals))
+        .filter((name) => !localOnly.has(name) && signals[name] !== undefined)
         .map((name) => [name, signals[name]]),
     ),
     ...Object.fromEntries(

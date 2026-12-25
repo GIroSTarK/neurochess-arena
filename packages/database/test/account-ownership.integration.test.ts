@@ -38,6 +38,7 @@ async function fixture() {
     }
   });
   const position = {
+    mode: "ai_vs_human" as const,
     state: "active" as const,
     result: "*" as const,
     fen: "structural-position-fixture",
@@ -53,7 +54,7 @@ describe("relational account game constraints", () => {
       {},
       { ownerUserId: userId, ownerGuestSessionId: guestId },
       { ownerUserId: randomUUID() },
-      { ownerUserId: userId, isSandbox: true },
+      { ownerUserId: userId, isSandbox: true, mode: null },
     ]) {
       await expect(database.db.insert(games).values({ ...position, ...owners })).rejects.toThrow();
     }
@@ -87,7 +88,7 @@ describe("relational account game constraints", () => {
     ).rejects.toThrow();
     await database.db.insert(games).values([
       { ...position, ownerGuestSessionId: guestId },
-      { ...position, ownerGuestSessionId: guestId, isSandbox: true },
+      { ...position, ownerGuestSessionId: guestId, isSandbox: true, mode: null },
     ]);
     await database.db
       .update(games)

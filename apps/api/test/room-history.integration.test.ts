@@ -128,7 +128,13 @@ it("paginates mixed solo/shared ties without duplicates or restoring full histor
     ids.push(id);
     await api.repository.write(async (tx) => {
       await tx.insertGame(
-        { ...stored!, id, pgn: "history summaries must not restore this PGN" },
+        {
+          ...stored!,
+          id,
+          isSandbox: false,
+          mode: "human_vs_human",
+          pgn: "history summaries must not restore this PGN",
+        },
         seats.map(({ color, seatType, userId }) => ({ gameId: id, color, seatType, userId })),
       );
       await tx.insertRoom({

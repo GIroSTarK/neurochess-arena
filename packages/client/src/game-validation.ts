@@ -1,7 +1,6 @@
 import {
   type AiGameConfiguration,
   aiParametersSchema,
-  type GameDetails,
   gameParamsSchema,
   type GamePgnResponse,
   type GameReplayResponse,
@@ -29,7 +28,7 @@ export function snapshotFor(snapshot: GameSnapshot, gameId?: string): GameSnapsh
   return snapshot;
 }
 
-export function detailsFor<T extends GameDetails>(details: T, gameId?: string): T {
+export function detailsFor<T extends { snapshot: GameSnapshot }>(details: T, gameId?: string): T {
   snapshotFor(details.snapshot, gameId);
   return details;
 }
@@ -46,11 +45,11 @@ function sameSeat(left: GameSeat, right: GameSeat): boolean {
 }
 
 export function matchesConfiguration(
-  actual: GameDetails["configuration"],
+  actual: AiGameConfiguration,
   expected: AiGameConfiguration,
 ): boolean {
   return (
-    actual?.mode === expected.mode &&
+    actual.mode === expected.mode &&
     sameSeat(actual.seats.white, expected.seats.white) &&
     sameSeat(actual.seats.black, expected.seats.black)
   );

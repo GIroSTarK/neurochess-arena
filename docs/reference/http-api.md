@@ -360,9 +360,9 @@ See [room acceptance](testing.md#running-acceptance) for protocol, authorization
 
 Use the [common identity and transport rules](#common-http-conventions) with a profile-complete account or explicitly bootstrapped guest. Submit keys only in discovery and turn bodies on these routes. Account and guest games remain separate. An account's [unfinished-game limit](../product.md#game-lifecycle) spans all devices.
 
-`GET /games/unfinished` returns `{ game: null }` for an empty slot or `{ game: { snapshot, configuration } }` for an active or paused game. [Sandbox discovery](#sandbox-api) uses its own endpoint. `GET /games/:gameId/details` includes [game capabilities](#game-capabilities) for all authorized reads, including terminal games and Sandbox.
+`GET /games/unfinished` returns `{ game: null }` for an empty slot or `{ game: { snapshot, configuration } }` for an active or paused game. Discovery covers all three public modes. `POST /games` returns only an active AI game at revision 0, with White to move and an empty move history. Both responses require a non-null configuration when a game is present. [Sandbox discovery](#sandbox-api) uses its own endpoint. `GET /games/:gameId/details` includes [game capabilities](#game-capabilities) for all authorized reads, including terminal games and Sandbox.
 
-Check for `configuration: null` before reading `configuration.mode`. Legacy records and Sandbox games have no mode. Show appropriate mode guidance and skip AI and room recovery. A null configuration alone grants no Sandbox authority. For configured games, open terminal snapshots in replay and recover unfinished games by mode.
+Check for `configuration: null` before reading `configuration.mode`. Only Sandbox games have no mode. Skip AI and room recovery for them and use the server-provided capabilities to determine available actions. For configured games, open terminal snapshots in replay and recover unfinished games by mode.
 
 - `human_vs_human` uses the [room view and subscription](#private-room-http-api) without Pause or a controller.
 - `ai_vs_ai` and `ai_vs_human` use the [controller procedure](#arena-controller-api).

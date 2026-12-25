@@ -3,6 +3,7 @@ import { join } from "node:path";
 
 import {
   createAlertEvaluator,
+  createBackupMonitor,
   deriveSignals,
   ociMetrics,
   parseSnapshot,
@@ -15,6 +16,7 @@ interface CollectorOptions {
   directory: string;
 }
 interface Dependencies {
+  now(): number;
   scrape(): Promise<unknown>;
   context(): Promise<{
     edgeAvailable?: boolean;
@@ -27,12 +29,13 @@ interface Dependencies {
 }
 export function createCollector(options: CollectorOptions, dependencies: Dependencies) {
   const evaluate = createAlertEvaluator();
+  const observeBackup = createBackupMonitor();
   let previous: Snapshot | null = null;
   let previousTime: number | undefined;
   let exportFailed = false;
   let running = false;
   return {
-    async tick(now: number) {
+    async tick(started: number) {
       if (running) return;
       running = true;
       try {
@@ -48,13 +51,19 @@ export function createCollector(options: CollectorOptions, dependencies: Depende
         } catch {
           /* Missing resource/backup evidence is unhealthy. */
         }
-        const signals = deriveSignals(snapshot, previous, {
-          ...context,
-          now,
-          intervalSeconds: previousTime === undefined ? 0 : (now - previousTime) / 1000,
-        });
+        const now = dependencies.now();
+        const signals = deriveSignals(
+          snapshot,
+          previous,
+          {
+            ...context,
+            now,
+            intervalSeconds: previousTime === undefined ? 0 : (started - previousTime) / 1000,
+          },
+          observeBackup,
+        );
         previous = snapshot;
-        previousTime = now;
+        previousTime = started;
         const { active, transitions } = evaluate(signals, now);
         for (const transition of transitions) dependencies.event({ event: "alert", ...transition });
         try {

@@ -11,6 +11,7 @@ import {
   activeAiCapabilities,
   failures,
   initialGame,
+  pausedGame,
   quotaTelemetry,
 } from "../../../test/api-responses.js";
 
@@ -172,9 +173,55 @@ it("requires viewer capabilities only on the game details read", () => {
   expect(details(game)).toBe(false);
   expect(created(game)).toBe(true);
   expect(created(view)).toBe(false);
+  const unfinished = accepts("get /games/unfinished", 200);
+  const unconfigured = { ...game, configuration: null };
+  expect(
+    details({
+      ...view,
+      configuration: null,
+      capabilities: {
+        ...activeAiCapabilities,
+        canMove: true,
+        canResign: true,
+        canRequestAiTurn: false,
+      },
+    }),
+  ).toBe(true);
+  expect(created(unconfigured)).toBe(false);
+  expect(unfinished({ game: unconfigured })).toBe(false);
+  expect(unfinished({ game })).toBe(true);
+  expect(unfinished({ game: null })).toBe(true);
   expect(Object.keys(paths["/games/{gameId}/details"]!.get!.responses[200]!.content!)).toEqual([
     "application/json",
   ]);
+});
+
+it("distinguishes a newly created AI game from a recoverable public game", () => {
+  const created = accepts("post /games", 201);
+  const unfinished = accepts("get /games/unfinished", 200);
+  const ai = { type: "ai", provider: "openai", modelId: "fixture", parameters: {} };
+  const human = { type: "human" };
+  const configuration = { mode: "ai_vs_human", seats: { white: ai, black: human } };
+  const room = { mode: "human_vs_human", seats: { white: human, black: human } };
+  expect(created({ snapshot: initialGame, configuration })).toBe(true);
+  expect(created({ snapshot: initialGame, configuration: room })).toBe(false);
+  expect(created({ snapshot: { ...initialGame, inCheck: true }, configuration })).toBe(false);
+  for (const game of [
+    { snapshot: pausedGame, configuration: room },
+    { snapshot: { ...initialGame, version: 1 }, configuration: room },
+    { snapshot: { ...initialGame, version: 2 }, configuration },
+    { snapshot: pausedGame, configuration },
+  ]) {
+    expect(created(game)).toBe(false);
+    expect(unfinished({ game })).toBe(true);
+  }
+  for (const snapshot of [
+    { ...pausedGame, state: "configuring" },
+    { ...pausedGame, state: "aborted", terminationReason: "aborted" },
+    { ...pausedGame, state: "completed", result: "1-0", terminationReason: "checkmate" },
+  ]) {
+    expect(unfinished({ game: { snapshot, configuration } })).toBe(false);
+  }
 });
 
 it("describes full and unchanged reports as JSON with a revision header", () => {
@@ -183,6 +230,9 @@ it("describes full and unchanged reports as JSON with a revision header", () => 
   const validate = accepts(invocations, 200);
   expect(validate(quotaTelemetry)).toBe(true);
   expect(validate(unchanged)).toBe(true);
+  const unknownCost = structuredClone(quotaTelemetry);
+  unknownCost.turns[0]!.attempts[0]!.cost.reason = "invented";
+  expect(validate(unknownCost)).toBe(false);
   for (const field of ["timing", "billing", "cost"]) {
     const incomplete = structuredClone(quotaTelemetry);
     Reflect.deleteProperty(incomplete.turns[0]!.attempts[0]!, field);

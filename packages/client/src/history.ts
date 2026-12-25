@@ -1,6 +1,5 @@
 import {
   gameDeleteRequestSchema,
-  type GameDetails,
   gameHistoryClearRequestSchema,
   type GameHistoryDeletedResponse,
   gameHistoryDeletedResponseSchema,
@@ -10,6 +9,7 @@ import {
   gameHistoryResponseSchema,
   type GameView,
   gameViewSchema,
+  type UnfinishedGameDetails,
   unfinishedGameDetailsSchema,
 } from "@neurochess/contracts";
 
@@ -19,7 +19,7 @@ import { detailsFor, gamePath, inputForGame } from "./game-validation.js";
 
 export interface PublicGameApi {
   details(this: void, gameId: string, signal: AbortSignal): Promise<GameView>;
-  unfinished(this: void, signal: AbortSignal): Promise<GameDetails | null>;
+  unfinished(this: void, signal: AbortSignal): Promise<UnfinishedGameDetails["game"]>;
   history(this: void, query: GameHistoryQuery, signal: AbortSignal): Promise<GameHistoryResponse>;
   deleteGame(this: void, gameId: string, signal: AbortSignal): Promise<GameHistoryDeletedResponse>;
   clearHistory(this: void, signal: AbortSignal): Promise<GameHistoryDeletedResponse>;

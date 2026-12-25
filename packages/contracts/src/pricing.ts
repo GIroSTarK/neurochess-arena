@@ -45,7 +45,6 @@ export const pricingSnapshotSchema = z
   });
 
 export const costUnavailableReasonSchema = z.enum([
-  "legacy_record",
   "dispatch_unknown",
   "model_price_unknown",
   "routing_price_unknown",

@@ -1,11 +1,6 @@
 import { performance } from "node:perf_hooks";
 
-import {
-  emptyQuerySchema,
-  operationsSnapshotSchema,
-  timedOperationsMediaType,
-  timedOperationsSnapshotSchema,
-} from "@neurochess/contracts";
+import { emptyQuerySchema, operationsSnapshotSchema } from "@neurochess/contracts";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
@@ -86,8 +81,12 @@ export function registerOperations(
           !["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(
             request.raw.socket.remoteAddress ?? "",
           ) ||
-          ["origin", "forwarded", "x-forwarded-for", "x-real-ip"].some(
-            (header) => request.headers[header] !== undefined,
+          Object.keys(request.headers).some(
+            (header) =>
+              header === "origin" ||
+              header === "forwarded" ||
+              header === "x-real-ip" ||
+              header.startsWith("x-forwarded-"),
           )
         ) {
           return reply.code(404).send(null);
@@ -96,31 +95,19 @@ export function registerOperations(
       schema: {
         querystring: emptyQuerySchema,
         response: {
-          200: z.discriminatedUnion("protocol", [
-            operationsSnapshotSchema,
-            timedOperationsSnapshotSchema,
-          ]),
+          200: operationsSnapshotSchema,
           404: z.null(),
           503: z.null(),
         },
       },
     },
-    async (request, reply) => {
+    async (_request, reply) => {
       await check();
       try {
         const pool = readiness.poolStats?.();
         if (pool) {
           operations.gauge("poolWaiting", pool.waiting);
           operations.gauge("poolTotal", pool.total);
-        }
-        if (
-          request.headers.accept
-            ?.split(",")
-            .some((type) => type.trim() === timedOperationsMediaType)
-        ) {
-          const snapshot = operations.timedSnapshot();
-          reply.type(timedOperationsMediaType);
-          return snapshot;
         }
         return operations.snapshot();
       } catch {

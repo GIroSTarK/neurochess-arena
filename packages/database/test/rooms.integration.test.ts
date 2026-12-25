@@ -42,7 +42,11 @@ async function fixture() {
       await database.close();
     }
   });
-  const game = async (patch: Partial<typeof games.$inferInsert> = {}) => {
+  const game = async (
+    patch: Partial<
+      Pick<typeof games.$inferInsert, "ownerUserId" | "state" | "result" | "terminationReason">
+    > = {},
+  ) => {
     const id = randomUUID();
     gameIds.push(id);
     await repository.write((tx) =>
@@ -146,7 +150,7 @@ describe("private room persistence foundations", () => {
   });
 
   it("allows ownerless terminal human records without weakening solo or unfinished ownership", async () => {
-    const { game, guest } = await fixture();
+    const { database, game, guest, userId } = await fixture();
     for (const patch of [
       { ownerUserId: null },
       { ownerUserId: null, ownerGuestSessionId: guest.id },
@@ -154,7 +158,17 @@ describe("private room persistence foundations", () => {
       { ownerUserId: null, mode: "ai_vs_ai", state: "aborted", terminationReason: "aborted" },
       { isSandbox: true },
     ] as const) {
-      await expect(game(patch)).rejects.toThrow();
+      await expect(
+        database.db.insert(games).values({
+          ownerUserId: userId,
+          mode: "human_vs_human",
+          state: "paused",
+          result: "*",
+          fen: "structural-position",
+          pgn: "structural-history",
+          ...patch,
+        }),
+      ).rejects.toMatchObject({ cause: { code: "23514" } });
     }
     await expect(
       game({ ownerUserId: null, state: "aborted", terminationReason: "aborted" }),

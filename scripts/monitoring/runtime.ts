@@ -123,7 +123,7 @@ export async function scrape(containerName: string) {
     containerName,
     "node",
     "-e",
-    "fetch('http://127.0.0.1:3001/internal/operations',{headers:{accept:'application/vnd.neurochess.operations.v2+json'},signal:AbortSignal.timeout(12000)}).then(async r=>{if(!r.ok)throw Error();process.stdout.write(await r.text())}).catch(()=>process.exit(1))",
+    "fetch('http://127.0.0.1:3001/internal/operations',{signal:AbortSignal.timeout(12000)}).then(async r=>{if(!r.ok)throw Error();process.stdout.write(await r.text())}).catch(()=>process.exit(1))",
   ]);
   return JSON.parse(raw) as unknown;
 }

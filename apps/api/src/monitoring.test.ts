@@ -10,26 +10,23 @@ afterEach(async () => {
 });
 
 describe("private operational signals", () => {
-  it("keeps v1 strict and negotiates bounded timing data only on loopback", async () => {
+  it("serves a single JSON snapshot with bounded timings only on loopback", async () => {
     const app = await buildApp({
       readiness: { check: async () => undefined },
       webOrigin: "http://localhost:5173",
     });
     apps.push(app);
     const url = "/internal/operations";
-    const headers = { accept: "application/vnd.neurochess.operations.v2+json" };
-    const legacy = await app.inject(url);
-    expect(operationsSnapshotSchema.safeParse(legacy.json()).success).toBe(true);
-    const current = await app.inject({ url, headers });
+    const current = await app.inject(url);
     expect(current.statusCode).toBe(200);
-    expect(current.headers["content-type"]).toContain(headers.accept);
-    expect(current.json()).toMatchObject({
+    expect(current.headers["content-type"]).toContain("application/json");
+    expect(operationsSnapshotSchema.parse(current.json())).toMatchObject({
       protocol: 2,
       gauges: { smtpPending: 0 },
       counters: { smtpFailures: 0 },
       timings: { gameRestore: { totalMs: 0 } },
     });
-    expect((await app.inject({ url, headers, remoteAddress: "192.0.2.1" })).statusCode).toBe(404);
+    expect((await app.inject({ url, remoteAddress: "192.0.2.1" })).statusCode).toBe(404);
   });
 
   it("keeps liveness and gameplay HTTP available when sampling fails", async () => {
@@ -73,7 +70,7 @@ describe("private operational signals", () => {
     expect(failed.statusCode).toBe(200);
     expect(failed.headers["cache-control"]).toBe("no-store");
     expect(failed.json()).toMatchObject({
-      protocol: 1,
+      protocol: 2,
       counters: { httpServerFailures: 1, httpRejected: 1 },
       gauges: { databaseReady: 0 },
     });
@@ -109,5 +106,20 @@ describe("private operational signals", () => {
       headers: { origin: "https://arena.example.com" },
     });
     expect(browser.statusCode).toBe(404);
+    for (const name of [
+      "forwarded",
+      "x-forwarded-for",
+      "x-forwarded-host",
+      "x-forwarded-proto",
+      "x-real-ip",
+    ]) {
+      const forwarded = await app.inject({
+        url: "/internal/operations",
+        remoteAddress: "127.0.0.1",
+        headers: { [name]: "proxy.example" },
+      });
+      expect(forwarded.statusCode, name).toBe(404);
+      expect(forwarded.body).not.toContain("counters");
+    }
   });
 });

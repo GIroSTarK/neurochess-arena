@@ -1,8 +1,4 @@
-import {
-  operationsSnapshotSchema,
-  timedOperationsMediaType,
-  timedOperationsSnapshotSchema,
-} from "@neurochess/contracts";
+import { operationsSnapshotSchema } from "@neurochess/contracts";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { RoomSocketHarness } from "./room-socket-helpers.js";
@@ -21,9 +17,8 @@ describe("operational room fault drill", () => {
     await client.next("revision");
     const response = await api.app.inject({
       url: "/internal/operations",
-      headers: { accept: timedOperationsMediaType },
     });
-    const { timings, eventLoopDelayMaxMs } = timedOperationsSnapshotSchema.parse(response.json());
+    const { timings, eventLoopDelayMaxMs } = operationsSnapshotSchema.parse(response.json());
     expect(eventLoopDelayMaxMs).toBeGreaterThan(0);
     for (const series of [timings.databaseLock, timings.gameRestore, timings.roomReconciliation]) {
       expect(series.totalMs).toBeGreaterThan(0);

@@ -1,8 +1,8 @@
 import {
-  gameDetailsSchema,
   gameInvocationsSchema,
   gameReplayResponseSchema,
   gameSnapshotSchema,
+  gameViewSchema,
   httpRouteErrors,
   matchesHttpError,
   roomServerMessageSchema,
@@ -11,7 +11,13 @@ import { expect, it } from "vitest";
 
 import { routeInventory } from "../scripts/docs-reference.js";
 
-import { guestFrame, initialGame, pausedGame, quotaTelemetry } from "./api-responses.js";
+import {
+  activeAiCapabilities,
+  guestFrame,
+  initialGame,
+  pausedGame,
+  quotaTelemetry,
+} from "./api-responses.js";
 
 it("assigns an error contract to every registered endpoint", () => {
   const { routes, operational } = routeInventory(process.cwd());
@@ -67,11 +73,21 @@ it.each([
 
 it("requires the configuration field and rejects extra fields in HTTP and room payloads", () => {
   const snapshot = { ...pausedGame, pauseReason: "manual" };
-  expect(gameDetailsSchema.safeParse({ snapshot: pausedGame, configuration: null }).success).toBe(
-    true,
+  const sandbox = {
+    snapshot: pausedGame,
+    capabilities: {
+      ...activeAiCapabilities,
+      canPause: false,
+      canResume: true,
+      canRequestAiTurn: false,
+      canResign: true,
+    },
+  };
+  expect(gameViewSchema.safeParse({ ...sandbox, configuration: null }).success).toBe(true);
+  expect(gameViewSchema.safeParse(sandbox).success).toBe(false);
+  expect(gameViewSchema.safeParse({ ...sandbox, snapshot, configuration: null }).success).toBe(
+    false,
   );
-  expect(gameDetailsSchema.safeParse({ snapshot: pausedGame }).success).toBe(false);
-  expect(gameDetailsSchema.safeParse({ snapshot, configuration: null }).success).toBe(false);
   expect(
     roomServerMessageSchema.safeParse({
       ...guestFrame,

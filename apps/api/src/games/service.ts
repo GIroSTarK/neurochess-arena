@@ -1,5 +1,5 @@
 import type {
-  GameDetails,
+  CreatedAiGame,
   GameHistoryDeletedResponse,
   GameHistoryQuery,
   GameHistoryResponse,
@@ -60,7 +60,7 @@ export interface GameService extends ReturnType<typeof createInvocationReader> {
   expireControllers(): Promise<void>;
   readonly sandboxEnabled: boolean;
   createSandbox(principal: Principal): Promise<GameSnapshot>;
-  createAi(principal: Principal, configuration: unknown): Promise<GameDetails>;
+  createAi(principal: Principal, configuration: unknown): Promise<CreatedAiGame>;
   details(principal: Principal, gameId: string): Promise<GameView>;
   unfinishedGame(principal: Principal): Promise<UnfinishedGameDetails>;
   snapshot(principal: Principal, gameId: string): Promise<GameSnapshot>;

@@ -103,9 +103,10 @@ select id, game_id, ply,
 from turn_fixture;
 
 insert into model_invocations (id, turn_id, attempt_number, reservation_id, command_id, expected_version,
-                               provider, model_id, effective_parameters, outcome, error_code, error_reason, duration_ms)
+                               provider, model_id, effective_parameters, outcome, error_code, error_reason, duration_ms,
+                               pricing_unavailable_reason, cost_unavailable_reason)
 select pg_temp.fixture(id::text, attempt), id, attempt, id, id, ply - 1, 'openai', 'fixture', '{}',
        case when attempt = attempt_count then 'accepted' else 'model_invalid' end,
        case when attempt < attempt_count then 'model_invalid' end,
-       case when attempt < attempt_count then 'illegal_move' end, 100
+       case when attempt < attempt_count then 'illegal_move' end, 100, 'model_price_unknown', 'model_price_unknown'
 from ai_turns cross join lateral generate_series(1, attempt_count) attempt;

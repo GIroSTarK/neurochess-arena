@@ -4,11 +4,11 @@ import {
   aiErrorResponseSchema,
   aiGameConfigurationSchema,
   aiTurnRequestSchema,
+  createdAiGameSchema,
   createGameRequestSchema,
   emptyQuerySchema,
   expectedAccountSchema,
   gameDeleteRequestSchema,
-  gameDetailsSchema,
   gameHistoryClearRequestSchema,
   gameHistoryDeletedResponseSchema,
   gameHistoryQuerySchema,
@@ -182,7 +182,7 @@ export async function registerGameRoutes(
       schema: {
         body: aiGameConfigurationSchema,
         querystring: emptyQuerySchema,
-        response: { 201: gameDetailsSchema, ...gameErrorResponses },
+        response: { 201: createdAiGameSchema, ...gameErrorResponses },
       },
     },
     async (request, reply) => {

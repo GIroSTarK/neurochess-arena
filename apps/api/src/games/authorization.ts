@@ -24,7 +24,7 @@ export function authorizeGameRead(
   const allowed = game.isSandbox
     ? sandboxEnabled && isOwner
     : isOwner ||
-      ((game.mode === null || game.mode === "human_vs_human") &&
+      (game.mode === "human_vs_human" &&
         participants.some((seat) => occupiesSeat(principal, seat)));
   if (!allowed) throw new GameRequestError("NOT_FOUND");
 }

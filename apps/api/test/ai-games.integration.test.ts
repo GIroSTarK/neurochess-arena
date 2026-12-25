@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import {
   type AiGameConfiguration,
   type AiSeat,
-  gameDetailsSchema,
+  createdAiGameSchema,
   type GameSnapshot,
   unfinishedGameDetailsSchema,
 } from "@neurochess/contracts";
@@ -112,7 +112,7 @@ describe("ordinary AI configuration through the real game service", () => {
       const first = service(api, false);
       const input = structuredClone(configuration);
       const created = await first.createAi(principal, input);
-      expect(gameDetailsSchema.parse(created)).toEqual(created);
+      expect(createdAiGameSchema.parse(created)).toEqual(created);
       expect(created).toMatchObject({
         configuration,
         snapshot: { state: "active", version: 0, moves: [], turn: "white" },
@@ -156,7 +156,7 @@ describe("ordinary AI configuration through the real game service", () => {
     },
   );
 
-  it("preserves full Sandbox history, null legacy configuration, existing discovery and its HTTP shape", async () => {
+  it("preserves full Sandbox history, null configuration, existing discovery and its HTTP shape", async () => {
     const api = await harness.createApi();
     const owner = await harness.guest(api);
     const principal = owner.principal;
@@ -189,7 +189,7 @@ describe("ordinary AI configuration through the real game service", () => {
       const principal = owner.principal;
       const gamesService = service(api);
       const configuration = humanMatch(humanColor);
-      let { snapshot } = await gamesService.createAi(principal, configuration);
+      let snapshot: GameSnapshot = (await gamesService.createAi(principal, configuration)).snapshot;
       if (humanColor === "white") {
         snapshot = await gamesService.move(principal, command(snapshot, "e2e4"));
         expect(snapshot.moves).toHaveLength(1);

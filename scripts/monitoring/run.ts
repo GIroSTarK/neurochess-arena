@@ -29,6 +29,7 @@ async function main() {
     return;
   }
   const collector = createCollector(config, {
+    now: Date.now,
     scrape: () => scrape(config.containerName),
     context: () => collectContext(config),
     publish,

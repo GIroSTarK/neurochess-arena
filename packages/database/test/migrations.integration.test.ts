@@ -35,22 +35,24 @@ it("installs the full journal in one transaction and leaves it unchanged on repe
   });
 });
 
+async function migrateThrough(connection: DatabaseConnection, idx: number) {
+  const folder = mkdtempSync(join(tmpdir(), "arena-migrations-"));
+  const entries = journal.entries.slice(0, idx + 1);
+  try {
+    cpSync(new URL("../drizzle", import.meta.url), folder, { recursive: true });
+    writeFileSync(join(folder, "meta", "_journal.json"), JSON.stringify({ ...journal, entries }));
+    await runMigrations(connection, folder);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+  return entries;
+}
+
 it.each(journal.entries.slice(0, -1))(
   "upgrades a populated database after $tag",
-  async ({ idx }) => {
+  async ({ idx, tag }) => {
     await withEmptyDatabase(async (connection) => {
-      const folder = mkdtempSync(join(tmpdir(), "arena-migrations-"));
-      const entries = journal.entries.slice(0, idx + 1);
-      try {
-        cpSync(new URL("../drizzle", import.meta.url), folder, { recursive: true });
-        writeFileSync(
-          join(folder, "meta", "_journal.json"),
-          JSON.stringify({ ...journal, entries }),
-        );
-        await runMigrations(connection, folder);
-      } finally {
-        rmSync(folder, { recursive: true, force: true });
-      }
+      const entries = await migrateThrough(connection, idx);
       const before = await applied(connection);
       expect(before).toHaveLength(entries.length);
       const id = randomUUID();
@@ -61,6 +63,18 @@ it.each(journal.entries.slice(0, -1))(
       await db.execute(
         sql`insert into profiles(user_id, username, username_normalized) values (${id}, 'Upgraded', 'upgraded')`,
       );
+      if (tag === "0002_games_and_moves") {
+        await expect(
+          db.execute(sql`insert into games(owner_user_id, state, result, fen, pgn)
+            values (${id}, 'active', '*', 'fen', 'pgn')`),
+        ).rejects.toMatchObject({ cause: { code: "23514", constraint: "games_mode_scope_check" } });
+      }
+      if (tag === "0003_ai_execution") {
+        const defaults = await db.execute(sql`select column_default from information_schema.columns
+          where table_schema = 'public' and table_name = 'model_invocations'
+          and column_name in ('pricing_unavailable_reason', 'cost_unavailable_reason')`);
+        expect(defaults.rows).toEqual([{ column_default: null }, { column_default: null }]);
+      }
       const roomId = entries.some(({ tag }) => tag === "0004_private_rooms") ? randomUUID() : null;
       if (roomId) {
         await db.execute(sql`insert into games(id, owner_user_id, mode, state, result, termination_reason, fen, pgn)
@@ -68,6 +82,20 @@ it.each(journal.entries.slice(0, -1))(
         await db.execute(sql`insert into room_creation_operations
           (user_id, operation_id, issued_at, expires_at, state, owner_color, game_id)
           values (${id}, gen_random_uuid(), now(), now() + interval '10 minutes', 'consumed', 'white', ${roomId})`);
+      }
+      const hasAttempts = entries.some((entry) => entry.tag === "0003_ai_execution");
+      if (hasAttempts) {
+        const game = randomUUID();
+        const turn = randomUUID();
+        await db.execute(sql`insert into games(id, owner_user_id, mode, state, result, fen, pgn)
+          values (${game}, ${id}, 'ai_vs_ai', 'active', '*', 'fen', 'pgn')`);
+        await db.execute(sql`insert into ai_turns(id, game_id, ply, color, attempt_count)
+          values (${turn}, ${game}, 1, 'white', 1)`);
+        await db.execute(sql`insert into model_invocations(turn_id, attempt_number, reservation_id, command_id,
+          expected_version, provider, model_id, effective_parameters, outcome,
+          pricing_unavailable_reason, cost_unavailable_reason)
+          values (${turn}, 1, gen_random_uuid(), gen_random_uuid(), 0, 'openai', 'fixture', '{}', 'interrupted',
+            'model_price_unknown', 'dispatch_unknown')`);
       }
       const read = async () =>
         (
@@ -85,6 +113,21 @@ it.each(journal.entries.slice(0, -1))(
       await runMigrations(connection);
       expect(await applied(connection)).toEqual(upgraded);
       expect(await read()).toEqual(records);
+      if (hasAttempts) {
+        expect(
+          (
+            await db.execute(
+              sql`select pricing_unavailable_reason, cost_unavailable_reason, cost_amount from model_invocations`,
+            )
+          ).rows,
+        ).toEqual([
+          {
+            pricing_unavailable_reason: "model_price_unknown",
+            cost_unavailable_reason: "dispatch_unknown",
+            cost_amount: null,
+          },
+        ]);
+      }
       if (roomId) {
         const index = await db.execute<{ indexdef: string }>(sql`select indexdef from pg_indexes
           where schemaname = 'public' and indexname = 'room_creation_operations_game_idx'`);

@@ -86,7 +86,6 @@ export const games = pgTable(
     ownerGuestSessionId: uuid("owner_guest_session_id").references(() => guestSessions.id),
     ownerUserId: uuid("owner_user_id").references(() => user.id),
     isSandbox: boolean("is_sandbox").notNull().default(false),
-    // Null preserves legacy/Sandbox records without assigning a public mode.
     mode: gameMode("mode"),
     state: gameState("state").notNull(),
     result: gameResult("result").notNull(),
@@ -123,7 +122,7 @@ export const games = pgTable(
       .on(table.ownerGuestSessionId, table.isSandbox)
       .where(sql`${table.state} in ('active', 'paused')`),
     check("games_version_check", sql`${table.version} between 0 and 9007199254740991`),
-    check("games_sandbox_mode_check", sql`not ${table.isSandbox} or ${table.mode} is null`),
+    check("games_mode_scope_check", sql`${table.isSandbox} = (${table.mode} is null)`),
     check("games_position_check", sql`length(${table.fen}) > 0 and length(${table.pgn}) > 0`),
     check(
       "games_lifecycle_check",
@@ -382,10 +381,10 @@ export const modelInvocations = pgTable(
     pricingSource: text("pricing_source"),
     pricingCheckedAt: date("pricing_checked_at", { mode: "string" }),
     pricingRates: jsonb("pricing_rates").$type<unknown>(),
-    pricingUnavailableReason: text("pricing_unavailable_reason").default("legacy_record"),
+    pricingUnavailableReason: text("pricing_unavailable_reason"),
     costAmount: numeric("cost_amount", { precision: 38, scale: 12 }),
     costCurrency: text("cost_currency").notNull().default("USD"),
-    costUnavailableReason: text("cost_unavailable_reason").default("legacy_record"),
+    costUnavailableReason: text("cost_unavailable_reason"),
     commentary: text("commentary"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -395,7 +394,7 @@ export const modelInvocations = pgTable(
       "model_invocations_price_check",
       sql`(
       (${table.pricingVersion} is null and ${table.pricingSource} is null and ${table.pricingCheckedAt} is null and ${table.pricingRates} is null
-        and ${table.pricingUnavailableReason} in ('legacy_record', 'model_price_unknown', 'routing_price_unknown', 'pricing_invalid'))
+        and ${table.pricingUnavailableReason} in ('model_price_unknown', 'routing_price_unknown', 'pricing_invalid'))
       or (${table.pricingVersion} ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}\\.[0-9]{1,4}$'
         and ${table.pricingSource} in (
           'https://developers.openai.com/api/docs/models/gpt-4.1-mini',
@@ -410,7 +409,7 @@ export const modelInvocations = pgTable(
       "model_invocations_cost_check",
       sql`(${table.costCurrency} = 'USD' and (
       (${table.costAmount} is null and ${table.costUnavailableReason} in (
-        'legacy_record', 'dispatch_unknown', 'model_price_unknown', 'routing_price_unknown',
+        'dispatch_unknown', 'model_price_unknown', 'routing_price_unknown',
         'usage_missing', 'usage_incomplete', 'usage_invalid', 'model_unknown', 'tier_unknown',
         'unsupported_dimensions', 'pricing_invalid'))
       or (${table.costAmount} >= 0 and ${table.costAmount} <> 'NaN'::numeric and ${table.costUnavailableReason} is null

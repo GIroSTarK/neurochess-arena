@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { aiGameConfigurationSchema, type AiGameMode } from "./ai-game.js";
-import { gameSnapshotSchema } from "./game.js";
+import { gameSnapshotSchema, initialSnapshotSchema, unfinishedSnapshotSchema } from "./game.js";
 import { humanGameConfigurationSchema } from "./room.js";
 
 export const gameConfigurationSchema = z.discriminatedUnion("mode", [
@@ -11,8 +11,12 @@ export const gameConfigurationSchema = z.discriminatedUnion("mode", [
 
 export const gameDetailsSchema = z.strictObject({
   snapshot: gameSnapshotSchema,
-  // Null retains the original meaning for legacy games and Sandbox.
-  configuration: gameConfigurationSchema.nullable(),
+  configuration: gameConfigurationSchema,
+});
+
+export const createdAiGameSchema = z.strictObject({
+  snapshot: initialSnapshotSchema,
+  configuration: aiGameConfigurationSchema,
 });
 
 export const gameCapabilitiesSchema = z.strictObject({
@@ -28,13 +32,13 @@ export const gameCapabilitiesSchema = z.strictObject({
 });
 
 export const gameViewSchema = gameDetailsSchema.extend({
+  // The details endpoint also serves Sandbox, which has no public configuration.
+  configuration: gameConfigurationSchema.nullable(),
   capabilities: gameCapabilitiesSchema,
 });
 
 export const unfinishedGameDetailsSchema = z.strictObject({
-  game: gameDetailsSchema
-    .refine(({ snapshot }) => snapshot.state === "active" || snapshot.state === "paused")
-    .nullable(),
+  game: gameDetailsSchema.extend({ snapshot: unfinishedSnapshotSchema }).nullable(),
 });
 
 export function isAiGameMode(mode: unknown): mode is AiGameMode {
@@ -43,6 +47,7 @@ export function isAiGameMode(mode: unknown): mode is AiGameMode {
 
 export type GameConfiguration = z.infer<typeof gameConfigurationSchema>;
 export type GameDetails = z.infer<typeof gameDetailsSchema>;
+export type CreatedAiGame = z.infer<typeof createdAiGameSchema>;
 export type GameCapabilities = z.infer<typeof gameCapabilitiesSchema>;
 export type GameView = z.infer<typeof gameViewSchema>;
 export type UnfinishedGameDetails = z.infer<typeof unfinishedGameDetailsSchema>;

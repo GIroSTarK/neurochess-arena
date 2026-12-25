@@ -5,7 +5,9 @@ import { authSessions, gameParticipants, games, guestSessions, rooms } from "@ne
 import { eq, sql } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { authorizeHumanSeat } from "../src/games/authorization.js";
+import { authorizeGameRead, authorizeHumanSeat } from "../src/games/authorization.js";
+import { configurationOf } from "../src/games/configuration.js";
+import { GameIntegrityError } from "../src/games/errors.js";
 
 import { command } from "./helpers.js";
 import { RoomHistoryHarness } from "./room-history-helpers.js";
@@ -61,7 +63,13 @@ describe("seeded private human game reads", () => {
         });
         expect(response.statusCode, response.body).toBe(200);
         const { capabilities, ...details } = gameViewSchema.parse(response.json());
-        expect(capabilities.canMove).toBe((player === owner) === (snapshot.turn === ownerColor));
+        expect(capabilities).toMatchObject({
+          canMove: (player === owner) === (snapshot.turn === ownerColor),
+          canAbort: player === owner,
+          canPause: false,
+          canResign: true,
+          canRequestAiTurn: false,
+        });
         expect(details).toEqual({
           snapshot,
           configuration: {
@@ -210,7 +218,18 @@ describe("seeded private human game reads", () => {
     ).toEqual([]);
   });
 
-  it("rejects inconsistent room metadata and seat assignments instead of treating rooms as legacy games", async () => {
+  it("denies participant access and restoration when an ordinary game has no mode", async () => {
+    const { api, opponent, snapshot } = await harness.room({ state: "active", guest: true });
+    const game = await api.repository.read((reader) => reader.getGame(snapshot.gameId));
+    const seats = await api.repository.read((reader) => reader.getParticipants(snapshot.gameId));
+    const invalid = { ...game!, mode: null };
+    expect(() => authorizeGameRead(opponent.principal, invalid, seats, true)).toThrow(
+      expect.objectContaining({ code: "NOT_FOUND" }),
+    );
+    expect(() => configurationOf(invalid, seats)).toThrow(GameIntegrityError);
+  });
+
+  it("rejects inconsistent room metadata and seat assignments", async () => {
     const { api, owner, snapshot, service } = await harness.waitingRoom();
     await api.database.db
       .update(gameParticipants)

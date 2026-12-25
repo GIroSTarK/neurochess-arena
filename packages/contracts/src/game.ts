@@ -82,26 +82,42 @@ const snapshotFields = {
   moves: z.array(moveRecordSchema),
 };
 
-export const gameSnapshotSchema = z
-  .union([
-    unfinishedLifecycleSchema.extend(snapshotFields),
-    wonLifecycleSchema.extend(snapshotFields),
-    drawnLifecycleSchema.extend(snapshotFields),
-    abortedLifecycleSchema.extend(snapshotFields),
-  ])
-  .superRefine((snapshot, context) => {
-    if (snapshot.state !== "active" && snapshot.legalMoves.length !== 0) {
-      context.addIssue({ code: "custom", path: ["legalMoves"] });
+const openSnapshot = unfinishedLifecycleSchema.extend(snapshotFields);
+const snapshotByLifecycle = z.union([
+  openSnapshot,
+  wonLifecycleSchema.extend(snapshotFields),
+  drawnLifecycleSchema.extend(snapshotFields),
+  abortedLifecycleSchema.extend(snapshotFields),
+]);
+
+function validateSnapshot(snapshot: z.infer<typeof snapshotByLifecycle>, context: z.RefinementCtx) {
+  if (snapshot.state !== "active" && snapshot.legalMoves.length !== 0) {
+    context.addIssue({ code: "custom", path: ["legalMoves"] });
+  }
+  if (snapshot.state === "configuring" && snapshot.moves.length !== 0) {
+    context.addIssue({ code: "custom", path: ["moves"] });
+  }
+  snapshot.moves.forEach((move, index) => {
+    if (move.ply !== index + 1) {
+      context.addIssue({ code: "custom", path: ["moves", index, "ply"] });
     }
-    if (snapshot.state === "configuring" && snapshot.moves.length !== 0) {
-      context.addIssue({ code: "custom", path: ["moves"] });
-    }
-    snapshot.moves.forEach((move, index) => {
-      if (move.ply !== index + 1) {
-        context.addIssue({ code: "custom", path: ["moves", index, "ply"] });
-      }
-    });
   });
+}
+
+export const gameSnapshotSchema = snapshotByLifecycle.superRefine(validateSnapshot);
+export const unfinishedSnapshotSchema = openSnapshot
+  .extend({
+    state: z.enum(["active", "paused"]),
+  })
+  .superRefine(validateSnapshot);
+export const initialSnapshotSchema = openSnapshot.extend({
+  state: z.literal("active"),
+  version: z.literal(0),
+  turn: z.literal("white"),
+  inCheck: z.literal(false),
+  legalMoves: snapshotFields.legalMoves.min(1),
+  moves: snapshotFields.moves.length(0),
+});
 
 export const gameCommandIdentitySchema = z.strictObject({
   gameId: gameIdSchema,
@@ -129,9 +145,7 @@ export const lifecycleCommandSchema = z.discriminatedUnion("action", [
 ]);
 
 export const unfinishedGameResponseSchema = z.strictObject({
-  snapshot: gameSnapshotSchema
-    .refine((snapshot) => snapshot.state === "active" || snapshot.state === "paused")
-    .nullable(),
+  snapshot: unfinishedSnapshotSchema.nullable(),
 });
 
 export const gameReplayResponseSchema = z.strictObject({

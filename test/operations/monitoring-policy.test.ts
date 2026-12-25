@@ -1,4 +1,10 @@
-import { operationTimingNames, timingBoundsMs } from "@neurochess/contracts";
+import {
+  operationCounterNames,
+  operationGaugeNames,
+  operationsSnapshotSchema,
+  operationTimingNames,
+  timingBoundsMs,
+} from "@neurochess/contracts";
 import { describe, expect, it } from "vitest";
 
 import { createOperations } from "../../apps/api/src/monitoring/operations.js";
@@ -21,7 +27,11 @@ const healthy = () => ({
     eventLoopUtilization: 0.1,
   },
 });
-const backup = { status: "success", completedAt: "2026-10-15T00:00:00.000Z" };
+const backup = {
+  status: "success",
+  startedAt: "2026-10-15T00:00:00.000Z",
+  completedAt: "2026-10-15T00:00:00.000Z",
+};
 const at = Date.parse(backup.completedAt);
 const signals = () =>
   deriveSignals(healthy(), healthy(), {
@@ -33,17 +43,101 @@ const signals = () =>
   });
 
 describe("private operational alert policy", () => {
+  it("requires every protocol 2 measurement before projecting the private snapshot", () => {
+    const sample = healthy();
+    for (const [group, names] of [
+      ["counters", operationCounterNames],
+      ["gauges", operationGaugeNames],
+      ["timings", operationTimingNames],
+    ] as const) {
+      for (const name of names) {
+        const incomplete = structuredClone(sample);
+        Reflect.deleteProperty(incomplete[group], name);
+        expect(operationsSnapshotSchema.safeParse(incomplete).success, name).toBe(false);
+        expect(parseSnapshot(incomplete), name).toBeNull();
+      }
+    }
+    const healthySnapshot = structuredClone(sample);
+    Object.assign(sample.counters, { extra: "private-canary" });
+    Object.assign(sample.gauges, { extra: "private-canary" });
+    expect(parseSnapshot(sample)).toEqual(healthySnapshot);
+  });
+
+  it.each([
+    ["counters", "httpServerFailures", 0.5],
+    ["counters", "smtpFailures", 1.5],
+    ["gauges", "poolTotal", -1],
+    ["gauges", "databaseReady", 0.5],
+    ["gauges", "eventLoopUtilization", 1.1],
+    ["gauges", "roomConnections", 0.1],
+  ] as const)("rejects invalid %s.%s at both boundaries", (group, key, value) => {
+    const sample = healthy();
+    Reflect.set(sample[group], key, value);
+    expect(operationsSnapshotSchema.safeParse(sample).success).toBe(false);
+    expect(parseSnapshot(sample)).toBeNull();
+  });
+
+  it("distinguishes an idle interval from completed requests with measured zero latency", () => {
+    const before = healthy();
+    const idle = deriveSignals(before, before, { now: at });
+    const { active } = createAlertEvaluator()(idle, at);
+    const metrics = ociMetrics("fixture", idle, active, at).map(({ name }) => name);
+    expect(metrics).toContain("requests");
+    expect(metrics).not.toContain("meanHttpLatencyMs");
+    expect(metrics).not.toContain("meanProviderLatencyMs");
+    expect(renderDashboard(idle, active, at)).toContain(
+      "Mean HTTP latency (ms)</th><td>unavailable",
+    );
+    const current = structuredClone(before);
+    current.counters.httpResponses = 1;
+    current.counters.providerCalls = 2;
+    current.counters.providerDurationMs = 1.5;
+    expect(operationsSnapshotSchema.safeParse(current).success).toBe(true);
+    expect(deriveSignals(current, before, { now: at })).toMatchObject({
+      meanHttpLatencyMs: 0,
+      meanProviderLatencyMs: 0.75,
+    });
+  });
+
+  it("holds an active incident across a counter regression until a valid interval", () => {
+    const evaluate = createAlertEvaluator();
+    const sample = healthy();
+    const context = {
+      now: at,
+      backup,
+      backupMaxAgeSeconds: 3600,
+      edgeAvailable: true,
+      diskUsedPercent: 10,
+    };
+    for (const minute of [0, 1, 2, 3, 4]) {
+      const before = structuredClone(sample);
+      sample.gauges.uptimeSeconds += 60;
+      sample.counters.httpResponses += 10;
+      sample.counters.httpServerFailures = [5, 10, 15, 1, 1][minute]!;
+      const now = at + minute * 60_000;
+      const result = deriveSignals(sample, before, { ...context, now });
+      const { active } = evaluate(result, now);
+      if (minute === 3) {
+        expect(result.counterWindowAvailable).toBe(0);
+        expect(result.serverFailures).toBeUndefined();
+        expect(result.controllerSweepFailures).toBeUndefined();
+        expect(result.smtpFailures).toBeUndefined();
+      }
+      expect(active.ServerFailures).toBe(minute === 2 || minute === 3);
+    }
+  });
+
   it("compares only completed interval samples and exports a fixed set of timing fields", () => {
     const ops = createOperations();
     ops.duration("gameRestore", 500);
     ops.smtp(1, true);
-    const before = ops.timedSnapshot();
+    const before = ops.snapshot();
     for (const name of operationTimingNames) {
       for (let i = 0; i < 19; i++) ops.duration(name, 1.5);
       ops.duration(name, 100);
     }
     ops.smtp(3, true);
-    const current = ops.timedSnapshot();
+    const current = ops.snapshot();
     current.eventLoopDelayMaxMs = 30;
     const result = deriveSignals(current, before, { now: at, backup, backupMaxAgeSeconds: 3600 });
     expect(result).toMatchObject({ smtpPending: 3, smtpFailures: 1, eventLoopDelayMaxMs: 30 });
@@ -74,11 +168,11 @@ describe("private operational alert policy", () => {
 
   it("omits missing windows, handles restarts and validates fixed bucket bounds", () => {
     const ops = createOperations();
-    const before = ops.timedSnapshot();
+    const before = ops.snapshot();
     for (const ms of timingBoundsMs) ops.duration("gameRestore", ms);
-    const current = ops.timedSnapshot();
+    const current = ops.snapshot();
     expect(current.timings.gameRestore.buckets).toEqual([...timingBoundsMs.map(() => 1), 0]);
-    for (const previous of [null, ops.snapshot()]) {
+    for (const previous of [null, { ...before, protocol: 1 }]) {
       const baseline = deriveSignals(current, previous, { now: at });
       expect(baseline.apiAvailable).toBe(1);
       expect(baseline.gameRestoreCount).toBeUndefined();
@@ -89,7 +183,7 @@ describe("private operational alert policy", () => {
     ).toBeUndefined();
     const restart = createOperations();
     restart.duration("gameRestore", 3.5);
-    const next = restart.timedSnapshot();
+    const next = restart.snapshot();
     next.gauges.processStartedSeconds = current.gauges.processStartedSeconds + 1;
     expect(deriveSignals(next, current, { now: at })).toMatchObject({
       restarted: 1,
@@ -120,10 +214,16 @@ describe("private operational alert policy", () => {
     };
     expect(collect(before)?.datapoints).toMatchObject([{ value: 2 }]);
     expect(collect(null)).toBeUndefined();
-    const legacy = structuredClone(before);
-    Reflect.deleteProperty(legacy.counters, "controllerSweepFailures");
-    expect(deriveSignals(legacy, before, { now: at }).apiAvailable).toBe(1);
-    expect(collect(legacy)).toBeUndefined();
+    const incomplete = structuredClone(before);
+    Reflect.deleteProperty(incomplete.counters, "controllerSweepFailures");
+    for (const invalid of [
+      incomplete,
+      { ...before, protocol: 1 },
+      { ...before, timings: undefined },
+    ]) {
+      expect(deriveSignals(invalid, before, { now: at }).apiAvailable).toBe(0);
+      expect(collect(invalid)).toBeUndefined();
+    }
   });
 
   it.each([
@@ -192,8 +292,11 @@ describe("private operational alert policy", () => {
   it("treats missing, invalid, future and stale backup evidence as unhealthy without inventing a schedule", () => {
     for (const value of [
       undefined,
-      { status: "success", completedAt: "private-canary" },
-      { status: "success", completedAt: new Date(at + 1000).toISOString() },
+      { status: "success", completedAt: backup.completedAt },
+      { ...backup, startedAt: "private-canary" },
+      { ...backup, startedAt: new Date(at + 1000).toISOString() },
+      { ...backup, completedAt: "private-canary" },
+      { ...backup, completedAt: new Date(at + 1000).toISOString() },
     ]) {
       expect(
         deriveSignals(healthy(), null, {
@@ -223,6 +326,36 @@ describe("private operational alert policy", () => {
       }).backupFailure,
     ).toBe(1);
   });
+  it.each([
+    "2026-02-29T23:54:00.000Z",
+    "2026-03-01",
+    "2026-03-01T08:00:00",
+    "03/01/2026",
+    "2026-02-28T24:00:00Z",
+    "2026-03-01T19:00:00+01:00",
+  ])("holds both incidents when a success contains a noncanonical date %s", (invalid) => {
+    const now = Date.parse("2026-03-02T00:00:00.000Z");
+    const evaluate = createAlertEvaluator();
+    const observe = (status: string, startedAt: string, completedAt: string) => {
+      const current = deriveSignals(null, null, {
+        now,
+        backup: { status, startedAt, completedAt },
+        backupMaxAgeSeconds: 86400,
+      });
+      return evaluate(current, now).active;
+    };
+    const end = "2026-03-01T23:59:00.000Z";
+    observe("success", "2026-02-28T23:59:59.999Z", "2026-03-01T00:00:01Z");
+    observe("failure", "2026-03-01T01:00:00Z", "2026-03-01T01:00:05Z");
+    const expected = { BackupFailure: true, BackupStale: true, BackupUnknown: true };
+    expect(observe("success", invalid, end)).toMatchObject(expected);
+    expect(observe("success", "2026-03-01T00:00:00Z", invalid)).toMatchObject(expected);
+    expect(observe("success", "2026-03-01T00:00:00Z", end)).toMatchObject({
+      BackupFailure: false,
+      BackupStale: false,
+      BackupUnknown: false,
+    });
+  });
   it("measures staleness from snapshot start separately from a failed job", () => {
     const evaluate = createAlertEvaluator();
     const observe = (ageSeconds: number, status: unknown) => {
@@ -243,7 +376,15 @@ describe("private operational alert policy", () => {
     expect(observe(43_440, "success")).toMatchObject({ BackupStale: false, BackupFailure: false });
     expect(observe(86_400, "success").BackupStale).toBe(false);
     expect(observe(86_401, "success")).toMatchObject({ BackupStale: true, BackupFailure: false });
-    expect(observe(86_461, undefined).BackupStale).toBe(true);
+    const incomplete = deriveSignals(healthy(), healthy(), {
+      now: at + 86_461_000,
+      backup: { status: "success", completedAt: new Date(at + 240_000).toISOString() },
+      backupMaxAgeSeconds: 86400,
+    });
+    expect(evaluate(incomplete, at + 86_461_000).active).toMatchObject({
+      BackupStale: true,
+      BackupUnknown: true,
+    });
     expect(observe(86_521, ["success"])).toMatchObject({ BackupStale: true, BackupUnknown: true });
     expect(observe(86_581, "failure")).toMatchObject({ BackupStale: true, BackupFailure: true });
     expect(observe(86_641, ["failure"])).toMatchObject({
@@ -255,9 +396,19 @@ describe("private operational alert policy", () => {
   it("keeps a backup failure open when its status becomes unreadable", () => {
     const evaluate = createAlertEvaluator();
     expect(evaluate({ ...signals(), backupFailure: 1 }, at).active.BackupFailure).toBe(true);
-    expect(evaluate({ ...signals(), backupUnknown: 1 }, at + 60_000).active.BackupFailure).toBe(
-      true,
-    );
+    const unknown = deriveSignals(healthy(), healthy(), {
+      now: at + 60_000,
+      backup: { status: "success", completedAt: backup.completedAt },
+      backupMaxAgeSeconds: 86400,
+    });
+    const { active } = evaluate(unknown, at + 60_000);
+    expect(active.BackupFailure).toBe(true);
+    const metrics = ociMetrics("fixture", unknown, active, at);
+    expect(metrics.find(({ name }) => name === "BackupFailure")?.datapoints).toMatchObject([
+      { value: 1 },
+    ]);
+    expect(metrics.map(({ name }) => name)).not.toContain("backupFailure");
+    expect(renderDashboard(unknown, active, at)).toContain("Backup job failed</th><td>unavailable");
     expect(evaluate(signals(), at + 120_000).active.BackupFailure).toBe(false);
   });
 

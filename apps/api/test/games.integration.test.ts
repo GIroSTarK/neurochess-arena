@@ -1,14 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { gameErrorResponseSchema, gameSnapshotSchema } from "@neurochess/contracts";
-import {
-  gameCommands,
-  gameParticipants,
-  games,
-  gameSlots,
-  guestSessions,
-  moves,
-} from "@neurochess/database";
+import { gameCommands, gameParticipants, games, guestSessions, moves } from "@neurochess/database";
 import { and, eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -356,59 +349,6 @@ describe("private ownership and sandbox authority", () => {
     ).toBe(404);
     expect((await submit(disabled, guest, command(initial, "e2e4"))).statusCode).toBe(404);
     expect(await snapshot(api, guest, initial.gameId)).toEqual(initial);
-  });
-
-  it("grants ordinary games only explicit seat control, including when sandbox support is enabled", async () => {
-    const owner = await harness.guest(api);
-    const opponent = await harness.guest(api);
-    const initial = await createSandbox(api, owner);
-    await api.database.db
-      .update(games)
-      .set({ isSandbox: false })
-      .where(eq(games.id, initial.gameId));
-    await api.database.db
-      .update(gameSlots)
-      .set({ scope: "ordinary" })
-      .where(eq(gameSlots.gameId, initial.gameId));
-    await api.database.db
-      .update(gameParticipants)
-      .set({ guestSessionId: opponent.id })
-      .where(and(eq(gameParticipants.gameId, initial.gameId), eq(gameParticipants.color, "black")));
-    await api.repository.write((tx) =>
-      tx.reserveGameSlot({
-        gameId: initial.gameId,
-        scope: "ordinary",
-        guestSessionId: opponent.id,
-      }),
-    );
-    const blackTurn = await play(api, owner, initial, ["e2e4"]);
-    for (const [viewer, canMove, isOwner] of [
-      [owner, false, true],
-      [opponent, true, false],
-    ] as const) {
-      const details = await api.app.inject({
-        url: `/games/${initial.gameId}/details`,
-        headers: { cookie: viewer.cookie },
-      });
-      expect(details.json()).toMatchObject({
-        configuration: null,
-        capabilities: {
-          canMove,
-          canAbort: isOwner,
-          canPause: isOwner,
-          canResign: true,
-          canRequestAiTurn: false,
-        },
-      });
-    }
-    expect((await submit(api, owner, command(blackTurn, "e7e5"))).statusCode).toBe(403);
-    expect(await snapshot(api, opponent, initial.gameId)).toEqual(blackTurn);
-    const whiteTurn = await play(api, opponent, blackTurn, ["e7e5"]);
-    expect((await submit(api, opponent, command(whiteTurn, "g1f3"))).statusCode).toBe(403);
-    // Retrying White's stale command after the seat changes still yields an authorized conflict.
-    const conflict = await submit(api, owner, command(initial, "d2d4"));
-    expect(conflict.statusCode).toBe(409);
-    expect(conflict.json()).toHaveProperty("currentSnapshot", whiteTurn);
   });
 
   it("keeps sandbox access owner-only even if another guest is assigned a seat", async () => {

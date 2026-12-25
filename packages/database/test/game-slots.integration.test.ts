@@ -43,14 +43,14 @@ async function fixture() {
       await Promise.all([database.close(), otherDatabase.close()]);
     }
   });
-  function values(patch: Partial<NewGame> = {}): NewGame & { id: string } {
+  function values(patch: Partial<Extract<NewGame, { isSandbox?: false }>> = {}) {
     const id = randomUUID();
     gameIds.push(id);
     return {
       ownerUserId: accounts[0]!,
-      mode: "human_vs_human",
-      state: "active",
-      result: "*",
+      mode: "human_vs_human" as const,
+      state: "active" as const,
+      result: "*" as const,
       fen: "structural-position",
       pgn: "structural-history",
       ...patch,
@@ -189,12 +189,11 @@ describe("participant unfinished game slots", () => {
         sql`insert into game_slots(game_id, scope, user_id) values (${room.id}, 'unknown', ${accounts[1]})`,
       ),
     ).rejects.toThrow();
-    const sandbox = values({
-      ownerUserId: null,
-      ownerGuestSessionId: guest.id,
+    const sandbox = {
+      ...values({ ownerUserId: null, ownerGuestSessionId: guest.id }),
       mode: null,
       isSandbox: true,
-    });
+    } as const;
     await repository.write((tx) => tx.insertGame(sandbox, []));
     expect(await repository.read((r) => r.findUnfinishedGame(guest.id, "sandbox"))).toMatchObject({
       id: sandbox.id,

@@ -5,12 +5,11 @@ import {
   operationCounterNames,
   type OperationGauge,
   operationGaugeNames,
+  type OperationsSnapshot,
   operationsSnapshotSchema,
   type OperationTiming,
   operationTimingNames,
   type ProviderFailure,
-  type TimedOperationsSnapshot,
-  timedOperationsSnapshotSchema,
   timingBoundsMs,
 } from "@neurochess/contracts";
 
@@ -31,10 +30,8 @@ export function createOperations() {
       name,
       { totalMs: 0, buckets: Array<number>(timingBoundsMs.length + 1).fill(0) },
     ]),
-  ) as TimedOperationsSnapshot["timings"];
+  ) as OperationsSnapshot["timings"];
   let loop: ReturnType<typeof monitorEventLoopDelay> | undefined;
-  let smtpPending = 0;
-  let smtpFailures = 0;
   return {
     start() {
       loop = monitorEventLoopDelay({ resolution: 10 });
@@ -53,8 +50,10 @@ export function createOperations() {
       series.totalMs = Math.min(Number.MAX_SAFE_INTEGER, series.totalMs + ms);
     },
     smtp(pending: number, failed = false) {
-      if (Number.isSafeInteger(pending) && pending >= 0) smtpPending = pending;
-      if (failed) smtpFailures = Math.min(Number.MAX_SAFE_INTEGER, smtpFailures + 1);
+      if (Number.isSafeInteger(pending) && pending >= 0) gauges.smtpPending = pending;
+      if (failed) {
+        counters.smtpFailures = Math.min(Number.MAX_SAFE_INTEGER, counters.smtpFailures + 1);
+      }
     },
     increment(name: OperationCounter, amount = 1) {
       if (!Object.hasOwn(counters, name) || !Number.isFinite(amount) || amount < 0) return;
@@ -73,18 +72,10 @@ export function createOperations() {
       previousUtilization = current;
       gauges.uptimeSeconds = (performance.now() - started) / 1000;
       gauges.rssBytes = process.memoryUsage.rss();
-      return operationsSnapshotSchema.parse({
-        protocol: 1,
-        counters: { ...counters },
-        gauges: { ...gauges },
-      });
-    },
-    timedSnapshot() {
-      const { counters, gauges } = this.snapshot();
-      const sample = timedOperationsSnapshotSchema.parse({
+      const sample = operationsSnapshotSchema.parse({
         protocol: 2,
-        counters: { ...counters, smtpFailures },
-        gauges: { ...gauges, smtpPending },
+        counters,
+        gauges,
         eventLoopDelayMaxMs: loop?.count ? loop.max / 1e6 : null,
         timings,
       });

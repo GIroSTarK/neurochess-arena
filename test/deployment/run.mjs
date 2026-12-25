@@ -636,6 +636,7 @@ try {
     );
     await compose("up", "-d", "--wait", "api");
     assert.notEqual(await runningImage(), candidate, "Rollback requires a different API image");
+    assert.equal((await operationsSnapshot(compose)).gauges.databaseReady, 1);
     const rollback = (await socketSnapshot()).snapshot;
     assert.equal(rollback.state, "active");
     assert.equal(rollback.moves[0].uci, "e2e4");
@@ -645,9 +646,10 @@ try {
     await writeFile(deploymentFile, original);
     await compose("up", "-d", "--wait", "api");
     assert.equal(await runningImage(), candidate);
+    assert.equal((await operationsSnapshot(compose)).gauges.databaseReady, 1);
     assert.equal((await socketSnapshot()).snapshot.moves[0].uci, "e2e4");
     await checkPrivateAnalysis();
-    step("API rollback and return preserved the room, sessions and private analysis.");
+    step("API rollback and return preserved monitoring, the room, sessions and private analysis.");
   }
   step("Checking real proxy enforcement against forged client addresses.");
   let authLimited = false;

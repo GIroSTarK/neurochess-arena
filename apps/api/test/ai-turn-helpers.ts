@@ -5,6 +5,7 @@ import type {
   AiGameConfiguration,
   AiProvider,
   AiSeat,
+  GameDetails,
   GameSnapshot,
   NormalizedMoveResponse,
 } from "@neurochess/contracts";
@@ -57,7 +58,7 @@ export async function createControlledAiGame(
   principal: Principal,
   configuration: AiGameConfiguration,
   controllerId: string,
-) {
+): Promise<{ details: GameDetails; controllerId: string }> {
   const details = await games.createAi(principal, configuration);
   await games.controller(principal, {
     gameId: details.snapshot.gameId,

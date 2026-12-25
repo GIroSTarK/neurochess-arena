@@ -7,8 +7,8 @@ import {
   aiGameConfigurationSchema,
   type AiTurnRequest,
   aiTurnRequestSchema,
-  type GameDetails,
-  gameDetailsSchema,
+  type CreatedAiGame,
+  createdAiGameSchema,
   gamePgnResponseSchema,
   gameReplayResponseSchema,
   type GameSnapshot,
@@ -57,7 +57,11 @@ interface GamesApi extends GameCommandApi, PublicGameApi {
     input: ModelDiscoveryRequest,
     signal: AbortSignal,
   ): Promise<ModelDiscoveryResult>;
-  create(this: void, configuration: AiGameConfiguration, signal: AbortSignal): Promise<GameDetails>;
+  create(
+    this: void,
+    configuration: AiGameConfiguration,
+    signal: AbortSignal,
+  ): Promise<CreatedAiGame>;
   invocations(
     this: void,
     gameId: string,
@@ -208,13 +212,9 @@ export function createGames(apiBaseUrl: string, options: TransportOptions): Game
     async create(configuration, signal) {
       const body = inputForGame(aiGameConfigurationSchema, configuration);
       const result = detailsFor(
-        await request("/games", gameDetailsSchema, signal, body, { successStatus: 201 }),
+        await request("/games", createdAiGameSchema, signal, body, { successStatus: 201 }),
       );
-      if (
-        result.snapshot.state !== "active" ||
-        result.snapshot.version !== 0 ||
-        !matchesConfiguration(result.configuration, body)
-      ) {
+      if (!matchesConfiguration(result.configuration, body)) {
         throw new ApiFailure("malformed");
       }
       return result;

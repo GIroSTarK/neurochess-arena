@@ -22,9 +22,10 @@ export function configurationOf(
   participants: readonly StoredParticipant[],
   room?: StoredRoom,
 ): GameConfiguration | null {
-  if (stored.mode === null) return null;
+  if (stored.isSandbox && stored.mode === null) return null;
   if (
     stored.isSandbox ||
+    stored.mode === null ||
     participants.length !== 2 ||
     new Set(participants.map((seat) => seat.color)).size !== 2
   ) {

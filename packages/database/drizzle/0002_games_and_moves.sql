@@ -78,7 +78,7 @@ CREATE TABLE "games" (
         else num_nonnulls("games"."owner_guest_session_id", "games"."owner_user_id") = 1 end),
 	CONSTRAINT "games_sandbox_owner_check" CHECK (not "games"."is_sandbox" or "games"."owner_guest_session_id" is not null),
 	CONSTRAINT "games_version_check" CHECK ("games"."version" between 0 and 9007199254740991),
-	CONSTRAINT "games_sandbox_mode_check" CHECK (not "games"."is_sandbox" or "games"."mode" is null),
+	CONSTRAINT "games_mode_scope_check" CHECK ("games"."is_sandbox" = ("games"."mode" is null)),
 	CONSTRAINT "games_position_check" CHECK (length("games"."fen") > 0 and length("games"."pgn") > 0),
 	CONSTRAINT "games_lifecycle_check" CHECK (
     ("games"."state" in ('configuring', 'active', 'paused') and "games"."result" = '*' and "games"."termination_reason" is null)

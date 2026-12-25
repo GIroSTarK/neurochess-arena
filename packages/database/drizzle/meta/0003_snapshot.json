@@ -1,6 +1,6 @@
 {
-  "id": "6a700393-a774-49eb-9611-87fc72cdf827",
-  "prevId": "a44f89a6-77e8-4001-9c48-375a6545317f",
+  "id": "9d675567-d504-4cef-84a3-cf48ced6985f",
+  "prevId": "eef8f955-58de-4b2e-b2dd-142d69b988b3",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -829,9 +829,9 @@
           "name": "games_version_check",
           "value": "\"games\".\"version\" between 0 and 9007199254740991"
         },
-        "games_sandbox_mode_check": {
-          "name": "games_sandbox_mode_check",
-          "value": "not \"games\".\"is_sandbox\" or \"games\".\"mode\" is null"
+        "games_mode_scope_check": {
+          "name": "games_mode_scope_check",
+          "value": "\"games\".\"is_sandbox\" = (\"games\".\"mode\" is null)"
         },
         "games_position_check": {
           "name": "games_position_check",
@@ -1092,8 +1092,7 @@
           "name": "pricing_unavailable_reason",
           "type": "text",
           "primaryKey": false,
-          "notNull": false,
-          "default": "'legacy_record'"
+          "notNull": false
         },
         "cost_amount": {
           "name": "cost_amount",
@@ -1112,8 +1111,7 @@
           "name": "cost_unavailable_reason",
           "type": "text",
           "primaryKey": false,
-          "notNull": false,
-          "default": "'legacy_record'"
+          "notNull": false
         },
         "commentary": {
           "name": "commentary",
@@ -1220,11 +1218,11 @@
       "checkConstraints": {
         "model_invocations_price_check": {
           "name": "model_invocations_price_check",
-          "value": "(\n      (\"model_invocations\".\"pricing_version\" is null and \"model_invocations\".\"pricing_source\" is null and \"model_invocations\".\"pricing_checked_at\" is null and \"model_invocations\".\"pricing_rates\" is null\n        and \"model_invocations\".\"pricing_unavailable_reason\" in ('legacy_record', 'model_price_unknown', 'routing_price_unknown', 'pricing_invalid'))\n      or (\"model_invocations\".\"pricing_version\" ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}\\.[0-9]{1,4}$'\n        and \"model_invocations\".\"pricing_source\" in (\n          'https://developers.openai.com/api/docs/models/gpt-4.1-mini',\n          'https://developers.openai.com/api/docs/models/gpt-5-mini',\n          'https://platform.claude.com/docs/en/about-claude/pricing',\n          'https://ai.google.dev/gemini-api/docs/pricing')\n        and \"model_invocations\".\"pricing_checked_at\" is not null and jsonb_typeof(\"model_invocations\".\"pricing_rates\") = 'object'\n        and octet_length(\"model_invocations\".\"pricing_rates\"::text) <= 512 and \"model_invocations\".\"pricing_unavailable_reason\" is null)\n      ) is true"
+          "value": "(\n      (\"model_invocations\".\"pricing_version\" is null and \"model_invocations\".\"pricing_source\" is null and \"model_invocations\".\"pricing_checked_at\" is null and \"model_invocations\".\"pricing_rates\" is null\n        and \"model_invocations\".\"pricing_unavailable_reason\" in ('model_price_unknown', 'routing_price_unknown', 'pricing_invalid'))\n      or (\"model_invocations\".\"pricing_version\" ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}\\.[0-9]{1,4}$'\n        and \"model_invocations\".\"pricing_source\" in (\n          'https://developers.openai.com/api/docs/models/gpt-4.1-mini',\n          'https://developers.openai.com/api/docs/models/gpt-5-mini',\n          'https://platform.claude.com/docs/en/about-claude/pricing',\n          'https://ai.google.dev/gemini-api/docs/pricing')\n        and \"model_invocations\".\"pricing_checked_at\" is not null and jsonb_typeof(\"model_invocations\".\"pricing_rates\") = 'object'\n        and octet_length(\"model_invocations\".\"pricing_rates\"::text) <= 512 and \"model_invocations\".\"pricing_unavailable_reason\" is null)\n      ) is true"
         },
         "model_invocations_cost_check": {
           "name": "model_invocations_cost_check",
-          "value": "(\"model_invocations\".\"cost_currency\" = 'USD' and (\n      (\"model_invocations\".\"cost_amount\" is null and \"model_invocations\".\"cost_unavailable_reason\" in (\n        'legacy_record', 'dispatch_unknown', 'model_price_unknown', 'routing_price_unknown',\n        'usage_missing', 'usage_incomplete', 'usage_invalid', 'model_unknown', 'tier_unknown',\n        'unsupported_dimensions', 'pricing_invalid'))\n      or (\"model_invocations\".\"cost_amount\" >= 0 and \"model_invocations\".\"cost_amount\" <> 'NaN'::numeric and \"model_invocations\".\"cost_unavailable_reason\" is null\n        and \"model_invocations\".\"pricing_version\" is not null and \"model_invocations\".\"billing_usage\" is not null and \"model_invocations\".\"outcome\" not in ('in_flight', 'interrupted'))\n      )) is true"
+          "value": "(\"model_invocations\".\"cost_currency\" = 'USD' and (\n      (\"model_invocations\".\"cost_amount\" is null and \"model_invocations\".\"cost_unavailable_reason\" in (\n        'dispatch_unknown', 'model_price_unknown', 'routing_price_unknown',\n        'usage_missing', 'usage_incomplete', 'usage_invalid', 'model_unknown', 'tier_unknown',\n        'unsupported_dimensions', 'pricing_invalid'))\n      or (\"model_invocations\".\"cost_amount\" >= 0 and \"model_invocations\".\"cost_amount\" <> 'NaN'::numeric and \"model_invocations\".\"cost_unavailable_reason\" is null\n        and \"model_invocations\".\"pricing_version\" is not null and \"model_invocations\".\"billing_usage\" is not null and \"model_invocations\".\"outcome\" not in ('in_flight', 'interrupted'))\n      )) is true"
         },
         "model_invocations_billing_check": {
           "name": "model_invocations_billing_check",

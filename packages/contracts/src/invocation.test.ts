@@ -18,9 +18,14 @@ const accepted = {
   usage: null,
   commentary: null,
   billing: null,
-  cost: { status: "unavailable", reason: "legacy_record" },
+  cost: { status: "unavailable", reason: "model_price_unknown" },
 };
-const unknown = { ...accepted, outcome: "in_flight", durationMs: null };
+const unknown = {
+  ...accepted,
+  outcome: "in_flight",
+  durationMs: null,
+  cost: { status: "unavailable", reason: "dispatch_unknown" },
+};
 
 describe("private normalized invocation contracts", () => {
   it.each(["timing", "billing", "cost"] as const)(
@@ -91,6 +96,7 @@ describe("private normalized invocation contracts", () => {
       { ...accepted, outcome: "discarded", commentary: "unaccepted commentary" },
       { ...accepted, durationMs: null },
       { ...accepted, durationMs: -1 },
+      { ...accepted, cost: { status: "unavailable", reason: "invented" } },
       { ...accepted, usage: { inputTokens: -1, outputTokens: null, totalTokens: null } },
       { ...accepted, attemptNumber: 0 },
       { ...accepted, expectedVersion: -1 },

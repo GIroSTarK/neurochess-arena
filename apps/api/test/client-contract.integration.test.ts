@@ -7,10 +7,10 @@ import {
   analysisWriteResponseSchema,
   authErrorResponseSchema,
   authSessionResponseSchema,
+  createdAiGameSchema,
   credentialErrorResponseSchema,
   credentialListResponseSchema,
   credentialMetadataSchema,
-  gameDetailsSchema,
   gameErrorResponseSchema,
   gameHistoryResponseSchema,
   gameInvocationsSchema,
@@ -257,7 +257,7 @@ describe("current browser HTTP and WebSocket contracts", () => {
     const created = body(
       await harness.post(api, cookie, "/games", aiMatch),
       201,
-      gameDetailsSchema,
+      createdAiGameSchema,
     );
     const { gameId } = created.snapshot;
     const base = "/games/" + gameId;

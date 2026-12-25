@@ -1,5 +1,5 @@
 {
-  "id": "a44f89a6-77e8-4001-9c48-375a6545317f",
+  "id": "eef8f955-58de-4b2e-b2dd-142d69b988b3",
   "prevId": "d1cb0c8f-f8c2-4f9f-8827-b52d39cff10d",
   "version": "7",
   "dialect": "postgresql",
@@ -571,9 +571,9 @@
           "name": "games_version_check",
           "value": "\"games\".\"version\" between 0 and 9007199254740991"
         },
-        "games_sandbox_mode_check": {
-          "name": "games_sandbox_mode_check",
-          "value": "not \"games\".\"is_sandbox\" or \"games\".\"mode\" is null"
+        "games_mode_scope_check": {
+          "name": "games_mode_scope_check",
+          "value": "\"games\".\"is_sandbox\" = (\"games\".\"mode\" is null)"
         },
         "games_position_check": {
           "name": "games_position_check",

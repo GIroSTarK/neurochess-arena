@@ -139,7 +139,7 @@ describe("headless AI vs AI", () => {
     const claimedUntil = await deadline();
     const play = (current: GameSnapshot, step = false) =>
       games.turn({ ...turnCommand(current, controllerId), step }, keys[current.turn]);
-    let current = snapshot;
+    let current: GameSnapshot = snapshot;
     for (const move of ["e2e4", "e7e5"]) {
       expect(await heartbeat()).toEqual(current);
       current = await play(current);

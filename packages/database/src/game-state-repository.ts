@@ -28,7 +28,8 @@ type StoredHistoryGame = Pick<
   participants: NamedParticipant[];
   room: StoredRoom | undefined;
 };
-export type NewGame = typeof games.$inferInsert;
+export type NewGame = Omit<typeof games.$inferInsert, "mode" | "isSandbox"> &
+  ({ isSandbox: true; mode: null } | { isSandbox?: false; mode: NonNullable<StoredGame["mode"]> });
 export type NewParticipant = typeof gameParticipants.$inferInsert;
 export type NewMove = typeof moves.$inferInsert;
 export type NewGameCommand = typeof gameCommands.$inferInsert;
@@ -80,7 +81,28 @@ export interface GameStateTransaction extends GameStateReader {
   ): Promise<boolean>;
 }
 
+function requireMatchingSlot(game: StoredGame | undefined, scope: GameSlotReservation["scope"]) {
+  if (
+    !game ||
+    !["active", "paused"].includes(game.state) ||
+    game.isSandbox !== (scope === "sandbox")
+  ) {
+    throw new Error("Game slot requires an unfinished game in the matching scope");
+  }
+}
+
 export function gameStateReaderFor(db: SelectExecutor): GameStateReader {
+  async function unfinished(identity: SQL, scope: GameSlotReservation["scope"]) {
+    const [row] = await db
+      .select({ game: games })
+      .from(gameSlots)
+      .innerJoin(games, eq(gameSlots.gameId, games.id))
+      .where(and(identity, eq(gameSlots.scope, scope)));
+    // Filtering out an inconsistent game would present its occupied slot as free.
+    if (row) requireMatchingSlot(row.game, scope);
+    return row?.game;
+  }
+
   const namedParticipants = () =>
     db
       .select({ participant: gameParticipants, username: profiles.username })
@@ -188,34 +210,9 @@ export function gameStateReaderFor(db: SelectExecutor): GameStateReader {
     },
     getMoves: (gameId) =>
       db.select().from(moves).where(eq(moves.gameId, gameId)).orderBy(asc(moves.ply)),
-    async findUnfinishedGame(guestId, scope) {
-      const [game] = await db
-        .select({ game: games })
-        .from(games)
-        .innerJoin(gameSlots, eq(gameSlots.gameId, games.id))
-        .where(
-          and(
-            eq(gameSlots.guestSessionId, guestId),
-            inArray(games.state, ["active", "paused"]),
-            eq(gameSlots.scope, scope),
-          ),
-        );
-      return game?.game;
-    },
-    async findUnfinishedAccountGame(userId) {
-      const [game] = await db
-        .select({ game: games })
-        .from(games)
-        .innerJoin(gameSlots, eq(gameSlots.gameId, games.id))
-        .where(
-          and(
-            eq(gameSlots.userId, userId),
-            inArray(games.state, ["active", "paused"]),
-            eq(gameSlots.scope, "ordinary"),
-          ),
-        );
-      return game?.game;
-    },
+    findUnfinishedGame: (guestId, scope) =>
+      unfinished(eq(gameSlots.guestSessionId, guestId), scope),
+    findUnfinishedAccountGame: (userId) => unfinished(eq(gameSlots.userId, userId), "ordinary"),
   };
 }
 
@@ -224,13 +221,7 @@ export function gameStateTransactionFor(tx: GameWriteExecutor): GameStateTransac
   async function reserveGameSlot(input: GameSlotReservation) {
     const reservation = gameSlotReservationSchema.parse(input);
     const game = await reader.getGame(reservation.gameId);
-    if (
-      !game ||
-      !["active", "paused"].includes(game.state) ||
-      game.isSandbox !== (reservation.scope === "sandbox")
-    ) {
-      throw new Error("Game slot requires an unfinished game in the matching scope");
-    }
+    requireMatchingSlot(game, reservation.scope);
     await tx.insert(gameSlots).values(reservation);
   }
   async function releaseGameSlots(gameId: string) {

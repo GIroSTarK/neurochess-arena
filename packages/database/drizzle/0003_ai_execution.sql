@@ -54,15 +54,15 @@ CREATE TABLE "model_invocations" (
 	"pricing_source" text,
 	"pricing_checked_at" date,
 	"pricing_rates" jsonb,
-	"pricing_unavailable_reason" text DEFAULT 'legacy_record',
+	"pricing_unavailable_reason" text,
 	"cost_amount" numeric(38, 12),
 	"cost_currency" text DEFAULT 'USD' NOT NULL,
-	"cost_unavailable_reason" text DEFAULT 'legacy_record',
+	"cost_unavailable_reason" text,
 	"commentary" text,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "model_invocations_price_check" CHECK ((
       ("model_invocations"."pricing_version" is null and "model_invocations"."pricing_source" is null and "model_invocations"."pricing_checked_at" is null and "model_invocations"."pricing_rates" is null
-        and "model_invocations"."pricing_unavailable_reason" in ('legacy_record', 'model_price_unknown', 'routing_price_unknown', 'pricing_invalid'))
+        and "model_invocations"."pricing_unavailable_reason" in ('model_price_unknown', 'routing_price_unknown', 'pricing_invalid'))
       or ("model_invocations"."pricing_version" ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}\.[0-9]{1,4}$'
         and "model_invocations"."pricing_source" in (
           'https://developers.openai.com/api/docs/models/gpt-4.1-mini',
@@ -74,7 +74,7 @@ CREATE TABLE "model_invocations" (
       ) is true),
 	CONSTRAINT "model_invocations_cost_check" CHECK (("model_invocations"."cost_currency" = 'USD' and (
       ("model_invocations"."cost_amount" is null and "model_invocations"."cost_unavailable_reason" in (
-        'legacy_record', 'dispatch_unknown', 'model_price_unknown', 'routing_price_unknown',
+        'dispatch_unknown', 'model_price_unknown', 'routing_price_unknown',
         'usage_missing', 'usage_incomplete', 'usage_invalid', 'model_unknown', 'tier_unknown',
         'unsupported_dimensions', 'pricing_invalid'))
       or ("model_invocations"."cost_amount" >= 0 and "model_invocations"."cost_amount" <> 'NaN'::numeric and "model_invocations"."cost_unavailable_reason" is null

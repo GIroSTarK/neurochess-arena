@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, ne, or } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 
 import { user, verification } from "./schema/auth.js";
 import { games } from "./schema/games.js";
@@ -20,9 +20,7 @@ export async function removeAccountData<T>(
   await deleteAccountRooms(db, userId, abort);
   await db
     .delete(games)
-    .where(
-      and(eq(games.ownerUserId, userId), or(isNull(games.mode), ne(games.mode, "human_vs_human"))),
-    );
+    .where(and(eq(games.ownerUserId, userId), inArray(games.mode, ["ai_vs_ai", "ai_vs_human"])));
   await db.delete(verification).where(eq(verification.value, userId));
   const proof = await beforeIdentityRemoval();
   await db.delete(user).where(eq(user.id, userId));

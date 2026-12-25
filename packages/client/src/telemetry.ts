@@ -1,8 +1,8 @@
 import type {
   ChessColor,
   CostUnavailableReason,
-  GameDetails,
   GameInvocations,
+  GameView,
   ModelInvocation,
 } from "@neurochess/contracts";
 
@@ -64,7 +64,7 @@ export function acceptedAttempt(records: GameInvocations | null, ply: number) {
 }
 
 export function operationalTotals(
-  details: GameDetails,
+  details: Pick<GameView, "snapshot" | "configuration">,
   records: GameInvocations,
   moveCount = details.snapshot.moves.length,
   color?: ChessColor,

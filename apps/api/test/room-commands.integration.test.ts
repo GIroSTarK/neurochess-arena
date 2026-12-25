@@ -130,12 +130,17 @@ describe("authoritative private human commands", () => {
     },
   );
 
-  it.each(["white", "black"] as const)(
-    "permits only self-resignation, including the %s seat off turn",
-    async (color) => {
-      const { api, owner, invitation } = await harness.room(color);
-      const opponent = await harness.account(api);
-      const joined = await harness.join(api, opponent.cookie, invitation, randomUUID());
+  it.each([
+    { color: "white", player: "owner", ownerColor: "white" },
+    { color: "black", player: "owner", ownerColor: "black" },
+    { color: "black", player: "guest", ownerColor: "white" },
+  ] as const)(
+    "permits only the $player playing $color to resign that seat off turn",
+    async ({ color, player, ownerColor }) => {
+      const { api, owner, invitation } = await harness.room(ownerColor);
+      const visitor = player === "guest" ? await harness.guest(api) : await harness.account(api);
+      const joined = await harness.join(api, visitor.cookie, invitation, randomUUID());
+      const [resigning, opponent] = player === "guest" ? [visitor, owner] : [owner, visitor];
       let snapshot = joined.snapshot;
       const gameId = snapshot.gameId;
       if (color === "white") {
@@ -158,7 +163,7 @@ describe("authoritative private human commands", () => {
       expect(
         (await harness.post(api, opponent.cookie, `/games/${gameId}/lifecycle`, input)).statusCode,
       ).toBe(403);
-      const resign = await harness.post(api, owner.cookie, `/games/${gameId}/lifecycle`, input);
+      const resign = await harness.post(api, resigning.cookie, `/games/${gameId}/lifecycle`, input);
       expect(resign.statusCode, resign.body).toBe(200);
       expect(resign.json()).toMatchObject({
         state: "completed",
@@ -166,7 +171,7 @@ describe("authoritative private human commands", () => {
         result: color === "white" ? "0-1" : "1-0",
       });
       expect(
-        (await harness.post(api, owner.cookie, `/games/${gameId}/lifecycle`, input)).json(),
+        (await harness.post(api, resigning.cookie, `/games/${gameId}/lifecycle`, input)).json(),
       ).toMatchObject({
         code: "GAME_CONFLICT",
         currentSnapshot: gameSnapshotSchema.parse(resign.json()),
@@ -196,8 +201,10 @@ describe("authoritative private human commands", () => {
     await harness.join(api, opponent.cookie, invitation, randomUUID());
     for (const action of ["pause", "resume"]) {
       expect((await lifecycle(action, 1)).statusCode).toBe(403);
+      expect((await lifecycle(action, 1, opponent.cookie)).statusCode).toBe(403);
     }
     expect((await lifecycle("abort", 1, opponent.cookie)).statusCode).toBe(403);
+    expect((await lifecycle("resign", 1, opponent.cookie)).statusCode).toBe(403);
     expect(
       (
         await harness.post(api, opponent.cookie, `/rooms/${gameId}/invitation`, {

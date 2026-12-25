@@ -325,7 +325,7 @@ describe("durable private invocation estimates", () => {
     expect(await service.invocations(principal, snapshot.gameId)).toEqual(after);
   });
 
-  it("keeps a valid move when pricing is incomplete and preserves historical unknown records", async () => {
+  it("keeps a valid move and its pinned price when billing usage is incomplete", async () => {
     const response = billed();
     const { api, service, principal, snapshot } = await setup([
       Response.json({ ...response, usage: { input_tokens: 100, output_tokens: 40 } }),
@@ -352,21 +352,12 @@ describe("durable private invocation estimates", () => {
     const [row] = await api.repository.read((reader) =>
       reader.getModelInvocations(snapshot.gameId),
     );
-    await api.database.db
-      .update(modelInvocations)
-      .set({
-        pricingVersion: null,
-        pricingSource: null,
-        pricingCheckedAt: null,
-        pricingRates: null,
-        pricingUnavailableReason: "legacy_record",
-        billingUsage: null,
-        costAmount: null,
-        costUnavailableReason: "legacy_record",
-      })
-      .where(eq(modelInvocations.id, row!.id));
-    expect(await service.invocations(principal, snapshot.gameId)).toMatchObject({
-      turns: [{ attempts: [{ cost: { status: "unavailable", reason: "legacy_record" } }] }],
+    expect(row).toMatchObject({
+      pricingVersion: "2026-10-11.1",
+      pricingRates: { inputTokens: "0.40" },
+      pricingUnavailableReason: null,
+      costAmount: null,
+      costUnavailableReason: "usage_incomplete",
     });
     await api.database.db.delete(games).where(eq(games.id, snapshot.gameId));
     expect(

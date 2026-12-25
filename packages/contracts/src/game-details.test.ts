@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   aiGameConfigurationSchema,
+  createdAiGameSchema,
   gameDetailsSchema,
   gameHistoryEntrySchema,
   gameViewSchema,
@@ -31,12 +32,18 @@ describe("common game details", () => {
     { mode: "ai_vs_human", seats: { white: human, black: ai } },
     { mode: "ai_vs_human", seats: { white: ai, black: human } },
     humanConfiguration,
-    null,
-  ])("round trips public configurations and legacy null: %j", (configuration) => {
+  ])("round trips public configurations: %j", (configuration) => {
     const details = { snapshot, configuration };
     expect(gameDetailsSchema.parse(details)).toEqual(details);
     expect(unfinishedGameDetailsSchema.parse({ game: details })).toEqual({ game: details });
     expect(gameViewSchema.safeParse(details).success).toBe(false);
+  });
+
+  it("rejects unconfigured public games but permits an empty unfinished slot", () => {
+    const game = { snapshot, configuration: null };
+    expect(gameDetailsSchema.safeParse(game).success).toBe(false);
+    expect(unfinishedGameDetailsSchema.safeParse({ game }).success).toBe(false);
+    expect(unfinishedGameDetailsSchema.parse({ game: null })).toEqual({ game: null });
   });
 
   it("preserves typed human configuration in terminal history", () => {
@@ -86,7 +93,30 @@ describe("common game details", () => {
     ).toBe(false);
   });
 
-  it("keeps AI creation input AI-only", () => {
+  it("limits the creation response to the initial active AI game", () => {
     expect(aiGameConfigurationSchema.safeParse(humanConfiguration).success).toBe(false);
+    const configuration = { mode: "ai_vs_ai", seats: { white: ai, black: ai } };
+    expect(createdAiGameSchema.parse({ snapshot, configuration })).toEqual({
+      snapshot,
+      configuration,
+    });
+    for (const invalid of [null, humanConfiguration]) {
+      expect(createdAiGameSchema.safeParse({ snapshot, configuration: invalid }).success).toBe(
+        false,
+      );
+    }
+    for (const patch of [
+      { state: "paused", legalMoves: [] },
+      { version: 1 },
+      { turn: "black" },
+      { inCheck: true },
+      { legalMoves: [] },
+      { moves: [{ ply: 1, uci: "e2e4", san: "e4", fen: snapshot.fen }] },
+    ]) {
+      expect(
+        createdAiGameSchema.safeParse({ snapshot: { ...snapshot, ...patch }, configuration })
+          .success,
+      ).toBe(false);
+    }
   });
 });

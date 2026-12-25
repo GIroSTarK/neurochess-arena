@@ -11,8 +11,7 @@ import {
   gameReplayResponseSchema,
   type GameSnapshot,
   gameSnapshotSchema,
-  timedOperationsMediaType,
-  timedOperationsSnapshotSchema,
+  operationsSnapshotSchema,
 } from "@neurochess/contracts";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -179,9 +178,8 @@ async function complete(configuration: AiGameConfiguration) {
   expect(records.turns.map((turn) => turn.acceptedMovePly)).toEqual(aiPlies);
   const operations = await api.app.inject({
     url: "/internal/operations",
-    headers: { accept: timedOperationsMediaType },
   });
-  const { timings } = timedOperationsSnapshotSchema.parse(operations.json());
+  const { timings } = operationsSnapshotSchema.parse(operations.json());
   expect(timings.aiTurn.buckets.reduce((sum, n) => sum + n)).toBe(aiPlies.length);
   expect(timings.providerRequest.buckets.reduce((sum, n) => sum + n)).toBe(aiPlies.length * 2);
   expect(timings.databaseLock.totalMs).toBeGreaterThan(0);

@@ -59,7 +59,7 @@ describe("SMTP authentication email sender", () => {
     expect(error).toBeInstanceOf(Error);
     expect(String(error)).toBe("Error: Authentication email delivery failed");
     expect(mailbox.messages).toHaveLength(0);
-    const snapshot = operations.timedSnapshot();
+    const snapshot = operations.snapshot();
     expect(snapshot.counters.smtpFailures).toBe(1);
     expect(snapshot.gauges.smtpPending).toBe(0);
     expect(JSON.stringify(snapshot)).not.toContain("smtp-secret-canary");
@@ -73,7 +73,7 @@ describe("SMTP authentication email sender", () => {
       const wave = Promise.all(Array.from({ length: size }, () => sender.send(message)));
       try {
         await vi.waitFor(() => expect(mailbox.messages).toHaveLength(sent + size));
-        const snapshot = operations.timedSnapshot();
+        const snapshot = operations.snapshot();
         expect(snapshot.gauges.smtpPending).toBe(size);
         for (const value of [message.to, message.subject, "test-only"]) {
           expect(JSON.stringify(snapshot)).not.toContain(value);
@@ -82,9 +82,9 @@ describe("SMTP authentication email sender", () => {
         gate.resolve();
         await wave;
       }
-      expect(operations.timedSnapshot().gauges.smtpPending).toBe(0);
+      expect(operations.snapshot().gauges.smtpPending).toBe(0);
     }
-    expect(operations.timedSnapshot().counters.smtpFailures).toBe(0);
+    expect(operations.snapshot().counters.smtpFailures).toBe(0);
     expect(mailbox.messages).toHaveLength(24);
   });
 

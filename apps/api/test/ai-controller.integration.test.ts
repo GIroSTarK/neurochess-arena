@@ -284,7 +284,7 @@ describe("database-backed AI controllers and paused single steps", () => {
     },
   );
 
-  it("recovers pre-migration active AI records with no lease without affecting Sandbox", async () => {
+  it("recovers active AI games with no lease without affecting Sandbox", async () => {
     const api = await harness.createApi();
     const owner = await harness.guest(api);
     const sandboxOwner = await harness.guest(api);
