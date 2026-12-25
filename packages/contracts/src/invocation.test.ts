@@ -14,7 +14,7 @@ const accepted = {
   outcome: "accepted",
   error: null,
   durationMs: 12,
-  timing: null,
+  timing: { catalogMs: 7, inferenceMs: 0, turnElapsedMs: 12 },
   usage: null,
   commentary: null,
   billing: null,
@@ -24,6 +24,7 @@ const unknown = {
   ...accepted,
   outcome: "in_flight",
   durationMs: null,
+  timing: null,
   cost: { status: "unavailable", reason: "dispatch_unknown" },
 };
 
@@ -38,7 +39,7 @@ describe("private normalized invocation contracts", () => {
   );
 
   it("preserves timing, accepted move and pending-attempt checks in the full report", () => {
-    const timing = { inferenceMs: 0, catalogMs: 7, turnElapsedMs: 12 };
+    const { timing } = accepted;
     const turn = {
       id,
       ply: 1,
@@ -56,6 +57,18 @@ describe("private normalized invocation contracts", () => {
     ]) {
       expect(gameInvocationsSchema.safeParse({ ...report, turns: [invalid] }).success).toBe(false);
     }
+  });
+
+  it.each([
+    { outcome: "accepted", error: null },
+    { outcome: "model_invalid", error: { code: "model_invalid", reason: "illegal_move" } },
+    { outcome: "provider_error", error: { code: "provider_quota" } },
+    { outcome: "discarded", error: null },
+  ])("requires elapsed time for $outcome even without HTTP measurements", (result) => {
+    const attempt = { ...accepted, ...result };
+    const timing = { catalogMs: null, inferenceMs: null, turnElapsedMs: 0 };
+    expect(modelInvocationSchema.safeParse({ ...attempt, timing }).success).toBe(true);
+    expect(modelInvocationSchema.safeParse({ ...attempt, timing: null }).success).toBe(false);
   });
 
   it("keeps absent, partially known and zero usage distinct", () => {

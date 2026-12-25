@@ -29,6 +29,9 @@ The [Drizzle migrator](../../packages/database/src/migrations.ts) applies pendin
 | [Private rooms](../../packages/database/drizzle/0004_private_rooms.sql)                     | Invitations, admission receipts, creation retries and per-account history access        |
 | [Private analysis](../../packages/database/drizzle/0005_private_analysis.sql)               | Account-specific evaluation samples linked to games                                     |
 | [Room operation index](../../packages/database/drizzle/0006_room_creation_game_index.sql)   | Partial index on non-null game IDs for clearing creation results on game deletion       |
+| [Invocation timing](../../packages/database/drizzle/0007_require_invocation_timing.sql)     | Require elapsed time on each resolved invocation                                        |
+
+Migration `0007` rejects resolved attempts without elapsed time. Use a [fresh development database](#existing-local-development-volumes) for incompatible pre-release data. Never infer missing measurements from service duration.
 
 ## Forward changes
 

@@ -28,12 +28,12 @@ async function createTurn(tx: MigrationTransaction) {
   await tx.execute(sql`insert into ai_turns(id, game_id, ply, color, attempt_count, invalid_output_count)
     values (${turn}, ${game}, 1, 'white', 2, 1)`);
   await tx.execute(sql`insert into model_invocations(turn_id, attempt_number, reservation_id, command_id,
-    expected_version, provider, model_id, effective_parameters, outcome, error_code, error_reason, duration_ms,
+    expected_version, provider, model_id, effective_parameters, outcome, error_code, error_reason, duration_ms, turn_elapsed_ms,
     pricing_unavailable_reason, cost_unavailable_reason)
     values (${turn}, 1, gen_random_uuid(), gen_random_uuid(), 0, 'openrouter', 'vendor/model', '{}',
-      'model_invalid', 'model_invalid', 'illegal_move', 123, 'routing_price_unknown', 'routing_price_unknown'),
+      'model_invalid', 'model_invalid', 'illegal_move', 123, 123, 'routing_price_unknown', 'routing_price_unknown'),
       (${turn}, 2, gen_random_uuid(), gen_random_uuid(), 0, 'openrouter', 'vendor/model', '{}',
-      'in_flight', null, null, null, 'routing_price_unknown', 'dispatch_unknown')`);
+      'in_flight', null, null, null, null, 'routing_price_unknown', 'dispatch_unknown')`);
   return turn;
 }
 
@@ -96,18 +96,19 @@ it("allows a single leading alias marker within the model ID limit on seats and 
   });
 });
 
-it("leaves unreported timings unknown and bounds measurements by elapsed time", async () => {
+it("requires elapsed time only for resolved attempts and bounds HTTP measurements", async () => {
   await withMigratedDatabase(async (tx) => {
     await createTurn(tx);
     expect(
       (
         await tx.execute(
-          sql`select catalog_ms, inference_ms, turn_elapsed_ms from model_invocations where attempt_number = 1`,
+          sql`select catalog_ms, inference_ms, turn_elapsed_ms from model_invocations where attempt_number = 2`,
         )
       ).rows,
     ).toEqual([{ catalog_ms: null, inference_ms: null, turn_elapsed_ms: null }]);
     for (const change of [
-      sql`inference_ms = 1`,
+      sql`turn_elapsed_ms = null`,
+      sql`turn_elapsed_ms = null, inference_ms = 1`,
       sql`turn_elapsed_ms = -1`,
       sql`turn_elapsed_ms = 1, catalog_ms = 2`,
       sql`turn_elapsed_ms = 1, inference_ms = 2`,

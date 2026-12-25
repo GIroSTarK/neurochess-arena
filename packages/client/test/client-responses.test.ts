@@ -30,8 +30,8 @@ describe("current API responses in the typed client", () => {
     };
     const timing = { catalogMs: 3, inferenceMs: 0, turnElapsedMs: 12 };
     expect((await read(timing)).turns[0]?.attempts[0]).toMatchObject({ timing });
-    expect((await read(null)).turns[0]?.attempts[0]?.timing).toBeNull();
     for (const invalid of [
+      null,
       undefined,
       { ...timing, inferenceMs: -1 },
       { ...timing, catalogMs: 13 },

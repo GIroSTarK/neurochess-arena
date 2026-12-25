@@ -57,6 +57,11 @@ export const costUnavailableReasonSchema = z.enum([
   "pricing_invalid",
 ]);
 
+export const unavailableCostSchema = z.strictObject({
+  status: z.literal("unavailable"),
+  reason: costUnavailableReasonSchema,
+});
+
 export const costEstimateSchema = z.discriminatedUnion("status", [
   z.strictObject({
     status: z.literal("estimated"),
@@ -64,7 +69,7 @@ export const costEstimateSchema = z.discriminatedUnion("status", [
     currency: z.literal("USD"),
     pricing: pricingSnapshotSchema,
   }),
-  z.strictObject({ status: z.literal("unavailable"), reason: costUnavailableReasonSchema }),
+  unavailableCostSchema,
 ]);
 
 export type PricingSnapshot = z.infer<typeof pricingSnapshotSchema>;

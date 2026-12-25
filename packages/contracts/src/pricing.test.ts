@@ -57,7 +57,7 @@ describe("cost transport integrity", () => {
       outcome: "accepted",
       error: null,
       durationMs: 1,
-      timing: null,
+      timing: { catalogMs: null, inferenceMs: 1, turnElapsedMs: 1 },
       usage: null,
       commentary: null,
       billing: null,
@@ -65,8 +65,12 @@ describe("cost transport integrity", () => {
     };
     expect(modelInvocationSchema.safeParse(attempt).success).toBe(true);
     expect(
-      modelInvocationSchema.safeParse({ ...attempt, outcome: "interrupted", durationMs: null })
-        .success,
+      modelInvocationSchema.safeParse({
+        ...attempt,
+        outcome: "interrupted",
+        durationMs: null,
+        timing: null,
+      }).success,
     ).toBe(false);
     expect(
       modelInvocationSchema.safeParse({ ...attempt, modelId: "different-model" }).success,

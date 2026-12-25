@@ -230,6 +230,9 @@ it("describes full and unchanged reports as JSON with a revision header", () => 
   const validate = accepts(invocations, 200);
   expect(validate(quotaTelemetry)).toBe(true);
   expect(validate(unchanged)).toBe(true);
+  const missingTiming = structuredClone(quotaTelemetry);
+  Object.assign(missingTiming.turns[0]!.attempts[0]!, { timing: null });
+  expect(validate(missingTiming)).toBe(false);
   const unknownCost = structuredClone(quotaTelemetry);
   unknownCost.turns[0]!.attempts[0]!.cost.reason = "invented";
   expect(validate(unknownCost)).toBe(false);

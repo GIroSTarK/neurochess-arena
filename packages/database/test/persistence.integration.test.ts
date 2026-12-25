@@ -110,6 +110,7 @@ async function invocation(outcome: "accepted" | "in_flight" = "accepted", guestI
       costUnavailableReason: outcome === "in_flight" ? "dispatch_unknown" : "model_price_unknown",
       outcome,
       durationMs: outcome === "accepted" ? 1 : null,
+      turnElapsedMs: outcome === "accepted" ? 1 : null,
     })
     .returning();
   if (!attempt) throw new Error("Fixture insertion failed");

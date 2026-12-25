@@ -50,6 +50,13 @@
       "when": 1797618700490,
       "tag": "0006_room_creation_game_index",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798170035722,
+      "tag": "0007_require_invocation_timing",
+      "breakpoints": true
     }
   ]
 }

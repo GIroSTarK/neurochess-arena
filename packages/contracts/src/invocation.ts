@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { chessColorSchema, commandIdSchema, gameIdSchema, gameVersionSchema } from "./game.js";
-import { costEstimateSchema } from "./pricing.js";
+import { costEstimateSchema, unavailableCostSchema } from "./pricing.js";
 import {
   aiParametersSchema,
   aiProviderSchema,
@@ -46,24 +46,39 @@ const invocationTimingSchema = z
       (inferenceMs === null || inferenceMs <= turnElapsedMs),
   );
 
+const invocationBase = z.strictObject({
+  id: z.uuid(),
+  attemptNumber: z.number().int().positive(),
+  commandId: commandIdSchema,
+  expectedVersion: gameVersionSchema,
+  provider: aiProviderSchema,
+  modelId: modelIdSchema,
+  effectiveParameters: aiParametersSchema,
+});
+
 export const modelInvocationSchema = z
-  .strictObject({
-    id: z.uuid(),
-    attemptNumber: z.number().int().positive(),
-    commandId: commandIdSchema,
-    expectedVersion: gameVersionSchema,
-    provider: aiProviderSchema,
-    modelId: modelIdSchema,
-    effectiveParameters: aiParametersSchema,
-    outcome: invocationOutcomeSchema,
-    error: providerFailureSchema.nullable(),
-    durationMs: z.number().int().nonnegative().nullable(),
-    timing: invocationTimingSchema.nullable(),
-    usage: tokenUsageSchema.nullable(),
-    billing: billingUsageSchema.nullable(),
-    cost: costEstimateSchema,
-    commentary: z.string().max(2000).nullable(),
-  })
+  .discriminatedUnion("outcome", [
+    invocationBase.extend({
+      outcome: invocationOutcomeSchema.extract(["in_flight", "interrupted"]),
+      error: z.null(),
+      durationMs: z.null(),
+      timing: z.null(),
+      usage: z.null(),
+      billing: z.null(),
+      cost: unavailableCostSchema,
+      commentary: z.null(),
+    }),
+    invocationBase.extend({
+      outcome: invocationOutcomeSchema.exclude(["in_flight", "interrupted"]),
+      error: providerFailureSchema.nullable(),
+      durationMs: milliseconds,
+      timing: invocationTimingSchema,
+      usage: tokenUsageSchema.nullable(),
+      billing: billingUsageSchema.nullable(),
+      cost: costEstimateSchema,
+      commentary: z.string().max(2000).nullable(),
+    }),
+  ])
   .refine((attempt) => {
     if (
       attempt.cost.status === "estimated" &&
@@ -72,18 +87,6 @@ export const modelInvocationSchema = z
     ) {
       return false;
     }
-    if (attempt.outcome === "in_flight" || attempt.outcome === "interrupted") {
-      return (
-        attempt.error === null &&
-        attempt.durationMs === null &&
-        attempt.timing === null &&
-        attempt.usage === null &&
-        attempt.billing === null &&
-        attempt.cost.status === "unavailable" &&
-        attempt.commentary === null
-      );
-    }
-    if (attempt.durationMs === null) return false;
     if (attempt.outcome === "accepted") return attempt.error === null;
     if (attempt.commentary !== null) return false;
     if (attempt.outcome === "model_invalid") return attempt.error?.code === "model_invalid";

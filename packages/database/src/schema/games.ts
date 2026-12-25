@@ -457,8 +457,9 @@ export const modelInvocations = pgTable(
           or ${table.outcome} = 'discarded'))))`,
     ),
     check(
-      "model_invocations_timing_check",
-      sql`(${table.turnElapsedMs} is null and ${table.catalogMs} is null and ${table.inferenceMs} is null)
+      "model_invocations_outcome_timing_check",
+      sql`(${table.durationMs} is null and ${table.turnElapsedMs} is null
+          and ${table.catalogMs} is null and ${table.inferenceMs} is null)
         or (${table.durationMs} is not null and ${table.turnElapsedMs} is not null
           and ${table.turnElapsedMs} between 0 and 9007199254740991
           and (${table.catalogMs} is null or ${table.catalogMs} between 0 and ${table.turnElapsedMs})

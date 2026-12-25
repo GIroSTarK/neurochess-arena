@@ -394,7 +394,7 @@ Show the returned game reference, mode and configured seats before offering **Re
 
 ### Invocation timing
 
-`GET /games/:gameId/invocations` returns `application/json`. Every attempt in a [full report](../../packages/contracts/src/invocation.ts) includes `timing`, `billing` and `cost`. The timing and billing fields can be `null` when no measurement was recorded. An explicit unavailable billing or cost result carries a reason.
+`GET /games/:gameId/invocations` returns `application/json`. Every attempt in a [full report](../../packages/contracts/src/invocation.ts) includes `timing`, `billing` and `cost`. Only `in_flight` and `interrupted` attempts have null timing and duration. Billing can be `null` when no measurement was recorded. An explicit unavailable billing or cost result carries a reason.
 
 When `timing` is present as an object, read `{ catalogMs, inferenceMs, turnElapsedMs }` according to the [measurement and cost rules](../architecture/providers.md#telemetry-and-cost). Never substitute `durationMs` for inference latency. Match a move by `acceptedMovePly` and use only its `accepted` attempt for the compact measurements. Include all attempts on that logical turn for estimated move cost.
 

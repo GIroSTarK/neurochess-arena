@@ -135,25 +135,10 @@ describe("durable private invocation estimates", () => {
         },
       ],
     });
-    const { cost, usage } = read.turns[0]!.attempts[1]!;
+    const { cost } = read.turns[0]!.attempts[1]!;
     expect(cost).toMatchObject({
       status: "estimated",
       pricing: { version: "2026-10-11.1", rates: { inputTokens: "0.40" } },
-    });
-    await api.database.db
-      .update(modelInvocations)
-      .set({
-        catalogMs: null,
-        inferenceMs: null,
-        turnElapsedMs: null,
-      })
-      .where(eq(modelInvocations.id, read.turns[0]!.attempts[1]!.id));
-    const historical = await service.invocations(principal, snapshot.gameId);
-    expect(historical.turns[0]!.attempts[1]).toMatchObject({
-      timing: null,
-      durationMs: 530,
-      cost,
-      usage,
     });
   });
 

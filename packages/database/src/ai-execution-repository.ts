@@ -32,13 +32,10 @@ export type NewModelInvocation = Pick<
 >;
 export type InvocationResult = Pick<
   StoredModelInvocation,
-  | "outcome"
   | "errorCode"
   | "errorReason"
-  | "durationMs"
   | "catalogMs"
   | "inferenceMs"
-  | "turnElapsedMs"
   | "usageReported"
   | "inputTokens"
   | "outputTokens"
@@ -47,7 +44,11 @@ export type InvocationResult = Pick<
   | "billingUsage"
   | "costAmount"
   | "costUnavailableReason"
->;
+> & {
+  outcome: Exclude<StoredModelInvocation["outcome"], "in_flight" | "interrupted">;
+  durationMs: number;
+  turnElapsedMs: number;
+};
 export type NewAiTurnReservation = Pick<
   StoredAiTurnReservation,
   "gameId" | "reservationId" | "commandId" | "expectedVersion"
