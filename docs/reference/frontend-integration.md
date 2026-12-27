@@ -56,7 +56,7 @@ Method names below omit the `client.` prefix. After intentional identity changes
 - **Email.** `auth.register({ email, password })` requests [verification](http-api.md#email-delivery-setup). If no email arrives after a minute, offer `auth.resend(email)` on request. Use `auth.forgot(email)` and `auth.reset(token, newPassword)` for [password recovery](http-api.md#emailpassword-api). Registration, verification and reset all require a separate `auth.signIn({ email, password })`.
 - **OAuth.** Open the validated URL from `auth.social("google")` or `auth.social("github")` in the same browser. Check the [callback](http-api.md#google-and-github-oauth) and observe the session again. Rebind on identity change. Guest games stay separate.
 - **Account.** Read `profiles.get()`. For an incomplete profile, call `profiles.onboard({ username })` before game or provider operations. Use `profiles.update({ username })` or `profiles.update({ avatar: "remove" })` for [profile edits](http-api.md#profile-api). Bind `auth.signOut()` and `auth.deleteAccount()` to the displayed account.
-- **Guest.** Follow [first guest entry](../architecture/browser.md#first-guest-entry) for `games.unfinished()` and its initial 401. Serialize `auth.bootstrapGuest()` on explicit Load models, Start or Join. Wait for the [guest cookie](http-api.md#guest-bootstrap) before discovery, creation or admission.
+- **Guest.** Follow [first guest entry](../architecture/browser.md#first-guest-entry) for `games.unfinished()` and its initial 401. Serialize `auth.bootstrapGuest()` across tabs sharing the guest cookie. Call it only on explicit Load models, Start or Join. Wait for the [guest cookie](http-api.md#guest-bootstrap) before discovery, creation or admission.
 
 ### Enabling game actions
 
@@ -164,7 +164,13 @@ Send [room commands](http-api.md#shared-game-routes) over HTTP.
 
 ## Reconciliation and retries
 
-Preserve exact unresolved command inputs in memory. Reject replies from old identities, views or revisions. Check `RequestFailure.kind` before mapping a [validated code](http-api.md#failure-handling) to localized copy. Use the optional process-local request ID for diagnostics. Keep credentials, private data and raw errors out of diagnostics. Never display server prose.
+Keep exact inputs in memory only while an unresolved operation permits an [identical retry](#game-commands). Never queue serialized request bodies or copy secrets into retry state. Leave secrets with their [designated owners](../architecture/browser.md#private-data) for their normal lifetimes.
+
+- For an [unconfirmed AI turn or Step](#lost-ai-turn-response), keep the command ID and last accepted board. Never resend that inference.
+- For Join, reuse the original invitation only while the same visit still holds it.
+- A pending [Save](#saved-credentials) holds only the original UUID and non-secret metadata. Clear the submitted key on **Provider keys** even if the reply is lost. In setup and **Restore keys**, the seat keeps its tab key.
+
+Reject replies from old identities, views or revisions. Check `RequestFailure.kind` before mapping a [validated code](http-api.md#failure-handling) to localized copy. Use the optional process-local request ID for diagnostics. Keep credentials, private data and raw errors out of diagnostics. Never display server prose.
 
 ### Was the write sent?
 
@@ -173,8 +179,9 @@ Validate inputs before dispatch. `kind: "api"` means the client validated the [e
 1. **Local failure.** `local` rules out dispatch. `malformed` can also come from local argument validation. If you know the request never left, correct the input or state. Otherwise preserve uncertainty.
 2. **Verification failure.** `IdentityVerificationFailure` (`verification`) at `beforeRequest` rules out dispatch of the main request. At `afterResponse` the client withholds the result, including any conflict snapshot. Treat the write as unconfirmed. Honor `retryAfterSeconds` and recheck access. For example, after a 201 followed by a session-check 429, wait and read `games.unfinished()`. Never repeat Start automatically.
 3. **Unconfirmed write.** If dispatch cannot be ruled out, treat cancellation, timeout, network failure, a malformed reply or any 5xx as unconfirmed. This includes a validated `500 INTERNAL_SERVER_ERROR`. A lifetime abort can produce `cancelled` even during verification. Cancellation cannot undo a commit or charge. [Never resend uncertain inference](#lost-ai-turn-response).
-4. **Specific outcomes.** For 429, [preserve the operation and wait](#deadlines-and-rate-limits). On 401, `PROFILE_REQUIRED`, lost room verification or a private 404, clear affected data and recheck access. For `422 AI_PARAMETERS_INVALID`, read the committed pause.
-5. **Conflict or rejection.** Only `GAME_CONFLICT` supplies `currentSnapshot`. Accept the authorized snapshot without regressing and refresh permissions. Never rebase automatically. Apply the recovery rules for [game commands](#game-commands) or [other operations](#other-operations). Retire a rejected command only when rejection is confirmed.
+4. **Authentication and access.** Treat `AUTH_INVALID_CREDENTIALS` and `AUTH_INVALID_TOKEN` as [form errors](../interaction.md#authentication-and-profile) even on 401. Keep the current session. Other validated 401 responses and `PROFILE_REQUIRED` trigger `onAccessLost`. Follow [identity recovery](../architecture/browser.md#identity-lifetimes), including the [initial guest lookup exception](../architecture/browser.md#first-guest-entry). On lost room verification or a private 404, clear affected data and recheck access.
+5. **Other outcomes.** For 429, [preserve the operation and wait](#deadlines-and-rate-limits). For `422 AI_PARAMETERS_INVALID`, read the committed pause.
+6. **Conflict or rejection.** Only `GAME_CONFLICT` supplies `currentSnapshot`. Accept the authorized snapshot without regressing and refresh permissions. Never rebase automatically. Apply the recovery rules for [game commands](#game-commands) or [other operations](#other-operations). Retire a rejected command only when rejection is confirmed.
 
 ### Deadlines and rate limits
 

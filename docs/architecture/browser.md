@@ -94,7 +94,7 @@ Use uncontrolled secret fields with imperative clearing and direct client calls 
 
 - `ai` retains the controller ID and seat source closure. A raw key may live only in that closure and its current masked field. Use it only for discovery, inference or explicit saving. Follow [key lifetimes](identity-and-credentials.md#session-only-credential).
 - `account` reads passwords only at submission and clears them immediately. Submit the reset token only on user action. Destroy it on success, departure or `pagehide`.
-- `rooms` owns [invitation handles](#private-rooms). Command owners retain exact inputs only for [unresolved operations](#uncertain-commands). Clear fields and release references on replacement, disposal and `pagehide`.
+- `rooms` owns [invitation handles](#private-rooms). Keep only the inputs allowed by the [operation's retry rules](../reference/frontend-integration.md#reconciliation-and-retries). Clear fields and release references on replacement, disposal and `pagehide`.
 
 ### Identity lifetimes
 
@@ -110,11 +110,13 @@ Use uncontrolled secret fields with imperative clearing and direct client calls 
 If `sessionStorage` is unavailable, keep intent in page memory. When intent is unknown (including after reload) and no account is present, require **Sign in** or explicit **Continue as guest** before guest entry. Never infer guest intent from a storage failure.
 
 - Share concurrent session checks independently of each caller. Recheck on focus, `pageshow`, payload-free BroadcastChannel signals and every 15 seconds. At an operation boundary, recheck if the last successful observation is older than 15 seconds.
-- If session and profile disagree, allow one immediate recheck. If they still disagree, block entry until explicit **Retry**. Refresh onboarding, username and avatar in place on edits or renewal.
+- Verify the [session binding](identity-and-credentials.md#account-sessions) before each profile request and again before accepting a successful response. Refresh onboarding, username and avatar in place on edits or renewal.
 - On focus and deletion signals, recheck access to the displayed private resource even if account and generation match. Use a fresh authorized read, such as `games.getDetails(id)` for a displayed game. This check cannot [settle an uncertain AI turn](#5-lost-ai-turn-response) or trigger recovery.
 - On replacement, expiry, revocation or exit from the observed branch, synchronously invalidate the scope, hide its subtree, dispose the visit and cancel and clear its QueryClient before resolving another identity. Check the captured scope, visit, game and operation on **every** completion, including imports, timers and socket frames.
 - If a session check fails, keep entry blocked and offer **Retry** after any [cooldown](../reference/frontend-integration.md#deadlines-and-rate-limits). Only a successful [account check](../reference/http-api.md#account-sessions) can establish that no account is present.
-- A fresh denial clears affected data and keys immediately. Handle `PROFILE_REQUIRED` through shared onboarding, end game access on private 404 and recheck identity on 401 or mismatch. Ignore earlier successes.
+- When a protected resource denies access, clear affected data and keys immediately and ignore earlier successes. End game access on a private 404. Keep the session on [sign-in and reset form errors](../reference/frontend-integration.md#was-the-write-sent).
+- In `onAccessLost`, retire the scope before the caller receives the error. Recheck identity outside the retired scope. Follow the [first guest lookup exception](#first-guest-entry) and handle `PROFILE_REQUIRED` through shared onboarding.
+- For `PROFILE_UNAUTHORIZED`, limit that recheck to one per pending entry, even across scope changes. Recheck immediately and, if signed in, read the profile with a fresh client. If the mismatch persists, block entry until explicit **Retry**. Never replay a profile write.
 - Require [recent sign-in and separate confirmation](../product.md#private-history-and-deletion) for account deletion. Clear private state on submission except what the bound request and outcome require. Only acknowledgement confirms deletion. Observe afresh after intentional auth changes.
 
 For narrower removals, block affected observers and invalidate outstanding reads before [cancelling](https://tanstack.com/query/latest/docs/framework/react/guides/query-cancellation) and removing entries. Combine query and lifetime signals.
@@ -128,9 +130,13 @@ For narrower removals, block affected observers and invalidate outstanding reads
 On [routes that check the public slot](#route-tree-and-reads), `app` keeps the pending form or [invitation](../product.md#invitations-and-entry) unbound in memory for this entry. Discard it on departure, identity change or `pagehide`.
 
 1. Once guest entry is allowed, read `games.unfinished()` without bootstrapping. On success, bind the inputs to the current scope. A successful protected guest read (even an empty slot) or guest bootstrap establishes guest authority.
-2. Handle a validated `401 UNAUTHORIZED` from this initial lookup in the `app` entry coordinator. [The client](../../packages/client/src/game-request.ts) calls `onAccessLost` before the rejection reaches the caller. Retire the scope. Outside its normal `isCurrent()` guard, check that the same entry and lookup are still pending and no guest authority was previously established. Allow this exception once, never for a private game read or a lost guest session or seat.
+2. Handle a validated `401 UNAUTHORIZED` from this initial lookup in the `app` entry coordinator. [The client](../../packages/client/src/game-request.ts) has already called `onAccessLost`. Outside the retired scope's `isCurrent()` guard, check that the same entry and lookup are still pending and no guest authority was previously established. Allow this exception once, never for a private game read or a lost guest session or seat.
 3. Have `identity` recheck the account outside the aborted lifetime. On failure, **Retry** repeats the session check. If an account appeared, discard the pending guest inputs and follow account entry.
-4. If the account is still absent and the same entry still permits guest play, `identity` creates one fresh guest scope. Bind the pending inputs to it without repeating `games.unfinished()`. Only [explicit user action](../reference/frontend-integration.md#account-and-guest-entry) may bootstrap a guest.
+4. If the account is still absent and the same entry still permits guest play, `identity` creates one fresh guest scope. Bind the pending inputs to it without repeating `games.unfinished()`.
+
+Only [explicit user action](../reference/frontend-integration.md#account-and-guest-entry) may bootstrap a guest. Serialize [bootstrap](../reference/http-api.md#guest-bootstrap) across all tabs sharing the guest cookie, including [Sandbox](#sandbox-web-client) when enabled. Wait for the response to set the cookie before allowing another bootstrap. Concurrent requests without a cookie can create different guests, leaving one tab without access to its game.
+
+After waiting, recheck the pending action, destination and identity. Discard stale actions. In public modes, check for an account again and cancel the guest action if one appeared. Sandbox remains guest-only.
 
 ## Browser routing
 
@@ -266,7 +272,7 @@ This handoff never grants the [Start exception](#start-handoff). Use normal entr
 The enabled module owns a guest-only scope and QueryClient with the existing guest cookie and [independent slot](../decisions/0012-independent-sandbox-game-slot.md). One adapter declares endpoints and implements `GameCommandApi` using `@neurochess/client/sandbox` transport and full-history validators. No account observation, providers, sockets or account persistence.
 
 - Read readiness on [entry](../reference/browser.md#sandbox-ui). At setup, look up the unfinished Sandbox game. On a private game URL, read authorized details and check the [route](../reference/browser.md#arena-entry-data) before using the snapshot or starting recovery.
-- Only explicit Start bootstraps. On confirmed creation accept the active version-zero position and use the [Start handoff](#start-handoff). Enable the first legal move immediately.
+- Only explicit Start bootstraps. Follow the [cross-tab bootstrap rule](#first-guest-entry). On confirmed creation accept the active version-zero position and use the [Start handoff](#start-handoff). Enable the first legal move immediately.
 - After discovery, reload, return or creation conflict, pause an active game on committed entry with the versioned Pause command. Reconcile active conflicts for at most three automatic attempts, then require Retry recovery. Keep uncertain commands for identical explicit retry. A paused snapshot needs no write. Block play until explicit Resume.
 - Both colors use the shared board, [command handling](#uncertain-commands), replay and PGN verification. Access loss clears the session to preview and requires a fresh explicit Start.
 
@@ -342,6 +348,7 @@ Bundle typed English with English fallback, no detection or language selector. U
 
 For each new route check metadata, URL builders, [entry reads](#route-tree-and-reads), history and focus. Test real Back during and after loading. Hovering or focusing a link must issue no API requests.
 
+- Test [first guest entry](#first-guest-entry) with two tabs in one browser context and no guest cookie. Delay the first bootstrap response and verify both tabs use the same guest. Repeat with an account sign-in while the second tab waits and verify its pending public guest action never runs.
 - Hold the first AI reply open and test Pause and Stop before any details read.
 - Simulate losing both a turn reply and the acknowledgement of Stop or resignation. Check [recovery order](#uncertain-commands) at the same revision, after a late turn reply and after another client ends play.
 - Revoke Black's saved key in another tab during White's turn. Accept White's authorized result and verify that Black's request never starts.

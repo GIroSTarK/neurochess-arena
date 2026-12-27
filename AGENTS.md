@@ -33,7 +33,7 @@ Use Context7 first when external library or framework documentation is needed. P
 - API: Fastify.
 - Persistence: PostgreSQL with the latest stable Drizzle ORM release. Do not adopt Drizzle beta or release-candidate APIs without a new ADR.
 - Authentication: Better Auth with email/password, Google, and GitHub.
-- Realtime gameplay: server-authoritative WebSocket communication.
+- The server is authoritative. Send gameplay commands over HTTP. Use authenticated WebSockets for private room snapshots, updates and presence.
 - Use runtime validation at every HTTP, WebSocket, provider, and environment boundary.
 - Keep shared transport contracts in `packages/contracts`; do not import API implementation code into the web app.
 
@@ -57,7 +57,8 @@ Do not add JSDoc to every function, method, hook, or component by default. Add J
 - Models must not receive Stockfish output, opponent commentary, or the opponent model identity.
 - The canonical AI move format is UCI. Commentary is optional.
 - Retry an invalid or illegal model response at most twice after the initial attempt; a third invalid result is a technical loss.
-- Provider, network, authentication, quota, and timeout failures pause the game for user-directed retry. They are not technical losses.
+- During an AI turn, provider, network, authentication, quota, and timeout failures confirmed by the API pause play for user-directed recovery. They never count as technical losses.
+- A lost AI turn or Step reply leaves the outcome unknown. Never resend that inference. [Synchronize and pause](docs/reference/frontend-integration.md#lost-ai-turn-response) before continuing an unfinished game.
 - AI resignation and chess clocks are outside the MVP.
 - Only one game across the public modes may be in the `active` or `paused` state per authenticated user or guest session. The development-only Sandbox has its own independent one-game limit.
 

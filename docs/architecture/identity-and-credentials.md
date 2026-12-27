@@ -40,7 +40,9 @@ Construct [email links](../reference/http-api.md#emailpassword-api) from validat
 
 ### Account sessions
 
-Account session lookup returns only user ID/email/verification state, expiry and an opaque generation, or `null`. The API derives the generation from the random session UUID with a purpose-specific SHA-256 digest. The browser compares the account UUID and generation across the session and profile checks. Renewal preserves this pair and updates expiry, while a new sign-in ends the previous controller and key lifetime. The marker stays in page memory and grants no authority. Internal session IDs, tokens, provider accounts, raw names/avatars, IPs and user agents never enter application JSON.
+Account session lookup returns only user ID/email/verification state, expiry and an opaque generation, or `null`. The API derives the generation from the random session UUID with a purpose-specific SHA-256 digest. The generation stays in page memory and grants no authority. Internal session IDs, tokens, provider accounts, raw names/avatars, IPs and user agents never enter application JSON.
+
+Compare `user.id` and `session.generation` across [session reads](../reference/http-api.md#account-sessions). Renewal preserves this pair and updates expiry. A new sign-in ends the previous controller and key lifetime even for the same account. Bind each [profile request](../reference/http-api.md#profile-api) to the observed session and send the expected account UUID. The profile response contains neither identifier.
 
 A separate account resolver verifies the signed cookie against PostgreSQL on every call and returns an internal principal with user and session IDs, never its token. It neither refreshes sessions nor falls back to a guest. Game ownership uses the immutable user ID; validity requires that exact session to still belong to the user and remain unexpired. Another valid session cannot preserve a revoked device's authority.
 
