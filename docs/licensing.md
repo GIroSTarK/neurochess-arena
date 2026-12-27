@@ -32,7 +32,24 @@ content as well as its status to catch an accidental SPA fallback.
 | `/THIRD_PARTY_NOTICES.md`         | [Repository notices](../THIRD_PARTY_NOTICES.md)                         | Compare with the release revision and verify upstream links.                                                   |
 | `/neurochess-arena-source.tar.gz` | Matching build inputs                                                   | Download from the license page, extract and [rebuild](#rebuild-a-downloaded-release).                          |
 | `/engines/<profileId>/*`          | [Stockfish distribution](reference/browser.md#browser-analysis-service) | Follow the engine index. Verify hashes, WASM type, source, network, notices and rebuild inputs.                |
-| `/privacy.html` and `/terms.html` | [Static legal entries](reference/browser.md#static-legal-pages)         | Open both from the homepage with JavaScript disabled. Check operator contacts, providers and retention.        |
+| `/privacy.html` and `/terms.html` | [Static legal entries](reference/browser.md#static-legal-pages)         | Open both from the homepage without JavaScript. Check the [approved text](#legal-page-review).                 |
+
+### Legal page review
+
+Before finalizing Terms and Privacy, obtain the operator's approved contact details
+and retention decisions. Have the deployment owner approve the text of both pages
+against the services and settings in use.
+
+- Name the hosting, email, authentication and AI providers. Explain what data
+  each receives and why, including [model input](product.md#model-input).
+- Explain consent, storage and revocation for [session-only and saved keys](architecture/identity-and-credentials.md#credential-lifecycle).
+- Describe [profile edits](product.md#usernames-and-avatars), private game retention
+  and the effects of [deleting a game, clearing history or deleting an account](product.md#private-history-and-deletion).
+  Cover [shared games](product.md#shared-room-retention) and [backup limitations](recovery.md#retention-and-ownership).
+
+Distinguish [guest access expiry](product.md#navigation-and-guest-access) from
+physical deletion. [Expired solo guest retention](product.md#open-product-decisions)
+is unresolved. Do not promise automatic deletion until approved and implemented.
 
 ### Rebuild a downloaded release
 

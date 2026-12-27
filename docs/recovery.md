@@ -283,7 +283,9 @@ Use [planned maintenance](operations.md#planned-maintenance) with the adopted vo
 
 ## Repeatable acceptance
 
-Check [Phase 6 availability](roadmap.md#phase-6--frontend-redesign). With a complete deployment build, Docker, OpenSSL and network access for checksum-pinned age 1.3.2, run `npm run build:deployment:test` then `npm run test:recovery`. Repeat after schema, credential or backup changes.
+Check [Phase 6 availability](roadmap.md#phase-6--frontend-redesign). The [automated drill](../test/recovery/run.mjs) runs only on Windows x64, Linux x64 and Linux ARM64. If you develop on macOS, run it on a supported host.
+
+With a complete deployment build, Docker, OpenSSL and network access for checksum-pinned age 1.3.2, run `npm run build:deployment:test` then `npm run test:recovery`. Repeat after schema, credential or backup changes.
 
 The [drill](../test/recovery/restore.test.ts) uses disposable PostgreSQL 18, internal networks and TLS. Use synthetic identities, injected providers, fixture mail and blocked external dispatch. **Never run these state-changing checks on actual restored users or games.**
 

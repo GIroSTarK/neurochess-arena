@@ -38,7 +38,8 @@ Cookies establish identity. Headers check that the session still matches the use
 
 - The web client sends both headers on protected game, room, provider and analysis operations. It also sends the observed UUID for profile, sign-out and saved keys.
 - **Required for every client.** Send the observed UUID on account deletion, saved-key writes and history deletion or clearing. Elsewhere the assertion is optional. A missing required or malformed value returns 400. Mismatches return 401 without acting on a replacement session.
-- A valid account takes precedence. An invalid account cookie blocks fallback without explicit guest intent, and always blocks [protected room requests](#private-room-http-api) and upgrades. [Sandbox](#sandbox-api) uses its original guest cookie and ignores both headers.
+- A valid account takes precedence. With an invalid account cookie, the [public identity resolver](../../apps/api/src/identity/http.ts) permits fallback only with explicit `X-Neurochess-Identity: guest` and a valid guest session. [Sandbox](#sandbox-api) uses its original guest cookie and ignores both headers.
+- Protected [`/rooms` HTTP routes](#private-room-http-api) and [room WebSocket upgrades](#private-room-websocket-protocol) reject an invalid account cookie even with explicit guest intent. Invitation resolution is anonymous.
 - Responses use `Cache-Control: no-store` and `Referrer-Policy: no-referrer`. Keep secrets and private state in [page memory](../architecture/browser.md#private-data). Apply [rate limits](production.md#request-and-socket-limits) and [failure handling](#failure-handling) across routes.
 
 ### Request body limits
@@ -61,6 +62,8 @@ For bootstrap, omit `X-Neurochess-Expected-Account` or send `guest`. Sending `gu
 Never bootstrap on a read. See [first guest entry](../architecture/browser.md#first-guest-entry) and [guest precedence](../architecture/identity-and-credentials.md#guest-sessions-and-identity-precedence).
 
 ## Shared game routes
+
+Shared reads and commands under `/games/:gameId` use the [public identity resolver](#common-http-conventions) for all public modes, including `human_vs_human`. [History deletion](#private-game-history) and [analysis persistence](#private-analysis-api) remain account-only.
 
 The stored mode and [viewer access](../architecture/games.md#game-command-model) determine which actions are available. Missing sessions return 401. Inaccessible games return 404 without a position. Reads never advance play or acquire control.
 
@@ -187,7 +190,7 @@ For `provider_error`, find the [logical turn](../architecture/games.md#ai-failur
 
 ## Private room HTTP API
 
-Use a verified, onboarded account to create a room. The opponent can use such an account or an explicitly bootstrapped guest. An invalid account cookie blocks protected HTTP and WebSocket access even with guest intent. Re-establish the original identity before retrying. `PROFILE_REQUIRED` or `ROOM_ACCOUNT_UNVERIFIED` requires onboarding or verification. Clear any denied private view.
+Use a verified, onboarded account to create a room. The opponent can use such an account or an explicitly bootstrapped guest. After a [cookie rejection](#common-http-conventions), re-establish the original identity before retrying. `PROFILE_REQUIRED` or `ROOM_ACCOUNT_UNVERIFIED` requires onboarding or verification. Clear any denied private view.
 
 | Operation                         | Effect and recovery                                                                                                                                                                                                                                        |
 | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -202,7 +205,7 @@ Use a verified, onboarded account to create a room. The opponent can use such an
 
 **Join receipts.** Generate a globally unique `commandId` per admission. If the acknowledgement is lost, explicitly retry with the same identity, invitation and UUID even if resolution now says unavailable. An authorized repeat returns the current view. A mismatched invitation or opponent gives `ROOM_UNAVAILABLE`. A 404 after the caller removed their history entry ends access even if the opponent still holds the game.
 
-Join and invitation changes advance the game revision. An [occupied slot](../interaction.md#invitation-entry) blocks an otherwise eligible fresh Create or Join with `GAME_CONFLICT`. Use [shared commands](#commands) for moves, self-resignation and owner closure. Follow [participant retention](../product.md#shared-room-retention) for replay. Rooms reject AI controller, invocation and turn requests.
+Join and invitation changes advance the game revision. An [occupied slot](../interaction.md#invitation-entry) blocks an otherwise eligible fresh Create or Join with `GAME_CONFLICT`. The browser must [synchronize the room](frontend-integration.md#synchronize-the-room) before sending [shared commands](#commands) for moves, self-resignation or owner closure. Follow [participant retention](../product.md#shared-room-retention) for replay. Rooms reject AI controller, invocation and turn requests.
 
 ### Private room WebSocket protocol
 

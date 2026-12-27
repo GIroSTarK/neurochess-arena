@@ -64,7 +64,7 @@ Guests explicitly bootstrap an opaque 256-bit token in a host-only Secure, HttpO
 
 `guests/http.ts` handles guest cookie authentication/renewal and returns only the guest principal to game services. Both identity kinds require database validity for reads. Commands lock the identity before the game and recheck validity after both lock waits. AI reservation, dispatch/retry, and outcome checks use the same command preparation. The absence sweeper derives the guest/account owner from persisted metadata; server cleanup takes that identity lock but may discard an attempt or pause an abandoned AI game after every session expires. It cannot renew a session or dispatch inference.
 
-In [public modes](../product.md#game-modes), a valid account takes precedence. Never combine its authority with a guest cookie. [HTTP identity assertions](../reference/http-api.md#common-http-conventions) and the [socket expectation](rooms.md#room-transport-and-browser-entry) only reject mismatches. A stale account cookie prevents guest fallback without explicit guest intent. Protected room routes reject it even with that intent.
+In [public modes](../product.md#game-modes), a valid account takes precedence. Never combine its authority with a guest cookie. HTTP identity assertions and the [socket expectation](rooms.md#room-transport-and-browser-entry) only reject mismatches. Follow the [guest fallback rules by route](../reference/http-api.md#common-http-conventions) for stale account cookies.
 
 Shared routes select guest-only Sandbox authority from the immutable stored marker before normal session and owner checks. The lookup discloses no position or metadata. Game and provider bodies cannot claim identity IDs or kinds.
 

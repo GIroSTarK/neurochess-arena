@@ -162,7 +162,7 @@ When a task requires a username, render `account.Onboarding` before loading the 
 
 Share [Query options](https://tanstack.com/router/latest/docs/framework/react/guide/external-data-loading) between loaders and components. Use `fetchQuery` with `staleTime: 0` on access-sensitive entry and [disable automatic refetch](#library-defaults-to-change). Order results by scope and resource generation.
 
-`game.readEntry` sends live details directly to the session and terminal details to Query. Cancelling a loader detaches its waiter. Only the owner cancels shared work.
+Check for an [Arena or Sandbox URL mismatch](../reference/browser.md#arena-entry-data) before routing the result. `game.readEntry` sends matching live details directly to the session and terminal details to Query. Cancelling a loader detaches its waiter. Only the owner cancels shared work.
 
 ### Game entry
 
@@ -265,7 +265,8 @@ This handoff never grants the [Start exception](#start-handoff). Use normal entr
 
 The enabled module owns a guest-only scope and QueryClient with the existing guest cookie and [independent slot](../decisions/0012-independent-sandbox-game-slot.md). One adapter declares endpoints and implements `GameCommandApi` using `@neurochess/client/sandbox` transport and full-history validators. No account observation, providers, sockets or account persistence.
 
-- Read readiness and an unfinished game or private snapshot on [entry](../reference/browser.md#sandbox-ui). Only explicit Start bootstraps. On confirmed creation accept the active version-zero position and use the [Start handoff](#start-handoff). Enable the first legal move immediately.
+- Read readiness on [entry](../reference/browser.md#sandbox-ui). At setup, look up the unfinished Sandbox game. On a private game URL, read authorized details and check the [route](../reference/browser.md#arena-entry-data) before using the snapshot or starting recovery.
+- Only explicit Start bootstraps. On confirmed creation accept the active version-zero position and use the [Start handoff](#start-handoff). Enable the first legal move immediately.
 - After discovery, reload, return or creation conflict, pause an active game on committed entry with the versioned Pause command. Reconcile active conflicts for at most three automatic attempts, then require Retry recovery. Keep uncertain commands for identical explicit retry. A paused snapshot needs no write. Block play until explicit Resume.
 - Both colors use the shared board, [command handling](#uncertain-commands), replay and PGN verification. Access loss clears the session to preview and requires a fresh explicit Start.
 
@@ -352,7 +353,7 @@ For each new route check metadata, URL builders, [entry reads](#route-tree-and-r
 - Traverse a skip link in both directions without losing control or sending Pause.
 - Check that replay navigation and hiding the page stop playback without gameplay requests.
 
-With Sandbox enabled, expect zero recovery pauses after Start and one on active reload. Always test disabled and missing-module builds. In production check startup for CSP violations and simulate a missing route chunk. Navigation and manual Reload must remain usable without automatic reload or extra storage keys.
+If the [Sandbox screen](../product.md#development-sandbox) ships, run the [browser regressions](../architecture.md#verification-strategy) with it enabled. Expect zero recovery pauses after Start and one on active reload. Always test disabled and missing-module builds. In production check startup for CSP violations and simulate a missing route chunk. Navigation and manual Reload must remain usable without automatic reload or extra storage keys.
 
 ## Dependency limits
 

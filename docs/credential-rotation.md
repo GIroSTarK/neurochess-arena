@@ -65,7 +65,9 @@ Run one row at a time. Require exit zero, `credential_maintenance` with `success
 | 2     | `rotation_command rotate`     | Re-encrypt, compare plaintext on readback and authenticate all resulting rows before commit. |
 | 3     | `rotation_command verify-new` | Authenticate the committed table with the new key before switching configuration.            |
 
-Each [transaction](../apps/api/src/credentials/rotation.ts) rejects other clients and takes an exclusive table lock. It binds ciphertext to owner, provider and credential ID. Writes replace the key ID, nonce, tag and ciphertext while preserving identity, labels, suffixes and timestamps. Unknown IDs, mixed keys, tampering or SQL errors abort the transaction. Investigate lock waits over 5 s and statements or idle transaction intervals over 30 s. The lock ends at commit. Keep writers offline.
+Each [transaction](../apps/api/src/credentials/rotation.ts) rejects other clients and takes an exclusive table lock. It binds ciphertext to owner, provider and credential ID. Writes replace the key ID, nonce, tag and ciphertext while preserving identity, labels, suffixes and timestamps. Unknown IDs, mixed keys, tampering or SQL errors abort the transaction. The lock ends at commit. Keep writers offline.
+
+PostgreSQL enforces a 5 s lock timeout and 30 s timeouts for each SQL statement and each idle interval in an open transaction. Investigate any timeout before retrying. Never raise these limits to hide contention or a stalled operation. If the outcome is uncertain, follow [interruption and rollback](#interruption-and-rollback).
 
 ## Switch configuration and reopen
 

@@ -24,7 +24,7 @@
 ## Phase 3 — Accounts, encrypted credentials, and history
 
 - [x] Offer sign-in with email and password, Google, or GitHub. Support email verification and password reset.
-- [x] Let players choose a unique username and avatar.
+- [x] Let players choose a unique username and keep or remove an [imported provider avatar](product.md#usernames-and-avatars), with initials as fallback.
 - [x] Let users opt in to encrypted key storage and select or revoke saved keys.
 - [x] Limit each account or guest session to one unfinished game across the three modes.
 - [x] Reopen unfinished AI games in a paused state after a reload. Require users to re-enter session-only keys or select saved keys before continuing.
@@ -66,7 +66,7 @@ Work on `frontend-redesign` in the order below. `master` keeps the previous inte
 - [ ] Private rooms: creation, invitation, joining, live play, reconnection and replay.
 - [ ] Private history with deletion.
 - [ ] Finish error, unavailable, legal and license pages. Verify [public links and downloads](licensing.md#release-procedure) against the packaged artifacts.
-- [ ] Development Sandbox: a new screen or a decision to retire it.
+- [ ] Build a new development Sandbox screen or decide to retire the screen. Keep the [Sandbox API and independent slot](product.md#development-sandbox) either way.
 - [ ] Release: the full browser matrix, performance budgets, [release acceptance](operations.md#mvp-release-acceptance) and the merge into `master`.
 
 ### Phase 6 acceptance

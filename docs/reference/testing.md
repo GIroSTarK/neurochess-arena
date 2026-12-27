@@ -129,7 +129,8 @@ play on mobile. Use native keyboard input where WebKit lacks wheel events. Verif
 physical swipes and scroll chaining on real devices.
 
 Measure performance separately with the Chromium `desktop` and `mobile-touch`
-projects in `playwright.performance.config.ts`. The CPU and heap probes use CDP.
+projects in `playwright.performance.config.ts`. Follow the [measurement procedure](browser.md#performance-measurements)
+for the CDP probes, workloads and reports.
 
 ### Physical browser release matrix
 
@@ -143,6 +144,12 @@ status is tracked in the [roadmap](../roadmap.md#phase-6--frontend-redesign).
 | Physical iPhone/iPad Safari | Portrait/landscape, safe areas, on-screen keyboard with sign-in/key entry, tap/promotion/dialogs, swipe and scroll chaining, clipboard/export, background/reconnect and analysis recovery, zoom and VoiceOver |
 | Physical Android Chrome     | The same mobile journeys, on-screen keyboard/viewport resizing, downloads, background throttling and analysis recovery, zoom and TalkBack                                                                     |
 | Desktop Chrome/Edge/Firefox | Current branded versions, real zoom and keyboard journeys, available NVDA/JAWS/Narrator checks on Windows                                                                                                     |
+
+On each system use device diagnostics to measure memory before Stockfish loads,
+during live analysis and replay backfill, and after leaving the game. Record the
+tool, measurement scope, units and readings. Keep unavailable measurements pending.
+[Chromium lab measurements](browser.md#responsive-layouts-and-performance-budgets)
+cannot establish [actual device memory use](../architecture/analysis.md#engine-and-analysis-profile).
 
 Use the [accessibility acceptance checklist](../interaction.md#accessibility-and-acceptance)
 and [validation limits](../interaction.md#validation-limits). Mobile engine emulation and root-text

@@ -117,7 +117,7 @@ Human moves use the same authoritative command path without a provider call. For
 
 ### Local development sandbox
 
-The development Sandbox provides an explicitly labeled screen where one guest session controls White and Black in turn. It uses the real API, PostgreSQL persistence, chess rules, and reusable UI components through the shared command service.
+The [development Sandbox](../product.md#development-sandbox) lets one guest session control White and Black in turn. Its API uses the shared command service, PostgreSQL persistence and chess rules independently of the [optional screen](../reference/browser.md#sandbox-ui).
 
 - Enable the sandbox explicitly on the server in local development or tests; keep it disabled by default. Production configuration must reject attempts to enable it. Hiding a frontend route is insufficient.
 - Mark sandbox games internally when the server creates them. Only their owning guest session receives authority over both seats. Clients cannot grant themselves this capability or apply it to games in the public modes. Production game access must reject Sandbox authority.
@@ -125,4 +125,4 @@ The development Sandbox provides an explicitly labeled screen where one guest se
 - Keep sandbox records in the development/test database. The sandbox creates no room, invitation, join flow, public spectator access, or additional public mode.
 - Start each sandbox game from the standard position. Special FEN positions are allowed only as internal test fixtures, never through a game-creation API.
 
-Apply the [guest identity policy](identity-and-credentials.md#guest-sessions-and-identity-precedence) and [Sandbox lifecycle](../product.md#development-sandbox). The [Sandbox client](browser.md#sandbox-web-client) owns recovery, reconciliation and export.
+Apply the [guest identity policy](identity-and-credentials.md#guest-sessions-and-identity-precedence) and [Sandbox lifecycle](../product.md#development-sandbox). If included, the [Sandbox client](browser.md#sandbox-web-client) owns recovery, reconciliation and export.

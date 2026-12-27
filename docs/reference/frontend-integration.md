@@ -131,7 +131,7 @@ Observe the [controlling tab rules](../product.md#controlling-tab) in both AI mo
 
 ### Return, refresh or server restart
 
-Read details first. Open terminal games in [replay](#replay-history-and-analysis), synchronize [rooms](#private-human-versus-human) and leave a null configuration to Sandbox. Discovery alone never changes play.
+Read details first and check for an [Arena or Sandbox URL mismatch](browser.md#arena-entry-data). On the matching route, open terminal games in [replay](#replay-history-and-analysis), synchronize unfinished [rooms](#private-human-versus-human) and leave a null configuration to [Sandbox](../architecture/browser.md#sandbox-web-client). Discovery alone never changes play.
 
 On a new visit to either unfinished AI mode, follow the [recovery Pause rules](#game-commands). Call `games.lifecycle({ ...commandFor(current), action: "pause" })` **without `controllerId`**. This revokes previous control and outstanding execution even on a human turn or an already paused game. Use the returned revision, refresh details and request fresh seat sources. On explicit Resume or Next move, acquire a new controller first.
 

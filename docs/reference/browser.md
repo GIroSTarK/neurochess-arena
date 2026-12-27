@@ -39,7 +39,11 @@ Scrub malformed, duplicate or misplaced secrets and callbacks before routing, in
 | Auth completion                                           | Replace the auth entry                      | Only the [destination for that outcome](#account-ui)                          |
 | Skip link on the same path and query                      | Native fragment, including Back and Forward | Same form, session, keys and control. No entry reads or recovery Pause        |
 
-Open an [invitation](../product.md#invitations-and-entry) at `/rooms/join#invite=…`. The [manual entry field](../interaction.md#invitation-entry) accepts the code alone. Only explicit Join admits a player. If the authorized game belongs to another mode, explain the mismatch and offer a link only when that branch is enabled. Never switch automatically.
+Open an [invitation](../product.md#invitations-and-entry) at `/rooms/join#invite=…`. The [manual entry field](../interaction.md#invitation-entry) accepts the code alone. Only explicit Join admits a player.
+
+Check the private URL against [authorized game details](http-api.md#shared-game-routes) before recovery or replay. A snapshot alone has no `configuration`. A [matching Start handoff](../architecture/browser.md#start-handoff) skips the entry read.
+
+All three public modes share `/games/<uuid>`. A mode mismatch occurs only when that URL identifies a Sandbox game (`configuration: null`) or an enabled `/sandbox/games/<uuid>` URL identifies a public game (non-null configuration). Explain the mismatch and offer a link only if the destination branch is enabled. Never switch automatically.
 
 ### Account UI
 
@@ -76,9 +80,9 @@ If the outcome is uncertain, keep the dialog open and refresh under the same acc
 
 ### Sandbox UI
 
-If the [development Sandbox](../product.md#development-sandbox) ships, enable `SANDBOX_ENABLED=true` in the local `.env`, migrate, run `npm run dev` and open `http://localhost:5173/sandbox`. Disabled builds omit its navigation item. The API still enforces access independently.
+If the [optional Sandbox screen](../product.md#development-sandbox) ships, enable `SANDBOX_ENABLED=true` in the local `.env`, migrate, run `npm run dev` and open `http://localhost:5173/sandbox`. Disabled builds omit its navigation item. The [Sandbox API](http-api.md#sandbox-api) still enforces access independently.
 
-Show a read-only starting board and one Start action. Show `/ready` separately from game access. Follow [Sandbox controls](../interaction.md#development-sandbox) and [session recovery](../architecture/browser.md#sandbox-web-client).
+Label the screen **Sandbox** and reuse the shared game components. Show a read-only starting board and one Start action. Show `/ready` separately from game access. Follow [Sandbox controls](../interaction.md#development-sandbox) and [session recovery](../architecture/browser.md#sandbox-web-client).
 
 New game leaves the old private URL reachable with Back until guest expiry. Use the [shared replay and PGN download rules](../interaction.md#replay). Sandbox has no recent-games list or retention cleanup.
 
@@ -101,7 +105,7 @@ Serve the same SPA HTML for [document paths](#browser-routes) and unknown routes
 
 Build `/privacy.html` and `/terms.html` as separate Vite HTML entries from `apps/web/src/i18n/legal-en.ts` with the shared theme. Serve them outside the router without JavaScript, an account or the API. Link both from the homepage without JavaScript.
 
-Follow the [public release files](../licensing.md#public-release-files) checklist for footer links, downloads and legal copy. Open footer links in a separate tab to preserve play.
+Follow the [legal page review](../licensing.md#legal-page-review) for copy and the [public release files](../licensing.md#public-release-files) checklist for footer links and downloads. Open footer links in a separate tab to preserve play.
 
 ### Browser analysis service
 
@@ -116,8 +120,6 @@ Ship the verified [lite single-threaded JS/WASM pair](../architecture/analysis.m
 Use the [screen checklist](../interaction.md#accessibility-and-acceptance) for widths and enlarged or translated text. Check focused fields in short viewports and on-screen keyboards on [physical devices](testing.md#physical-browser-release-matrix).
 
 Run `npm run test:performance` separately from integration and E2E because they share ports and the disposable database. Playwright tests under `test/performance/` use a temporary production build with Vite preview, the real API, injected provider transports and packaged Stockfish. CI uses one worker per viewport project.
-
-Report initial JavaScript and CSS for `/` in `measurements.json` without a size limit. Use `entryBytes` for the uncompressed total and `entryGzipBytes` for the sum of individually gzipped sizes.
 
 Apply these budgets to the Chromium lab profile.
 
@@ -134,9 +136,43 @@ Apply these budgets to the Chromium lab profile.
 | Worker lifetime and scheduling                                        | Check [profile limits](../architecture/analysis.md#engine-and-analysis-profile) and suspension |
 
 - **Reference measurement.** Windows 11, Intel Core Ultra 5 225F (10 logical CPUs), 32 GiB RAM, Playwright 1.63.0 and Chromium 153.
-- **Current runs.** Use the [pinned browsers](testing.md#supported-browsers-and-version-policy). Record the actual host, browser and viewport. Measure 1440×1080 desktop and 390×844 Pixel 7 touch emulation on localhost without CPU or network throttling.
+- **Current runs.** Use the [pinned browsers](testing.md#supported-browsers-and-version-policy). Measure 1440×1080 desktop and 390×844 Pixel 7 touch emulation on localhost without CPU or network throttling.
 - **Regressions.** Size measurements are deterministic. Timing and CPU limits include CI headroom. Check artifacts and environment changes and repeat measurements before revising budgets.
 
-Write only allowlisted numeric measurements and asset names to the configured Playwright output directory (default OS temporary directory). Keep engine assets unchanged. Report WASM transfer via Resource Timing, [linear memory](../architecture/analysis.md#engine-and-analysis-profile) and CDP JavaScript heap separately. These exclude native overhead. Discard raw stacks, UCI, private content, cookies and keys.
-
 Delayed or failed loads must leave play, replay and Retry usable. Check repeated mount, disposal and visibility changes for worker termination, access revalidation and bounded queues. See [validation limits](../interaction.md#validation-limits) for physical checks.
+
+### Performance measurements
+
+Run each [viewport project](../../playwright.performance.config.ts) once. Check every sample against its budget, including on reruns. A missing or over-budget sample fails the run. Do not average across actions, windows or projects.
+
+Record the revision, engine profile, host OS and build, CPU model, logical cores, RAM, Playwright and Chromium versions, launch options, viewport, device scale, touch, cache and throttling settings separately in the release record.
+
+Write the [four CI reports](testing.md#ci-workflows-and-evidence) below to the configured Playwright output directory (default OS temporary directory). Include only allowlisted numeric measurements and asset names. Keep engine assets unchanged. Discard raw stacks, UCI, private content, cookies and keys.
+
+#### Live play and entry
+
+Start each route with an empty cache. Count engine requests from navigation until the page's primary controls are usable. Check `/` and the [auth routes](../architecture/browser.md#route-tree-and-reads) signed out, then `/account` and `/account/credentials` signed in. For `/`, count each requested JS and CSS file once. Read the packaged engine pair directly from the same build.
+
+Use the [room API](http-api.md#private-room-http-api) to create and join a game in separate contexts. The owner plays Black. Measure the guest playing White. From the standard position, sort the current legal UCI moves in ASCII order at each ply `p` (starting at 1). Choose zero-based index `p % legalMoves.length`. Require each move to be accepted and the game to remain active through ply 200 under the [automatic draw policy](../product.md#automatic-draw-policy).
+
+1. Open the joined room with an empty cache. Time worker creation through its first `readyok`. Wait for [synchronization](frontend-integration.md#synchronize-the-room) and the initial evaluation.
+2. Start the live CPU window immediately before White's first input. Play six plies without deliberate delays. Click or tap White's moves on the board and have Black reply through the API. Wait for each accepted position before the next move.
+3. Time each White move from source activation until both the local API acknowledgement and the accepted board update arrive. Separately time each board position change from DOM commit through the second consecutive animation frame.
+
+`measurements.json` records request counts by route, entry asset names and sizes, engine file sizes and total, WASM transfer bytes from Resource Timing, startup, move and board timings in ms, and live CPU and heap samples. Report initial JS and CSS without a size limit. Use `entryBytes` for the uncompressed total and `entryGzipBytes` for the sum of individually gzipped sizes.
+
+#### Private replay
+
+After the live window and ply 6 evaluation, leave the game view. Continue the same sequence through the API with each participant's own session. At 200 plies have the owner close the room. Open the private URL in a fresh document with the same guest session so analysis must backfill.
+
+- Measure from navigation start until [replay](../interaction.md#replay) shows the final board and position controls are usable. Do not wait for analysis.
+- Once backfill starts, begin the replay CPU window immediately before selecting ply 0. Then select plies 100, 200 and 50 in order without deliberate delays. Time each activation through the second consecutive animation frame after both board and evaluation marker show the target ply. Include gaps without waiting for a score.
+
+`long-replay.json` records the ply count, opening time and each selection time in ms, plus replay CPU and heap samples.
+
+#### Worker resources and lifetime
+
+Use the [worker probes](../../test/performance/probes.ts) for both **5-second** CPU windows. Keep the view visible for each full window even if input finishes early. Divide the sum of non-idle CDP sample intervals by elapsed time for that worker. Record both times in ms and the ratio. Sample CDP used JS heap in bytes at both ends of each window.
+
+- `wasm-memory.json` records exported [linear memory](../architecture/analysis.md#engine-and-analysis-profile) in bytes after the initial evaluation and after the ply 6 evaluation. Keep transfer, allocation and heap separate. They exclude native overhead.
+- `lifetimes.json` covers two replay visits after CPU sampling. During backfill on each visit, hide the document for one second, restore it, wait for access revalidation and resumed analysis, then navigate away. Record total workers created, peak live workers, workers remaining at hide and departure, peak concurrent searches, peak pending descriptors, minimum idle interval in ms and searches started while hidden. Check [profile limits](../architecture/analysis.md#engine-and-analysis-profile) and [suspension and disposal](../architecture/analysis.md#scheduling-and-lifetime) throughout.

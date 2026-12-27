@@ -193,15 +193,17 @@ Shared runtime schemas live in `packages/contracts`. Fastify validates requests 
 - Provider contract tests: recorded or mocked responses for every adapter; no live paid calls in the default suite.
 - End-to-end tests: the three game modes, guest restrictions, history/replay/PGN, responsive layouts, and key lifecycle.
 
-The foundational Sandbox regression suite must additionally verify:
+Run the [Sandbox API](reference/http-api.md#sandbox-api) and persistence checks even when the optional screen is absent.
 
-- one guest completes a game through human commands, replays it, and exports PGN without calling a provider. Another guest cannot read or mutate any of these resources;
-- sandbox creation/control paths are unavailable when disabled, production cannot enable them, and games in the public modes never inherit authority over both seats;
-- concurrent game creation respects the active/paused limit, completion or abortion releases the slot, and duplicate move submissions append only one move;
-- refresh recovers an unfinished game paused, and resume preserves the full move history;
-- repeating `g1f3 g8f6 f3g1 f6g8` twice from the initial position ends the game on the eighth half-move, including after database restoration between the cycles;
-- internal fixtures verify the 99-to-100 half-move boundary, pawn/capture counter resets, repetition identity, and checkmate priority without exposing arbitrary-FEN creation;
-- completed and aborted games reject new moves, and replay/PGN agree with the persisted result and termination reason.
+- One guest completes a game through human commands, replays it, and exports PGN without calling a provider. Another guest cannot read or mutate any of these resources.
+- Sandbox creation/control paths are unavailable when disabled, production cannot enable them, and games in the public modes never inherit authority over both seats.
+- Concurrent game creation respects the active/paused limit, completion or abortion releases the slot, and duplicate move submissions append only one move.
+- Pause and Resume preserve the full move history.
+- Repeating `g1f3 g8f6 f3g1 f6g8` twice from the initial position ends the game on the eighth half-move, including after database restoration between the cycles.
+- Internal fixtures verify the 99-to-100 half-move boundary, pawn/capture counter resets, repetition identity, and checkmate priority without exposing arbitrary-FEN creation.
+- Completed and aborted games reject new moves, and replay/PGN agree with the persisted result and termination reason.
+
+If the [optional screen](product.md#development-sandbox) ships, also exercise both colors, private replay and PGN export in the browser. Check that refresh recovers an unfinished game paused and Resume preserves the full move history. Follow the [browser checks](architecture/browser.md#localization-and-tests) for Start, reload and build isolation.
 
 ## Deployment constraints
 
