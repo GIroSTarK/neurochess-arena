@@ -203,10 +203,16 @@ Retain only validated status, codes, process-local request IDs, cooldowns and au
 | Resume or Next move           | Paused with current `canResume` or `canStep` respectively. Require ready sources and settled recovery and execution. Acquire or confirm control, then recheck. Step requires the AI to move. Recovery Pause is independent of these flags.                               |
 
 - Run one [AI turn](../reference/frontend-integration.md#ai-versus-ai) at a time. When a turn or Step starts, discard prior reads and eligibility flags. Block Resume, Step and automatic dispatch while execution is outstanding or blocked. Apply [pacing](../interaction.md#delay-between-moves) only between automatic AI-versus-AI turns. After an accepted [human move](../reference/frontend-integration.md#ai-versus-human), dispatch as soon as eligible.
-- Renew the controller during inference, human turns and ordinary Pause. Stop renewal and dispatch on [control failure](../reference/frontend-integration.md#game-commands). Use [confirmed causes](../reference/http-api.md#pause-reason) for [pause feedback](../interaction.md#game-state-and-recovery).
+- Renew the controller during inference, human turns and ordinary Pause. Stop renewal and dispatch on [control failure](../reference/frontend-integration.md#game-commands). Apply the [confirmed AI pause restrictions](../interaction.md#confirmed-ai-pauses) even when the server flags permit continuation.
 - Serialize Pause, confirmed Stop and confirmed self-resignation separately from inference. Stop scheduling on intent. Acceptance invalidates pending inference. Ordinary Pause keeps keys and details.
 
-`credentials` refreshes masked metadata after writes, on focus, `pageshow`, cross-tab signals and every 15 seconds while needed. Keep the previous display during checks. Revoke and clear invalidate older reads and removed selections. Respect [in-flight revocation](../product.md#saved-credential-use-and-revocation).
+When the [controlling tab](../product.md#controlling-tab) becomes hidden, cancel the delay timer and suspend new AI dispatches. Check visibility again at dispatch. Keep the visit and follow the [normal lease rules](games.md#ai-controller-presence-and-recovery), including during an outstanding request. Never replay missed timer ticks.
+
+On return, respect [unresolved commands](#uncertain-commands) before rechecking authority, the accepted game state and control. Visibility alone never resumes play. If automatic play was suspended and the game is still active under this controller, offer Pause first. After a confirmed pause or explicit controller recovery, wait for Resume or eligible Next move.
+
+`credentials` refreshes masked metadata after writes, on focus, `pageshow`, cross-tab signals and every 15 seconds while needed. Keep the previous display during checks. Revoke and clear invalidate older reads and removed selections.
+
+If a selected saved record disappears or changes, drop that selection and stop scheduling AI turns, even if the other seat is moving. Identify each affected seat. Metadata alone cannot confirm a server pause. While active, offer Pause to [restore keys](../interaction.md#credential-and-telemetry-rules) or confirmed Stop. Honor any [already dispatched result](../product.md#saved-credential-use-and-revocation) that remains authorized.
 
 Keep [recovery fields mounted](https://base-ui.com/react/components/dialog) for the paused revision under the same credential owner. Revalidate source and provider on continuation. Follow [dialog and consent rules](../interaction.md#credential-and-telemetry-rules) and [save reconciliation](../reference/frontend-integration.md#other-operations).
 
@@ -219,6 +225,14 @@ Pass bound [`GameCommandApi`](../../packages/client/src/game-command-api.ts) ope
 - Derive UCI choices and promotion suffixes only from `legalMoves`. Keep the accepted board pending acknowledgement. A rejection requires an authorized read before further movement. On read failure leave inspection available and play blocked.
 - On [conflict](../reference/frontend-integration.md#reconciliation-and-retries) clear stale selection, promotion and confirmations. Require fresh confirmation for another Stop, resignation or closure.
 - After an unconfirmed move or lifecycle action, block new commands, AI dispatch and renewal. Follow the [operation-specific retry rules](../reference/frontend-integration.md#game-commands). An unchanged revision cannot exclude a late commit. AI continuation still needs a recovery Pause.
+
+Track an unresolved AI turn or Step separately from the serialized lifecycle action. When both are outstanding, apply these checks to each authorized update.
+
+1. An authorized terminal snapshot settles both operations, including when another client ended play. Switch to [terminal state](#8-completion-replay-and-rematch) without another command.
+2. A newer unfinished revision retires the old lifecycle decision, even if the turn reply arrives first. Ignore superseded replies. Require fresh confirmation to stop or resign at the new revision. A late turn reply never restarts scheduling.
+3. At the same revision, wait for a pending lifecycle reply. For an unconfirmed Stop or resignation, require explicit retry with the identical ID and body before any new recovery command. Preserve it if the retry is also uncertain.
+
+Once no Stop or resignation is outstanding, resolve any remaining inference uncertainty through [Synchronize and pause](../reference/frontend-integration.md#lost-ai-turn-response). This also handles an unresolved Pause. Never resend inference.
 
 ## The Quiet game view
 
@@ -263,7 +277,7 @@ Without a handoff, `ai.openAi` publishes the authorized unfinished position with
 
 The surviving task checks visit, authority and game, then changes `awaitingEntry` to `recovering` synchronously before any await. Only this transition dispatches the [recovery Pause](../reference/frontend-integration.md#return-refresh-or-server-restart). Repeated loaders, effects and remounts cannot repeat it.
 
-This guarantees one initial dispatch per committed visit. Delivery can still fail. Handle conflicts or uncertainty explicitly. On success show the paused board and **Restore keys** without moving focus or scroll.
+This guarantees one initial dispatch per committed visit. Delivery can still fail. Apply the [recovery Pause limit and retry rules](../reference/frontend-integration.md#game-commands). On success show the paused board and **Restore keys** without moving focus or scroll.
 
 Select [room synchronization](#private-rooms) or terminal replay instead when applicable. Render, preload, focus, Query refresh and socket restoration never initiate turns.
 
@@ -273,7 +287,7 @@ Retire the source **before** waiting for guards, loaders, code or unmount. Revok
 
 Remember the retired entry until `onRendered` confirms departure. If navigation fails or Back cancels it first, keep it inactive. Only **Return to game** starts fresh recovery. Back after successful departure uses ordinary re-entry.
 
-Dispose on fatal failure, root teardown and `pagehide` too. On `pagehide` also clear handoffs, identity observation, forms and private caches. A persisted `pageshow` revalidates the URL and observes identity afresh before re-entry. Hiding a tab suspends analysis and stops replay playback without retiring the visit.
+Dispose on fatal failure, root teardown and `pagehide` too. On `pagehide` also clear handoffs, identity observation, forms and private caches. A persisted `pageshow` revalidates the URL and observes identity afresh before re-entry. Hiding a tab suspends [AI scheduling](#ai-game-session) and analysis and stops replay playback without retiring the visit.
 
 ### 4. Account replacement during a turn
 
@@ -321,6 +335,9 @@ Bundle typed English with English fallback, no detection or language selector. U
 For each new route check metadata, URL builders, [entry reads](#route-tree-and-reads), history and focus. Test real Back during and after loading. Hovering or focusing a link must issue no API requests.
 
 - Hold the first AI reply open and test Pause and Stop before any details read.
+- Simulate losing both a turn reply and the acknowledgement of Stop or resignation. Check [recovery order](#uncertain-commands) at the same revision, after a late turn reply and after another client ends play.
+- Revoke Black's saved key in another tab during White's turn. Accept White's authorized result and verify that Black's request never starts.
+- Hide the tab during inference and during a delay. Check that returning starts no turn. Separately, shorten a running delay below the elapsed time and check for a single eligible dispatch.
 - Traverse a skip link in both directions without losing control or sending Pause.
 - Check that replay navigation and hiding the page stop playback without gameplay requests.
 

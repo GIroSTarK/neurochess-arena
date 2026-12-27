@@ -103,7 +103,7 @@ Each sweep processes at most 100 candidates in update-time and game-ID order. A 
 
 On re-entry to an unfinished **AI game** at `/games/<uuid>`, the committed browser view sends a versioned Pause without `controllerId` after the authorized read. This advances the revision even if already paused and revokes any competing controller and outstanding execution. The lease enforces absence even when unload delivery fails. Apply [explicit recovery](../product.md#recovery-by-mode) under the [browser's lifetime rules](browser.md#browser-routing).
 
-`step: true` authorizes one AI move while the stored game is paused. The executor resumes only its reconstructed in-memory aggregate to build legal context and apply the deterministic move. It persists the move and final paused or terminal position at one revision, without an intermediate active record or playable paused snapshot. Its reservations, failure budgets, and technical-loss policy are identical to those for AI turns during active play.
+`step: true` requests [one AI turn while paused](../product.md#game-lifecycle). The executor resumes only its reconstructed in-memory aggregate to build legal context and apply the deterministic move. It persists any accepted move and the final paused or terminal position at one revision, without an intermediate active record or playable paused snapshot. Its reservations, failure budgets, and technical-loss policy are identical to those for AI turns during active play.
 
 ### Human turns
 

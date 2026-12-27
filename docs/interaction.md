@@ -44,7 +44,7 @@ Show White before Black. Keep each seat's provider, credential, model discovery 
 
 Only AI versus AI offers **Delay between moves**. Choose **0.5, 1.5 or 5 seconds** during setup and change it during play. Default to **1.5 seconds**. Carry the selection through Start and ordinary Pause. Reload resets it.
 
-Apply the delay between an accepted move and the next automatic AI request. It never sets a chess clock or provider deadline. AI versus human adds no wait. [Replay](#replay) uses its own timer.
+Measure the delay from the last accepted move to the next automatic AI request. Changing it during a wait recalculates the remaining time from that same move. If already due, send one request as soon as [eligible](architecture/browser.md#ai-game-session). Never restart an in-flight request. The delay never sets a chess clock or provider deadline. AI versus human adds no wait. [Replay](#replay) uses its own timer.
 
 ### Development Sandbox
 
@@ -154,19 +154,16 @@ If a confirmed Stop or resignation removes the focused control and focus falls t
 
 Keep [lifecycle](product.md#game-lifecycle) separate from activity and connection. Thinking, Retrying and Reconnecting describe current work. Apply [failure policy](product.md#failure-policy) and [retry rules](reference/frontend-integration.md#game-commands).
 
-| Situation                                                                                                                                     | Feedback and action                                                                                                                                                                      |
-| --------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Setup                                                                                                                                         | Explain missing fields. Enable Start game when ready. Offer **Return to game** if the slot is occupied.                                                                                  |
-| AI turn                                                                                                                                       | Keep the board visible and show “Black is choosing a move…” for Black. Prevent duplicate requests.                                                                                       |
-| Observed automatic retry                                                                                                                      | Show “Invalid response. Retrying (1 of 2)…” or “(2 of 2)…”. Expose attempts in [Events](#statistics-and-events).                                                                         |
-| Technical loss                                                                                                                                | Name the losing color and explain three invalid outputs. Offer replay without Retry.                                                                                                     |
-| Paused by user                                                                                                                                | Show “Game paused” with Resume, eligible Next move and Stop.                                                                                                                             |
-| Provider authentication                                                                                                                       | Identify the affected seat with “This key is unavailable or was rejected”. Offer [key recovery](#credential-and-telemetry-rules).                                                        |
-| Confirmed provider interruption                                                                                                               | Preserve the paused board. Explain the safe cause and offer user-directed retry.                                                                                                         |
-| [`422 AI_PARAMETERS_INVALID`](reference/http-api.md#failure-handling) or recovered [`invalid_parameters`](reference/http-api.md#pause-reason) | Read the committed pause. Explain unsupported settings. Offer confirmed Stop and [rematch](product.md#ai-rematch). Never stop automatically or request a replacement key for this alone. |
-| Lost AI turn or Step reply                                                                                                                    | Preserve the board. Explain that the provider may have processed the request. Offer [**Synchronize and pause**](reference/frontend-integration.md#lost-ai-turn-response).                |
-| Stale or duplicate command                                                                                                                    | Show brief synchronization feedback and refresh. Never append a speculative move.                                                                                                        |
-| Completed or stopped                                                                                                                          | Show result, winner if applicable, reason, relevant totals and [replay](#replay). Label aborts “Game stopped”. Distinguish draws, technical losses and stops. No continuation controls.  |
+| Situation                  | Feedback and action                                                                                                                                                                     |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Setup                      | Explain missing fields. Enable Start game when ready. Offer **Return to game** if the slot is occupied.                                                                                 |
+| AI turn                    | Keep the board visible and show “Black is choosing a move…” for Black. Prevent duplicate requests.                                                                                      |
+| Observed automatic retry   | Show “Invalid response. Retrying (1 of 2)…” or “(2 of 2)…”. Expose attempts in [Events](#statistics-and-events).                                                                        |
+| Technical loss             | Name the losing color and explain three invalid outputs. Offer replay without Retry.                                                                                                    |
+| Confirmed AI pause         | Follow the [pause reason and actions](#confirmed-ai-pauses).                                                                                                                            |
+| Lost AI turn or Step reply | Preserve the board. Explain that the provider may have processed the request. Offer [**Synchronize and pause**](reference/frontend-integration.md#lost-ai-turn-response).               |
+| Stale or duplicate command | Show brief synchronization feedback and refresh. Never append a speculative move.                                                                                                       |
+| Completed or stopped       | Show result, winner if applicable, reason, relevant totals and [replay](#replay). Label aborts “Game stopped”. Distinguish draws, technical losses and stops. No continuation controls. |
 
 While Pause or Stop is pending, show progress and follow the returned state. Never promise cancellation of a provider request or avoidance of charges.
 
@@ -177,6 +174,26 @@ Use three counts for a [logical turn](architecture/games.md#ai-failure-policy-an
 - **Automatic retry N of 2** appears only for observed retries within the current command. Use the turn's cumulative invalid count.
 
 For example, an invalid output, a provider failure and another invalid output on manual continuation give three attempts and two invalid outputs. Attempt 4 is automatic retry 2 of 2.
+
+### Confirmed AI pauses
+
+Use the [pause reason for this revision](reference/http-api.md#pause-reason). Keep the paused board visible. **Resume** continues automatic play. **Next move** requests [one turn](product.md#game-lifecycle) only when the AI is to move. These are the user-directed retry controls. Do not add a separate Retry move button.
+
+Apply [action permissions](architecture/browser.md#ai-game-session) and the restrictions below together. Keep confirmed **Stop** and eligible human resignation available independently of keys. Never continue automatically. Recovery can preserve the original cause. Do not repeat a completed recovery or discard a replacement key just because the cause persists.
+
+| Pause reason            | Feedback                                                              | Available actions                                                                                                                             |
+| ----------------------- | --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `manual`                | “Game paused”                                                         | Resume or Next move                                                                                                                           |
+| `step`                  | The move completed and the game is paused.                            | Resume or Next move                                                                                                                           |
+| `provider_error`        | Explain the safe cause of the provider interruption.                  | Resume or Next move with a new command. Apply the exceptions below.                                                                           |
+| `invalid_parameters`    | The saved settings are unsupported and cannot be edited in this game. | Block Resume and Next move even if the API permits them. Offer confirmed Stop, then [rematch](product.md#ai-rematch) to correct the settings. |
+| `controller_expired`    | The controlling tab lost control and the server paused play.          | Require [explicit recovery](reference/frontend-integration.md#game-commands) before Resume or Next move.                                      |
+| `recovery`              | Recovery paused the game and released control.                        | Restore missing keys and acquire control on explicit Resume or Next move.                                                                     |
+| `execution_interrupted` | The turn or retry was interrupted.                                    | Resolve any [uncertainty](reference/frontend-integration.md#lost-ai-turn-response) and recover lost control before Resume or Next move.       |
+
+- For `provider_auth`, identify the affected seat with “This key is unavailable or was rejected”. Require a replacement source through [**Restore keys**](#credential-and-telemetry-rules) before continuation.
+- For [`unsupported_model`](architecture/providers.md#ai-provider-boundary), explain that the selected model is unavailable for move generation. Keep the provider retry controls. Changing models requires confirmed Stop and a rematch. This failure alone does not call for a new key.
+- On [`422 AI_PARAMETERS_INVALID`](reference/http-api.md#failure-handling), read the committed pause. Apply the same `invalid_parameters` rule after recovery even if the 422 was lost. Never stop automatically or ask for a replacement key for this alone.
 
 ### Private room interaction
 
@@ -202,7 +219,7 @@ Use [Statistics and Events](#statistics-and-events) for measurements. Never expo
 
 - Default to **Use for this tab**. Show **Cleared when you leave the game, refresh or close this tab.** Follow [key lifetimes](architecture/identity-and-credentials.md#session-only-credential). Never imply keys stay only on the device.
 - Accounts may choose a saved key or check **Save this key to my account**. Explain persistence before submission. Never preselect a key or consent. Guests cannot save.
-- On [return](product.md#recovery-by-mode), show the seats and providers needing keys. Require explicit sources for each AI seat. Ordinary Pause keeps keys and details without a key editor. Missing, unavailable or rejected keys expose **Restore keys** near the board.
+- On [return](product.md#recovery-by-mode), show the seats and providers needing keys. Require explicit sources for each AI seat. Ordinary Pause keeps available keys and details without opening a key editor. For missing, unavailable or rejected keys, expose **Restore keys** near the paused board. If a [saved key changes during active play](architecture/browser.md#ai-game-session), wait for a confirmed pause before opening the dialog.
 - **Restore keys** opens a dialog only on request. Include affected seats, source selection, reveal, persistence guidance and gated Resume. Keep fields mounted for the paused revision even when ready. Preserve board and details behind the dialog.
 - **Keep paused**, close and Escape dismiss without a command. Mask fields, restore focus to Restore keys and keep the banner. The closed dialog is inert and absent from the accessibility tree. Reopening preserves values and choices in page memory and the form until the credential, revision or visit lifetime ends.
 - Typing and selection never resume or step. Require explicit Resume or eligible Next move. Keep provider and command recovery near the board, separate from Stockfish Retry.

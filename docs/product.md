@@ -31,13 +31,17 @@ The three public modes are AI versus AI, AI versus human and private human versu
 
 The flagship mode starts from the standard position. Configure White and Black independently with a provider, a model from its current catalog, supported parameters and a [credential source](#saved-credential-use-and-revocation). Both colors may use the same provider and model.
 
-The observer can pause, resume, advance one AI move while paused or stop. Only this mode offers [adjustable pacing](interaction.md#delay-between-moves) between automatic turns. Closing the controlling tab stops background play.
+The observer can pause, resume, request [one AI turn while paused](#game-lifecycle) or stop. Only this mode offers [adjustable pacing](interaction.md#delay-between-moves) between automatic turns.
 
 ### AI versus human
 
 Choose a color and configure the opposing AI as above. White opens. The AI responds as soon as eligible, without an artificial delay. The human can move only on their turn and resign their own color even off-turn or paused.
 
 Pause, Resume and Stop work on either turn. Next move requires a paused AI turn. The [rules engine](#source-of-truth) validates every move.
+
+### Controlling tab
+
+In both AI modes, closing the controlling tab stops background play. While the tab is hidden, an already dispatched turn may finish, but no new AI turn may start. Returning to the tab requires [explicit continuation](architecture/browser.md#ai-game-session) before automatic play can resume.
 
 ### Human versus human
 
@@ -113,9 +117,11 @@ AI games and Sandbox start from the standard position. The [engine](architecture
 | -------------------- | ----------- | ------------------------------------------------------------------------------------------------------ |
 | `active`             | `paused`    | Pause or recovery. AI games also pause for [recoverable failures](#failure-policy) or controller loss. |
 | `paused`             | `active`    | Explicit Resume                                                                                        |
-| `paused`             | `paused`    | AI recovery revokes the old controller. Next move advances one AI move unless terminal.                |
+| `paused`             | `paused`    | AI recovery revokes the old controller. A nonterminal Next move leaves play paused.                    |
 | `active` or `paused` | `completed` | Terminal chess move, human resignation or model technical loss where permitted                         |
 | `active` or `paused` | `aborted`   | Confirmed Stop or Abort                                                                                |
+
+**Next move** authorizes one AI turn while paused. The game accepts at most one move. A [provider interruption or invalid settings](#failure-policy) can leave it paused at the same ply. A terminal outcome ends play.
 
 Terminal games reject further play. Keep the specific termination reason for checkmate, draw type, resignation, technical loss or abort.
 
@@ -186,7 +192,7 @@ Validate `move` in UCI against the legal list before applying it. Missing `comme
 | Unsupported saved settings (`invalid_parameters`)                                | Pause before inference. No invalid output. Changing immutable settings requires a new game.                                                                                                                                          |
 | Lost AI turn or Step response                                                    | The outcome is unknown. A charge may already have occurred. Never repeat that inference. Require [explicit synchronization and pause](reference/frontend-integration.md#lost-ai-turn-response) before continuing an unfinished game. |
 
-Show [attempts, retries and terminal reasons](interaction.md#game-state-and-recovery) separately.
+Show [attempts, retries and terminal reasons](interaction.md#game-state-and-recovery) separately. Follow the [confirmed AI pause controls](interaction.md#confirmed-ai-pauses) before continuing.
 
 ## Accounts and access
 
@@ -260,7 +266,7 @@ A consistent read already in progress may finish. Stop protected delivery on los
 
 Accounts explicitly choose a saved credential for each AI seat or use a session-only key. A saved reference grants no account, game, seat, or controller authority and is never automatically selected by provider. Saving a key never bypasses [explicit recovery](#recovery-by-mode) or enables background play.
 
-Revoking or clearing a saved credential prevents future authorized provider dispatches, including discovery pagination and invalid-output retries. A new save under the same ID cannot replace the credential selected for a reserved AI turn, even if the key text is identical. A missing or replaced record pauses the game at the next dispatch and requires explicit continuation.
+Revoking or clearing a saved credential prevents future authorized provider dispatches, including discovery pagination and invalid-output retries. A new save under the same ID cannot replace the credential selected for a reserved AI turn, even if the key text is identical. If the API detects a missing or replaced record at the next dispatch check, it pauses the game and requires explicit continuation. If the [browser detects the change first](architecture/browser.md#ai-game-session), the game can still be active.
 
 An already-dispatched result may complete if its account session, game revision, and controller remain authorized. Revocation cannot undo an upstream request or its charge. Missing, revoked, undecryptable, or provider-rejected credentials cause a recoverable provider-auth failure. Invalid output already received still counts under the [failure policy](#failure-policy). Stop, session revocation, and controller loss retain their existing outcome fences.
 

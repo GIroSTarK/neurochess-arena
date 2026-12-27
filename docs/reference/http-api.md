@@ -97,7 +97,7 @@ Match body and path game IDs. Use the accepted [game version](#compatibility-and
 | `canMove`          | The viewer controls the active human turn. Offer only `snapshot.legalMoves`.       |
 | `canPause`         | Pause active play outside a room or interrupt a pending Step.                      |
 | `canResume`        | Resume a paused non-room game on either turn.                                      |
-| `canStep`          | Advance exactly one paused AI turn.                                                |
+| `canStep`          | Request [one paused AI turn](../product.md#game-lifecycle).                        |
 | `canRequestAiTurn` | The active AI seat can take a turn.                                                |
 | `canAbort`         | Owner may stop play or close a room (`canClose`), including while waiting.         |
 | `canResign`        | Human may resign their own color under the [mode rules](../product.md#game-modes). |
@@ -171,17 +171,19 @@ See the [report fixture](../../test/api-responses.ts) and [polling tests](../../
 
 ### Pause reason
 
-Both report forms carry `pauseReason`. Apply it only to the matching paused game and revision. It is null during active play and after termination.
+Both report forms carry `pauseReason`. Apply it only when the report's `gameId` and `version` match the paused snapshot. It is null during active play and after termination. See [confirmed AI pauses](../interaction.md#confirmed-ai-pauses) for actions.
 
 | Cause                   | Interpretation                                                                                                                        |
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
 | `manual`                | Ordinary AI Pause with controller, or Sandbox pause                                                                                   |
 | `step`                  | One requested AI move completed and left play paused                                                                                  |
-| `provider_error`        | Only this cause allows the latest failed attempt on the current ply to explain the pause                                              |
+| `provider_error`        | Only this cause permits attributing the pause to a failed attempt on the unaccepted logical turn.                                     |
 | `invalid_parameters`    | Saved settings failed validation before inference, including when the 422 was lost                                                    |
 | `controller_expired`    | Controller presence expired and the server paused play                                                                                |
 | `recovery`              | Controller-free Pause from active play without pending work. On an already paused game without pending work, keep the previous cause. |
 | `execution_interrupted` | Recovery interrupted pending work including Step, or cancellation stopped an invalid-output retry. Never redispatch automatically.    |
+
+For `provider_error`, find the [logical turn](../architecture/games.md#ai-failure-policy-and-invocation-records) with `turn.ply === snapshot.moves.length + 1` and `turn.acceptedMovePly === null`. Use its color and latest attempt with `outcome === "provider_error"`. With no moves, look for ply 1. Never substitute a failure from a previous accepted move.
 
 ## Private room HTTP API
 
