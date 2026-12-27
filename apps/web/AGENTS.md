@@ -38,7 +38,7 @@ Read only what the task needs.
 
 ## Finishing a roadmap item
 
-1. Check the screen at 1440px and 390px with the keyboard during development. Before marking it complete, run the [full screen acceptance checklist](../../docs/interaction.md#accessibility-and-acceptance). The [physical browser matrix](../../docs/reference/testing.md#physical-browser-release-matrix) applies to release candidates.
+1. Check the screen at 1440px and 390px with the keyboard during development. Before marking it complete, apply the [full screen acceptance checklist](../../docs/interaction.md#accessibility-and-acceptance) under the [Phase 6 acceptance rules](../../docs/roadmap.md#phase-6-acceptance). The [physical browser matrix](../../docs/reference/testing.md#physical-browser-release-matrix) applies to release candidates.
 2. Cover logic with unit tests and components with stories. For each screen, derive new Playwright scenarios in `test/e2e/` from the user goal, permissions, failure modes and recovery rules. Use the [isolated test server](../../docs/reference/testing.md#test-server-and-artifacts) for setup.
 3. Update the document that owns any rule you changed.
 4. Run the [verification baseline](../../docs/development.md#verification).

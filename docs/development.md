@@ -138,17 +138,15 @@ See [branch availability](roadmap.md#phase-6--frontend-redesign) before running 
 
 ## Dependency direction
 
-- `apps/web` may consume `packages/client`, `packages/contracts` and presentation-safe exports from `packages/chess`.
+- Web modules may use workspace entry points only as allowed by the [browser module map](architecture/browser.md#module-map) and [import rules](architecture/browser.md#module-dependency-checks). ESLint checks the factory name and dependency-cruiser checks resolved dependencies.
 - Browser code in `apps/web/src`, including stories, cannot import Node built-ins or server libraries. Unit tests, Node test helpers in `apps/web/test/` and build/config files may use them. Production code cannot import tests, shared test helpers or stories.
 - `apps/api` may consume `packages/contracts`, `packages/chess`, and `packages/database`.
 - Production API modules in `apps/api/src` and operational scripts in `scripts/monitoring` and `scripts/recovery` cannot import first-party test support: app/package `test/` or `src/test/` directories, root `test/` or `test-fixtures/`, or `*.test.*` files. Colocated tests and each production area's own `test/` helpers are excluded from those production categories.
 - The [deployment rehearsal](../test/deployment/run.mjs), architecture fixture runner and API tests may use test infrastructure, including database helpers.
 - `packages/client` exposes the [frontend integration API](reference/frontend-integration.md). Only the [Sandbox module](architecture/browser.md#sandbox-web-client) may import shared transport and validation primitives from `@neurochess/client/sandbox`. Production code uses Web APIs, `@neurochess/contracts` and Zod. The [Node consumer](../test-fixtures/client-node/consumer.ts) checks the public import without DOM types during `npm run typecheck`.
-- Presentation and browser analysis modules may import pure position and telemetry helpers from `@neurochess/client/presentation`. They cannot import the transport entrypoints.
 - `packages/contracts` and `packages/chess` are infrastructure-independent leaves.
 - `packages/database` is server-only and does not depend on application code.
 - Product packages expose explicit entrypoints; consumers must not deep-import their source files.
-- Follow the [web module map](architecture/browser.md#module-map) and [client import rules](architecture/browser.md#module-dependency-checks). ESLint checks the factory name and dependency-cruiser checks resolved dependencies.
 
 Use kebab-case filenames throughout `apps/web`, including React components and hooks (`move-list.tsx`, `use-theme.ts`). Keep exported React component names in PascalCase and hooks in camelCase. Colocate tests with the matching filename and a `.test.ts` suffix, and stories with a `.stories.tsx` suffix.
 

@@ -75,6 +75,12 @@ New game leaves the old private URL reachable with Back until guest expiry. Down
 
 `apps/web/build.ts` selects production mode before Vite reads the shared API environment. This keeps development React out of production builds even with a development or test `NODE_ENV`.
 
+Preserve these interfaces when restoring the web build or update their consumers and checks together.
+
+- [Docker](../../deploy/Dockerfile) imports `parseWebEnvironment` from `apps/web/src/app/env.ts` directly in Node before `npm run build`. It passes `process.env` and requires HTTPS for the returned [`VITE_API_BASE_URL`](../development.md#environment-contract).
+- The [isolated browser server](../../test/browser/server/main.ts) calls `buildWeb(config)` from [`apps/web/build.ts`](../../apps/web/build.ts). Honor Vite overrides including `build.outDir` for the temporary production preview.
+- [Smoke](../../scripts/smoke.mjs) looks for the literal `<div id="root"></div>` in the built HTML. Keep [no-JavaScript links](#static-legal-pages) outside it. Include double-quoted `src` or `href` references under `/assets/` ending in `.js` and `.css`, without queries or fragments.
+
 Serve the same SPA HTML for [document paths](#browser-routes) and unknown routes without redirects. Preserve asset types and the separate API origin. Never proxy game document paths to the API. Overlapping private API paths return JSON authorization or not-found responses even for HTML requests.
 
 - **Local preview.** Stop development and preview servers. With a web build and [migrated local database](testing.md#fresh-install-and-migration-acceptance), [`npm run smoke`](testing.md#web-and-release-checks) starts the API and Vite preview. Check Arena, Sandbox, account, auth, History, unknown paths and assets. Missing assets return 404 for non-HTML requests. Preview can return HTML when Accept permits HTML or `*/*`.

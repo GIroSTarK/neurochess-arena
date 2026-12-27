@@ -47,7 +47,7 @@ The 2026-10-26 deployment at `neurochess-arena.com` and `api.neurochess-arena.co
 
 ## Phase 6 — Frontend redesign
 
-Work on `frontend-redesign` in the order below. `master` keeps the previous interface until the release merge. Close a screen item after the [screen checks](../apps/web/AGENTS.md#finishing-a-roadmap-item) pass and its documentation matches the code.
+Work on `frontend-redesign` in the order below. `master` keeps the previous interface until the release merge. Follow the [acceptance rules](#phase-6-acceptance) for each item.
 
 **Branch availability**
 
@@ -58,7 +58,7 @@ Work on `frontend-redesign` in the order below. `master` keeps the previous inte
 - [x] Choose the look of [Quiet](design-system.md#quiet) from mockups of a live AI versus AI game, check it on AI setup and record the palette, sizes, motion and piece set.
 - [x] Approve the [browser architecture](architecture/browser.md#authority-and-visits), including module boundaries, routes, state ownership and session lifetimes.
 - [x] Remove the previous frontend, including its Stockfish packaging, license pages and legal pages outside `src/`, with the tests and dependencies that served only it.
-- [ ] Lay the foundation. Add the stack, Storybook, tests and commit hook. Build the theme, shared components, shell, identity observation and routing. Restore web output to `npm run build`, including [source, notices and engine packaging checks](operations.md#dependency-and-asset-review). Restore smoke and production image builds.
+- [ ] Build the [foundation](#phase-6-acceptance) for the shell, shared components, tests and web distribution.
 - [ ] AI versus AI from setup through live play and key recovery to replay, including analysis, telemetry and PGN.
 - [ ] AI versus human with either color, including promotion and resignation.
 - [ ] Accounts: registration, sign-in, email verification, password reset, onboarding, profile and account deletion.
@@ -68,3 +68,15 @@ Work on `frontend-redesign` in the order below. `master` keeps the previous inte
 - [ ] Finish error, unavailable, legal and license pages. Verify [public links and downloads](licensing.md#release-procedure) against the packaged artifacts.
 - [ ] Development Sandbox: a new screen or a decision to retire it.
 - [ ] Release: the full browser matrix, performance budgets, [release acceptance](operations.md#mvp-release-acceptance) and the merge into `master`.
+
+### Phase 6 acceptance
+
+Close an item when its documentation matches the code and the [contributor and screen checks](../apps/web/AGENTS.md#finishing-a-roadmap-item) pass for everything delivered so far. Record checks that require a later item as pending in the change summary or CI. Name the dependency and run those checks when it lands. A missing scenario or report is never a pass. [CI requirements](reference/testing.md#ci-workflows-and-evidence) and release criteria stay in force even when an intermediate branch build cannot pass every job.
+
+**Foundation** requires all of the following.
+
+- Install the [stack and commit hook](decisions/0023-frontend-rewrite.md#stack). Build the theme and shared components. Review their [Storybook states](design-system.md#storybook) and run their [component tests](architecture/browser.md#localization-and-tests) in Vitest Browser Mode.
+- Run the shell with [identity observation and routing](architecture/browser.md#browser-routing). Test navigation, localized startup errors and **Page unavailable** end to end. For destinations awaiting implementation, keep navigation usable and show the [unavailable fallback](reference/browser.md#browser-routes) without requests or redirects.
+- Restore production web output to `npm run build`. Check that it [packages](operations.md#dependency-and-asset-review) the [source, license, notices and engine materials](licensing.md#website-source-offer). Pass [smoke](reference/browser.md#hosting-and-build-checks) and build both production images. The later pages item covers final copy and public verification of links and downloads.
+
+**AI games.** Test AI versus AI and then AI versus human as a guest with tab keys. When Accounts is ready, repeat both flows while signed in. Repeat them with saved keys when Saved provider keys is ready. Include [key recovery](interaction.md#credential-and-telemetry-rules) in each pass.

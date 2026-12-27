@@ -60,9 +60,19 @@ Use a 4px spacing scale. Allow 8–12px between related labels and icons, 12–1
 
 ## Layout
 
-Center a shell up to 1360px wide with 3–4% side insets. Place the knight and wordmark on the left. Keep account access available at every width. On the right put session or game status, theme and the [full-screen control](interaction.md#navigation-and-layout-changes) when supported. Keep the [footer links](reference/browser.md#static-legal-pages) accessible below the content.
+Center a shell up to 1360px wide with 3–4% side insets. Keep the [footer links](reference/browser.md#static-legal-pages) accessible below the content.
 
 At 1125px, the header is about 63px tall. Leave 25px below its rule, then place a 518px square board and a 469px details column 56px apart. At 1440px the board grows to about 628px. Narrow the gap on smaller desktops and stack the columns when the available width falls below 700px or 43.75rem, whichever is larger.
+
+### Navigation
+
+Place the knight and wordmark together on the left. Open [navigation](interaction.md#navigation-and-layout-changes) in a compact popover on desktop and a modal sheet on narrow screens. Keep account access in navigation at every width.
+
+On the right show session or game status, theme and the full-screen control when supported. At 320–390px and whenever space runs short, hide the wordmark as needed. Keep the knight, status and theme visible. Let the header grow to fit longer labels.
+
+### Non-game pages
+
+Center authentication, onboarding, status and error pages in a single column. Use a wider column for Account, Provider keys and History, grouping related settings or list entries under headings. Stack related controls in reading order on narrow screens. Choose widths and spacing within these guidelines and the [shared spacing scale](#space-and-shape).
 
 ### AI setup
 

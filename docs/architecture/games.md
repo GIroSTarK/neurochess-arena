@@ -107,7 +107,9 @@ On re-entry to an unfinished **AI game** at `/games/<uuid>`, the committed brows
 
 ### Human turns
 
-AI-versus-human setup assigns the owner only to the selected human color and requires a credential only for the opponent. Switching a seat to human cancels its discovery and clears its key and AI selections. The public match controller uses the shared HTTP move command, board, promotion, and private replay path. It waits on human turns and dispatches one AI turn after an accepted human move; AI White opens when the human chooses Black. The initial board orientation follows the human color. A paused step is available only on an AI turn.
+AI-versus-human setup assigns the owner only to the selected human color and requires a credential only for the opponent. See [AI setup](../interaction.md#ai-setup) for seat changes.
+
+The public match controller uses the shared HTTP move command, board, promotion, and private replay path. It waits on human turns and dispatches one AI turn after an accepted human move. AI White opens when the human chooses Black. The initial board orientation follows the human color. A paused step is available only on an AI turn.
 
 Unacknowledged human moves follow the [uncertain-command rules](browser.md#uncertain-commands). Recovery fences unresolved work with a versioned pause before explicit continuation. Only the human seat has a confirmed resignation action, including paused and off-turn positions; a conflicting revision requires a new decision instead of automatically resubmitting resignation. No room transport is used for this mode.
 

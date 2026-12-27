@@ -6,9 +6,13 @@ Labels are part of the contract. When one changes, update the localized catalog 
 
 ## Navigation and layout changes
 
-The knight and wordmark open navigation at every width. Offer Arena, Private rooms, History and account access. Mark the current destination with `aria-current`. AI games belong to Arena and human games to Private rooms. Include Sandbox only when enabled. Guests see **Guest session** and **Sign in**.
+Use one named button for the knight and wordmark at every width. Keep its accessible name when the wordmark is hidden. Expose `aria-expanded` and open [navigation](design-system.md#navigation) with Enter or Space. Use a labeled navigation landmark with ordinary links.
 
-The [header](design-system.md#layout) shows session status outside play and game status during play. Keep identity, activity, lifecycle and connection distinct.
+Focus the first link on open. Tab and Shift+Tab follow reading order. Close the popover when focus leaves it without moving focus back. In the modal sheet, [contain focus](#control-behavior) and provide a close button. Escape or explicit dismissal returns focus to the trigger or its replacement. After following a link, use [page navigation focus](architecture/browser.md#navigation-and-errors).
+
+Offer Arena, Private rooms, History and account access. Mark the current destination with `aria-current`. AI games belong to Arena and human games to Private rooms. Include Sandbox only when enabled. Guests see **Guest session** and **Sign in**. Signed-in users get links to [Account](reference/browser.md#account-ui) for profile and sign-out and to [Provider keys](reference/browser.md#credential-ui).
+
+The [header](design-system.md#navigation) shows session status outside play and game status during play. Keep identity, activity, lifecycle and connection distinct. While identity is unknown, keep the header neutral and offer an Account link without assuming a guest or signed-in session. On [unmatched routes](architecture/browser.md#route-tree-and-reads), keep navigation, theme and supported full-screen controls available without observing identity or showing private status.
 
 - **Theme.** Name the action **Switch to light theme** or **Switch to dark theme**. Follow the [document lifetime](architecture/browser.md#state-ownership) across navigation, sign-in and reload. Keep the board colors fixed.
 - **Full screen.** Offer **Enter full screen** only when native full screen is available. Expand the entire app, including navigation, board, details and controls. Use **Exit full screen** or Escape to leave. Reflect the browser's actual state, including after a rejected request or browser-initiated exit.
@@ -32,7 +36,7 @@ Keep primary game controls near the board, reachable before secondary tools at e
 
 Show White before Black. Keep each seat's provider, credential, model discovery and model together. **Advanced** starts collapsed and contains only that seat’s model settings. Omit a separate match options menu. For AI versus human, offer a color choice and one AI configuration.
 
-- Keep seat forms mounted across layout changes. When [a seat becomes human](architecture/games.md#human-turns), clear only its AI fields, credential selection or tab key, and model list. Switching back requires fresh selection and discovery.
+- Keep seat forms mounted across layout changes. When a seat becomes human, cancel its discovery and clear only that seat’s AI fields, credential selection or tab key, and model list. Dropping a local selection never revokes a saved key. Switching back requires fresh selection and discovery.
 - If a completed seat collapses, mask its key, show color and model, and allow reopening. Expand automatically when its validation blocks Start.
 - Give each key field its [lifetime hint](#credential-and-telemetry-rules). Show guest saving guidance once.
 
@@ -242,7 +246,7 @@ Target WCAG 2.2 AA. Normal text requires at least [4.5:1 contrast](https://www.w
 
 Never clip or cover focus. On board squares, focus stays distinguishable from selection on both square colors. Provide semantic landmarks and headings, labeled fields, accessible error associations, chart alternatives, and polite state announcements. No essential information depends solely on color, animation, dragging, hovering, or icons. `prefers-reduced-motion: reduce` removes movement and pulsing while a static activity label remains, including when the preference changes during a transition.
 
-Check each screen before accepting it.
+Check each screen before accepting it. Follow [Phase 6 acceptance](roadmap.md#phase-6-acceptance) for checks that depend on later screens.
 
 1. Check both themes at 320, 390, 768, 1024 and 1440px. Keep the board and primary actions reachable without horizontal page scrolling. Check 200% text, mobile keyboards, long identifiers and 50% text expansion.
 2. Use the keyboard for navigation, theme and full screen, setup, tabs, dialogs, board selection, castling, en passant, promotion and underpromotion, replay and export. Check visible focus, focus return and reduced motion. Verify native exit and the unsupported full-screen case.

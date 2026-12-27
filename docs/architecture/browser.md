@@ -16,6 +16,8 @@ The eight walkthroughs cover [Start](#1-start-with-two-keys), [reload](#2-reload
 
 Each module under `apps/web/src/` has one public entry, `index.ts`, except for the [optional route descriptor](#sandbox-web-client). The table lists permitted imports of other modules. Internal imports within a module are allowed.
 
+These boundaries govern browser modules. The [Node build interfaces](../reference/browser.md#hosting-and-build-checks) are separate. Docker's direct import of `app/env.ts` grants no other browser module access to `app` internals.
+
 | Module        | Public interface and responsibilities                                                                                                                                                    | May import                                                                                |
 | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
 | `app`         | `mount`, `createAppRouter`. Startup, routes, visits, handoffs, shell, focus, scroll, theme and error boundaries                                                                          | `identity`, `ui`, `i18n`, lazy `account`, `credentials`, `history`, `game`, `ai`, `rooms` |
@@ -63,7 +65,8 @@ Generate [dependency-cruiser](https://github.com/sverweij/dependency-cruiser/blo
 
 - For each `from.path` under `apps/web/src/<owner>/` forbid web source destinations except that owner and the allowed `<other>/index.ts` paths in `to.pathNot`. Reject unknown directories, external access to internals, cycles and unresolved imports. Only the entry composes the app. For dashed edges forbid runtime `to.dynamic: false`.
 - Tests and stories may use their own internals and test fixtures. Cross-module rules still apply. Keep [web dependency bans](../development.md#dependency-direction), including Stockfish imports and production imports of tests, stories, fixtures or Storybook.
-- Allow public `@neurochess/contracts` types and schemas. Board and panel helpers come from `@neurochess/client/presentation`. Only `analysis` may use `@neurochess/chess` for read-only replay. Pass sample operations into `analysis` and translate transport errors at the caller.
+- Allow public `@neurochess/contracts` types and schemas. Use `@neurochess/client/presentation` for pure position, board, panel and telemetry helpers. Presentation modules and `analysis` cannot import transport entry points.
+- Only `analysis` may import from `@neurochess/chess`, and only `replayPositions` for [read-only replay](games.md#deterministic-domain-and-core-contracts). Pass sample operations into `analysis` and translate transport errors at the caller.
 - Only `identity` imports `createClient` and keeps the factory private. Request owners may import client types and errors. [ESLint](../../eslint.config.mjs) covers named imports, aliases, namespaces and re-exports. Check resolved paths for direct source access or dynamic client imports outside `identity`.
 - Only the Sandbox adapter imports `@neurochess/client/sandbox`. Block outside imports of `sandbox` except the optional descriptor. Test allowed and forbidden imports with fixtures. Verify emitted chunks, optional builds and callback behavior separately.
 
@@ -249,7 +252,7 @@ The enabled module owns a guest-only scope and QueryClient with the existing gue
 
 ### 1. Start with two keys
 
-1. `ai.prepareSetup` creates one session and `credentials.createSeatSources()` closure for both seats. [Load models](../reference/frontend-integration.md#ai-versus-ai) only on request. Provider, key or source changes invalidate stale results and dependent choices. When [a seat becomes human](../interaction.md#ai-setup), cancel discovery and clear only that seat. Dropping a local selection never revokes a saved key.
+1. `ai.prepareSetup` creates one session and `credentials.createSeatSources()` closure for both seats. [Load models](../reference/frontend-integration.md#ai-versus-ai) only on request. Provider, key or source changes invalidate stale results and dependent choices. Follow [AI setup](../interaction.md#ai-setup) when a seat becomes human.
 2. Lock Start synchronously. Validate the 201 against the operation and authority, accept snapshot and configuration, claim control and start renewal. [Reconcile](../reference/frontend-integration.md#game-commands) a lost reply or conflict without transferring setup keys. A failed claim requires recovery of the created game.
 3. Use the [Start handoff](#start-handoff) with `resetScroll: false`. Only the still-current Start action may dispatch the opening AI move or wait for the human after navigation. Keep both sources and the same controller. No second acquisition, Resume or recovery Pause. Pause and Stop work before any details read or turn reply.
 4. Render `AiView` beside the leaf outlet in the pathless parent. Key `game.Stage` by visit only. Keep the header, far player, board, near player and primary action in stable [React positions](https://react.dev/learn/preserving-and-resetting-state). Reserve turn labels and center the replacement action at the same desktop coordinates. Swap setup for details inside the right column. Keep pending fallbacks inside slots. Focus the current square when Start disappears only if focus has not moved.

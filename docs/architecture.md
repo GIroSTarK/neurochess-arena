@@ -58,7 +58,7 @@ vendor/
 docs/           Product, architecture, roadmap, and ADRs
 ```
 
-Packages expose intentional public entry points. The web application may import the [typed client](reference/frontend-integration.md), shared contracts and chess presentation helpers. The client depends only on the contracts and Zod. API repositories, upstream provider adapters and credential storage stay server-side.
+Packages expose intentional public entry points. The [browser import rules](architecture/browser.md#module-dependency-checks) govern access to the [typed client](reference/frontend-integration.md), shared contracts and read-only chess replay. The client depends only on the contracts and Zod. API repositories, upstream provider adapters and credential storage stay server-side.
 
 ## Components
 
