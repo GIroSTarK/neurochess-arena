@@ -39,18 +39,6 @@ const backendFixtures = [
     rule: "api-production-no-test-helpers",
   },
   {
-    path: "scripts/monitoring/forbidden-test-support.ts",
-    rule: "operations-production-no-test-helpers",
-  },
-  {
-    path: "scripts/recovery/forbidden-api-helper.ts",
-    rule: "operations-production-no-test-helpers",
-  },
-  {
-    path: "scripts/recovery/forbidden-colocated-test.ts",
-    rule: "operations-production-no-test-helpers",
-  },
-  {
     path: "apps/api/forbidden-contracts-internal-import.ts",
     rule: "contracts-public-entrypoint-only",
   },
@@ -124,9 +112,6 @@ const allowedFixtures = [
   "apps/web/src/sandbox/allowed-client-sandbox.ts",
   "packages/client/src/allowed-vitest-import.test.ts",
   "apps/web/test/allowed-server-imports.ts",
-  "scripts/monitoring/allowed-package-imports.ts",
-  "scripts/recovery/allowed-package-imports.ts",
-  "test/deployment/run.mjs",
   "scripts/check-architecture-fixture.mjs",
 ].map((path) => `test-fixtures/architecture/${path}`);
 const result = spawnSync(

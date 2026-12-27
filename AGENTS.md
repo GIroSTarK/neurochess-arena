@@ -14,7 +14,7 @@ Rules below always apply. Before a material change, read the sources and section
 - `docs/interaction.md`: UI behavior, recovery, keyboard play, copy, and accessibility in any visual design.
 - `docs/design-system.md`: visual design, theme roles, and layout.
 - `docs/development.md`: setup, environment, migrations, and contributor workflow; API, provider, browser, and testing details live in `docs/reference/`.
-- `docs/operations.md`, `docs/recovery.md`, and `docs/credential-rotation.md`: deployment, recovery, and offline credential maintenance.
+- `docs/reference/runtime.md` and `docs/credential-rotation.md`: runtime limits, security, and offline credential maintenance.
 - `docs/roadmap.md`: delivery order and milestone status, when planning work or assessing progress.
 - `docs/decisions/README.md`: find and read the accepted ADRs relevant to the affected area.
 

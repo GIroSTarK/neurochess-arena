@@ -1,6 +1,6 @@
 # Testing and acceptance reference
 
-Use the [development guide](../development.md#verification) for the required contribution baseline. This reference owns test-environment setup, focused browser suites, CI evidence and the physical-browser release matrix. Live release acceptance follows the [operations checklist](../operations.md#mvp-release-acceptance).
+Use the [development guide](../development.md#verification) for the required contribution baseline. This reference owns test-environment setup, focused browser suites, CI evidence and the physical-browser release matrix. See [release acceptance](#release-acceptance) for live checks.
 
 | Task                                         | Start here                                                                                                                                       |
 | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -59,10 +59,9 @@ Vitest imports are explicit. The Node project incrementally builds shared packag
 before the initial run and watch reruns so nested Vite builds and CLI subprocesses
 can resolve production exports even on a fresh install. This build uses `--noCheck`
 and stops the run if compilation fails. Run `npm run typecheck` for type diagnostics.
-Root `test/*.test.ts` files join the Node project automatically. Tests of the
-monitoring and recovery scripts run in `test/operations/`. Unit tests exclude
+Root `test/*.test.ts` files join the Node project automatically. Unit tests exclude
 `*.integration.test.ts`, which belongs only to the PostgreSQL configuration. During
-static checks, `npm run test:discovery` compares the unit, integration and recovery
+static checks, `npm run test:discovery` compares the unit and integration
 file lists against the source tree.
 
 ## PostgreSQL integration tests
@@ -87,7 +86,7 @@ Vitest assigns every discovered file once. [Integration shard weights](../../tes
 
 Run `npm run test:integration -- packages/database/test/migrations.integration.test.ts` to exercise the [current journal](migrations.md#schema-order) with the real Drizzle migrator. The suite verifies fresh installation, data preservation from each populated intermediate schema and repeatability. It derives the starting points from the [current baseline](migrations.md#supported-starting-points).
 
-The migration and constraint suites need `CREATEDB` on the disposable PostgreSQL server (included in Compose and CI). They create and drop a unique `_test` database per case to isolate the public schema and migration journal. Keep this privilege confined to the test environment.
+The migration, constraint and reconciliation suites need `CREATEDB` on the disposable PostgreSQL server (included in Compose and CI). They create and drop a unique database per case to isolate the public schema and migration journal. The [reconciliation tests](../../apps/api/test/reconcile.integration.test.ts) also use the [required isolated database name](../architecture/identity-and-credentials.md#reconciling-restored-data). Keep this privilege confined to the test environment.
 
 ### Backend benchmark
 
@@ -97,7 +96,7 @@ Under the same conditions, run `npm run benchmark:sql` for [PostgreSQL execution
 
 ## Browser tests
 
-For a release candidate, use the [MVP release acceptance checklist](../operations.md#mvp-release-acceptance) to combine this browser matrix with migrations, production artifacts, recovery, live-service and manual evidence. A green development harness alone does not establish release readiness.
+Include the [physical browser matrix](#physical-browser-release-matrix) in [release acceptance](#release-acceptance).
 
 ### Supported browsers and version policy
 
@@ -253,7 +252,7 @@ The duration reporter writes `durations.json` in the same output directory. It r
 
 ### CI workflows and evidence
 
-CI runs on pull requests and pushes to `master`. The workflow still requires the web jobs during the [redesign](../roadmap.md#phase-6--frontend-redesign). A local `verify` result covers only the contribution baseline. The `checks` job runs Compose and migration checks, `npm run verify:static`, unit and architecture tests, the build and `npm run smoke`. The `integration` matrix runs three independent PostgreSQL shards. The `e2e` matrix splits `chromium-desktop` and `chromium-mobile` into two shards each, while the independent `performance` matrix runs each project once without sharding. The `deployment` matrix builds and rehearses production containers on AMD64 and ARM64, including Chromium/Firefox/WebKit checks through Caddy. The final `verify` check runs even when a dependency fails, is cancelled, or is skipped, and passes only when `checks` and every job in all four matrices succeed.
+CI runs on pull requests and pushes to `master`. The workflow still requires the web jobs during the [redesign](../roadmap.md#phase-6--frontend-redesign). A local `verify` result covers only the contribution baseline. The `checks` job runs Compose and migration checks, `npm run verify:static`, unit and architecture tests, the build and `npm run smoke`. The `integration` matrix runs three independent PostgreSQL shards. The `e2e` matrix splits `chromium-desktop` and `chromium-mobile` into two shards each, while the independent `performance` matrix runs each project once without sharding. The final `verify` check runs even when a dependency fails, is cancelled, or is skipped, and passes only when `checks` and every job in all three matrices succeed.
 
 The separate Cross-browser E2E workflow runs `firefox-desktop` in three shards and both WebKit projects in four. To keep their runner minutes off ordinary changes, it runs weekly, on manual dispatch, and on pull requests that change `package-lock.json`, `playwright.config.ts` or either browser workflow, so dependency and Playwright updates exercise every engine on the pull request. Other Firefox/WebKit regressions can surface up to a week later; dispatch it for changes to focus, scrolling, clipboard, cookies, sockets or workers, and before a release. The run is advisory: it reports separately from `verify` and does not block merging, so check its result before merging a dependency or Playwright update.
 
@@ -271,7 +270,7 @@ Run a focused API suite with `npm run test:integration -- <path>`. Paths in the 
 
 The browser [account harness](../../test/browser/server/account-harness.ts) supplies isolated mailbox and OAuth routes, plus independent client identities for the database-backed rate limiter. After draining email, teardown removes only tracked account IDs and associated games, sessions, recovery and OAuth records and rate limits. Never identify teardown targets by submitted reset or sign-in email addresses.
 
-SMTP unit tests use a loopback server to cover rejected recipients and required STARTTLS. OAuth integration tests exercise real API and database flows with an injected provider transport, including PKCE, state replay and provider binding. The browser test server uses a process-local encryption key and injected adapters. Live acceptance follows the [release checklist](../operations.md#release-checklist).
+SMTP unit tests use a loopback server to cover rejected recipients and required STARTTLS. OAuth integration tests exercise real API and database flows with an injected provider transport, including PKCE, state replay and provider binding. The browser test server uses a process-local encryption key and injected adapters. Verify real consent and delivery during [release acceptance](#release-acceptance).
 
 For authenticated test preconditions, `createAccount(request)` in `test/browser/fixtures/accounts.ts` creates a unique verified account, signs in the supplied request context, and completes username onboarding. It returns the email, password, and username for subsequent browser actions. Exercise registration, recovery and cross-tab identity changes through the new interface.
 
@@ -320,8 +319,18 @@ Check [branch availability](../roadmap.md#phase-6--frontend-redesign). If the we
 2. For a release candidate, run `npm run test:performance` separately with the [Chromium lab profile](browser.md#responsive-layouts-and-performance-budgets). Record collection counts, project results and failures. After a fix, rerun the complete affected suite.
 3. With the web build from `verify`, run [`npm run smoke`](browser.md#hosting-and-build-checks). Leave `npm start` stopped. Smoke manages its own API and preview.
 
-The local suites use injected email, OAuth and inference transports. See [CI workflows](#ci-workflows-and-evidence) for runner isolation and [release acceptance](../operations.md#mvp-release-acceptance) for container, recovery, physical-device and live checks.
+The local suites use injected email, OAuth and inference transports. See [CI workflows](#ci-workflows-and-evidence) for runner isolation and [release acceptance](#release-acceptance) for live checks.
 
 #### Cleanup
 
 After the last check, including on failure, stop any temporary browser server, run `npm run infra:test:down` and restore the development `DATABASE_URL` before reusing the checkout.
+
+## Release acceptance
+
+Verify all [eight MVP criteria](../product.md#mvp-acceptance-criteria) on one identified revision. Keep dated evidence, versions, results and outstanding issues in the private release record. Missing evidence blocks release.
+
+- Complete [fresh installation and upgrade checks](#fresh-install-and-migration-acceptance), all required [CI jobs](#ci-workflows-and-evidence), [browser projects and performance checks](#web-and-release-checks), the [physical matrix](#physical-browser-release-matrix) and [accessibility checks](../interaction.md#accessibility-and-acceptance).
+- Exercise all three modes, AI controls and explicit recovery, room reconnects, private history, replay, analysis and PGN export. Verify email delivery, reset, Google and GitHub consent, session revocation and account deletion with dedicated test accounts.
+- Obtain authorization, model selection and spending limits before any live provider calls. Check discovery and a legal turn for each provider within the approved budget, including retries. Keep credentials, prompts and responses out of evidence.
+- Review dependency audits, [security and privacy](runtime.md), saved-key rotation and restoration safeguards. Verify [public files and matching sources](../licensing.md#release-procedure) anonymously and confirm that private settings, tests and Sandbox access are excluded.
+- Complete the [Phase 6 deployment milestone](../roadmap.md#production-deployment) and review unresolved defects with the owner before release.

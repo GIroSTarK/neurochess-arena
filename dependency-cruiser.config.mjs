@@ -82,16 +82,6 @@ export default {
       to: { path: firstPartyTestModules },
     },
     {
-      name: "operations-production-no-test-helpers",
-      comment: "Production monitoring and recovery scripts cannot depend on test infrastructure.",
-      severity: "error",
-      from: {
-        path: "(^|/)scripts/(monitoring|recovery)/",
-        pathNot: "(^|/)scripts/(monitoring|recovery)/test/|\\.test\\.[^/]+$",
-      },
-      to: { path: firstPartyTestModules },
-    },
-    {
       name: "no-circular-dependencies",
       comment: "Workspace modules must form an acyclic dependency graph.",
       severity: "error",

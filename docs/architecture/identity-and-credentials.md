@@ -46,7 +46,7 @@ A separate account resolver verifies the signed cookie against PostgreSQL on eve
 
 Use [configured origins and the server secret](../development.md#environment-contract). Account cookies are host-only, Secure, HttpOnly and SameSite=Lax for top-level OAuth callbacks. Disable cookie session caching. Sessions last seven days and renew after one day through session lookup. Fastify preserves every Set-Cookie header, requires the exact web Origin for auth POSTs and retains Better Auth's CSRF and origin checks.
 
-Apply database-backed limits per verified client IP and endpoint, in addition to the [process-wide limits](../reference/production.md#request-and-socket-limits) and [proxy rules](../operations.md#proxy-trust).
+Apply database-backed limits per verified client IP and endpoint, in addition to the [process-wide limits](../reference/runtime.md#request-and-socket-limits) and [proxy rules](../reference/runtime.md#proxy-trust).
 
 | Endpoint                                                              | Requests per window                        |
 | --------------------------------------------------------------------- | ------------------------------------------ |
@@ -128,3 +128,9 @@ The same account lock orders game commands, controller renewal, provider retries
 Verification runs under the account lock. Email JWTs must match the original account UUID and current email owner, so they cannot authorize a replacement account. Explicitly delete password recovery records by user ID because they have no foreign key. With linking disabled, unassociated OAuth state and IP/endpoint rate limits contain no account reference.
 
 Use [identity change handling](#browser-identity-changes) across tabs. Polling, focus and server authorization cover other devices. A missing session after a lost acknowledgement cannot confirm deletion.
+
+### Reconciling restored data
+
+Keep a restored database isolated until all later account and history deletions, credential revocations, password changes, guest expirations and revoked invitations have been reconciled. Use authoritative IDs and preserve the other participant’s access to shared games. If identity changes cannot be verified, keep access closed.
+
+The [offline CLI](../../apps/api/src/operations/reconcile-cli.ts) requires verified database TLS, `RECOVERY_ISOLATED=true` and a private manifest of at most 1 MiB. The [transaction](../../packages/database/src/recovery-repository.ts) accepts only an isolated database named `nc_restore_` followed by 32 lowercase hex digits, with no other clients. It invalidates all sessions and verification tokens. Supply affected surviving user IDs in `invalidatePasswords` as required by [ADR-0022](../decisions/0022-restored-password-invalidation.md). Never include passwords, hashes or reset links.

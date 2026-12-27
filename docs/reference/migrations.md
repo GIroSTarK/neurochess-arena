@@ -2,7 +2,7 @@
 
 ## Supported starting points
 
-Start the first public installation with an empty database. Keep test deployment data separate. For development, subsequent upgrades and [restored backups](../recovery.md#restore-into-isolation), verify both the schema and the origin of the data before reusing a database.
+Start the first public installation with an empty database. Before reusing any database, verify the schema and the origin of its data.
 
 - **Schema.** Applied migrations must match a prefix of the [current journal](../../packages/database/drizzle/meta/_journal.json). Compare the timestamps and hashes in `drizzle.__drizzle_migrations` with the journal and the SHA-256 hashes of the SQL files. Drizzle skips recorded timestamps even if the SQL changed.
 - **Data.** For saved analysis, verify the source build's [profile manifests](../architecture/analysis.md#engine-and-analysis-profile) against the server registry. Samples store only the profile ID, so the SQL journal alone cannot establish their provenance.
@@ -37,4 +37,4 @@ The [Drizzle migrator](../../packages/database/src/migrations.ts) applies pendin
 
 Follow the [schema workflow](../development.md#migrations) and append new migrations. Test upgrades from the affected [populated starting schemas](testing.md#postgresql-integration-tests) as well as [fresh and repeated installs](testing.md#fresh-install-and-migration-acceptance). A single run may apply several pending migrations. Avoid relying on a commit between pending files, especially when using a new value of an existing PostgreSQL enum.
 
-Keep writers stopped throughout the [rollout](../operations.md#artifacts-and-rollout). Verify [rollback compatibility](../operations.md#application-rollback-compatibility) separately before restarting an older binary.
+Stop writers before applying migrations. Before restarting an older API, verify that it supports the current schema and every stored analysis profile. Never reverse an applied migration.

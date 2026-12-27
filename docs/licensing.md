@@ -20,9 +20,8 @@ Keep source downloads free and accessible without authentication.
 
 ### Public release files
 
-Verify each path on the web origin. [Caddy](../deploy/Caddyfile) sends `no-cache`
-for these files except `/engines/*` (`public, max-age=3600`). Check the response
-content as well as its status to catch an accidental SPA fallback.
+Verify each path on the web origin. Check the response content as well as its
+status to catch an accidental SPA fallback.
 
 | Path                              | Source                                                                  | Where to find it and what to check                                                                             |
 | --------------------------------- | ----------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
@@ -37,7 +36,7 @@ content as well as its status to catch an accidental SPA fallback.
 ### Legal page review
 
 Before finalizing Terms and Privacy, obtain the operator's approved contact details
-and retention decisions. Have the deployment owner approve the text of both pages
+and retention decisions. Have the operator approve the text of both pages
 against the services and settings in use.
 
 - Name the hosting, email, authentication and AI providers. Explain what data
@@ -45,7 +44,7 @@ against the services and settings in use.
 - Explain consent, storage and revocation for [session-only and saved keys](architecture/identity-and-credentials.md#credential-lifecycle).
 - Describe [profile edits](product.md#usernames-and-avatars), private game retention
   and the effects of [deleting a game, clearing history or deleting an account](product.md#private-history-and-deletion).
-  Cover [shared games](product.md#shared-room-retention) and [backup limitations](recovery.md#retention-and-ownership).
+  Cover [shared games](product.md#shared-room-retention) and [the limits of deletion](product.md#private-history-and-deletion).
 
 Distinguish [guest access expiry](product.md#navigation-and-guest-access) from
 physical deletion. [Expired solo guest retention](product.md#open-product-decisions)
@@ -60,8 +59,8 @@ configuration and test fixtures are excluded. The full development repository,
 including tests, is linked separately.
 
 To rebuild a downloaded release, extract the archive into an empty directory.
-Use Node.js 24.15 or newer within major 24, npm 11 and `tar` on PATH (included
-with current Windows and the deployment build image). Set `VITE_API_BASE_URL`
+Use Node.js 24.15 or newer within major 24, npm 11 and `tar` on PATH.
+Set `VITE_API_BASE_URL`
 to the intended API origin **before** running the build. In an extracted archive
 without Git, set `HUSKY=0` in the build environment to skip [Git hooks](decisions/0023-frontend-rewrite.md#consequences).
 
@@ -93,7 +92,7 @@ code; this project uses that route, not a written offer on request.
    assets for provenance and preserve their licenses. Use the same GPL-3.0-only
    terms for contributions to the original project code.
 2. Build from the intended source tree. Keep the source archive, engine materials
-   and notices together with each release's web artifacts and rollback image.
+   and notices together with each release's web artifacts.
    Rebuild after any source change; do not combine one build's sources with
    another build's JavaScript. Retain source access for every version still
    distributed, including retained assets and downloadable releases.

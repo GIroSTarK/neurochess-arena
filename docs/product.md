@@ -107,7 +107,7 @@ All three public modes evaluate the initial position and every accepted move asy
 
 Show scores and graphs only. Exclude principal variations, best-move hints and coaching. Follow the [score, depth, profile and gap rules](interaction.md#stockfish-analysis).
 
-Each account automatically retains its own [verified samples](architecture/analysis.md#private-persistence-and-replacement) for accessible games. Room participants may see different scores and never receive each other's samples. Removing a participant’s retained room access deletes only their samples. Physical account or game deletion removes the associated samples, subject to [backup limits](recovery.md#retention-and-ownership).
+Each account automatically retains its own [verified samples](architecture/analysis.md#private-persistence-and-replacement) for accessible games. Room participants may see different scores and never receive each other's samples. Removing a participant’s retained room access deletes only their samples. Physical account or game deletion removes the associated samples, subject to the [limits of deletion](#private-history-and-deletion).
 
 Guest and Sandbox analysis stays in page memory. Reloading may recompute samples. Signing in never transfers them. See [ADR-0019](decisions/0019-browser-analysis-and-private-samples.md) and the [worker contract](architecture/analysis.md#stockfish-worker).
 
@@ -250,7 +250,7 @@ Account deletion is available before onboarding. Require sign-in within the last
 
 Clear browser secrets and private data when account deletion starts. Only an acknowledgement confirms deletion. If acknowledgement fails or is lost, show the outcome as unconfirmed. A missing session alone cannot prove deletion. Never retry deletion automatically. Follow [status checks and retry rules](reference/frontend-integration.md#other-operations) and [confirmation behavior](interaction.md#history-and-deletion).
 
-Old cookies cannot repeat account deletion or regain access. A new registration is a new identity even with the same email. Verification links remain bound to the original account. [Backups](recovery.md#retention-and-ownership) have separate retention.
+Old cookies cannot repeat account deletion or regain access. A new registration is a new identity even with the same email. Verification links remain bound to the original account. Deleting live records cannot erase earlier backups. [Reconcile restored data](architecture/identity-and-credentials.md#reconciling-restored-data) before reopening access.
 
 #### Shared-room retention
 
@@ -291,7 +291,7 @@ All eight criteria are required for release.
 7. Automated tests cover the critical chess, provider, authorization, persistence, and realtime flows.
 8. The application has a polished, coherent, accessible UI and no known release-blocking defects.
 
-The [release acceptance checklist](operations.md#mvp-release-acceptance) maps these criteria to automated evidence and live/manual checks for an identified release candidate.
+Verify all eight criteria for the same candidate during [release acceptance](reference/testing.md#release-acceptance).
 
 ## Open product decisions
 

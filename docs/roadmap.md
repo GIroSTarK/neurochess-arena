@@ -41,9 +41,6 @@
 - [x] Analyze every move with Stockfish and show the evaluation graph during play and replay.
 - [x] Show AI commentary, attempts, response times, token usage, and estimated costs. Flag missing usage or pricing data.
 - [x] Refine desktop and mobile play across browsers, including keyboard navigation, focus, contrast, and reduced motion.
-- [x] Prepare production deployment, security controls, monitoring, backups, and recovery.
-
-The 2026-10-26 deployment at `neurochess-arena.com` and `api.neurochess-arena.com` was a rehearsal. The [pre-release compatibility policy](development.md#pre-release-compatibility) applies.
 
 ## Phase 6 — Frontend redesign
 
@@ -51,7 +48,7 @@ Work on `frontend-redesign` in the order below. `master` keeps the previous inte
 
 **Branch availability**
 
-- Until the foundation is complete, use the [API quick start](../README.md#quick-start). `npm run build` builds the packages and API. Vite can start, but there is no web entry point. Preview, smoke, distribution checks and both production images require the new web build.
+- Until the foundation is complete, use the [API quick start](../README.md#quick-start). `npm run build` builds the packages and API. Vite can start, but there is no web entry point. Preview, smoke and distribution checks require the new web build.
 - The previous E2E and performance scenarios have been removed. Both Playwright commands fail on empty suites. Add E2E cases with each screen and measure production builds against the [performance budgets](reference/browser.md#responsive-layouts-and-performance-budgets).
 
 - [x] Choose the scope and the [technology stack](decisions/0023-frontend-rewrite.md).
@@ -67,7 +64,8 @@ Work on `frontend-redesign` in the order below. `master` keeps the previous inte
 - [ ] Private history with deletion.
 - [ ] Finish error, unavailable, legal and license pages. Verify [public links and downloads](licensing.md#release-procedure) against the packaged artifacts.
 - [ ] Build a new development Sandbox screen or decide to retire the screen. Keep the [Sandbox API and independent slot](product.md#development-sandbox) either way.
-- [ ] Release: the full browser matrix, performance budgets, [release acceptance](operations.md#mvp-release-acceptance) and the merge into `master`.
+- [ ] Design and implement [production deployment](#production-deployment) from scratch for the completed frontend.
+- [ ] Complete the full browser matrix, performance budgets and [release acceptance](reference/testing.md#release-acceptance), then merge into `master`.
 
 ### Phase 6 acceptance
 
@@ -77,6 +75,13 @@ Close an item when its documentation matches the code and the [contributor and s
 
 - Install the [stack and commit hook](decisions/0023-frontend-rewrite.md#stack). Build the theme and shared components. Review their [Storybook states](design-system.md#storybook) and run their [component tests](architecture/browser.md#localization-and-tests) in Vitest Browser Mode.
 - Run the shell with [identity observation and routing](architecture/browser.md#browser-routing). Test navigation, localized startup errors and **Page unavailable** end to end. For destinations awaiting implementation, keep navigation usable and show the [unavailable fallback](reference/browser.md#browser-routes) without requests or redirects.
-- Restore production web output to `npm run build`. Check that it [packages](operations.md#dependency-and-asset-review) the [source, license, notices and engine materials](licensing.md#website-source-offer). Pass [smoke](reference/browser.md#hosting-and-build-checks) and build both production images. The later pages item covers final copy and public verification of links and downloads.
+- Restore production web output to `npm run build`. Check that it packages the [source, license, notices and engine materials](licensing.md#website-source-offer). Pass [smoke](reference/browser.md#hosting-and-build-checks). The later pages item covers final copy and public verification of links and downloads.
 
 **AI games.** Test AI versus AI and then AI versus human as a guest with tab keys. When Accounts is ready, repeat both flows while signed in. Repeat them with saved keys when Saved provider keys is ready. Include [key recovery](interaction.md#credential-and-telemetry-rules) in each pass.
+
+#### Production deployment
+
+- Choose hosting, packaging and the production build process for the completed app. Document the architecture and required secrets.
+- Configure HTTPS, reverse proxying, WebSockets and [static hosting](reference/browser.md#hosting-and-build-checks). Verify [runtime limits and security](reference/runtime.md).
+- Set up persistent PostgreSQL, forward migrations, monitoring, backups and recovery. Verify that a restore preserves [privacy and account changes](architecture/identity-and-credentials.md#reconciling-restored-data).
+- Automate deployment checks in CI. Document and rehearse installation, updates, rollback and recovery in isolation before release.

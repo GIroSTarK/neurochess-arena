@@ -10,7 +10,7 @@ A database restore can resurrect a password replaced after the snapshot. Session
 
 ## Decision
 
-Extend [offline recovery](../recovery.md#operator-reconciliation) under [ADR-0020](0020-single-host-production-deployment.md). Require an explicit list of affected surviving user IDs in every reconciliation. Clear each restored password hash in the same transaction that invalidates sessions and recovery tokens. Preserve the existing credential binding and verification state so the owner can request a fresh, single-use email reset. Do not issue a session or assign a password on the owner's behalf.
+Apply these safeguards when [reconciling restored data](../architecture/identity-and-credentials.md#reconciling-restored-data). Require an explicit list of affected surviving user IDs in every reconciliation. Clear each restored password hash in the same transaction that invalidates sessions and recovery tokens. Preserve the existing credential binding and verification state so the owner can request a fresh, single-use email reset. Do not issue a session or assign a password on the owner's behalf.
 
 Reject missing or ambiguous password bindings. Keep recovery private if evidence is incomplete, a mailbox or authentication method has changed, or the restored binding cannot be reconciled. Resolve those cases from authoritative state before promotion. Never infer an identity from a matching email or add a password to an OAuth-only account.
 

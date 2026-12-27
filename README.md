@@ -2,14 +2,14 @@
 
 Neurochess Arena is a web application for watching and comparing large language models while they play chess. AI versus AI is the flagship experience, supported by AI versus human and private online human versus human games.
 
-See [Phase 6](docs/roadmap.md#phase-6--frontend-redesign) for web, test and deployment availability on this branch. The quick start below runs the API independently.
+See [Phase 6](docs/roadmap.md#phase-6--frontend-redesign) for web and test availability on this branch. The quick start below runs the API independently.
 
 ## Prerequisites
 
 - Node.js 24 (24.15 or newer)
 - npm 11
 - Docker with Docker Compose
-- `tar` on PATH for source distribution archives (included with current Windows and the deployment image)
+- `tar` on PATH for source distribution archives
 
 The repository is an npm workspaces monorepo. Dependency versions are locked in `package-lock.json` and the database runs locally through Docker Compose.
 
@@ -60,7 +60,7 @@ npm run verify
 
 ## Database workflow
 
-Drizzle schema source and migrations live in `packages/database`. Follow the [migration guide](docs/development.md#migrations) to generate, review and apply forward migrations, and check [upgrade compatibility](docs/reference/migrations.md) before deploying.
+Drizzle schema source and migrations live in `packages/database`. Follow the [migration guide](docs/development.md#migrations) to generate, review and apply forward migrations, and check [upgrade compatibility](docs/reference/migrations.md) before applying them to existing data.
 
 ## Workspace boundaries
 
@@ -80,7 +80,7 @@ Automated architecture checks keep the browser out of API and database code, pre
 
 Git ignores local environment files. The API validates configuration without printing values, disables automatic request logging and [redacts diagnostics](docs/reference/http-api.md#diagnostics).
 
-Raw provider keys must never be committed, logged, included in analytics, or stored in browser persistence. See [ADR-0004](docs/decisions/0004-bring-your-own-key-security.md) for the credential policy and the [rotation runbook](docs/credential-rotation.md) for offline maintenance.
+Raw provider keys must never be committed, logged, included in analytics, or stored in browser persistence. See [ADR-0004](docs/decisions/0004-bring-your-own-key-security.md) for the credential policy and the [rotation guide](docs/credential-rotation.md) for offline maintenance.
 
 ## Project documentation
 

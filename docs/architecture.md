@@ -2,7 +2,7 @@
 
 **[Product](product.md) · [Subsystems](#components) · [Decisions](decisions/README.md) · [Roadmap](roadmap.md)**
 
-The production design uses a static React application, one Fastify HTTP/WebSocket process, and PostgreSQL. A deterministic chess aggregate owns every accepted position and result. AI providers choose from server-supplied legal moves. Browser Stockfish analysis is private and for display only.
+The application uses a static React application, one Fastify HTTP/WebSocket process, and PostgreSQL. A deterministic chess aggregate owns every accepted position and result. AI providers choose from server-supplied legal moves. Browser Stockfish analysis is private and for display only.
 
 ## Architectural drivers
 
@@ -11,7 +11,7 @@ The production design uses a static React application, one Fastify HTTP/WebSocke
 - Bring-your-own-key credentials require explicit storage, transport, authorization, and logging boundaries.
 - Private human rooms need authoritative realtime updates and reconnect recovery.
 - AI play requires a live controlling browser; durable leases fence absence without a background inference queue.
-- The accepted single-host Oracle deployment keeps one socket owner; portable containers preserve a future hosting option.
+- One API process owns room connections and delivers realtime events in memory.
 
 ## System context
 
@@ -49,10 +49,9 @@ packages/
   contracts/    Runtime schemas and shared transport types
   database/     Drizzle schema, migrations, repositories
   config/       Shared TypeScript, lint, and test configuration
-test/           Shared test infrastructure, API contract, browser and operations tests
+test/           Shared test infrastructure, API contract and browser tests
 test-fixtures/  Dependency boundary examples and a Node.js consumer of the typed client
-scripts/        Repository checks, smoke tests, monitoring and recovery tools
-deploy/         Container builds, production configuration and systemd units
+scripts/        Repository checks and smoke tests
 vendor/
   stockfish/    Engine sources, notices, license and profile manifests
 docs/           Product, architecture, roadmap, and ADRs
@@ -177,7 +176,7 @@ Auth/profile/credential-only writes lock the account before their dependent rows
 
 Never acquire the shared-room gate after an identity/game lock or acquire a peer identity lock after the requester/game. The [shared write protocol](architecture/rooms.md#shared-room-write-order) defines the lock and race requirements for admission, retained access, deletion and guest cleanup.
 
-External provider calls, SMTP delivery, and socket publication stay outside these write transactions. Publish only committed changes. AI outcome writes recheck all execution fences; uncertainty never expires into automatic provider redispatch. [Recovery](recovery.md) handles database restoration and post-snapshot deletion/revocation reconciliation.
+External provider calls, SMTP delivery, and socket publication stay outside these write transactions. Publish only committed changes. AI outcome writes recheck all execution fences; uncertainty never expires into automatic provider redispatch. After a database restore, [reconcile private data](architecture/identity-and-credentials.md#reconciling-restored-data) before allowing access.
 
 ## API shape
 
@@ -205,10 +204,8 @@ Run the [Sandbox API](reference/http-api.md#sandbox-api) and persistence checks 
 
 If the [optional screen](product.md#development-sandbox) ships, also exercise both colors, private replay and PGN export in the browser. Check that refresh recovers an unfinished game paused and Resume preserves the full move history. Follow the [browser checks](architecture/browser.md#localization-and-tests) for Start, reload and build isolation.
 
-## Deployment constraints
+## Runtime constraints
 
-[ADR-0020](decisions/0020-single-host-production-deployment.md) selects Oracle Always Free in Frankfurt, Caddy for static assets/HTTPS, exactly one long-running API container/socket owner, and self-managed PostgreSQL reached over verified TLS, within a $0 hosting budget. Both applications are containerized. Horizontal socket ownership requires a new ADR and shared pub/sub or connection routing; rolling API overlap is not supported.
+One Fastify process owns HTTP and WebSocket traffic. Stop the old owner before starting a replacement. Multiple owners would require shared event delivery or connection routing and a new architecture decision.
 
-The [operations runbook](operations.md) owns artifacts, same-site origins, secrets, database TLS and stop/drain/migrate/restart rollout. See [production limits and response policy](reference/production.md) and [alert response](operations.md#operational-monitoring). Static hosting follows the [SPA fallback contract](reference/browser.md#hosting-and-build-checks). The [private collector](reference/production.md#operational-monitoring) uses fixed counters, gauges and bounded timing histograms. Monitoring failure cannot affect chess state. The [recovery runbook](recovery.md) owns independent secret recovery, encrypted backups, isolated restore, reconciliation, and controlled promotion.
-
-The [release checklist](operations.md#release-checklist) covers live services, recovery and device checks. Track release readiness in [Phase 6](roadmap.md#phase-6--frontend-redesign).
+Follow the [environment contract](development.md#environment-contract), [runtime limits and security requirements](reference/runtime.md) and [browser hosting contract](reference/browser.md#hosting-and-build-checks).

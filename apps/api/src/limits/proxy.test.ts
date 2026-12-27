@@ -24,7 +24,7 @@ describe("verified proxy boundary", () => {
     const app = await buildApp({
       readiness: { check: async () => undefined },
       webOrigin: "https://arena.example.com",
-      trustedProxyIp: "172.30.0.2",
+      trustedProxyIp: "198.51.100.2",
       auth: { baseURL: "https://api.example.com", handle, resolve: async () => null },
     });
     apps.push(app);
@@ -35,7 +35,7 @@ describe("verified proxy boundary", () => {
     const { app, handle } = await setup();
     const response = await app.inject({
       url: "/api/auth/get-session",
-      remoteAddress: "::ffff:172.30.0.2",
+      remoteAddress: "::ffff:198.51.100.2",
       headers: {
         "x-forwarded-for": "2001:db8:0:0::1",
         "x-neurochess-client-ip": "192.0.2.99",
@@ -55,7 +55,7 @@ describe("verified proxy boundary", () => {
       const { app, handle } = await setup();
       const response = await app.inject({
         url: "/api/auth/get-session",
-        remoteAddress: "172.30.0.2",
+        remoteAddress: "198.51.100.2",
         headers: forwarded === undefined ? {} : { "x-forwarded-for": forwarded },
       });
       expect(response.statusCode).toBe(400);
@@ -72,7 +72,7 @@ describe("verified proxy boundary", () => {
     const read = (origin: string) =>
       app.inject({
         url: "/health",
-        remoteAddress: "172.30.0.2",
+        remoteAddress: "198.51.100.2",
         headers: { origin, "x-forwarded-for": "invalid" },
       });
     const allowed = await read("https://arena.example.com");
@@ -92,7 +92,7 @@ describe("verified proxy boundary", () => {
     await app.inject({
       url: "/api/auth/get-session",
       remoteAddress: "192.0.2.4",
-      headers: { "x-forwarded-for": "172.30.0.2", forwarded: "for=192.0.2.99" },
+      headers: { "x-forwarded-for": "198.51.100.2", forwarded: "for=192.0.2.99" },
     });
     expect(handle.mock.calls[0]?.[0].request.headers.get(AUTH_IP_HEADER)).toBe("192.0.2.4");
   });

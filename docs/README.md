@@ -24,11 +24,10 @@ The [architecture overview](architecture.md) maps components, data, authority an
 - [Stockfish analysis](architecture/analysis.md)
 - [Providers and telemetry](architecture/providers.md)
 
-## Release and operations
+## Security and release
 
-- [Release checklist](operations.md#release-checklist) · [Licensing and distribution](licensing.md) · [Third-party notices](../THIRD_PARTY_NOTICES.md)
-- [Deployment and rollback](operations.md) · [Limits, CSP and metrics](reference/production.md) · [Alert response](operations.md#operational-monitoring)
-- [Backup and recovery](recovery.md) · [Credential rotation](credential-rotation.md)
+- [Runtime limits, CSP and API diagnostics](reference/runtime.md) · [Offline credential rotation](credential-rotation.md)
+- [Release acceptance](reference/testing.md#release-acceptance) · [Licensing and distribution](licensing.md) · [Third-party notices](../THIRD_PARTY_NOTICES.md)
 
 ## Maintaining the documentation
 

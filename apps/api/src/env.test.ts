@@ -14,7 +14,7 @@ const validEnvironment = {
   AUTH_EMAIL_TRANSPORT: "smtp",
   AUTH_EMAIL_FROM: "accounts@example.com",
   SMTP_HOST: "smtp.example.com",
-  TRUSTED_PROXY_IP: "172.30.0.2",
+  TRUSTED_PROXY_IP: "198.51.100.2",
 };
 
 describe("parseApiEnvironment", () => {
@@ -29,15 +29,15 @@ describe("parseApiEnvironment", () => {
       undefined,
       "",
       "true",
-      "172.30.0.0/24",
-      "172.30.0.2,172.30.0.3",
+      "198.51.100.0/24",
+      "198.51.100.2,198.51.100.3",
       "fe80::1%eth0",
     ]) {
       expect(() => parseApiEnvironment({ ...production, TRUSTED_PROXY_IP: value })).toThrow(
         "TRUSTED_PROXY_IP",
       );
     }
-    expect(parseApiEnvironment(production).TRUSTED_PROXY_IP).toBe("172.30.0.2");
+    expect(parseApiEnvironment(production).TRUSTED_PROXY_IP).toBe("198.51.100.2");
     expect(
       parseApiEnvironment({ ...validEnvironment, TRUSTED_PROXY_IP: undefined }).TRUSTED_PROXY_IP,
     ).toBeUndefined();

@@ -92,14 +92,14 @@ New game leaves the old private URL reachable with Back until guest expiry. Use 
 
 Preserve these interfaces when restoring the web build or update their consumers and checks together.
 
-- [Docker](../../deploy/Dockerfile) imports `parseWebEnvironment` from `apps/web/src/app/env.ts` directly in Node before `npm run build`. It passes `process.env` and requires HTTPS for the returned [`VITE_API_BASE_URL`](../development.md#environment-contract).
+- Build the release with an HTTPS [`VITE_API_BASE_URL`](../development.md#environment-contract) matching the API origin. Reject invalid or credential-bearing origins.
 - The [isolated browser server](../../test/browser/server/main.ts) calls `buildWeb(config)` from [`apps/web/build.ts`](../../apps/web/build.ts). Honor Vite overrides including `build.outDir` for the temporary production preview.
 - [Smoke](../../scripts/smoke.mjs) looks for the literal `<div id="root"></div>` in the built HTML. Keep [no-JavaScript links](#static-legal-pages) outside it. Include double-quoted `src` or `href` references under `/assets/` ending in `.js` and `.css`, without queries or fragments.
 
 Serve the same SPA HTML for [document paths](#browser-routes) and unknown routes without redirects. Preserve asset types and the separate API origin. Never proxy game document paths to the API. Overlapping private API paths return JSON authorization or not-found responses even for HTML requests.
 
 - **Local preview.** Stop development and preview servers. With a web build and [migrated local database](testing.md#fresh-install-and-migration-acceptance), [`npm run smoke`](testing.md#web-and-release-checks) starts the API and Vite preview. Check Arena, Sandbox, account, auth, History, unknown paths and assets. Missing assets return 404 for non-HTML requests. Preview can return HTML when Accept permits HTML or `*/*`.
-- **Production.** [Rehearse Caddy](../operations.md#probes-and-acceptance) with the deployed fallback, MIME and cache rules. Exclude static asset paths from fallback regardless of Accept. Check canonical URLs on [rollback](../operations.md#application-rollback-compatibility) too.
+- **Production.** Verify fallback, MIME types and cache behavior. Missing assets must return 404 regardless of Accept.
 
 ### Static legal pages
 
@@ -109,7 +109,7 @@ Follow the [legal page review](../licensing.md#legal-page-review) for copy and t
 
 ### Browser analysis service
 
-Ship the verified [lite single-threaded JS/WASM pair](../architecture/analysis.md#engine-and-analysis-profile) from the package under `<base>/engines/<profileId>/`. Its `index.html` links the manifest, exact source archive, embedded network, notices and [rebuild instructions](../../vendor/stockfish/REBUILD.md). The manifest and `build-package-lock.json` pin Emscripten and Terser. Retain [matching sources](../licensing.md#website-source-offer) for every distributed version and check [rollback compatibility](../operations.md#application-rollback-compatibility) before changing profiles.
+Ship the verified [lite single-threaded JS/WASM pair](../architecture/analysis.md#engine-and-analysis-profile) from the package under `<base>/engines/<profileId>/`. Its `index.html` links the manifest, exact source archive, embedded network, notices and [rebuild instructions](../../vendor/stockfish/REBUILD.md). The manifest and `build-package-lock.json` pin Emscripten and Terser. Retain [matching sources](../licensing.md#website-source-offer) for every distributed version and preserve [read access to saved samples](../architecture/analysis.md#private-persistence-and-replacement) when changing profiles.
 
 - Unit-test the protocol, scheduler, lifetimes and distribution files. Check that ordinary entry never fetches the engine.
 - Test the real engine in an isolated production build, including a non-root asset base, failed JS/WASM loads, explicit Retry and verified no-move checkmate. A WASM rejection may surface only through the initialization timeout.

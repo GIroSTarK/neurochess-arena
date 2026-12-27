@@ -1,8 +1,12 @@
-# Production limits, response policy and metrics
+# Runtime limits and security
 
-Use the [operations runbook](../operations.md) for deployment, [proxy trust](../operations.md#proxy-trust), [probe deadlines and request size](../operations.md#probes-and-acceptance), [alert response](../operations.md#operational-monitoring) and [release acceptance](../operations.md#mvp-release-acceptance).
+## Proxy trust
+
+Set `TRUSTED_PROXY_IP` to the exact address of the direct reverse proxy in production. It must replace `X-Forwarded-For` with the client address and strip `Forwarded` and `X-Real-IP`. The [API](../../apps/api/src/limits/proxy.ts) rejects missing, chained or scoped addresses from the trusted peer and ignores other peers’ assertions. Auth, HTTP and socket limits share the normalized address.
 
 ## Request and socket limits
+
+[Fastify](../../apps/api/src/app.ts) limits requests to 1 MiB (1,048,576 bytes). Apply the [smaller route limits](http-api.md#request-body-limits) where specified. Request receipt times out after 30 seconds, idle connections after 210 seconds and keep-alive after five seconds.
 
 [API policy](../../apps/api/src/limits/policy.ts) uses fixed 60-second windows. IP admission includes invalid requests before parsing or authentication. Clients behind NAT share a budget. IPv4-mapped addresses normalize to IPv4 and IPv6 addresses share a `/64`. After verification use account UUID across sessions or guest UUID before reads, mutations or dispatch.
 
@@ -39,28 +43,22 @@ Only rate and capacity rejections return 429 on [upgrade](http-api.md#private-ro
 
 ## Browser and response security
 
-The [Caddyfile](../../deploy/Caddyfile) covers static documents, assets, proxy failures and both origins. The API applies JSON protections before routing, including preflight and early failures.
+The API applies [security headers](../../apps/api/src/security.ts) to JSON, preflight and early errors. Keep API responses private with `no-store`. Revalidate HTML and ordinary files, reserve immutable caching for hashed assets and avoid caching error responses.
 
-| Resource                       | Cache policy                                                    |
-| ------------------------------ | --------------------------------------------------------------- |
-| API and auth                   | `no-store`, enforced again at the proxy. No intermediate cache. |
-| Static HTML and ordinary files | Revalidate. Keep private data out of HTML.                      |
-| Hashed `/assets/*`             | Immutable for one year                                          |
-| `/engines/*`                   | `max-age=3600`                                                  |
-| Static errors                  | `no-store`                                                      |
+- **CSP baseline.** Default to deny. Load scripts, styles, fonts and workers from the web origin. Permit `wasm-unsafe-eval` for Stockfish. Avoid inline scripts, JavaScript `unsafe-eval` and blob workers. Allow the configured API origin and its WSS equivalent for connections. Restrict remote images to the [validated avatar hosts](../../packages/contracts/src/profile.ts). Review the [final policy](../architecture/browser.md#production-csp) with the completed frontend.
+- **Both origins.** Require HTTPS, host-only HSTS, `nosniff`, `no-referrer` and `Cross-Origin-Opener-Policy: same-origin`. Deny framing, changes to the document base, camera, microphone, geolocation, payment and USB. Use full-page OAuth. Limit cross-origin resource access to the same origin for web assets and the same site for API responses. The single-threaded engine requires neither SharedArrayBuffer nor COEP.
+- **Privacy.** Follow [diagnostic redaction](http-api.md#diagnostics). Keep automatic request logging off. Never include private URLs, headers, bodies or credentials in logs or CSP reports.
+- **Verification.** Check [browser startup settings](../architecture/browser.md#composition) and normal worker activity for CSP violations. Verify that inline scripts, external images outside the allowlist and unexpected connections are blocked. Check referrers and logs for invitation and callback data.
 
-- **Current CSP.** The [redesign decision](../architecture/browser.md#production-csp) remains open. The checked-in policy defaults to deny. Load scripts, styles, fonts and workers from the web origin only. Permit `wasm-unsafe-eval` for Stockfish. No inline scripts, JavaScript `unsafe-eval` or blob workers. Use the exact `BETTER_AUTH_URL` for API fetches and `VITE_API_BASE_URL`. Caddy derives the WSS origin. Images allow self, HTTPS `googleusercontent.com` and subdomains, and `avatars.githubusercontent.com`, subject to profile validation. Rehearse any change to engine, origin or image provider. See [CSP WASM policy](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/script-src#unsafe_webassembly_execution), [Caddy headers](https://caddyserver.com/docs/caddyfile/directives/header).
-- **Both origins.** Require `nosniff`, deny framing and base changes, set `no-referrer`, one year of host-only HSTS without preload or subdomains, and `Cross-Origin-Opener-Policy: same-origin`. Use full-page OAuth. Disable camera, microphone, geolocation, payment and USB while allowing invitation copy. Resource policy is `same-origin` on web and `same-site` on API. The single-threaded engine requires neither SharedArrayBuffer nor COEP. [Opener policy](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Cross-Origin-Opener-Policy).
-- **Privacy.** Disable Caddy request/error-request and automatic API request logs. Follow [diagnostic redaction](http-api.md#diagnostics). No raw headers, bodies or CSP reports containing private URLs. Keep invitation fragments in memory and callbacks token-free.
-- **Rehearsal.** Use [browser startup settings](../architecture/browser.md#composition). Require zero violations during normal page and worker activity. Test blocked inline scripts, external images and connections. Check referrers and both logs for callback and invitation canaries. Avatar and consent pages use fixtures. Initiation, state cookies and cancellation use the compiled API. Verify real consent and token exchange separately.
+## Health checks
 
-## Operational monitoring
+`GET /health` reports API liveness. `GET /ready` checks PostgreSQL on every request and returns 503 when unavailable. Pool acquisition, connection and readiness queries have five-second deadlines. [Shutdown](../../apps/api/src/shutdown.ts) allows up to 210 seconds to close the server and database.
 
-The matching [host collector](../../scripts/monitoring/run.ts) reads `GET /internal/operations` via `docker exec`. Only a direct loopback peer without `Origin`, `Forwarded`, `X-Real-IP` or `X-Forwarded-*` can read it. Other requests, including through Caddy, receive 404. No published port or dashboard.
+## Private metrics
 
-- **Contract.** One [protocol 1 snapshot](../../packages/contracts/src/operations.ts) as JSON. Missing fields, invalid measurements or an unsupported version mark the API unavailable. Discard unknown fields. Startup, listening, readiness changes and shutdown use fixed events.
-- **Privacy.** Only bounded numbers and fixed categories. No identities, IPs, URLs, game data, credentials or raw errors. Keep provider authentication, quota, invalid output, cancellation and client rejections separate from infrastructure failures. Monitoring cannot change a result or retry inference.
-- **Intervals.** Compare consecutive valid samples. First sample, recovery from a failed scrape, gaps over 90 s and unexplained counter decreases reset the baseline. On detected API restart use only new-process counts. Missing values stay unavailable. Collector restart resets local alerts and remembered [backup evidence](../recovery.md#backup-evidence).
+[`GET /internal/operations`](../../apps/api/src/monitoring/http.ts) returns a [protocol 1 snapshot](../../packages/contracts/src/operations.ts) as JSON. Only direct loopback requests without `Origin`, `Forwarded`, `X-Real-IP` or `X-Forwarded-*` may read it. Other callers receive 404.
+
+Only bounded numbers and fixed categories belong in the snapshot. Exclude identities, IPs, URLs, game data, credentials and raw errors. Metrics must never affect a game result or trigger inference.
 
 ### Interpreting measurements
 
@@ -72,17 +70,8 @@ The matching [host collector](../../scripts/monitoring/run.ts) reads `GET /inter
 | `databaseLock`       | One completed identity, game or shared-room lock operation in the game repository, including SQL round trips and the guest validity read. Use the [benchmark](../../apps/api/test/benchmark/backend-baseline.md) to isolate contention |
 | `roomReconciliation` | One periodic socket refresh through queuing its revision frame, including access checks and any required snapshot                                                                                                                      |
 
-Compare like workloads using interval `Count`, `MeanMs` and `P95Ms`. Timers overlap. Use histogram differences and the nearest-rank bucket upper bound (doubling from 0.25 to 262144 ms). Overflow has no p95. Idle intervals have no latency estimate.
+Counters accumulate over the API process lifetime. Compare snapshots from the same process. Timers can overlap. Slow requests exclude AI turns and discovery. Public probes do not count as server failures.
 
-- Mean latency covers completed work. Slow counts exclude AI turns and discovery. Public probes do not count as server errors. Room failures include reconnect synchronization.
-- `controllerSweepFailures` counts sweeps with any failed game or database error once per sweep. Investigate persistent deltas even if other games pause.
-- `smtpPending` samples unfinished sends. `smtpFailures` counts interval failures. Short bursts can escape sampling. Check SMTP availability and drain time if pending grows.
+- `controllerSweepFailures` counts sweeps with any failed game or database error once per sweep.
+- `smtpPending` counts unfinished sends and `smtpFailures` counts failed deliveries.
 - `eventLoopDelayMaxMs` includes the 10 ms sampling period and is unavailable until the first observation.
-
-### Export and retention
-
-Every minute the Node 24 collector checks the API, both HTTPS origins, disk and backup status. [Edge probes](../../scripts/monitoring/runtime.ts) require trusted TLS and direct HTTP 200 within five seconds for HEAD requests to the API's `/health` and the web root. It skips overlapping work, caps subprocess output at 32 KiB and 20 seconds, discards stderr and retains no queue or spool. Export failures produce fixed transitions.
-
-- Send one batch to Frankfurt with OCI CLI and instance-principal authentication. Only `service=arena` identifies the series. Export only `P95Ms` for the five timers to fit the 50-stream limit. See [OCI's 50-stream limit](https://docs.oracle.com/en-us/iaas/tools/oci-cli/latest/oci_cli_docs/cmdref/monitoring/metric-data/post.html), [OCI custom metrics](https://docs.oracle.com/en-us/iaas/Content/Monitoring/Tasks/publishingcustommetrics.htm).
-- Read the latest private dashboard and `status.json` via trusted SSH transfer. Keep files at 0600 inside `/var/lib/neurochess-monitor` (0700), outside Caddy. Treat data older than 90 seconds as stale.
-- Retain three 10 MiB Docker logs per service. Limit the separate collector journal to 30 MiB on disk, 10 MiB at runtime and seven days. Restrict OCI metrics, dashboards, topic and alert mail to operators. OCI retains metric definitions and alarm history for 90 days with resolution limits. Apply the mailbox retention policy. See [OCI storage limits](https://docs.oracle.com/en-us/iaas/Content/Monitoring/Concepts/monitoringoverview.htm#Storage), [journal retention](https://www.freedesktop.org/software/systemd/man/252/journald.conf.html).

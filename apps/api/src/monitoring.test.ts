@@ -89,10 +89,10 @@ describe("private operational signals", () => {
         },
       },
       webOrigin: "https://arena.example.com",
-      trustedProxyIp: "172.30.0.2",
+      trustedProxyIp: "198.51.100.2",
     });
     apps.push(app);
-    for (const remoteAddress of ["172.30.0.2", "192.0.2.1"]) {
+    for (const remoteAddress of ["198.51.100.2", "192.0.2.1"]) {
       const response = await app.inject({
         url: "/internal/operations",
         remoteAddress,

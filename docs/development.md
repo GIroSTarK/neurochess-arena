@@ -4,9 +4,9 @@ Start here for local setup, contribution boundaries, verification and schema cha
 
 ## Pre-release compatibility
 
-Until the [first public release](roadmap.md#phase-6--frontend-redesign), support only the current contracts. Change producers, consumers, tests and documentation together. Remove superseded formats and aliases in the same change. Test deployments create no obligation to support their clients, stored data or configuration.
+Until the [first public release](roadmap.md#phase-6--frontend-redesign), support only the current contracts. Change producers, consumers, tests and documentation together. Remove superseded formats and aliases in the same change.
 
-Keep the [migration journal](reference/migrations.md#supported-starting-points) forward-only. Verify fresh installation, upgrades within that journal and recovery of the current build. Follow the [API rollout policy](reference/http-api.md#compatibility-and-rollout) for client changes and the [rollback checks](operations.md#application-rollback-compatibility) before using a previous release.
+Keep the [migration journal](reference/migrations.md#supported-starting-points) forward-only. Verify fresh installation, upgrades within that journal and recovery of the current build. Follow the [API rollout policy](reference/http-api.md#compatibility-and-rollout) for client changes.
 
 ## Local setup
 
@@ -67,7 +67,7 @@ Invalid environment errors contain variable names only. Never add server secrets
 
 The web entrypoint must validate `VITE_API_BASE_URL` before creating the router or API clients. Invalid origins render the localized configuration error with the variable name only. The HTTP exception is exactly `localhost`, not loopback IPs, LAN addresses, or localhost subdomains; a root trailing slash is allowed. Use non-secret fixtures for local HTTP tests. Use HTTPS for live provider credentials.
 
-The API's `BETTER_AUTH_URL` and `WEB_ORIGIN` accept HTTPS, or HTTP `localhost` outside production. Credentials, paths, trailing slashes, wildcards, queries, and fragments are rejected. Production enforces HTTPS and same-site browser/API origins, including private public-suffix entries; use `localhost` consistently during development. Production database URLs require exactly one `sslmode=verify-full`, optionally with a mounted `sslrootcert`, and reject ambiguous TLS overrides. `NODE_TLS_REJECT_UNAUTHORIZED=0` is rejected in production. Trusted auth origins and credentialed CORS use the exact `WEB_ORIGIN`, never a request-supplied Host or forwarded header. Production requires `TRUSTED_PROXY_IP`; Compose supplies Caddy's fixed address. Leave it unset for direct local requests. The [proxy trust contract](operations.md#host-and-network) defines forwarded client-IP validation and the shared identity used by auth, HTTP limits and socket admission.
+The API's `BETTER_AUTH_URL` and `WEB_ORIGIN` accept HTTPS, or HTTP `localhost` outside production. Credentials, paths, trailing slashes, wildcards, queries, and fragments are rejected. Production enforces HTTPS and same-site browser/API origins, including private public-suffix entries; use `localhost` consistently during development. Production database URLs require exactly one `sslmode=verify-full`, optionally with a mounted `sslrootcert`, and reject ambiguous TLS overrides. `NODE_TLS_REJECT_UNAUTHORIZED=0` is rejected in production. Trusted auth origins and credentialed CORS use the exact `WEB_ORIGIN`, never a request-supplied Host or forwarded header. Production requires the direct proxy address in `TRUSTED_PROXY_IP`. Leave it unset for direct local requests. The [proxy trust contract](reference/runtime.md#proxy-trust) defines forwarded client-IP validation and the shared identity used by auth, HTTP limits and socket admission.
 
 Configure Vite to expose only `SANDBOX_ENABLED` in addition to the public `VITE_` variables. For this flag use the process environment first, then the root `.env` in both applications, with a default of `false`. Vite-specific `.env.local` and mode files can override `VITE_` variables but cannot set Sandbox. Restart development services after changing it, or rebuild the web bundle and restart the API when using `npm start`. The web value is fixed at Vite startup/build time; API checks still apply if the configurations differ.
 
@@ -77,7 +77,7 @@ Configure Vite to expose only `SANDBOX_ENABLED` in addition to the public `VITE_
 
 For a development SMTP mailbox listening on loopback port 1025, set `AUTH_EMAIL_TRANSPORT=smtp`, `AUTH_EMAIL_FROM=accounts@example.com`, `SMTP_HOST=localhost`, `SMTP_PORT=1025`, and `SMTP_SECURITY=none`. Leave both credential variables unset. The API does not log message bodies or links; inspect mail through your local SMTP server's mailbox. The default `disabled` setting keeps email routes closed and leaves guest flows and session lookup/sign-out available.
 
-For an external SMTP service, configure its host, port, sender address, and credentials through the local environment or deployment secret storage. Select `starttls` (usually port 587) or `tls` (usually port 465). TLS certificates are verified. Plaintext is allowed only for unauthenticated loopback delivery outside production. Production rejects a disabled sender, missing required fields, incomplete credentials, or plaintext transport. There is no runtime in-memory or console sender. The selected production SMTP service and its live verification are documented in [operations](operations.md#secrets-and-database-tls).
+For an external SMTP service, configure its host, port, sender address, and credentials through the local environment or deployment secret storage. Select `starttls` (usually port 587) or `tls` (usually port 465). TLS certificates are verified. Plaintext is allowed only for unauthenticated loopback delivery outside production. Production rejects a disabled sender, missing required fields, incomplete credentials, or plaintext transport. There is no runtime in-memory or console sender.
 
 See the [email API](reference/http-api.md#emailpassword-api) for link handling and generic acknowledgements.
 
@@ -89,60 +89,57 @@ Set both `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, and/or both `GITHUB_CLIE
 2. In [GitHub Developer Settings](https://github.com/settings/developers), create an **OAuth App**, set the homepage to `WEB_ORIGIN`, and the authorization callback to `${BETTER_AUTH_URL}/api/auth/callback/github` (locally `http://localhost:3001/api/auth/callback/github`). Use separate apps for local and production callbacks. Only `user:email` is requested. No repository access or private-profile scope is needed. See [GitHub OAuth authorization](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps).
 3. Apply migrations and restart the API with the matching credentials. Use HTTPS and same-site browser/API origins in deployment; use `localhost` consistently for local Secure cookies. Keep callbacks free of query/fragment additions in both consoles.
 
-Start sign-in at `/auth/sign-in`. See the [OAuth API](reference/http-api.md#google-and-github-oauth) for state and redirects and [release checks](operations.md#release-checklist) for live consent verification.
+Start sign-in at `/auth/sign-in`. See the [OAuth API](reference/http-api.md#google-and-github-oauth) for state and redirects and [release checks](reference/testing.md#release-acceptance) for live consent verification.
 
 ## Root commands
 
-See [branch availability](roadmap.md#phase-6--frontend-redesign) before running web, browser or deployment commands.
+See [branch availability](roadmap.md#phase-6--frontend-redesign) before running web or browser commands.
 
-| Command                         | Purpose                                                                                                     |
-| ------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `npm run dev`                   | Build and watch shared packages, start the API and Vite                                                     |
-| `npm run build:packages`        | Compile contracts, client, chess and database packages. `predev` runs this automatically.                   |
-| `npm run build`                 | Build the packages and API. See [Phase 6](roadmap.md#phase-6--frontend-redesign) for web output             |
-| `npm start`                     | Run the API and preview an existing web build                                                               |
-| `npm run lint`                  | Run ESLint with zero warnings                                                                               |
-| `npm run typecheck`             | Type-check project references and tests                                                                     |
-| `npm test`                      | Run unit, PostgreSQL integration, and dependency-boundary checks                                            |
-| `npm run test:unit`             | Run database-free unit tests                                                                                |
-| `npm run test:discovery`        | Check that every Vitest file belongs to exactly one project                                                 |
-| `npm run test:watch -- <path>`  | Watch a unit test file or directory                                                                         |
-| `npm run test:changed`          | Run unit tests affected by local changes                                                                    |
-| `npm run test:integration`      | Run required PostgreSQL-backed tests; fail if unavailable                                                   |
-| `npm run test:integration:all`  | Run all integration tests, using isolated Compose shards when available                                     |
-| `npm run test:architecture`     | Check dependency boundaries and their fixtures                                                              |
-| `npm run test:e2e`              | Run desktop/mobile browser gameplay and accessibility checks                                                |
-| `npm run test:performance`      | Report initial bundle size and check engine, worker and replay budgets                                      |
-| `npm run benchmark:backend`     | Measure [local backend performance](reference/testing.md#backend-benchmark) on disposable PostgreSQL        |
-| `npm run benchmark:sql`         | Inspect [SQL plans and foreign key costs](reference/testing.md#backend-benchmark) on disposable PostgreSQL  |
-| `npm run format`                | Rewrite files using Prettier                                                                                |
-| `npm run format:check`          | Verify Prettier formatting                                                                                  |
-| `npm run docs:check`            | Run [documentation checks](reference/testing.md#documentation-checks)                                       |
-| `npm run api:spec`              | Generate and validate the [private OpenAPI document](reference/http-api.md#private-openapi-document)        |
-| `npm run api:spec:check`        | Regenerate OpenAPI and check the [reviewed digest](reference/testing.md#openapi-verification)               |
-| `npm run verify:static`         | Check formatting, documentation, OpenAPI, lint, types and test discovery                                    |
-| `npm run verify`                | Run static checks, tests and build                                                                          |
-| `npm run smoke`                 | Start and probe both built services                                                                         |
-| `npm run build:deployment:test` | Build API/Caddy images for the isolated production rehearsal                                                |
-| `npm run test:deployment`       | Rehearse actual production containers and all browser engines                                               |
-| `npm run test:recovery`         | Exercise an isolated encrypted restore with the [deployment test images](recovery.md#repeatable-acceptance) |
-| `npm run infra:up`              | Start and health-check PostgreSQL                                                                           |
-| `npm run infra:test:up`         | Start the three disposable test PostgreSQL instances                                                        |
-| `npm run infra:test:down`       | Stop only the test databases and discard their temporary data                                               |
-| `npm run infra:down`            | Stop PostgreSQL while preserving data                                                                       |
-| `npm run db:generate -- ...`    | Generate a named Drizzle migration                                                                          |
-| `npm run auth:generate`         | Regenerate Better Auth's Drizzle schema without database access                                             |
-| `npm run db:check`              | Check migration metadata for consistency                                                                    |
-| `npm run db:migrate`            | Apply pending migrations                                                                                    |
-| `npm run db:studio`             | Open Drizzle Studio                                                                                         |
+| Command                        | Purpose                                                                                                    |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------- |
+| `npm run dev`                  | Build and watch shared packages, start the API and Vite                                                    |
+| `npm run build:packages`       | Compile contracts, client, chess and database packages. `predev` runs this automatically.                  |
+| `npm run build`                | Build the packages and API. See [Phase 6](roadmap.md#phase-6--frontend-redesign) for web output            |
+| `npm start`                    | Run the API and preview an existing web build                                                              |
+| `npm run lint`                 | Run ESLint with zero warnings                                                                              |
+| `npm run typecheck`            | Type-check project references and tests                                                                    |
+| `npm test`                     | Run unit, PostgreSQL integration, and dependency-boundary checks                                           |
+| `npm run test:unit`            | Run database-free unit tests                                                                               |
+| `npm run test:discovery`       | Check that every Vitest file belongs to exactly one project                                                |
+| `npm run test:watch -- <path>` | Watch a unit test file or directory                                                                        |
+| `npm run test:changed`         | Run unit tests affected by local changes                                                                   |
+| `npm run test:integration`     | Run required PostgreSQL-backed tests; fail if unavailable                                                  |
+| `npm run test:integration:all` | Run all integration tests, using isolated Compose shards when available                                    |
+| `npm run test:architecture`    | Check dependency boundaries and their fixtures                                                             |
+| `npm run test:e2e`             | Run desktop/mobile browser gameplay and accessibility checks                                               |
+| `npm run test:performance`     | Report initial bundle size and check engine, worker and replay budgets                                     |
+| `npm run benchmark:backend`    | Measure [local backend performance](reference/testing.md#backend-benchmark) on disposable PostgreSQL       |
+| `npm run benchmark:sql`        | Inspect [SQL plans and foreign key costs](reference/testing.md#backend-benchmark) on disposable PostgreSQL |
+| `npm run format`               | Rewrite files using Prettier                                                                               |
+| `npm run format:check`         | Verify Prettier formatting                                                                                 |
+| `npm run docs:check`           | Run [documentation checks](reference/testing.md#documentation-checks)                                      |
+| `npm run api:spec`             | Generate and validate the [private OpenAPI document](reference/http-api.md#private-openapi-document)       |
+| `npm run api:spec:check`       | Regenerate OpenAPI and check the [reviewed digest](reference/testing.md#openapi-verification)              |
+| `npm run verify:static`        | Check formatting, documentation, OpenAPI, lint, types and test discovery                                   |
+| `npm run verify`               | Run static checks, tests and build                                                                         |
+| `npm run smoke`                | Start and probe both built services                                                                        |
+| `npm run infra:up`             | Start and health-check PostgreSQL                                                                          |
+| `npm run infra:test:up`        | Start the three disposable test PostgreSQL instances                                                       |
+| `npm run infra:test:down`      | Stop only the test databases and discard their temporary data                                              |
+| `npm run infra:down`           | Stop PostgreSQL while preserving data                                                                      |
+| `npm run db:generate -- ...`   | Generate a named Drizzle migration                                                                         |
+| `npm run auth:generate`        | Regenerate Better Auth's Drizzle schema without database access                                            |
+| `npm run db:check`             | Check migration metadata for consistency                                                                   |
+| `npm run db:migrate`           | Apply pending migrations                                                                                   |
+| `npm run db:studio`            | Open Drizzle Studio                                                                                        |
 
 ## Dependency direction
 
 - Web modules may use workspace entry points only as allowed by the [browser module map](architecture/browser.md#module-map) and [import rules](architecture/browser.md#module-dependency-checks). ESLint checks the factory name and dependency-cruiser checks resolved dependencies.
 - Browser code in `apps/web/src`, including stories, cannot import Node built-ins or server libraries. Unit tests, Node test helpers in `apps/web/test/` and build/config files may use them. Production code cannot import tests, shared test helpers or stories.
 - `apps/api` may consume `packages/contracts`, `packages/chess`, and `packages/database`.
-- Production API modules in `apps/api/src` and operational scripts in `scripts/monitoring` and `scripts/recovery` cannot import first-party test support: app/package `test/` or `src/test/` directories, root `test/` or `test-fixtures/`, or `*.test.*` files. Colocated tests and each production area's own `test/` helpers are excluded from those production categories.
-- The [deployment rehearsal](../test/deployment/run.mjs), architecture fixture runner and API tests may use test infrastructure, including database helpers.
+- Production modules in `apps/api/src` cannot import first-party test support from workspace `test/` or `src/test/` directories, root `test/` or `test-fixtures/`, or `*.test.*` files. Colocated tests and `apps/api/src/test/` helpers are excluded from this restriction.
+- The architecture fixture runner and API tests may use test infrastructure, including database helpers.
 - `packages/client` exposes the [frontend integration API](reference/frontend-integration.md). Only the [Sandbox module](architecture/browser.md#sandbox-web-client) may import shared transport and validation primitives from `@neurochess/client/sandbox`. Production code uses Web APIs, `@neurochess/contracts` and Zod. The [Node consumer](../test-fixtures/client-node/consumer.ts) checks the public import without DOM types during `npm run typecheck`.
 - `packages/contracts` and `packages/chess` are infrastructure-independent leaves.
 - `packages/database` is server-only and does not depend on application code.
@@ -150,7 +147,7 @@ See [branch availability](roadmap.md#phase-6--frontend-redesign) before running 
 
 Use kebab-case filenames throughout `apps/web`, including React components and hooks (`move-list.tsx`, `use-theme.ts`). Keep exported React component names in PascalCase and hooks in camelCase. Colocate tests with the matching filename and a `.test.ts` suffix, and stories with a `.stories.tsx` suffix.
 
-`npm run test:architecture` scans `apps`, `packages`, `scripts` and `test/deployment/run.mjs`, including standalone monitoring/recovery entrypoints and external dependency edges without traversing dependency implementations. Deliberately invalid fixtures live outside those roots and prove the web/database boundary, both independent leaves, rules-engine encapsulation, public package entrypoints and client isolation, browser/shared-package infrastructure restrictions, and exclusion of test support (including scripted providers) from production API, operational, web, and chess imports. In-memory ESLint examples check which modules can import `createClient`. Allowed fixtures protect web build/config exceptions, API test composition, operational package imports, and deployment/fixture-runner test infrastructure. Backend feature ownership and resource-lifetime ordering remain conventions checked by review and behavior tests; no API feature-import matrix is enforced.
+`npm run test:architecture` scans `apps`, `packages` and `scripts`, including external dependency edges without traversing dependency implementations. Fixtures exercise workspace boundaries, rules-engine encapsulation, public package entrypoints, client isolation and restrictions on server libraries and test support. They also cover allowed imports in web build files, API tests and the fixture runner. In-memory ESLint examples check which modules can import `createClient`. Review backend feature ownership and resource lifetimes separately.
 
 ## Chess domain development
 
@@ -192,4 +189,4 @@ For Better Auth changes, first run `npm run auth:generate`. It uses the generati
 
 Review upgrades to [Better Auth](../apps/api/package.json), its [Drizzle adapter](../packages/database/package.json) and the [auth generator](../package.json) together. Check the OAuth policy plugin's provider methods and server-controlled state against the versions in the [lockfile](../package-lock.json).
 
-Follow the [migration compatibility reference](reference/migrations.md) and [upgrade tests](reference/testing.md#fresh-install-and-migration-acceptance). For an existing production database, follow the [stop, backup and migration procedure](operations.md#artifacts-and-rollout) before starting updated writers.
+Follow the [migration compatibility reference](reference/migrations.md) and [upgrade tests](reference/testing.md#fresh-install-and-migration-acceptance).

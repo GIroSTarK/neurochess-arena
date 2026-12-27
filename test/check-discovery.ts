@@ -8,11 +8,7 @@ const expected = globSync("**/*.test.{ts,tsx}", {
   exclude: ["**/node_modules/**", "**/dist/**", "coverage/**", "test-fixtures/**"],
 });
 const discovered: string[] = [];
-for (const config of [
-  "vitest.config.ts",
-  "vitest.integration.config.ts",
-  "vitest.recovery.config.ts",
-]) {
+for (const config of ["vitest.config.ts", "vitest.integration.config.ts"]) {
   const runner = await createVitest({ config, watch: false, cache: false });
   try {
     for (const { moduleId } of await runner.globTestSpecifications()) {

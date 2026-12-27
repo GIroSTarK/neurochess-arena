@@ -36,7 +36,6 @@ export default defineConfig({
             "packages/**/*.test.ts",
             "test/browser/**/*.test.ts",
             "test/e2e/**/*.test.ts",
-            "test/operations/**/*.test.ts",
             "test/*.test.ts",
           ],
         },

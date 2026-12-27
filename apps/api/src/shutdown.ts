@@ -9,8 +9,7 @@ export function createShutdown(options: ShutdownOptions): () => Promise<void> {
   let closing: Promise<void> | undefined;
   return () => {
     closing ??= (async () => {
-      // Allow the 180-second provider scope and queued SMTP work to drain before
-      // the supervisor's 220-second stop deadline. Never start a second owner.
+      // Allow time for the 180-second provider scope and queued SMTP work to drain.
       const deadline = setTimeout(() => options.onTimeout(), options.timeoutMs ?? 210_000);
       deadline.unref();
       try {

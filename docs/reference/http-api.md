@@ -21,7 +21,7 @@ For production HTTP calls, look up the route under `paths`. Replace `:gameId` wi
 
 The [OpenAPI 3.1 generator](../../apps/api/openapi/document.ts) uses registered schemas and the [auth allowlist](../../apps/api/src/auth/operations.ts) with all optional auth methods enabled. The [operation table](../../apps/api/openapi/operations.ts) maps routes to stable operation IDs.
 
-[Sandbox](#sandbox-api), [WebSocket](#private-room-websocket-protocol), [probes](../operations.md#probes-and-acceptance) and [monitoring](production.md#operational-monitoring) have separate contracts. The API serves no spec or Swagger UI. Keep the generated JSON out of Git and follow [OpenAPI verification](testing.md#openapi-verification) when changing routes.
+[Sandbox](#sandbox-api), [WebSocket](#private-room-websocket-protocol), [probes](runtime.md#health-checks) and [monitoring](runtime.md#private-metrics) have separate contracts. The API serves no spec or Swagger UI. Keep the generated JSON out of Git and follow [OpenAPI verification](testing.md#openapi-verification) when changing routes.
 
 ## Common HTTP conventions
 
@@ -40,11 +40,11 @@ Cookies establish identity. Headers check that the session still matches the use
 - **Required for every client.** Send the observed UUID on account deletion, saved-key writes and history deletion or clearing. Elsewhere the assertion is optional. A missing required or malformed value returns 400. Mismatches return 401 without acting on a replacement session.
 - A valid account takes precedence. With an invalid account cookie, the [public identity resolver](../../apps/api/src/identity/http.ts) permits fallback only with explicit `X-Neurochess-Identity: guest` and a valid guest session. [Sandbox](#sandbox-api) uses its original guest cookie and ignores both headers.
 - Protected [`/rooms` HTTP routes](#private-room-http-api) and [room WebSocket upgrades](#private-room-websocket-protocol) reject an invalid account cookie even with explicit guest intent. Invitation resolution is anonymous.
-- Responses use `Cache-Control: no-store` and `Referrer-Policy: no-referrer`. Keep secrets and private state in [page memory](../architecture/browser.md#private-data). Apply [rate limits](production.md#request-and-socket-limits) and [failure handling](#failure-handling) across routes.
+- Responses use `Cache-Control: no-store` and `Referrer-Policy: no-referrer`. Keep secrets and private state in [page memory](../architecture/browser.md#private-data). Apply [rate limits](runtime.md#request-and-socket-limits) and [failure handling](#failure-handling) across routes.
 
 ### Request body limits
 
-These POST limits apply in addition to schema constraints and the [global request limit](../operations.md#probes-and-acceptance).
+These POST limits apply in addition to schema constraints and the [global request limit](runtime.md#request-and-socket-limits).
 
 | Maximum JSON body | Routes                                                                   |
 | ----------------- | ------------------------------------------------------------------------ |
@@ -246,7 +246,7 @@ Validate [protocol 1 frames](../../packages/contracts/src/room-realtime.ts) and 
 }
 ```
 
-[Delivery](../architecture/rooms.md#room-transport-and-browser-entry) can combine notifications and suppress duplicate views. There is no replayable event log. Follow [connection timers and backoff](../architecture/rooms.md#browser-room-reconnection) and [server limits](production.md#request-and-socket-limits). Never replay commands on reconnect.
+[Delivery](../architecture/rooms.md#room-transport-and-browser-entry) can combine notifications and suppress duplicate views. There is no replayable event log. Follow [connection timers and backoff](../architecture/rooms.md#browser-room-reconnection) and [server limits](runtime.md#request-and-socket-limits). Never replay commands on reconnect.
 
 | Close or termination | Meaning                                                                                                                                                                                               |
 | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -275,7 +275,7 @@ Only an onboarded account can persist its own samples, including in shared rooms
 
 `POST /api/auth/delete-account` requires explicit confirmation and the [observed account UUID](#common-http-conventions). It accepts no target account in the body. Available before onboarding, it requires sign-in within five minutes. Renewal does not count. On `AUTH_REAUTH_REQUIRED` sign in again and reconfirm.
 
-Success clears cookies after the [deletion transaction](../architecture/identity-and-credentials.md#private-history-and-account-deletion) commits. Only an acknowledgement confirms deletion. After a lost reply a missing session is inconclusive. Never retry automatically. See [shared retention](../product.md#shared-room-retention) and [restore reconciliation](../recovery.md#reconcile-and-validate-before-reopening).
+Success clears cookies after the [deletion transaction](../architecture/identity-and-credentials.md#private-history-and-account-deletion) commits. Only an acknowledgement confirms deletion. After a lost reply a missing session is inconclusive. Never retry automatically. See [shared retention](../product.md#shared-room-retention) and [restore reconciliation](../architecture/identity-and-credentials.md#reconciling-restored-data).
 
 ### Email delivery setup
 
@@ -379,7 +379,7 @@ Malformed URL encoding (400) and oversized path parameters (414) return [system 
 
 Disable automatic request logs and Better Auth's console logging and telemetry. Use fixed events, process-local IDs and allowlisted diagnostic names or codes. Redact private paths, unknown auth paths, URL credentials, queries and private fields. Keep raw exceptions, passwords, tokens, cookies, email links and provider data out of logs and reports. Test redaction and errors at new boundaries.
 
-Idle pool errors emit a fixed diagnostic without terminating the API. Pool acquisition, connection and readiness queries have five-second deadlines. `GET /ready` checks the database on every request and returns 503 on failure. See [operational monitoring](production.md#operational-monitoring) and [deployment checks](../operations.md#probes-and-acceptance).
+Idle pool errors emit a fixed diagnostic without terminating the API. Pool acquisition, connection and readiness queries have five-second deadlines. `GET /ready` checks the database on every request and returns 503 on failure. See [health checks](runtime.md#health-checks) and [private metrics](runtime.md#private-metrics).
 
 ## Compatibility and rollout
 
@@ -400,6 +400,6 @@ A change is breaking if a supported request fails or a reader can reject or misi
 
 At launch record supported formats and the rollback window. Use this sequence for later releases.
 
-1. Deploy compatible database changes and the API first via [stop-first rollout](../operations.md#artifacts-and-rollout). Verify already loaded clients against the new API before publishing assets.
+1. Apply compatible database changes and update the API first. Respect the [single socket owner](../architecture.md#runtime-constraints). Verify already loaded clients against the new API before publishing assets.
 2. For breaking changes offer a parallel HTTP version or opt-in projection and negotiate a separate socket protocol as needed. Ship clients that can reconnect and fall back safely.
 3. Support both formats through at least the next web release and its rollback window. Retire the old one only after testing refresh for old tabs, reconciling pending commands and confirming rollback no longer needs it. Roll back web first while the API still supports newer tabs.

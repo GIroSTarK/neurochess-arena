@@ -5,7 +5,7 @@
 
 **Scope update (2026-12-24):** The previous frontend is no longer a reference for the new one. Implementation follows the documents and asks the owner about open questions instead of reading the old code or its tests, as the [frontend instructions](../../apps/web/AGENTS.md#where-the-work-stands) describe. The initial bundle budget mentioned below is gone too. Its size is [reported without a limit](../reference/browser.md#responsive-layouts-and-performance-budgets).
 
-**Release clarification (2026-12-25).** References below to the “released interface” and fixes on `master` describe the [Phase 5 test deployment](../roadmap.md#phase-5--analysis-polish-and-release-hardening). It has no public support window. The rewrite follows the [pre-release policy](../development.md#pre-release-compatibility).
+**Release clarification (2026-12-25).** References below to the “released interface” and fixes on `master` refer to the previous interface. It has no public support window. The rewrite follows the [pre-release policy](../development.md#pre-release-compatibility).
 
 ## Context
 
@@ -13,7 +13,7 @@ The backend, the typed client and the [integration guide](../reference/frontend-
 
 The previous frontend is released and works. Its structure follows the old layout, its route loaders keep private results in router caches, and its accessible controls are written by hand. Nearly every public screen ships in one initial chunk. The build of commit `67b790a` requests about 267 KiB of gzip JavaScript and CSS against a 300 KiB budget.
 
-Production serves static files under a [content security policy](../../deploy/Caddyfile) that allows styles only from the web origin. A static host cannot issue a nonce per request.
+The static web app targets a [content security policy](../architecture/browser.md#production-csp) that allows styles only from the web origin. A static host cannot issue a nonce per request.
 
 ## Decision
 
@@ -63,7 +63,7 @@ One root `pre-commit` hook runs lint-staged: ESLint with fixes and no warnings, 
 - Several chosen libraries have defaults that conflict with the production policy or the product rules. The [list of defaults to change](../architecture/browser.md#library-defaults-to-change) names them.
 - The stack adds libraries to a bundle that is close to its budget. Measure the build with each addition, split code by route and load charts only with the screens that show them.
 - Component tests move from jsdom to a real browser, so the jobs that run them need installed browsers.
-- `npm ci` also runs in CI and in the container build, which has no Git directory. Set `HUSKY=0` in both, so they install no hooks.
+- Set `HUSKY=0` for `npm ci` in CI and in source builds without a Git directory to skip hook installation.
 - Every bundled package needs an entry in the [third-party notices](../../THIRD_PARTY_NOTICES.md).
 - Until the release step, fixes to the released interface go to `master` only. Backend changes reach the branch by merging `master`.
 - The development Sandbox needs a new screen or a decision to retire it.
