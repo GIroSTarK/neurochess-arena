@@ -78,21 +78,24 @@ Center authentication, onboarding, status and error pages in a single column. Us
 
 Show the standard position on the left. Reserve the player rows so the board and primary action stay in place through Start. Center **Start game** below the board. In AI versus AI, place the [delay selector](interaction.md#delay-between-moves) beside it. In AI versus human, leave Start game centered on its own.
 
-On the right, place the mode switch above equal White and Black sections, White first. In one column put setup and Start before the board preview.
+On the right, start with the mode switch. For AI versus AI, follow it with equal White and Black sections, White first. For [AI versus human](interaction.md#ai-setup), put the human color choice above one AI section labeled with the opposite color. Keep White before Black in the choice. In one column keep this order and put setup and Start before the board preview.
 
 - Pair Provider and Model at 390px and above, stacking as needed. Float results over the form with full identifiers and a check beside the selection.
 - Group key source, masked key, reveal, lifetime hint and **Load models**. Keep **Advanced** inside each AI seat. Show [guest saving guidance](interaction.md#ai-setup) once below the form.
 
 ### Live play and replay
 
-Place the far player above the board, the near player below and the turn beside the active player. Put live controls below the players. In replay center **Play** between previous and next. On phones show the board, players and controls before details. At 390px the board is about 360px wide.
+Place the far player above the board, the near player below and the turn beside the active player. Put live controls below the players. In [replay](interaction.md#replay) center **Play** between **Previous move** and **Next move**. Place [**Flip board** and **Keyboard help**](interaction.md#board) together below the primary controls. On phones show the board, players and controls before details. At 390px the board is about 360px wide.
 
 Follow the [mode matrix](interaction.md#game-screens) for the details column.
 
-- **AI games.** Use three segments in order — Commentary, Moves, Statistics. Put **Events** inside Statistics. For two models split Commentary into equal sections with a rule between them. Against a human show a single AI entry.
+- **AI games.** Use three segments in order — Commentary, Moves, Statistics. For two models split Commentary into equal sections with a rule between them. Against a human show a single AI entry.
 - **Commentary.** Align model identity with move notation. Place the explanation above latency, tokens and estimated cost. Show [full text](interaction.md#commentary) in the shared dialog.
+- **Statistics.** Align White and Black in [metric rows](interaction.md#statistics-and-events). Show only the AI color against a human. When columns no longer fit, stack color-labeled values under each metric. Place game totals below the comparison, followed by an expandable **Events** section inside Statistics.
 - **Human rooms.** Show the move list directly, without a tab strip.
-- **All modes.** Keep the Stockfish score, favored side, status and graph below the details, outside the panels. Use a thin sage trace, dashed zero line and circular marker with a halo at the selected ply. Leave gaps for missing samples. Keep [evaluation details and the text alternative](interaction.md#stockfish-analysis) accessible.
+- **All modes.** Keep the Stockfish score, favored side, status and graph below the details, outside the panels. Keep [evaluation details and the text or table alternative](interaction.md#stockfish-analysis) accessible.
+
+Plot a thin sage trace from −5 pawns at the bottom to +5 at the top. Keep the scale fixed and linear with a dashed zero line at the center. Mark off-scale scores with outward arrows at the corresponding edge. Place mate markers separately above or below the plot for White or Black respectively. Break the trace at mate and missing samples. Mark the selected ply with a circle and halo. At a gap, place it on the move axis so it cannot be mistaken for a score.
 
 ## Controls and feedback
 
@@ -115,9 +118,12 @@ Use pale stone (`#d7dbd1`) and sage (`#839c8c`) squares. Outline ivory pieces (`
 | Last move         | Pale gold origin (`#e6ddaa`) and deeper gold destination (`#efde8c`), with a small origin ring and destination corner marks |
 | Check             | Coral square (`#f4a18a`), dark red ring (`#8b3426`) with a coral gap around the king and visible “In check” text            |
 | Selection         | Solid inset square outline                                                                                                  |
-| Legal destination | Center dot on an empty square                                                                                               |
+| Legal destination | Center dot on an empty square for a non-capture                                                                             |
 | Capture           | Four short arcs around the occupied square                                                                                  |
+| En passant        | Four capture arcs around the [empty destination](interaction.md#board). Leave the center clear.                             |
 | Keyboard focus    | 3px dark green outline (`#173733`) inset 4px with an ivory backing, visible alongside selection and check                   |
+
+Where marks overlap, use the check fill over the last-move fill and keep the last-move shape. Draw selection and focus on separate insets, with focus outermost. Keep capture arcs, check ring and coordinates legible inside them.
 
 ## Motion
 

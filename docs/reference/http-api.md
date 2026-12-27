@@ -322,7 +322,7 @@ These routes require an account but work before onboarding. Use the [expected UU
 
 The [credential metadata](../architecture/identity-and-credentials.md#saved-credential) includes a suffix only for keys longer than eight characters whose final four match `[A-Za-z0-9_-]{4}`. No reveal endpoint or plaintext fingerprint exists. Without the [encryption pair](../development.md#environment-contract) saving is unavailable. List, revoke and clear still work.
 
-After a lost save, reconcile metadata by original ID. A missing row cannot exclude a late commit. [Explicit retries](frontend-integration.md#other-operations) reuse the same save ID. Revocation frees the ID, so recheck before repeating removal. A new record never replaces a reserved turn's credential. Revocation affects future Arena dispatches only. It cannot cancel upstream charges, revoke the provider key or erase backups. See [revocation](../product.md#saved-credential-use-and-revocation) and [offline rotation](../credential-rotation.md).
+Follow [save reconciliation and retry](frontend-integration.md#saved-credentials) after a lost response. Revocation frees the ID, so recheck before repeating removal. A new record never replaces a reserved turn's credential. Revocation affects future Arena dispatches only. It cannot cancel upstream charges, revoke the provider key or erase backups. See [revocation](../product.md#saved-credential-use-and-revocation) and [offline rotation](../credential-rotation.md).
 
 ## Private game history
 

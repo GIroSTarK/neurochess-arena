@@ -55,7 +55,7 @@ Offer alternatives for unavailable [email](../development.md#email-delivery) or 
 
 ### Credential UI
 
-`/account/credentials` opens **Provider keys** before or after onboarding. Leaving play for settings ends control. Follow [consent](../interaction.md#credential-and-telemetry-rules), [management](../interaction.md#saved-keys) and [save recovery](frontend-integration.md#other-operations) rules. Explain [in-flight revocation](../product.md#saved-credential-use-and-revocation) with Cancel focused first.
+`/account/credentials` opens **Provider keys** before or after onboarding. Leaving play for settings ends control. Follow [consent and management](../interaction.md#saved-keys) and [save recovery](frontend-integration.md#saved-credentials) rules. Explain [in-flight revocation](../product.md#saved-credential-use-and-revocation) with Cancel focused first.
 
 ### Private history
 
@@ -69,7 +69,7 @@ If the [development Sandbox](../product.md#development-sandbox) ships, enable `S
 
 Show a read-only starting board and one Start action. Show `/ready` separately from game access. Follow [Sandbox controls](../interaction.md#development-sandbox) and [session recovery](../architecture/browser.md#sandbox-web-client).
 
-New game leaves the old private URL reachable with Back until guest expiry. Download canonical UTF-8 PGN as `neurochess-<uuid>.pgn`. Sandbox has no recent-games list or retention cleanup.
+New game leaves the old private URL reachable with Back until guest expiry. Use the [shared replay and PGN download rules](../interaction.md#replay). Sandbox has no recent-games list or retention cleanup.
 
 ## Hosting and build checks
 

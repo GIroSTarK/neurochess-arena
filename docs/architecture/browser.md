@@ -214,7 +214,7 @@ On return, respect [unresolved commands](#uncertain-commands) before rechecking 
 
 If a selected saved record disappears or changes, drop that selection and stop scheduling AI turns, even if the other seat is moving. Identify each affected seat. Metadata alone cannot confirm a server pause. While active, offer Pause to [restore keys](../interaction.md#credential-and-telemetry-rules) or confirmed Stop. Honor any [already dispatched result](../product.md#saved-credential-use-and-revocation) that remains authorized.
 
-Keep [recovery fields mounted](https://base-ui.com/react/components/dialog) for the paused revision under the same credential owner. Revalidate source and provider on continuation. Follow [dialog and consent rules](../interaction.md#credential-and-telemetry-rules) and [save reconciliation](../reference/frontend-integration.md#other-operations).
+Keep [recovery fields mounted](https://base-ui.com/react/components/dialog) for the paused revision under the same credential owner. Revalidate source and provider on continuation. Follow [dialog and consent rules](../interaction.md#credential-and-telemetry-rules) and [save reconciliation](../reference/frontend-integration.md#saved-credentials).
 
 ## Uncertain commands
 
@@ -240,7 +240,9 @@ Once no Stop or resignation is outstanding, resolve any remaining inference unce
 
 Use one responsive tree for [Quiet](../design-system.md#layout). Preserve the shell, board, seat forms, focus, panels and pending promotion across reflow. Follow [panel selection](../interaction.md#game-screens) through completion.
 
-Use one lazy analysis worker and scheduler per authorized view. Verify each growing history once with read-only `replayPositions`, yielding every eight positions or eight milliseconds, whichever comes first. Bind results to the [exact request](analysis.md#sample-identity-and-scores). Follow [scheduling and disposal](analysis.md#scheduling-and-lifetime) and [private persistence](analysis.md#private-persistence-and-replacement). Engine and saving retries never block or restart play.
+Use one lazy analysis worker and scheduler per authorized view. Bind results to the [exact request](analysis.md#sample-identity-and-scores). Follow [scheduling and disposal](analysis.md#scheduling-and-lifetime) and [saved sample verification](analysis.md#private-persistence-and-replacement). Engine and saving retries never block or restart play.
+
+Run one verification pass per accepted UCI history with the read-only [`replayPositions` iterator](../../packages/chess/src/positions.ts). Yield every eight positions or eight milliseconds, whichever comes first. The iterator copies its input when iteration starts. When history grows, start a fresh pass from ply zero over the latest history. If a pass is running, finish it first and combine pending extensions into one pass. Reuse verified results for unchanged prefixes. A cursor change or a new revision without new moves needs no new pass.
 
 ## Private rooms
 
@@ -299,9 +301,9 @@ A cross-tab signal prompts `identity.verify`. Changed account or generation [ret
 
 ### 6. Telemetry and evaluation during piece movement
 
-1. `game` keeps board props stable across metadata updates. `Board` uses the presentation FEN parser. Only accepted moves and replay steps trigger movement. Orient White toward the observer and the viewer's color toward a player. Flipping affects presentation only. No command waits for animation.
+1. `game` keeps board props stable across metadata updates. `Board` uses the presentation FEN parser. Only accepted moves and replay steps trigger movement. Follow [board orientation, flip and check rules](../interaction.md#board). No command waits for animation.
 2. `ai` owns [telemetry reads](../reference/frontend-integration.md#telemetry-and-cost). Store the original report in the session slice. Query's [structural sharing](https://tanstack.com/query/latest/docs/framework/react/guides/important-defaults) can lose the client's revision association. Stop polling on uncertainty or lost access.
-3. Retain the last coverage boundary across revisions, cancel obsolete reads and drop outdated replay and export data. Label stale totals and leave new plies pending. A newer report cannot override turn uncertainty.
+3. Retain the [covered move count](../reference/frontend-integration.md#telemetry-and-cost) across revisions, cancel obsolete reads and drop outdated replay and export data. Label stale totals and leave new plies pending. A newer report cannot override turn uncertainty.
 4. `analysis` emits a verified sample for its history prefix. Update only the sample slice so the panel and graph can change during movement.
 
 ### 7. Socket lost just after a human move
@@ -317,7 +319,7 @@ At the first terminal revision `game` ends commands. `ai` stops inference, renew
 
 Publish the complete final resource to the scoped QueryClient. Replace the live Zustand branch with its terminal key. Header and board share that record. Pin it until disposal and evict it on departure or access loss.
 
-- `game.Replay` uses the [validated archive](../reference/frontend-integration.md#replay-history-and-analysis). Refresh AI telemetry. Keep the final result, reason and board on archive failure. `Stage` initializes one cursor. Controls, SAN list and graph share its selection callback. Use the selected ply for [each AI seat’s commentary](../interaction.md#commentary), move details and analysis. Use `initialFen` at zero and recorded FENs thereafter.
+- `game.Replay` uses the [validated archive](../reference/frontend-integration.md#replay-history-and-analysis). Refresh AI telemetry. Follow [archive failure and Retry behavior](../interaction.md#replay). `Stage` initializes one cursor. Controls, SAN list, graph and its [accessible alternative](../interaction.md#stockfish-analysis) share its selection callback. Use the selected ply for [each AI seat’s commentary](../interaction.md#commentary), move details and analysis. Use `initialFen` at zero and recorded FENs thereafter.
 - Dispose the local playback timer with the view. Keep it independent of live scheduling. Fetch PGN on demand and use identical canonical text for copy and UTF-8 download. Follow [replay controls and focus](../interaction.md#replay).
 - For [rematch](../product.md#ai-rematch), `ai` projects the permitted fields. `app` holds the draft only for the same authority and next setup visit. Both [setup actions](../reference/browser.md#arena-entry-data) dispose the terminal visit. Discard the draft on mismatch, cancellation, access failure, entry error or an occupied slot. Otherwise consume it once and focus setup with pending models.
 

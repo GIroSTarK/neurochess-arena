@@ -34,11 +34,16 @@ Keep primary game controls near the board, reachable before secondary tools at e
 
 ### AI setup
 
-Show White before Black. Keep each seat's provider, credential, model discovery and model together. **Advanced** starts collapsed and contains only that seat’s model settings. Omit a separate match options menu. For AI versus human, offer a color choice and one AI configuration.
+Fresh setup opens in AI versus AI with no provider or model selected. In AI versus human, offer a color choice defaulting to White for the human and one AI configuration for the opposite color. A [rematch draft](product.md#ai-rematch) supplies its own mode, colors, providers, pending models and settings.
+
+Show White before Black. Keep each seat's provider, credential, model discovery and model together. **Advanced** starts collapsed and contains only that seat’s model settings. Omit a separate match options menu.
 
 - Keep seat forms mounted across layout changes. When a seat becomes human, cancel its discovery and clear only that seat’s AI fields, credential selection or tab key, and model list. Dropping a local selection never revokes a saved key. Switching back requires fresh selection and discovery.
 - If a completed seat collapses, mask its key, show color and model, and allow reopening. Expand automatically when its validation blocks Start.
 - Give each key field its [lifetime hint](#credential-and-telemetry-rules). Show guest saving guidance once.
+- After a provider, key or source change, [discard the affected catalog and dependent choices](architecture/browser.md#1-start-with-two-keys). Require **Load models** again before Start. Discovery never selects a model automatically. For a rematch, validate the draft choice against the fresh catalog.
+- Use the catalog's [move-generation capability](architecture/providers.md#ai-provider-boundary). Show unsupported models as unavailable and prevent selection. When capability is unknown, allow selection with a warning that move generation may fail. Omit all optional parameters for that model.
+- On model change, keep compatible settings. Identify each unsupported or out-of-range choice and require removal or correction before Start. Omit unset fields and leave defaults to the provider or adapter, including [Anthropic's required output limit](reference/providers.md#anthropic-adapter).
 
 ### Delay between moves
 
@@ -71,20 +76,20 @@ For example, after `1. e4 e5 2. Nf3 Nc6`, selecting `2. Nf3` shows the comments 
 
 ### Statistics and Events
 
-**Statistics** compares seat and game totals. Per-move details follow the selected ply. Apply [measurement and cost accounting](architecture/providers.md#display-and-totals).
+**Statistics** compares seat and game totals. Keep latency, reported input, output and total tokens, and estimated cost visible even when **Events** is closed. Human seats have no AI metrics. Per-move details follow the selected ply. Apply [measurement and cost accounting](architecture/providers.md#display-and-totals).
 
 - Show accepted-call latency and reported tokens, plus the estimated cost of all attempts for that move. Latency measures elapsed response time.
 - Label estimates **Estimated cost** or **Est. cost** in USD. For missing usage or pricing show **Unavailable**, its cause where known, coverage and any known subtotal. Preserve reported zero and available per-move data.
 - Open **Events** for [individual calls](architecture/games.md#ai-failure-policy-and-invocation-records) grouped by logical turn. Include failed and discarded calls and turns without an accepted move. Show [attempt counts](#game-state-and-recovery), outcome, safe failure reason and retries. Take the terminal reason from the snapshot. Pause, Resume and controller recovery are live feedback only.
 
-Keep the last successful report and its history boundary during background checks. Mark new moves pending and label stale records, failures and explicit refreshes in Statistics and Events. A change of access or departure clears affected private data.
+Keep the last successful report and its [history boundary](reference/frontend-integration.md#telemetry-and-cost) during background checks. Mark new moves pending and label stale records, failures and explicit refreshes in Statistics and Events. A change of access or departure clears affected private data.
 
 ## Stockfish analysis
 
 Follow [product scope](product.md#stockfish-analysis). Keep the graph, **Stockfish evaluation**, favored side and current analysis state visible independently of the selected panel. Identify scores as computed in the browser. Never suggest a move or represent evaluation as a win probability or game result.
 
-- Express centipawns in pawn units. Positive favors White and negative favors Black regardless of orientation. Name the benefiting side and moves to mate. Verified distance zero means checkmate.
-- Mark the move axis, neutral baseline and selected ply. Leave unknown samples as gaps. Give mate its own marker. Describe gaps, mate and mixed profiles in an accessible text or table alternative. Keep its replay selection synchronized with the graph without taking focus.
+- Express centipawns in pawn units. Show the exact score in text even outside the [graph range](design-system.md#live-play-and-replay). Positive favors White and negative favors Black regardless of orientation. Label zero centipawns **Equal**. Name the benefiting side and moves to mate. Verified distance zero means checkmate.
+- Mark the move axis, neutral baseline and selected ply. Leave unknown samples as gaps. Give mate its own marker. Describe gaps, mate and mixed profiles in an accessible text or table alternative. Keep its [replay selection](#replay) synchronized with the graph without taking focus. Allow selection of every ply in replay, including gaps. For a gap, explain why the score is pending, suspended or unavailable.
 - Identify incomplete backfill, earlier [profiles](architecture/analysis.md#engine-and-analysis-profile), pending work and unsaved samples. Never borrow an earlier score. Engine, profile and achieved depth may use a disclosure. Keep warnings, **Not saved** and applicable Retry visible when closed.
 - Explain suspension until the page is visible. Give a concise unavailable reason and a distinct Retry for engine or save failures. Preserve gameplay recovery controls. Link attribution to the distributed license and source.
 
@@ -120,7 +125,9 @@ Let controls grow and long labels, names and model identifiers wrap. Keep the fo
 
 ### Board
 
-Use the [accessible grid pattern](https://www.w3.org/WAI/ARIA/apg/patterns/grid/) for all 64 squares of the 8×8 board. Keep one square in the page tab order. Start with White at the bottom for observation and the human's own color at the bottom for play. Flipping affects presentation only. Distinguish selection, legal move, capture, last move, check and focus without relying on color. Show check in text too.
+Use the [accessible grid pattern](https://www.w3.org/WAI/ARIA/apg/patterns/grid/) for all 64 squares of the 8×8 board. Keep one square in the page tab order. Start with White at the bottom for observation and the human's own color at the bottom for play. Use e1 as the initial tab stop with White nearest or e8 with Black nearest. **Flip board** changes presentation only and preserves the active algebraic square. **Keyboard help** explains the controls below.
+
+Distinguish selection, legal move, capture, last move, check and focus without relying on color. Show check in text too.
 
 | Input                       | Action                                                                                                                                            |
 | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -129,18 +136,28 @@ Use the [accessible grid pattern](https://www.w3.org/WAI/ARIA/apg/patterns/grid/
 | Enter / Space, click or tap | Select a movable piece, then a legal destination. Dragging is optional. Observation and replay allow inspection only.                             |
 | Escape / Tab                | Cancel selection / leave the board.                                                                                                               |
 
-For promotion, name destination and color. Focus a keyboard-operable choice of queen, rook, bishop or knight. Give all four labeled, primary-size targets even with enlarged text on a phone. Require a choice. Cancel returns to the pending selection. Restore focus without scrolling.
+Use `snapshot.inCheck` for the accepted position. At an earlier replay ply, mark the side to move in check only if the canonical SAN for the move just played ends in `+` or `#`. Ply zero is never in check.
+
+Activating the selected piece again deselects it. Choosing another movable piece switches selection. An illegal target keeps the selection and sends no command.
+
+Use only [server-supplied legal moves](architecture/browser.md#uncertain-commands). A legal diagonal pawn move to the FEN en passant target is a [capture](design-system.md#board) even though the destination is empty.
+
+For promotion, keep the accepted board position visible and name destination and color. Focus a keyboard-operable choice of queen, rook, bishop or knight. Give all four labeled, primary-size targets even with enlarged text on a phone. Require a choice. Cancel returns to the pending selection. Restore focus without scrolling.
 
 While submitting a move, lock further submissions and keep the accepted board. Announce acceptance or safe rejection. Use a concise polite live region for accepted moves, turn changes, check and results. Preserve focus and omit streaming metrics. New moves interrupt motion. Commands never wait for animation.
 
 ### Replay
 
-Open paused at the final ply. On archive failure keep the final board and ply count with Retry. Follow the [post-game rules](product.md#post-game-experience).
+During live play, let readers inspect earlier SAN without moving the board or changing the current ply. Enable position navigation only in [post-game replay](product.md#post-game-experience). Open paused at the final ply. Preserve orientation through completion. On direct entry use the [board defaults](#board) for the viewer's role.
 
+If the archive fails while access remains valid, keep the accepted final board, ply count, result and reason visible with **Retry**. Keep analysis of the accepted history and eligible rematch actions available. Until Retry succeeds, mark playback, position navigation and PGN export [unavailable](#control-behavior).
+
+- **Previous move** and **Next move** step one ply. Previous move from ply one selects the initial position. Keep each action focusable but unavailable at its boundary, including both when there are no moves.
+- Give the SAN list and the [evaluation alternative](#stockfish-analysis) one roving tab stop each. Include the initial position before the first SAN. Arrows move focus by one ply, Home and End focus the initial and final positions, and Enter or Space selects. Home and End replace separate First and Last buttons. Make every graph position reachable through the evaluation text or table.
 - **Play** advances one ply every 1.5 seconds, independent of live pacing. At the end, Play starts from the initial position. With no moves keep it focusable but unavailable and explain why.
 - Change Play to **Pause** during playback. Stop at the last ply, on manual navigation (including SAN or graph selection) or when hidden. Preserve the cursor. Only Play restarts it.
 - Change the local cursor without gameplay commands. Synchronize board, last move, selected SAN, [commentary](#commentary), per-move measurements and evaluation. Keep selected SAN visible without page scrolling or focus changes. At ply zero scroll the list to the beginning. Keep result, reason and totals fixed.
-- **Copy PGN** and **Download PGN** are secondary. Offer Retry and a selectable fallback for denied clipboard access.
+- **Copy PGN** and **Download PGN** are secondary. Export only after [archive agreement](reference/frontend-integration.md#replay-history-and-analysis). Download canonical UTF-8 PGN as `neurochess-<uuid>.pgn` in all modes. Offer Retry and a selectable fallback for denied clipboard access.
 - AI games offer primary **Set up a rematch** and secondary **Start with different settings**. Follow [draft rules](product.md#ai-rematch). Focus the setup heading, mark previous models pending discovery and explain required corrections.
 - Offer **New private room** to eligible accounts, **Join another room** to guests and **New game** in Sandbox.
 
@@ -218,7 +235,8 @@ Confirm self-resignation and closure separately. State who wins on resignation a
 Use [Statistics and Events](#statistics-and-events) for measurements. Never expose credentials, raw provider payloads or server errors in the UI.
 
 - Default to **Use for this tab**. Show **Cleared when you leave the game, refresh or close this tab.** Follow [key lifetimes](architecture/identity-and-credentials.md#session-only-credential). Never imply keys stay only on the device.
-- Accounts may choose a saved key or check **Save this key to my account**. Explain persistence before submission. Never preselect a key or consent. Guests cannot save.
+- In setup and **Restore keys**, filter saved choices to the seat's provider. Accounts may select a saved key or check **Save this key to my account**, enter a label and use a separate [**Save** action](#saved-keys). Never preselect a key or consent. Guests cannot save.
+- Only Save submits the key for storage. Keep it separate from Load models, Start, Resume and Next move. After saving, [refresh metadata](architecture/browser.md#ai-game-session) and require explicit selection. In [setup](#ai-setup), require **Load models** for the new source. Recovery keeps the game's fixed configuration and waits for explicit continuation.
 - On [return](product.md#recovery-by-mode), show the seats and providers needing keys. Require explicit sources for each AI seat. Ordinary Pause keeps available keys and details without opening a key editor. For missing, unavailable or rejected keys, expose **Restore keys** near the paused board. If a [saved key changes during active play](architecture/browser.md#ai-game-session), wait for a confirmed pause before opening the dialog.
 - **Restore keys** opens a dialog only on request. Include affected seats, source selection, reveal, persistence guidance and gated Resume. Keep fields mounted for the paused revision even when ready. Preserve board and details behind the dialog.
 - **Keep paused**, close and Escape dismiss without a command. Mask fields, restore focus to Restore keys and keep the banner. The closed dialog is inert and absent from the accessibility tree. Reopening preserves values and choices in page memory and the form until the credential, revision or visit lifetime ends.
@@ -236,6 +254,11 @@ Use the same username onboarding for every method. Show initials for a missing o
 ### Saved keys
 
 On [Provider keys](reference/browser.md#credential-ui), list provider, user label, masked metadata and Revoke before the add form in reading and keyboard order. Keep one mounted form, entered key and explicit consent through reflow and metadata refresh. Keep the persistence explanation beside Save. Confirm revoke and clear separately and explain effects on selected keys.
+
+- Start **Save this key to my account** unchecked. Explain persistence before submission. Enable **Save** only with consent, a provider, a key and a [valid label](../packages/contracts/src/credential.ts). Keep the key out of the label.
+- Show the masked suffix only when supplied. To distinguish identical labels with matching or missing suffixes, include the creation time and credential ID in the visible and accessible choices. If an ID now identifies a different record, discard the old selection or confirmation and require a fresh choice.
+- On `CREDENTIAL_LIMIT_REACHED`, explain the [account limit](reference/http-api.md#saved-credential-api) and offer revocation before another save. If encryption is unavailable, users can still list, revoke and clear keys or use a tab key.
+- A `CREDENTIAL_UNAVAILABLE` error alone cannot identify the cause. For an unconfirmed save or `CREDENTIAL_CONFLICT`, show the [reconciliation outcome](reference/frontend-integration.md#saved-credentials) before offering a retry. Never imply that matching metadata proves the key text.
 
 ### History and deletion
 

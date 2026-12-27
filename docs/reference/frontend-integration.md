@@ -66,11 +66,17 @@ Apply [AI action permissions](../architecture/browser.md#ai-game-session) before
 
 ### Saved credentials
 
-Save only on separate opt-in with `credentials.save({ credentialId: crypto.randomUUID(), save: true, provider, label, apiKey })`. Only masked metadata returns. Clear submitted plaintext even on uncertainty. Confirm `credentials.revoke(credentialId)` or `credentials.clear()`. [Revocation](http-api.md#saved-credential-api) blocks future dispatches but cannot undo a charge.
+For a new [explicit save](../interaction.md#saved-keys), generate `credentialId` once with `crypto.randomUUID()`. Call `credentials.save({ credentialId, save: true, provider, label, apiKey })`. Only masked metadata returns. Clear submitted plaintext from the field and seat source even on uncertainty.
+
+For an [unconfirmed save](#was-the-write-sent), keep only the original UUID and non-secret metadata in memory for the same account. Refresh `credentials.list()` and compare the ID, provider and label. A missing row cannot exclude a late commit. If the ID is absent, require key re-entry and explicit confirmation to retry the same save with the original UUID. Never allocate a replacement UUID while unresolved.
+
+On `CREDENTIAL_CONFLICT`, refresh the list too. If the ID exists, show the current masked record and flag any differences. Do not retry against an occupied ID. A duplicate ID never overwrites a record.
+
+Confirm `credentials.revoke(credentialId)` or `credentials.clear()`. [Revocation](http-api.md#saved-credential-api) blocks future dispatches but cannot undo a charge.
 
 ## AI versus AI
 
-1. Choose one source per seat. Use `{ apiKey }` in memory or explicitly select `{ credentialId }` from `credentials.list()`. Never match automatically by provider.
+1. Choose [one source per seat](../interaction.md#credential-and-telemetry-rules). Use `{ apiKey }` in memory or explicitly select `{ credentialId }` from `credentials.list()`. Never match automatically by provider.
 2. Call `providers.discover({ provider, ...source })` per seat. Check `ok` even on HTTP 200. A catalog can be empty. Use only returned model IDs and [supported parameters](../architecture/providers.md#ai-provider-boundary).
 3. On Start, call `games.create({ mode: "ai_vs_ai", seats: { white, black } })` without keys. Only a validated 201 authorizes [handoff](../architecture/browser.md#start-handoff). Retain the created game before claiming control so a failed claim cannot be mistaken for failed creation.
 
@@ -199,29 +205,33 @@ Use a versioned **recovery Pause** without `controllerId` on AI re-entry, contro
 
 ### Other operations
 
-| Operation                                              | Recovery                                                                                                                                                                                                                                                                       |
-| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Authorized reads                                       | Observe backoff. Drop stale results and restart pagination on identity change. Invitation resolution can repeat only with the code still in memory.                                                                                                                            |
-| Guest bootstrap and model discovery                    | Serialize bootstrap. Recheck access before explicit retry. Repeat discovery with an explicitly selected source. Neither authorizes a game or a turn.                                                                                                                           |
-| Registration, verification, password reset and sign-in | Check session after sign-in or OAuth. Offer explicit resend, sign-in or a new reset flow. Never replay a callback, token or password automatically.                                                                                                                            |
-| Profile, sign-out and account deletion                 | Re-read profile or session. Resolve username conflicts explicitly. A missing session cannot confirm [account deletion](http-api.md#account-deletion).                                                                                                                          |
-| Credential save, revoke or clear                       | Reconcile the original save UUID against metadata before explicit retry. A missing row cannot exclude a late save. A duplicate ID never overwrites a row. Check the record before repeating revocation because IDs can be reused. Reconfirm the current scope before clearing. |
-| History deletion or clear                              | Refresh first. Individual deletion can repeat explicitly. Each clear can include newly finished games and needs fresh confirmation.                                                                                                                                            |
-| Analysis upload                                        | Re-read retained samples. Explicitly retry unsaved samples. `AnalysisProfileObsolete` requires reloading the current profile. Never resume play or repeat inference.                                                                                                           |
+| Operation                                              | Recovery                                                                                                                                                                                      |
+| ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Authorized reads                                       | Observe backoff. Drop stale results and restart pagination on identity change. Invitation resolution can repeat only with the code still in memory.                                           |
+| Guest bootstrap and model discovery                    | Serialize bootstrap. Recheck access before explicit retry. Repeat discovery with an explicitly selected source. Neither authorizes a game or a turn.                                          |
+| Registration, verification, password reset and sign-in | Check session after sign-in or OAuth. Offer explicit resend, sign-in or a new reset flow. Never replay a callback, token or password automatically.                                           |
+| Profile, sign-out and account deletion                 | Re-read profile or session. Resolve username conflicts explicitly. A missing session cannot confirm [account deletion](http-api.md#account-deletion).                                         |
+| Credential save, revoke or clear                       | [Reconcile the original save](#saved-credentials) before explicit retry. Check the record before repeating revocation because IDs can be reused. Reconfirm the current scope before clearing. |
+| History deletion or clear                              | Refresh first. Individual deletion can repeat explicitly. Each clear can include newly finished games and needs fresh confirmation.                                                           |
+| Analysis upload                                        | Re-read retained samples. Explicitly retry unsaved samples. `AnalysisProfileObsolete` requires reloading the current profile. Never resume play or repeat inference.                          |
 
 ## Telemetry and cost
 
 - Use `games.invocations(gameId)` for the initial read, recovery and manual refresh, including after completion. Pass the last unmodified report to `games.pollInvocations(gameId, report)` during play. The client tracks revisions by object identity. An [unchanged response](http-api.md#polling-invocations) returns that object. Copies and new clients force full reads. Replace reports atomically.
-- Serialize reads. A manual refresh during a poll can use its replacement report. For a queued refresh after an unchanged poll, issue one full read. On malformed data or invalid revision, retain the last good display and require a full read. Network errors and 429 alone preserve the revision. Cancel queued reads on departure or revision change.
+- Poll at most once every three seconds while observing an unfinished AI game, including during inference and ordinary Pause. Refresh after each confirmed turn outcome. Stop polling on command uncertainty, terminal state, departure or access loss. Use the [completion refresh](../architecture/browser.md#8-completion-replay-and-rematch) for a terminal outcome.
+- Serialize reads. A manual refresh during a poll can use its replacement report. For a queued refresh after an unchanged poll, issue one full read. On malformed data or invalid revision, retain the last good display and require a full read. Cancel queued reads on departure or revision change.
+- After a transient read failure, keep the last good report and wait for the next eligible poll or explicit refresh. Network errors and 429 alone preserve the revision. Honor [backoff](#deadlines-and-rate-limits) for polls and refreshes. A telemetry failure never retries a turn.
 - Attempts can change at the same game version. Reject older reports. If a report leads the board, refresh the snapshot unless [turn uncertainty](#lost-ai-turn-response) blocks reads. Apply a [pause reason](http-api.md#pause-reason) only to its paused revision.
 
 Import position types, board helpers and telemetry functions from [`@neurochess/client/presentation`](../../packages/client/src/presentation.ts). Follow [measurement and cost rules](../architecture/providers.md#telemetry-and-cost).
 
 - `acceptedAttempt(report, ply)` matches `acceptedMovePly` for commentary, tokens and `timing.inferenceMs`. Exclude catalog time. Never substitute `durationMs` or sum cumulative `turnElapsedMs`. Render model text as untrusted input.
-- `moveCost(report, ply)` includes invalid attempts. `operationalTotals(details, report)` also includes turns without accepted moves. Distinguish unknowns from zero and mark partial totals.
+- When a report matches the accepted game ID and version, store `snapshot.moves.length` with it as `coveredMoveCount`. Keep the previous pair on display until both match. If the snapshot advances past a pending report, discard it and refresh. Never infer coverage from the version number or the last recorded AI turn.
+- Keep that count with the last good report as the board advances. Pass `operationalTotals(details, report, coveredMoveCount, color)` for a seat and omit `color` for game totals. Both include turns without accepted moves. Distinguish unknowns from zero and mark partial totals.
+- Mark later AI moves [pending](../interaction.md#statistics-and-events) until covered. Only then use `moveCost(report, ply)`, which includes invalid attempts and treats an absent turn as `missing_history`.
 
 ## Replay, history and analysis
 
-- **Replay.** Read `games.replay(gameId)` for completed or aborted games without a controller or key. Match `games.pgn(gameId)` to the accepted game, version and archive. Export canonical PGN unchanged, including `*` for an abort.
+- **Replay.** Read `games.replay(gameId)` for completed or aborted games without a controller or key. Check the archive against the accepted terminal snapshot before enabling [replay navigation](../interaction.md#replay). Match `games.pgn(gameId)` to the accepted game, version and archive. Export canonical PGN unchanged, including `*` for an abort.
 - **Account history.** Use `history.list({ limit: 20 })`, passing each non-null `nextCursor` unchanged. Confirm `history.deleteGame(gameId)` or `history.clear()` under [shared retention](../product.md#shared-room-retention).
 - **Analysis.** Only accounts persist their own [verified samples](../architecture/analysis.md#private-persistence-and-replacement). Page through `analysis.read(gameId, cursor)`. Call `analysis.write(gameId, samples)` with 1–32 distinct plies and use the [retained rows](http-api.md#private-analysis-api).
