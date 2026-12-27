@@ -74,7 +74,7 @@
     "exactPrimaryOnly": true
   },
   "license": "GPL-3.0",
-  "publicReleaseGate": "GPL-3.0-only application policy selected in ADR-0021; retain corresponding source, network and notices alongside every distributed engine.",
+  "publicReleaseGate": "GPL-3.0-only application policy selected in ADR-0020; retain corresponding source, network and notices alongside every distributed engine.",
   "files": {
     "stockfish-19-lite-single.js": {
       "origin": "npm",

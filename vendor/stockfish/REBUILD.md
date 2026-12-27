@@ -58,6 +58,6 @@ rank 1. Keep the corresponding source materials with every release that
 remains distributed.
 
 Neurochess Arena's original code is licensed under GPL-3.0-only, selected in
-ADR-0021. The engine and its third-party materials retain their existing terms.
+ADR-0020. The engine and its third-party materials retain their existing terms.
 Before public distribution, verify that this directory's license, exact source,
 network and notices remain publicly downloadable alongside the deployed engine.

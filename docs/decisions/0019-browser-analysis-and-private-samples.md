@@ -19,7 +19,7 @@ The [analysis architecture](../architecture/analysis.md#stockfish-worker) owns t
 
 ### Distribution and licensing
 
-**Follow-up (2026-10-15):** [ADR-0021](0021-project-license-and-source-distribution.md)
+**Follow-up (2026-10-15):** [ADR-0020](0020-project-license-and-source-distribution.md)
 resolves the license selection and distribution policy described as open below.
 The original decision context is retained; public source/notice availability is
 verified at deployment under the [licensing policy](../licensing.md).

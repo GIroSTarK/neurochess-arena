@@ -1,17 +1,17 @@
-# ADR-0023: Frontend rewrite and technology stack
+# ADR-0022: Frontend rewrite and technology stack
 
 **Status:** Accepted  
 **Date:** 2026-12-23
 
 **Scope update (2026-12-24):** The previous frontend is no longer a reference for the new one. Implementation follows the documents and asks the owner about open questions instead of reading the old code or its tests, as the [frontend instructions](../../apps/web/AGENTS.md#where-the-work-stands) describe. The initial bundle budget mentioned below is gone too. Its size is [reported without a limit](../reference/browser.md#responsive-layouts-and-performance-budgets).
 
-**Release clarification (2026-12-25).** References below to the “released interface” and fixes on `master` refer to the previous interface. It has no public support window. The rewrite follows the [pre-release policy](../development.md#pre-release-compatibility).
+**Compatibility (2026-12-25).** The rewrite follows the [pre-release policy](../development.md#pre-release-compatibility).
 
 ## Context
 
 The backend, the typed client and the [integration guide](../reference/frontend-integration.md) are ready for a new interface. The owner wants a new visual design, called Quiet, and a frontend written from scratch. [Phase 6](../roadmap.md#phase-6--frontend-redesign) tracks the work.
 
-The previous frontend is released and works. Its structure follows the old layout, its route loaders keep private results in router caches, and its accessible controls are written by hand. Nearly every public screen ships in one initial chunk. The build of commit `67b790a` requests about 267 KiB of gzip JavaScript and CSS against a 300 KiB budget.
+The structure of the previous frontend follows the old layout. Its route loaders keep private results in router caches, and its accessible controls are written by hand. Nearly every public screen ships in one initial chunk. The build of commit `67b790a` requests about 267 KiB of gzip JavaScript and CSS against a 300 KiB budget.
 
 The static web app targets a [content security policy](../architecture/browser.md#production-csp) that allows styles only from the web origin. A static host cannot issue a nonce per request.
 
@@ -23,7 +23,7 @@ Write all of `apps/web/src` again: screens, components, styles, routes, stores, 
 
 The public workspace packages and the agreed contracts stay shared. The [licensing policy](../licensing.md) still applies to whatever replaces the removed files.
 
-Work in place in `apps/web` on the `frontend-redesign` branch. `master` keeps the released interface until the release step merges the branch.
+Work in place in `apps/web` on the `frontend-redesign` branch. `master` keeps the previous interface until the release merge.
 
 Design the architecture as a separate step and approve it before implementation. The [browser architecture](../architecture/browser.md) holds its requirements and will hold the result.
 
@@ -65,7 +65,7 @@ One root `pre-commit` hook runs lint-staged: ESLint with fixes and no warnings, 
 - Component tests move from jsdom to a real browser, so the jobs that run them need installed browsers.
 - Set `HUSKY=0` for `npm ci` in CI and in source builds without a Git directory to skip hook installation.
 - Every bundled package needs an entry in the [third-party notices](../../THIRD_PARTY_NOTICES.md).
-- Until the release step, fixes to the released interface go to `master` only. Backend changes reach the branch by merging `master`.
+- Until the release merge, fixes to the previous interface go to `master` only. Backend changes reach the branch by merging `master`.
 - The development Sandbox needs a new screen or a decision to retire it.
 
 ## Alternatives considered

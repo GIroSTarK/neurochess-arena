@@ -1,11 +1,11 @@
-# ADR-0021: Project license and source distribution
+# ADR-0020: Project license and source distribution
 
 **Status:** Accepted
 
 **Date:** 2026-10-15
 
 **Scope update (2026-12-24):** The font inventory below describes the previous
-interface. [ADR-0023](0023-frontend-rewrite.md#stack) selects Manrope Variable as
+interface. [ADR-0022](0022-frontend-rewrite.md#stack) selects Manrope Variable as
 the only self-hosted font family for Quiet. The [distribution requirements](../licensing.md#website-source-offer)
 still apply to each build.
 
