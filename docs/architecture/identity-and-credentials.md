@@ -72,7 +72,7 @@ Shared routes select guest-only Sandbox authority from the immutable stored mark
 
 Follow [identity observation and disposal](browser.md#identity-lifetimes) before mounting public game controllers and after any change. Browser game and provider requests send both assertions. Profile and sign-out requests send the observed account UUID. Invalidate private state, keys, controllers and pending results before resolving a replacement.
 
-The only sessionStorage entry is the [account intent marker](browser.md#state-ownership). Cookie loss requires sign-in or an explicit return to guest play even after reload. Keep private records, account IDs, secrets and [return targets](../reference/browser.md#browser-routes) out of storage. OAuth returns to Arena.
+Follow [account intent transitions](browser.md#identity-lifetimes) on cookie loss, reload or unavailable storage. Keep private records, account IDs, secrets and [return targets](../reference/browser.md#account-ui) out of storage under the [private data rules](browser.md#private-data). OAuth returns to Arena.
 
 ## Credential lifecycle
 

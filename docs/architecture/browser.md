@@ -81,7 +81,7 @@ Generate [dependency-cruiser](https://github.com/sverweij/dependency-cruiser/blo
 
 ### Private data
 
-The application's only storage write is `neurochess.account-intent=account` in `sessionStorage`. It records intent alone. Clear it on deliberate exit from account intent. Never persist the session generation, identity IDs, query data or secrets.
+The application's only storage write is `neurochess.account-intent=account` in `sessionStorage`. It records [account intent](#identity-lifetimes) alone. Never persist the session generation, identity IDs, query data or secrets.
 
 - Keep secrets out of URLs except incoming [invitation](../product.md#invitations-and-entry) and [reset](../reference/http-api.md#emailpassword-api) fragments. [Scrub them before routing](#browser-routing) and never forward them.
 - Only validated non-secret inputs and safe outcomes enter the router. Keep private records, return targets, controllers, keys and stores out of loader results, errors, router context and history.
@@ -97,9 +97,20 @@ Use uncontrolled secret fields with imperative clearing and direct client calls 
 
 `identity` [observes and binds the client](../reference/frontend-integration.md#bind-one-client-to-one-observed-identity) before private reads. Fetch the account profile before gameplay.
 
-- Recheck on focus, `pageshow`, payload-free BroadcastChannel signals, every 15 seconds and at stale operation boundaries. Share concurrent checks independently of each caller. Bound immediate rechecks if session and profile race. Refresh onboarding, username and avatar in place on edits or renewal.
+| Event                                                                             | Account intent                                                                                                        |
+| --------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Observe an authenticated account                                                  | Set the [marker](#private-data). A valid account takes precedence.                                                    |
+| Sign-in fails or OAuth is cancelled                                               | Keep the previous intent.                                                                                             |
+| Session expiry, unexpected loss, unconfirmed sign-out or unconfirmed deletion     | Keep account intent across reloads. If the session is missing, require **Sign in** or explicit **Continue as guest**. |
+| Sign-out or deletion is acknowledged, or the user explicitly continues as a guest | Clear the marker.                                                                                                     |
+
+If `sessionStorage` is unavailable, keep intent in page memory. When intent is unknown (including after reload) and no account is present, require **Sign in** or explicit **Continue as guest** before guest entry. Never infer guest intent from a storage failure.
+
+- Share concurrent session checks independently of each caller. Recheck on focus, `pageshow`, payload-free BroadcastChannel signals and every 15 seconds. At an operation boundary, recheck if the last successful observation is older than 15 seconds.
+- If session and profile disagree, allow one immediate recheck. If they still disagree, block entry until explicit **Retry**. Refresh onboarding, username and avatar in place on edits or renewal.
+- On focus and deletion signals, recheck access to the displayed private resource even if account and generation match. Use a fresh authorized read, such as `games.getDetails(id)` for a displayed game. This check cannot [settle an uncertain AI turn](#5-lost-ai-turn-response) or trigger recovery.
 - On replacement, expiry, revocation or exit from the observed branch, synchronously invalidate the scope, hide its subtree, dispose the visit and cancel and clear its QueryClient before resolving another identity. Check the captured scope, visit, game and operation on **every** completion, including imports, timers and socket frames.
-- Apply the [first guest 401 exception](../reference/frontend-integration.md#account-and-guest-entry) before binding a form or invitation to a fresh guest scope. Missing session with account intent requires sign-in or explicit guest continuation.
+- If a session check fails, keep entry blocked and offer **Retry** after any [cooldown](../reference/frontend-integration.md#deadlines-and-rate-limits). Only a successful [account check](../reference/http-api.md#account-sessions) can establish that no account is present.
 - A fresh denial clears affected data and keys immediately. Handle `PROFILE_REQUIRED` through shared onboarding, end game access on private 404 and recheck identity on 401 or mismatch. Ignore earlier successes.
 - Require [recent sign-in and separate confirmation](../product.md#private-history-and-deletion) for account deletion. Clear private state on submission except what the bound request and outcome require. Only acknowledgement confirms deletion. Observe afresh after intentional auth changes.
 
@@ -107,15 +118,24 @@ For narrower removals, block affected observers and invalidate outstanding reads
 
 1. Evict all resources and samples for a deleted game. Clear history covers all terminal games.
 2. Drop every history page, reset to newest and refresh. Never restore stale rows on failure.
-3. Signal other tabs to recheck access to displayed resources, even if the account and generation still match.
+3. Send a payload-free deletion signal so other tabs perform the access check above.
+
+#### First guest entry
+
+On [routes that check the public slot](#route-tree-and-reads), `app` keeps the pending form or [invitation](../product.md#invitations-and-entry) unbound in memory for this entry. Discard it on departure, identity change or `pagehide`.
+
+1. Once guest entry is allowed, read `games.unfinished()` without bootstrapping. On success, bind the inputs to the current scope. A successful protected guest read (even an empty slot) or guest bootstrap establishes guest authority.
+2. Handle a validated `401 UNAUTHORIZED` from this initial lookup in the `app` entry coordinator. [The client](../../packages/client/src/game-request.ts) calls `onAccessLost` before the rejection reaches the caller. Retire the scope. Outside its normal `isCurrent()` guard, check that the same entry and lookup are still pending and no guest authority was previously established. Allow this exception once, never for a private game read or a lost guest session or seat.
+3. Have `identity` recheck the account outside the aborted lifetime. On failure, **Retry** repeats the session check. If an account appeared, discard the pending guest inputs and follow account entry.
+4. If the account is still absent and the same entry still permits guest play, `identity` creates one fresh guest scope. Bind the pending inputs to it without repeating `games.unfinished()`. Only [explicit user action](../reference/frontend-integration.md#account-and-guest-entry) may bootstrap a guest.
 
 ## Browser routing
 
 Use one [code-based TanStack route tree](https://tanstack.com/router/latest/docs/framework/react/routing/code-based-routing) with pathless parents, browser history in production and memory history in tests. Keep startup, shell, navigation, route declarations, validation and failure UI eager.
 
-1. Validate the environment before creating history. Scrub reset and invitation fragments, callback fields and auth returns with `replaceState`. Hold validated inputs in one-use memory until their destination takes them.
+1. Validate the environment before creating history. Apply the [incoming URL rules](../reference/browser.md#incoming-url-fields) before routing. Scrub reset and invitation fragments, callback fields and any supplied auth returns with `replaceState`. Hold validated inputs in one-use memory until their destination takes them.
 2. Derive links and validation from the same definitions. Apply the [URL rules](../reference/browser.md#browser-routes) to raw initial and traversal targets via `createBrowserHistory({ parseLocation })`. Matching can collapse empty segments before `beforeLoad`. Set case-sensitive matching and `trailingSlash: "preserve"`.
-3. Project invalid targets to the unmatched route in memory while preserving the visible address. Recheck generated targets and preloads before observation or requests.
+3. Project invalid targets to the unmatched route in memory while preserving the scrubbed address. Recheck generated targets and preloads before observation or requests.
 
 ### Route tree and reads
 
@@ -166,7 +186,7 @@ Keep expected failures local and route errors limited to bounded, localized code
 
 Use the [typed client](../reference/frontend-integration.md) for credentialed no-store requests with `referrerPolicy: "no-referrer"` and validated room frames. Combine caller and lifetime cancellation through verification. Follow [client deadlines and rate limits](../reference/frontend-integration.md#deadlines-and-rate-limits). Sandbox uses the ordinary 10-second deadline.
 
-Retain only validated status, codes, process-local request IDs, cooldowns and authorized conflict data. Use the [verification phase](../reference/frontend-integration.md#reconciliation-and-retries) to distinguish a withheld response from a request that never left.
+Retain only validated status, codes, process-local request IDs, cooldowns and authorized conflict data. Follow [write classification](../reference/frontend-integration.md#was-the-write-sent) to distinguish a withheld response from a request that never left.
 
 ## AI game session
 

@@ -7,8 +7,23 @@ Use this guide for URLs, history, hosting and performance. The [route tree](../a
 Serve the app at the domain root. See [hosting and smoke checks](#hosting-and-build-checks) for fallback behavior. All public modes use `/games/<uuid>` for live play and private replay, including waiting rooms. The [HTTP reference](http-api.md#shared-game-routes) writes `:gameId` and the router writes `$gameId`.
 
 - Match path segments case-sensitively. Accept either UUID case and one trailing slash without redirect. Generate links without a trailing slash and use lowercase UUIDs for links and requests.
-- Show **Page unavailable** without requests or redirects for unknown or disabled routes, missing or malformed IDs, encoded separators, extra segments, or a `game` query on an entry or game path, even if empty or repeated.
+- Show **Page unavailable** without requests or redirects for unknown or disabled routes, missing or malformed IDs, encoded separators or extra segments. Apply the same rule to a `game` query on `/`, `/sandbox`, `/games/<uuid>` or `/sandbox/games/<uuid>`, even if empty or repeated.
 - Use shared URL builders and router links. Use native navigation for validated OAuth departure, fatal reload, fragment focus, static pages and downloads. Follow [startup validation](../architecture/browser.md#browser-routing) before matching any URL.
+
+### Incoming URL fields
+
+Check the original path and fields before [scrubbing the address](../architecture/browser.md#browser-routing), including on Back and Forward. An invalid route stays unavailable after cleanup. Never use a query parameter as a credential or return destination.
+
+| Path                   | Accepted input                                                                      | After cleanup                                                                            |
+| ---------------------- | ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `/rooms/join`          | `#invite=…` matching [`roomInvitationSchema`](../../packages/contracts/src/room.ts) | Hold the code for [room entry](#arena-entry-data). Opening the link never joins.         |
+| `/auth/reset-password` | `#token=…` matching the [reset token schema](../../packages/contracts/src/auth.ts)  | Hold the token for [explicit reset submission](../architecture/browser.md#private-data). |
+| `/`                    | [Email verification outcome](http-api.md#emailpassword-api)                         | Show the result. On success offer **Sign in** at `/`.                                    |
+| `/`                    | [OAuth outcome](http-api.md#google-and-github-oauth)                                | Confirm sign-in with a fresh session read or show the localized failure.                 |
+
+Accept each field once, only in its listed location. For callback queries accept `auth` alone on success and require one matching `code` on error. Ignore unrelated query fields. Preserve ordinary [skip links](#arena-entry-data).
+
+Scrub malformed, duplicate or misplaced secrets and callbacks before routing, including `?invite=` and `?token=`. Discard the entire invalid input without resolving a code, submitting a token or acting on a callback. On a valid route, offer an explicit way to reopen the invitation, request a new link or try sign-in again.
 
 ### Arena entry data
 
@@ -21,16 +36,20 @@ Serve the app at the domain root. See [hosting and smoke checks](#hosting-and-bu
 | **Set up a rematch** or **Start with different settings** | Replace the terminal path with `/`          | Only the first action carries a [draft](../product.md#ai-rematch)             |
 | Confirmed Sandbox Start                                   | Push `/sandbox/games/<uuid>`                | Current visit and scroll position                                             |
 | Unfinished game discovered at `/sandbox`                  | Replace with `/sandbox/games/<uuid>`        | [Recover the game](../architecture/browser.md#sandbox-web-client)             |
-| Auth completion                                           | Replace the auth entry                      | [Validated return](#account-ui) only                                          |
+| Auth completion                                           | Replace the auth entry                      | Only the [destination for that outcome](#account-ui)                          |
 | Skip link on the same path and query                      | Native fragment, including Back and Forward | Same form, session, keys and control. No entry reads or recovery Pause        |
 
 Open an [invitation](../product.md#invitations-and-entry) at `/rooms/join#invite=…` or paste the code. Only explicit Join admits a player. If the authorized game belongs to another mode, explain the mismatch and offer a link only when that branch is enabled. Never switch automatically.
 
 ### Account UI
 
-Allow auth returns only to `/`, `/history`, `/rooms`, `/rooms/join` or a valid `/games/<uuid>`. Reject queries, fragments, extra segments and trailing slashes. Fall back to `/`. OAuth always returns to `/`. Keep return targets in [page memory](../architecture/browser.md#state-ownership). Explain [guest separation](../product.md#identity-changes-and-account-linking) and invitation loss before departure.
+After registration acknowledgement, open `/auth/verify`. After a successful password reset, open `/auth/sign-in`. [Email verification](#incoming-url-fields) returns to `/`. All three flows require [separate sign-in](../product.md#emailpassword-lifecycle).
 
-Use shared username onboarding and return to the validated destination. Keep `/account` available before onboarding, including profile edits, sign-out and [account deletion](http-api.md#account-deletion).
+Only internal navigation may supply a return target for sign-in. Keep it in [page memory](../architecture/browser.md#private-data). Allow only `/`, `/history`, `/rooms`, `/rooms/join` or a valid `/games/<uuid>`. Reject queries, fragments, extra segments and trailing slashes. Fall back to `/`. OAuth always returns to `/`. Explain [guest separation](../product.md#identity-changes-and-account-linking) and invitation loss before departure.
+
+Use shared username onboarding and return to the validated destination. An auth result alone issues no game command. Only a subsequent [committed, authorized game entry](../architecture/browser.md#game-entry) triggers [recovery by mode](../product.md#recovery-by-mode), including Pause for unfinished AI games.
+
+Keep `/account` available before onboarding, including profile edits, sign-out and [account deletion](http-api.md#account-deletion).
 
 Offer alternatives for unavailable [email](../development.md#email-delivery) or [OAuth](../development.md#oauth-clients) methods. Acknowledge requests without promising delivery. See [account entry](frontend-integration.md#account-and-guest-entry) and [acceptance](testing.md#account-lifecycle-acceptance).
 

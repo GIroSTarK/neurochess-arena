@@ -58,7 +58,7 @@ These POST limits apply in addition to schema constraints and the [global reques
 
 For bootstrap, omit `X-Neurochess-Expected-Account` or send `guest`. Sending `guest` while signed in, or supplying an account UUID, returns 401. A malformed value returns 400.
 
-Never bootstrap on a read. See [first guest discovery](frontend-integration.md#account-and-guest-entry) and [guest precedence](../architecture/identity-and-credentials.md#guest-sessions-and-identity-precedence).
+Never bootstrap on a read. See [first guest entry](../architecture/browser.md#first-guest-entry) and [guest precedence](../architecture/identity-and-credentials.md#guest-sessions-and-identity-precedence).
 
 ## Shared game routes
 
@@ -263,7 +263,7 @@ Only an onboarded account can persist its own samples, including in shared rooms
 
 [Configure account services](../development.md#local-account-services) to enable email and individual OAuth providers. The [auth allowlist](../../apps/api/src/auth/operations.ts) excludes account linking and built-in deletion. See [session and cookie policy](../architecture/identity-and-credentials.md#account-sessions).
 
-- `GET /api/auth/get-session` returns null for an absent, forged, expired or revoked session. Compare `user.id` and opaque `session.generation` in memory. Renewal changes expiry without replacing the generation. A new sign-in changes it even for the same account. On change or loss [retire the old client](frontend-integration.md#bind-one-client-to-one-observed-identity). Never persist generation or use it as a credential.
+- `GET /api/auth/get-session` returns null for an absent, forged, expired or revoked account session. A null `auth.session()` result says nothing about the presence or validity of a guest cookie. Compare `user.id` and opaque `session.generation` in memory. Renewal changes expiry without replacing the generation. A new sign-in changes it even for the same account. On change or loss [retire the old client](frontend-integration.md#bind-one-client-to-one-observed-identity). Never persist generation or use it as a credential.
 - `POST /api/auth/sign-out` revokes the current session and clears auth cookies. Without an expected account it succeeds even with no cookie. With the displayed UUID, absence or mismatch returns 401 and leaves a replacement session intact.
 
 ### Account deletion

@@ -154,6 +154,12 @@ describe("AI HTTP client", () => {
 
   it.each([
     {
+      name: "validated server failure after turn dispatch",
+      payload: { code: "INTERNAL_SERVER_ERROR", requestId: "req-1", message: apiKey },
+      status: 500,
+      expected: { kind: "api", status: 500, code: "INTERNAL_SERVER_ERROR" },
+    },
+    {
       name: "turn in progress",
       payload: { code: "AI_TURN_IN_PROGRESS", requestId: "request-1" },
       status: 409,
@@ -190,12 +196,12 @@ describe("AI HTTP client", () => {
       expected: { kind: "malformed" },
     },
   ])("preserves only safe errors: $name", async ({ payload, status, expected }) => {
-    const api = testClient({
-      fetch: vi.fn().mockResolvedValue(jsonResponse(payload, status)),
-    });
+    const fetch = vi.fn().mockResolvedValue(jsonResponse(payload, status));
+    const api = testClient({ fetch });
     const error: unknown = await api.games
       .turn(command, { apiKey }, signal())
       .catch((error: unknown) => error);
+    expect(fetch).toHaveBeenCalledOnce();
     expect(error).toMatchObject(expected);
     expect(JSON.stringify(error)).not.toContain(apiKey);
     expect(String(error)).not.toContain(apiKey);

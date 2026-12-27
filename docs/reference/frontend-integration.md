@@ -43,7 +43,7 @@ async function enter(origin: string, lifetime: AbortController, clearPrivateStat
 }
 ```
 
-Use this example on fresh entry or explicit guest continuation. If an account was expected but the session is absent, require sign-in or an explicit switch before guest operations. Renewal preserves the binding. A different account or [session generation](http-api.md#account-sessions) retires it, even for the same user.
+Use this example on fresh entry or explicit guest continuation. Apply the [account intent rules](../architecture/browser.md#identity-lifetimes) before guest operations, including when storage is unavailable. Renewal preserves the binding. A different account or [session generation](http-api.md#account-sessions) retires it, even for the same user.
 
 - `enter` uses a separate observer for session reads. A mismatch aborts the lifetime, cancelling protected work. A thrown verification error has [different recovery rules](#reconciliation-and-retries).
 - Pass a final `AbortSignal` to cancel one operation. Aborting the lifetime retires all requests and sockets. Either stops waiting for verification immediately. Forward the check signal for dedicated reads. [Shared checks](../architecture/browser.md#identity-lifetimes) need their own lifetime.
@@ -56,7 +56,7 @@ Method names below omit the `client.` prefix. After intentional identity changes
 - **Email.** `auth.register({ email, password })` requests [verification](http-api.md#email-delivery-setup). If no email arrives after a minute, offer `auth.resend(email)` on request. Use `auth.forgot(email)` and `auth.reset(token, newPassword)` for [password recovery](http-api.md#emailpassword-api). Registration, verification and reset all require a separate `auth.signIn({ email, password })`.
 - **OAuth.** Open the validated URL from `auth.social("google")` or `auth.social("github")` in the same browser. Check the [callback](http-api.md#google-and-github-oauth) and observe the session again. Rebind on identity change. Guest games stay separate.
 - **Account.** Read `profiles.get()`. For an incomplete profile, call `profiles.onboard({ username })` before game or provider operations. Use `profiles.update({ username })` or `profiles.update({ avatar: "remove" })` for [profile edits](http-api.md#profile-api). Bind `auth.signOut()` and `auth.deleteAccount()` to the displayed account.
-- **Guest.** Read `games.unfinished()` without bootstrapping. Only a first guest's 401 here allows a fresh guest lifetime after retiring the rejected one. Never replace a lost seat this way. Serialize `auth.bootstrapGuest()` on explicit Load models, Start or Join. Wait for the [guest cookie](http-api.md#guest-bootstrap) before discovery, creation or admission.
+- **Guest.** Follow [first guest entry](../architecture/browser.md#first-guest-entry) for `games.unfinished()` and its initial 401. Serialize `auth.bootstrapGuest()` on explicit Load models, Start or Join. Wait for the [guest cookie](http-api.md#guest-bootstrap) before discovery, creation or admission.
 
 ### Enabling game actions
 
@@ -158,10 +158,13 @@ Preserve exact unresolved command inputs in memory. Reject replies from old iden
 
 ### Was the write sent?
 
-- **Local precondition failure.** `local` means no dispatch. Correct the input or state.
-- **Verification error.** `IdentityVerificationFailure` (`verification`) reports `beforeRequest` if the main request never left. At `afterResponse` the client withholds the result, including any conflict snapshot. The write may have committed. Honor `retryAfterSeconds` and recheck access. For example, after a 201 followed by a session-check 429, wait and read `games.unfinished()`. Never repeat Start automatically.
-- **Cancellation or transport failure.** A lifetime abort can produce `cancelled` even during verification. A dispatched write with cancellation, timeout, network error, malformed reply or server failure is unconfirmed. Cancellation cannot undo a commit or charge.
-- **API rejection.** For `kind: "api"`, use the validated status and code. Only `GAME_CONFLICT` supplies `currentSnapshot`. Retire the rejected command, accept the authorized snapshot without regressing and refresh permissions. Never rebase automatically. On 401, `PROFILE_REQUIRED`, lost room verification or a private 404, clear affected data and recheck access.
+Validate inputs before dispatch. `kind: "api"` means the client validated the [error response](http-api.md#failure-handling). It does not prove rejection. Use the validated status and code when applying these checks in order.
+
+1. **Local failure.** `local` rules out dispatch. `malformed` can also come from local argument validation. If you know the request never left, correct the input or state. Otherwise preserve uncertainty.
+2. **Verification failure.** `IdentityVerificationFailure` (`verification`) at `beforeRequest` rules out dispatch of the main request. At `afterResponse` the client withholds the result, including any conflict snapshot. Treat the write as unconfirmed. Honor `retryAfterSeconds` and recheck access. For example, after a 201 followed by a session-check 429, wait and read `games.unfinished()`. Never repeat Start automatically.
+3. **Unconfirmed write.** If dispatch cannot be ruled out, treat cancellation, timeout, network failure, a malformed reply or any 5xx as unconfirmed. This includes a validated `500 INTERNAL_SERVER_ERROR`. A lifetime abort can produce `cancelled` even during verification. Cancellation cannot undo a commit or charge. [Never resend uncertain inference](#lost-ai-turn-response).
+4. **Specific outcomes.** For 429, [preserve the operation and wait](#deadlines-and-rate-limits). On 401, `PROFILE_REQUIRED`, lost room verification or a private 404, clear affected data and recheck access. For `422 AI_PARAMETERS_INVALID`, read the committed pause.
+5. **Conflict or rejection.** Only `GAME_CONFLICT` supplies `currentSnapshot`. Accept the authorized snapshot without regressing and refresh permissions. Never rebase automatically. Apply the recovery rules for [game commands](#game-commands) or [other operations](#other-operations). Retire a rejected command only when rejection is confirmed.
 
 ### Deadlines and rate limits
 
