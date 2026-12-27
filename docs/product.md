@@ -51,7 +51,9 @@ A verified account with a completed profile chooses a color and creates a privat
 
 #### Room lifecycle and permissions
 
-| Room                                    | Game state                        | Permitted actions                                                                                                       | Occupied slots |
+In the [room view](reference/http-api.md#private-room-http-api), check `room.snapshot.state` first. A `completed` or `aborted` game is [terminal](interaction.md#private-room-interaction). `room.state` records admission and stays `waiting` or `joined` after play ends. A room closed before Join is still `waiting` with an `aborted` game. Gate each room command on the viewer's [synchronized capabilities](architecture/browser.md#private-rooms).
+
+| Situation                               | Game state                        | Permitted actions                                                                                                       | Occupied slots |
 | --------------------------------------- | --------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | -------------- |
 | Waiting                                 | `paused` at the standard position | Owner can replace or revoke the invitation or close. One eligible opponent can join.                                    | Owner          |
 | Joined                                  | `active`                          | Move on your own turn or resign your own color, even off-turn. Only the owner can close.                                | Both players   |
@@ -68,7 +70,7 @@ A verified account with a completed profile chooses a color and creates a privat
 
 An [unguessable link or code](architecture/rooms.md#room-transport-and-browser-entry) admits one opponent. It reveals only **joinable** or **unavailable** before admission. No game ID, participant data, board, history, replay or spectator access. Opening a link is read-only. Joining and guest bootstrap require explicit action.
 
-Only the waiting owner can replace or revoke the invitation. A lost code cannot be read back. Revocation preserves the room and slot. Replacement, admission, closure and account deletion invalidate the old code. There is no separate invitation deadline.
+Only the waiting owner can [replace or revoke the invitation](interaction.md#invitation-sharing). A lost code cannot be read back. Revocation preserves the room and slot. Replacement, admission, closure and account deletion invalidate the old code. There is no separate invitation deadline.
 
 Follow [room entry](reference/browser.md#arena-entry-data) and [private data handling](architecture/browser.md#private-data) for both links and pasted codes. Send codes to the API only in resolution or Join POST bodies. Never include them in referrers or auth returns. Clear on successful Join, departure, identity change or `pagehide`. Leaving for sign-in or onboarding requires reopening the link or pasting the code again. Warn before departure.
 
@@ -200,7 +202,7 @@ Show [attempts, retries and terminal reasons](interaction.md#game-state-and-reco
 
 ### Email/password lifecycle
 
-Require 12–128 characters for passwords. Allow spaces and Unicode without composition rules. Username onboarding happens separately. Sign-in requires verified email. Neither registration nor verification creates a session.
+Require 12–128 characters when setting a password at registration or reset. Accept 1–128 characters in the [sign-in request](../packages/contracts/src/auth.ts). Allow spaces and Unicode without composition rules. Username onboarding happens separately. Sign-in requires verified email. Neither registration nor verification creates a session.
 
 - Verification and reset links expire after one hour. Reusing a valid verification link is idempotent.
 - A reset works once, even under concurrent submission. Success revokes all sessions and requires explicit sign-in with the new password. Unverified accounts still need verification.
@@ -244,7 +246,7 @@ History lists completed and aborted account games across all three public modes,
 
 History actions preserve unfinished games, credentials, profiles, separate guest records and other accounts' access. A clear includes solo games finished before the account lock and rooms finished by either participant before the shared-room and account locks. Later completions remain visible.
 
-Account deletion is available before onboarding. Require sign-in within the last five minutes for every method. Session renewal does not count. Otherwise sign in again, return to Account and confirm. The account lock blocks new commands, controller renewal, retries and late outcomes. Already dispatched requests and charges cannot be undone. Guest games and other accounts remain separate.
+Account deletion is available before onboarding. Require sign-in within the last five minutes for every method. Session renewal does not count. Otherwise [sign in again, return to Account and confirm](interaction.md#authentication-and-profile). The account lock blocks new commands, controller renewal, retries and late outcomes. Already dispatched requests and charges cannot be undone. Guest games and other accounts remain separate.
 
 Clear browser secrets and private data when account deletion starts. Only an acknowledgement confirms deletion. If acknowledgement fails or is lost, show the outcome as unconfirmed. A missing session alone cannot prove deletion. Never retry deletion automatically. Follow [status checks and retry rules](reference/frontend-integration.md#other-operations) and [confirmation behavior](interaction.md#history-and-deletion).
 

@@ -253,7 +253,9 @@ Run one verification pass per accepted UCI history with the read-only [`replayPo
 
 On successful Create or Join, `app` passes the accepted room and any issued code in memory to the exact [new visit](../reference/browser.md#arena-entry-data). Check authority and destination. Discard unclaimed data on failure or departure.
 
-Clear the entry reference in a microtask after the committed view adopts it so StrictMode setup can repeat safely. Drop the sharing value on replacement, revocation or admission.
+Clear the entry reference in a microtask after the committed view adopts it so StrictMode setup can repeat safely.
+
+Bind the [sharing value](../interaction.md#invitation-sharing) to the game ID and `room.snapshot.version` returned with the code on Create or Replace. A newer accepted revision invalidates the old value, even when `invitationAvailable` stays true after replacement in another tab. Adopt a new code only from the matching issuance acknowledgement at the current revision, including when its socket update arrived first. Discard late codes for older revisions. Clear the value on revocation, admission or closure.
 
 This handoff never grants the [Start exception](#start-handoff). Use normal entry reads. For unfinished rooms start the socket after `rooms.read` on committed entry. Render [waiting and disconnected states](../interaction.md#private-room-interaction) separately. Only synchronized viewer permissions enable [room actions](../product.md#room-lifecycle-and-permissions).
 

@@ -39,7 +39,7 @@ Scrub malformed, duplicate or misplaced secrets and callbacks before routing, in
 | Auth completion                                           | Replace the auth entry                      | Only the [destination for that outcome](#account-ui)                          |
 | Skip link on the same path and query                      | Native fragment, including Back and Forward | Same form, session, keys and control. No entry reads or recovery Pause        |
 
-Open an [invitation](../product.md#invitations-and-entry) at `/rooms/join#invite=…` or paste the code. Only explicit Join admits a player. If the authorized game belongs to another mode, explain the mismatch and offer a link only when that branch is enabled. Never switch automatically.
+Open an [invitation](../product.md#invitations-and-entry) at `/rooms/join#invite=…`. The [manual entry field](../interaction.md#invitation-entry) accepts the code alone. Only explicit Join admits a player. If the authorized game belongs to another mode, explain the mismatch and offer a link only when that branch is enabled. Never switch automatically.
 
 ### Account UI
 
@@ -49,9 +49,9 @@ Only internal navigation may supply a return target for sign-in. Keep it in [pag
 
 Use shared username onboarding and return to the validated destination. An auth result alone issues no game command. Only a subsequent [committed, authorized game entry](../architecture/browser.md#game-entry) triggers [recovery by mode](../product.md#recovery-by-mode), including Pause for unfinished AI games.
 
-Keep `/account` available before onboarding, including profile edits, sign-out and [account deletion](http-api.md#account-deletion).
+Keep `/account` available before onboarding, including profile edits, sign-out and [account deletion](http-api.md#account-deletion). Signing in again for deletion follows the same return rules. Use the [explicit Account link](../interaction.md#authentication-and-profile) to get back to `/account`.
 
-Offer alternatives for unavailable [email](../development.md#email-delivery) or [OAuth](../development.md#oauth-clients) methods. Acknowledge requests without promising delivery. See [account entry](frontend-integration.md#account-and-guest-entry) and [acceptance](testing.md#account-lifecycle-acceptance).
+See [auth screens](../interaction.md#authentication-and-profile) for acknowledgements and alternatives when [email](../development.md#email-delivery) or [OAuth](../development.md#oauth-clients) is unavailable. Follow [account entry](frontend-integration.md#account-and-guest-entry) and [acceptance](testing.md#account-lifecycle-acceptance).
 
 ### Credential UI
 
@@ -59,9 +59,20 @@ Offer alternatives for unavailable [email](../development.md#email-delivery) or 
 
 ### Private history
 
-`/history` opens on the newest page. Use Older/Newer for pages of 20 [terminal games](../interaction.md#history-and-deletion). **Delete game** targets one result. **Clear history** spans all pages. Use separate [confirmations](../product.md#private-history-and-deletion) and explain [shared retention](../product.md#shared-room-retention).
+Start each visit to `/history` on the newest page with no cursor. Request 20 [terminal games](../interaction.md#history-and-deletion) per page. Keep the stack of page cursors only for this visit.
 
-After success, [evict old data](../architecture/browser.md#identity-lifetimes), announce the outcome and focus the list heading. A failed refresh must never suggest the games are still saved. On uncertainty keep the dialog open for [explicit retry](frontend-integration.md#other-operations) or Cancel and refresh.
+- **Older** requests the [next page](frontend-integration.md#replay-history-and-analysis) with the returned `nextCursor` unchanged. Disable it when the cursor is null.
+- **Newer** uses the previous request cursor, omitting it for the newest page. Disable it when there is no previous page.
+- On success, push the new cursor for Older or pop the current one for Newer, then focus the list heading. A failed page change leaves the stack intact.
+
+**Delete game** targets one result. **Clear history** spans all pages. Use separate [confirmations](../product.md#private-history-and-deletion) and explain [shared retention](../product.md#shared-room-retention).
+
+On acknowledgement, reset the stack, [evict old data and reload the newest page](../architecture/browser.md#identity-lifetimes), announce the outcome and focus the list heading. A failed refresh must never restore stale rows or suggest the games are still saved.
+
+If the outcome is uncertain, keep the dialog open and refresh under the same account before offering [another write](frontend-integration.md#other-operations). Allow **Cancel** to dismiss and refresh. If the read fails, offer to retry the read. Never infer success from a refresh.
+
+- Offer an explicit **Delete game** retry only for the same UUID while the game is still accessible. Absence from one page is inconclusive. If the row is missing, check [game details](http-api.md#shared-game-routes) by ID. On a private 404, say the game is no longer available and withdraw the retry.
+- **Clear history** always requires a fresh confirmation of the current scope. Warn that another clear can include games finished since the previous request.
 
 ### Sandbox UI
 

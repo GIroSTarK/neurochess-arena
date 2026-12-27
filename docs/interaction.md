@@ -217,19 +217,38 @@ Apply [action permissions](architecture/browser.md#ai-game-session) and the rest
 
 Apply [room permissions](product.md#room-lifecycle-and-permissions) to the shared board, [replay](#replay) and confirmation controls. Keep turn, viewer color, room connection and each participant's presence visible.
 
-| Situation    | Feedback and actions                                                                                                                                                                                                                                                     |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Setup        | Offer eligible accounts creation and a color choice. Explain that waiting occupies the unfinished slot. Guests can sign in or follow the invitation path.                                                                                                                |
-| Invitation   | Accept a [link or code](product.md#invitations-and-entry). Show only joinable or unavailable before explicit Join. Warn about losing the code before leaving for authentication or onboarding.                                                                           |
-| Waiting      | Show **Waiting for opponent** for the empty color. Owner actions are **Invite opponent** and confirmed **Close room**. After reload offer replacement for a lost code.                                                                                                   |
-| Joined       | Show each player's own identity, color and presence. White opens. Allow legal moves on turn and confirmed self-resignation. Only the owner sees **Close room**. Omit AI controls.                                                                                        |
-| Reconnecting | Keep the accepted board. Identify the disconnected player. Explain the cause and offer [connection retry](architecture/rooms.md#browser-room-reconnection) near the board. Block commands until synchronized. An opponent being offline leaves local permissions intact. |
-| Access lost  | Clear private views and end commands and subscriptions. Explain sign-in or session recovery. A new guest or old invitation cannot reclaim a seat.                                                                                                                        |
-| Terminal     | Show the result and reason, including closure before Join. Use **Guest** and **Deleted player** from the safe participant data.                                                                                                                                          |
+| Situation    | Feedback and actions                                                                                                                                                                                                       |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Setup        | Offer eligible accounts creation and a color choice. Explain that waiting occupies the unfinished slot. Guests can sign in or follow the invitation path.                                                                  |
+| Invitation   | Follow [invitation entry](#invitation-entry). Warn about losing the code before leaving for authentication or onboarding.                                                                                                  |
+| Waiting      | Show **Waiting for opponent** for the empty color. Owner actions are [**Invite opponent**](#invitation-sharing) and confirmed **Close room**.                                                                              |
+| Joined       | Show each player's own identity, color and presence. White opens. Allow legal moves on turn and confirmed self-resignation. Only the owner sees **Close room**. Omit AI controls.                                          |
+| Reconnecting | On local connection loss, show **Reconnecting** near the board. Keep the accepted board visible, mark opponent presence as unknown and block commands until synchronized. State a cause only when confirmed. No countdown. |
+| Access lost  | Clear private views and end commands and subscriptions. Explain sign-in or session recovery. A new guest or old invitation cannot reclaim a seat.                                                                          |
+| Terminal     | Show the result and reason, including closure before Join. Omit waiting and invitation controls. Use **Guest** and **Deleted player** from the safe participant data.                                                      |
 
-**Invite opponent** focuses and scrolls to a labeled sharing region without navigation or issuing a code. Group instructions, selectable link/code, Copy with accessible feedback and fallback, Replace and Revoke. Remove the region on admission. Never recover invitations from storage or auth returns.
+Mark a seated player offline only when the synchronized connection's latest [presence frame](reference/http-api.md#private-room-websocket-protocol) says so. An offline opponent leaves local permissions intact. Offer **Retry** near the board only after the [automatic reconnect attempts](architecture/rooms.md#browser-room-reconnection) run out.
 
 Confirm self-resignation and closure separately. State who wins on resignation and that closure stops play without a winner. On stale state synchronize before a new decision. Offer [identical move retry](reference/frontend-integration.md#game-commands) only when permitted. Announce waiting, join, connection and result changes without moving focus.
+
+#### Invitation entry
+
+[Open the link or paste the code](reference/browser.md#arena-entry-data). Resolve a valid link on entry. For manual input, resolve once the complete code passes [local validation](../packages/contracts/src/room.ts). Discard the previous result on edit. Ask for a corrected code without sending malformed input.
+
+Before admission, disclose only whether the [invitation](product.md#invitations-and-entry) is **Joinable** or **Unavailable**. For fresh admission, enable **Join** only for a joinable invitation after the [identity and slot checks](architecture/browser.md#route-tree-and-reads). Wait for explicit Join before [guest bootstrap or admission](reference/frontend-integration.md#private-human-versus-human).
+
+- If Join is unconfirmed, offer only an [explicit retry with the original inputs](reference/frontend-integration.md#game-commands), even if resolution now says unavailable. If the inputs are gone, check the unfinished slot and eligible history first. Never start a fresh admission automatically.
+- On **Unavailable** during fresh entry or a confirmed `ROOM_UNAVAILABLE`, ask for a current invitation without guessing the cause or revealing private details. On `ROOM_SELF_JOIN`, explain that the owner cannot take both seats.
+- For an occupied slot, including `GAME_CONFLICT` on fresh Create or Join, check `games.unfinished()` for the same identity. Offer **Return to game** only for the [authorized match](reference/http-api.md#shared-game-routes).
+- If resolution fails, say that availability is unknown and offer to check again. On a rate limit, explain the [wait](reference/frontend-integration.md#deadlines-and-rate-limits) and preserve any pending command ID for explicit retry.
+
+#### Invitation sharing
+
+**Invite opponent** focuses and scrolls to a labeled sharing region without navigation or issuing a code. Group instructions, the selectable link and code, **Copy** with accessible feedback and fallback, **Replace** and **Revoke**. Remove the region on admission. Never recover invitations from storage or auth returns.
+
+Show the link, code and Copy only for a [current local invitation](architecture/browser.md#private-rooms). Offer Replace if the code is lost, including after reload. After an unconfirmed change, [synchronize before retry](reference/frontend-integration.md#game-commands).
+
+When a live invitation exists, confirm Replace and Revoke separately. Explain that the old invitation will stop working and the room will stay open. After revocation, show that no invitation is active and the slot remains occupied. Offer Replace to issue a new code and disable Revoke.
 
 ### Credential and telemetry rules
 
@@ -250,7 +269,21 @@ Use [Statistics and Events](#statistics-and-events) for measurements. Never expo
 
 ### Authentication and profile
 
-Use shared controls for email, Google, GitHub, verification and password reset. Allow paste and password managers. Explain [guest separation](product.md#identity-changes-and-account-linking) before sign-in. Give actionable feedback and a [return path](reference/browser.md#account-ui).
+Use shared controls for email, Google, GitHub, verification and password reset. Allow paste and password managers. Explain [guest separation](product.md#identity-changes-and-account-linking) before sign-in. Give actionable feedback and follow the [destinations and return rules](reference/browser.md#account-ui).
+
+Keep these [public forms](architecture/browser.md#route-tree-and-reads) available with an existing session. Show the signed-in account and an **Account** link. Opening a form never signs anyone out, switches accounts or submits the form. Apply the [password limits](product.md#emailpassword-lifecycle) for the operation and [clear passwords on submission](architecture/browser.md#private-data).
+
+| Route                   | Interaction                                                                                                                                                                                                                                                                                          |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/auth/sign-up`         | Offer registration with email and a new password, or sign-in with Google or GitHub. On registration acknowledgement, open **Verify email**. Explain that the account may already exist if no mail arrives.                                                                                           |
+| `/auth/sign-in`         | Accept email and an existing password, Google or GitHub. On `AUTH_EMAIL_NOT_VERIFIED`, link to **Verify email** without sending mail. Offer password recovery. [Check the session](reference/frontend-integration.md#account-and-guest-entry) after sign-in.                                         |
+| `/auth/verify`          | Explain how to follow the emailed link. If no mail arrives after one minute, offer **Resend verification link** with an email field. Include a **Sign in** link. Verification never signs the user in.                                                                                               |
+| `/auth/forgot-password` | Request a reset link by email. Explain how to follow the link and offer **Sign in**.                                                                                                                                                                                                                 |
+| `/auth/reset-password`  | Accept a new password only with a [reset token](reference/browser.md#incoming-url-fields). For a missing, malformed, expired or rejected token, offer **Request a new reset link** at `/auth/forgot-password`. After success, require explicit sign-in. Unverified accounts still need verification. |
+
+For registration, resend and reset initiation, acknowledge receipt without revealing eligibility or promising delivery. On a rejected verification link, offer **Verify email** to request another. If an email or OAuth method is unavailable (`404 AUTH_NOT_FOUND`), explain this and offer another available method. Follow [auth recovery](reference/frontend-integration.md#other-operations) for lost replies.
+
+On `AUTH_REAUTH_REQUIRED`, discard the deletion confirmation and explain the [five-minute sign-in requirement](product.md#private-history-and-deletion). Offer **Sign in** again. After email or OAuth sign-in, provide an explicit **Account** link at the normal destination. Require fresh confirmation for the displayed account.
 
 Use the same username onboarding for every method. Show initials for a missing or failed avatar and allow [provider avatar removal](product.md#usernames-and-avatars). Keep account deletion separate from username and avatar editing.
 
@@ -265,7 +298,9 @@ On [Provider keys](reference/browser.md#credential-ui), list provider, user labe
 
 ### History and deletion
 
-Follow [history scope and sign-in requirements](product.md#private-history-and-deletion) and the [browser flow](reference/browser.md#private-history). Show participants, distinct state and result, native **Open replay** link, mode and date. Provide empty and load-error states. Explain sign-in and the absence of guest history.
+Follow [history scope and sign-in requirements](product.md#private-history-and-deletion) and the [browser flow](reference/browser.md#private-history). Show mode, the localized date from `finishedAt`, distinct state and result, and a native **Open replay** link. Provide empty and load-error states. Explain sign-in and the absence of guest history.
+
+Label White and Black from the [history entry](../packages/contracts/src/history.ts). Show the current username, **Guest** or **Deleted player** for each human participant. Use **Unassigned** for the empty seat in a room closed before Join. For an AI seat show the provider and full model ID. On narrow screens stack the fields and let names, model IDs and the full game UUID wrap without truncation.
 
 Expose the complete game ID in each row and include it in the deletion control's accessible name and confirmation. Restore focus after deletion. Confirm each destructive action separately with Cancel focused first. Prevent duplicate submission and distinguish confirmed from uncertain outcomes.
 
