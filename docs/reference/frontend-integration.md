@@ -66,9 +66,13 @@ Apply [AI action permissions](../architecture/browser.md#ai-game-session) before
 
 ### Saved credentials
 
-For a new [explicit save](../interaction.md#saved-keys), generate `credentialId` once with `crypto.randomUUID()`. Call `credentials.save({ credentialId, save: true, provider, label, apiKey })`. Only masked metadata returns. Clear submitted plaintext from the field and seat source even on uncertainty.
+For a new [explicit save](../interaction.md#saved-keys), generate `credentialId` once with `crypto.randomUUID()`. Call `credentials.save({ credentialId, save: true, provider, label, apiKey })`. Only masked metadata returns.
 
-For an [unconfirmed save](#was-the-write-sent), keep only the original UUID and non-secret metadata in memory for the same account. Refresh `credentials.list()` and compare the ID, provider and label. A missing row cannot exclude a late commit. If the ID is absent, require key re-entry and explicit confirmation to retry the same save with the original UUID. Never allocate a replacement UUID while unresolved.
+On **Provider keys**, clear the submitted key even on uncertainty. In [setup and Restore keys](../interaction.md#credential-and-telemetry-rules), keep the seat's tab key for its [normal lifetime](../architecture/identity-and-credentials.md#session-only-credential). Never retain a separate copy for retry.
+
+For an [unconfirmed save](#was-the-write-sent), keep only the original UUID and non-secret metadata in the pending operation for the same account. Refresh `credentials.list()` and compare the ID, provider and label. A missing row cannot exclude a late commit.
+
+If the ID is absent, require explicit confirmation to retry with the original UUID, provider and label. Reuse the original seat's tab key only if its source and key have remained unchanged. Otherwise require re-entry of the original key. Never substitute a replacement key or allocate another UUID while the save is unresolved.
 
 On `CREDENTIAL_CONFLICT`, refresh the list too. If the ID exists, show the current masked record and flag any differences. Do not retry against an occupied ID. A duplicate ID never overwrites a record.
 
@@ -129,7 +133,7 @@ Observe the [controlling tab rules](../product.md#controlling-tab) in both AI mo
 
 Read details first. Open terminal games in [replay](#replay-history-and-analysis), synchronize [rooms](#private-human-versus-human) and leave a null configuration to Sandbox. Discovery alone never changes play.
 
-On explicit return to either unfinished AI mode, follow the [recovery Pause rules](#game-commands). Call `games.lifecycle({ ...commandFor(current), action: "pause" })` **without `controllerId`**. This revokes previous control and outstanding execution even on a human turn or an already paused game. Use the returned revision, refresh details and request fresh seat sources. On explicit Resume or Next move, acquire a new controller first.
+On a new visit to either unfinished AI mode, follow the [recovery Pause rules](#game-commands). Call `games.lifecycle({ ...commandFor(current), action: "pause" })` **without `controllerId`**. This revokes previous control and outstanding execution even on a human turn or an already paused game. Use the returned revision, refresh details and request fresh seat sources. On explicit Resume or Next move, acquire a new controller first.
 
 ## AI versus human
 

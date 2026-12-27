@@ -41,7 +41,9 @@ Pause, Resume and Stop work on either turn. Next move requires a paused AI turn.
 
 ### Controlling tab
 
-In both AI modes, closing the controlling tab stops background play. While the tab is hidden, an already dispatched turn may finish, but no new AI turn may start. Returning to the tab requires [explicit continuation](architecture/browser.md#ai-game-session) before automatic play can resume.
+In both AI modes, closing the controlling tab stops background play. Hiding it keeps the same visit. An outstanding turn may finish, but no new AI turn may start while hidden. Hiding the tab during a human turn does not itself trigger Pause. If the [controller lease](architecture/games.md#ai-controller-presence-and-recovery) expires, the server pauses active play and normal recovery rules apply.
+
+If the tab becomes visible before the next automatic AI turn is due, play continues on schedule while control remains valid. If the turn falls due while hidden, [pause once](architecture/browser.md#ai-game-session) instead of requesting the move. Keep keys and details. After a confirmed pause, require explicit Resume or eligible Next move.
 
 ### Human versus human
 

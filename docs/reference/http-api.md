@@ -135,14 +135,14 @@ After a lost reply or `GAME_CONFLICT`, [check the slot](frontend-integration.md#
 
 Stop dispatch on session or control loss. `AI_CONTROLLER_BUSY` means another controller holds the lease. `AI_CONTROLLER_LOST` and `AI_TURN_RECOVERY_REQUIRED` require recovery. `AI_TURN_IN_PROGRESS` also blocks Resume, Step and another dispatch.
 
-On authorized return read details, then send a versioned Pause **without `controllerId`**. This advances the revision even when already paused, revokes control and invalidates outstanding work. Reads alone cannot do this. Restore missing credentials and acquire before explicit Resume or Next move.
+On [game re-entry](../product.md#recovery-by-mode) read details, then send a versioned Pause **without `controllerId`**. This advances the revision even when already paused, revokes control and invalidates outstanding work. Reads alone cannot do this. Restore missing credentials and acquire before explicit Resume or Next move.
 
 ### AI lifecycle walkthrough
 
 Use the [validated example bodies](../examples/ai-lifecycle.json) by name. The file contains alternatives. Use your own IDs and the latest accepted version. Generate a fresh UUID per controller lifetime and per new command.
 
 1. **Choose identity.** An onboarded account can select a matching [saved key](#saved-credential-api). Guests use `bootstrapGuest` on explicit action, wait for the [cookie](#guest-bootstrap) and substitute `apiKey` for `credentialId` in discovery and turn bodies.
-2. **Set up.** Call `discoverModels` per AI seat. Exclude `moveGeneration: "unsupported"`. Send `createAiGame` with the selected IDs. The required `parameters` object can be empty.
+2. **Set up.** Call `discoverModels` per AI seat. Models with `moveGeneration: "unsupported"` are [unavailable for selection](../interaction.md#ai-setup). Send `createAiGame` with the selected IDs. The required `parameters` object can be empty.
 3. **Play.** At revision 0 send `acquireController` and schedule `heartbeat`. Send `activeTurn` for `configuration.seats[snapshot.turn]`. A successful first move produces active revision 1.
 4. **Pause.** Send `pause` with the current controller. Revision 2 is paused at ply 1. Keep renewing the lease. Choose **one** branch.
 

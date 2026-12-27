@@ -206,9 +206,12 @@ Retain only validated status, codes, process-local request IDs, cooldowns and au
 - Renew the controller during inference, human turns and ordinary Pause. Stop renewal and dispatch on [control failure](../reference/frontend-integration.md#game-commands). Apply the [confirmed AI pause restrictions](../interaction.md#confirmed-ai-pauses) even when the server flags permit continuation.
 - Serialize Pause, confirmed Stop and confirmed self-resignation separately from inference. Stop scheduling on intent. Acceptance invalidates pending inference. Ordinary Pause keeps keys and details.
 
-When the [controlling tab](../product.md#controlling-tab) becomes hidden, cancel the delay timer and suspend new AI dispatches. Check visibility again at dispatch. Keep the visit and follow the [normal lease rules](games.md#ai-controller-presence-and-recovery), including during an outstanding request. Never replay missed timer ticks.
+Track the next automatic AI turn's due time independently of the timer callback. While the [controlling tab](../product.md#controlling-tab) is hidden, keep the visit and follow the [normal lease rules](games.md#ai-controller-presence-and-recovery). Let an outstanding turn finish. Check visibility immediately before dispatch. Hiding alone sends no command.
 
-On return, respect [unresolved commands](#uncertain-commands) before rechecking authority, the accepted game state and control. Visibility alone never resumes play. If automatic play was suspended and the game is still active under this controller, offer Pause first. After a confirmed pause or explicit controller recovery, wait for Resume or eligible Next move.
+- When the tab becomes visible, respect [unresolved commands](#uncertain-commands) and recheck authority, the accepted revision and control. If the tab returned before the due time, preserve the existing schedule.
+- If the turn fell due while hidden, block automatic dispatch even if the timer runs only after the tab becomes visible. For the same active revision under live control, send one [ordinary Pause](../reference/frontend-integration.md#ai-versus-ai) with `controllerId` as soon as possible. Share the lifecycle lock with user actions so the timer and visibility change cannot both send Pause. Keep keys and details. Never replay missed ticks.
+- When this tab's automatic Pause succeeds, keep the returned game ID and paused revision in visit memory for [pause feedback](../interaction.md#confirmed-ai-pauses) only. Clear them on revision change or departure. Never infer the cause from visibility alone.
+- An unconfirmed Pause follows [command recovery](../reference/frontend-integration.md#game-commands). If control expired, use controller recovery. After a confirmed pause, require explicit Resume or eligible Next move.
 
 `credentials` refreshes masked metadata after writes, on focus, `pageshow`, cross-tab signals and every 15 seconds while needed. Keep the previous display during checks. Revoke and clear invalidate older reads and removed selections.
 
@@ -289,7 +292,7 @@ Retire the source **before** waiting for guards, loaders, code or unmount. Revok
 
 Remember the retired entry until `onRendered` confirms departure. If navigation fails or Back cancels it first, keep it inactive. Only **Return to game** starts fresh recovery. Back after successful departure uses ordinary re-entry.
 
-Dispose on fatal failure, root teardown and `pagehide` too. On `pagehide` also clear handoffs, identity observation, forms and private caches. A persisted `pageshow` revalidates the URL and observes identity afresh before re-entry. Hiding a tab suspends [AI scheduling](#ai-game-session) and analysis and stops replay playback without retiring the visit.
+Dispose on fatal failure, root teardown and `pagehide` too. On `pagehide` also clear handoffs, identity observation, forms and private caches. A persisted `pageshow` revalidates the URL and observes identity afresh before re-entry. Hiding a tab blocks [new AI turns](#ai-game-session), suspends analysis and stops replay playback without retiring the visit.
 
 ### 4. Account replacement during a turn
 
@@ -339,7 +342,11 @@ For each new route check metadata, URL builders, [entry reads](#route-tree-and-r
 - Hold the first AI reply open and test Pause and Stop before any details read.
 - Simulate losing both a turn reply and the acknowledgement of Stop or resignation. Check [recovery order](#uncertain-commands) at the same revision, after a late turn reply and after another client ends play.
 - Revoke Black's saved key in another tab during White's turn. Accept White's authorized result and verify that Black's request never starts.
-- Hide the tab during inference and during a delay. Check that returning starts no turn. Separately, shorten a running delay below the elapsed time and check for a single eligible dispatch.
+- Check [model ordering](../interaction.md#ai-setup) with mixed capabilities and a search filter.
+- Test successful, failed and unconfirmed Save in setup and Restore keys. Check that the seat keeps its source and settings until an explicit switch. After success, verify that pressing Save again sends nothing without fresh consent and a label. Retry an unconfirmed save with an unchanged tab key and verify a replacement key is never submitted for the original save.
+- Hide the tab during inference, a delay and a human turn. Return before the next automatic turn is due and check uninterrupted play with a live lease. Let the turn fall due while hidden, including with a delayed timer. Expect one ordinary Pause and no inference until explicit continuation.
+- Check [pause feedback](../interaction.md#confirmed-ai-pauses) after a confirmed automatic Pause, a lost reply, reload and a later user Pause. Let the lease expire during a hidden human turn and verify controller recovery.
+- Shorten a running delay below the elapsed time and check for a single eligible dispatch.
 - Traverse a skip link in both directions without losing control or sending Pause.
 - Check that replay navigation and hiding the page stop playback without gameplay requests.
 
