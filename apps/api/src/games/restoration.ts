@@ -27,16 +27,15 @@ export interface RestoredGame {
   readonly snapshot: GameSnapshot;
   readonly moves: StoredMove[];
   readonly participants: StoredParticipant[];
-  readonly configuration: GameConfiguration | null;
+  readonly configuration: GameConfiguration;
 }
 
 export async function restoreAuthorizedGame(
   reader: GameRestorationReader,
   principal: GameIdentity,
   stored: StoredGame,
-  sandboxEnabled: boolean,
 ): Promise<RestoredGame> {
-  const authorized = await readAuthorizedGame(reader, principal, stored, sandboxEnabled);
+  const authorized = await readAuthorizedGame(reader, principal, stored);
   return restorePosition(reader, authorized);
 }
 
@@ -44,22 +43,14 @@ export async function readAuthorizedGame(
   reader: GameAuthorizationReader,
   principal: GameIdentity,
   stored: StoredGame,
-  sandboxEnabled: boolean,
 ) {
-  return authorizeParticipants(
-    reader,
-    principal,
-    stored,
-    sandboxEnabled,
-    await reader.getParticipants(stored.id),
-  );
+  return authorizeParticipants(reader, principal, stored, await reader.getParticipants(stored.id));
 }
 
 export async function authorizeParticipants(
   reader: RoomAccessReader,
   principal: GameIdentity,
   stored: StoredGame,
-  sandboxEnabled: boolean,
   participants: StoredParticipant[],
 ) {
   // Never reconstruct or disclose a private position before establishing access.
@@ -67,14 +58,10 @@ export async function authorizeParticipants(
     principal,
     stored,
     participants,
-    sandboxEnabled,
     stored.mode === "human_vs_human" && principal.kind === "account"
       ? await reader.hasRetainedRoomAccess(stored.id, principal.userId)
       : false,
   );
-  if (participants.length !== 2 || new Set(participants.map((seat) => seat.color)).size !== 2) {
-    throw new GameIntegrityError();
-  }
   const room = stored.mode === "human_vs_human" ? await reader.getRoom(stored.id) : undefined;
   const configuration = configurationOf(stored, participants, room);
   return { stored, participants, configuration, room };

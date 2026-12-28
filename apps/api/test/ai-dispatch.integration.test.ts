@@ -41,8 +41,6 @@ async function paginatedTurn(steps: HttpStep[]) {
       ),
   };
   const service = createGameService(repository, {
-    nodeEnv: "test",
-    sandboxEnabled: false,
     aiAdapters: { anthropic: fixture.createAdapter(http.transport) },
   });
   const seat = {

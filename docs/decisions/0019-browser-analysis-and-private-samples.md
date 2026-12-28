@@ -5,7 +5,7 @@
 
 ## Context
 
-All three public modes require live evaluation and private post-game graphs. Browser analysis can finish after another move, identity change, or deletion; room participants can submit different evaluations. Engine output must remain outside chess authority and model prompts. The worker and persistence implementations need one policy before either ships.
+All three modes require live evaluation and private post-game graphs. Browser analysis can finish after another move, identity change, or deletion; room participants can submit different evaluations. Engine output must remain outside chess authority and model prompts. The worker and persistence implementations need one policy before either ships.
 
 ## Decision
 
@@ -14,7 +14,7 @@ The [analysis architecture](../architecture/analysis.md#stockfish-worker) owns t
 - Self-host the [pinned Stockfish build](../architecture/analysis.md#engine-and-analysis-profile) (lite single-threaded WASM), lazily loaded in at most one worker per mounted game view. Use one fixed, versioned profile across devices; no CDN execution, server analysis, threaded fallback, or automatic full-engine download. The maintainer describes the lite single-threaded build as smaller and independent of cross-origin isolation, with weaker analysis than the full engine. This is a compatibility choice, not measured Arena performance evidence. [Build guidance](https://github.com/nmrugg/stockfish.js#the-engines)
 - Analyze the initial position and every accepted move prefix asynchronously, prioritizing the displayed position while reserving bounded work for historical gaps. Analysis failure cannot block rendering, commands, recovery, or replay. Never feed scores, lines, or engine moves to an LLM or the command service.
 - Store exact reported centipawn or mate scores relative to White, with achieved depth, immutable engine/configuration provenance, and verified history identity. No principal variations, best-move display, coaching actions, win probabilities, or synthetic scores from game results in the MVP.
-- Persist at most one untrusted sample per account/game/ply. Each account reads only its own samples, including in rooms; guests and Sandbox use page memory. Current access must authorize every read/write. Removing a room participant's retained access removes that participant's samples in the same transaction, even while the opponent retains the canonical game.
+- Persist at most one untrusted sample per account/game/ply. Each account reads only its own samples, including in rooms; guests use page memory. Current access must authorize every read/write. Removing a room participant's retained access removes that participant's samples in the same transaction, even while the opponent retains the canonical game.
 - Replacement follows server-owned profile ordering and achieved depth, with the first committed sample winning ties. Older labelled samples remain readable until replaced. Analysis metadata never advances game revisions, receipts, terminal ordering, or PGN.
 
 ### Distribution and licensing

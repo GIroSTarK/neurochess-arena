@@ -24,10 +24,7 @@ it.each(["delete", "clear", "account"])(
   async (action) => {
     const { api, owner, opponent, snapshot, service } = await harness.room();
     const other = await harness.createAuthenticatedApi();
-    const otherService = createGameService(other.repository, {
-      nodeEnv: "test",
-      sandboxEnabled: false,
-    });
+    const otherService = createGameService(other.repository);
     await Promise.all([
       service.clearHistory(owner.principal, { confirm: true }),
       action === "account"

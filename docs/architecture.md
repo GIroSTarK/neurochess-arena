@@ -117,7 +117,7 @@ The current durable records are defined in [the database schema](../packages/dat
 | `provider_credentials`                   | Owner/provider-scoped authenticated ciphertext and masked metadata; no plaintext storage                                     |
 | `games`, `game_participants`             | Mode, lifecycle/result, cached FEN/PGN, version and ownership; independent human/AI seat configuration                       |
 | `moves`, `game_commands`                 | Canonical ordered UCI history and projections; accepted game-scoped command IDs/revisions                                    |
-| `game_slots`                             | One unfinished-game slot across public modes per account/guest, plus a separate guest Sandbox slot                           |
+| `game_slots`                             | One unfinished-game slot per account or guest session across all modes                                                       |
 | `ai_turns`, `model_invocations`          | Logical next-ply invalid-output budgets; numbered attempts, effective parameters, safe outcomes, usage and price provenance  |
 | `ai_turn_reservations`, `ai_controllers` | One execution fence and one browser-presence lease per AI game; neither stores a credential                                  |
 | `rooms`, `room_creation_operations`      | Waiting/joined admission and invitation digests; bounded account creation-retry records that survive result deletion         |
@@ -143,7 +143,7 @@ erDiagram
 
 Stable relational fields stay in typed columns. Bounded provider-specific parameters, usage/billing metadata, and rates may use `jsonb`; provider keys never appear in JSON metadata. The [room persistence contract](architecture/rooms.md#shared-room-persistence-and-access) defines creation-operation lifetime and game deletion behavior.
 
-Solo games have exactly one owner, `owner_guest_session_id` or `owner_user_id`; Sandbox requires a guest owner. Human seats have at most one guest/account reference, and an identity occupies at most one seat per game; AI seats have neither. [Slot reservations](architecture/rooms.md#shared-room-persistence-and-access) enforce the [unfinished-game limit](product.md#game-lifecycle) for owners and joined participants. Sandbox allows an unassigned Black seat and is the only scope without a game mode.
+Solo games have exactly one owner, `owner_guest_session_id` or `owner_user_id`. Human seats have at most one guest/account reference, and an identity occupies at most one seat per game; AI seats have neither. [Slot reservations](architecture/rooms.md#shared-room-persistence-and-access) enforce the [unfinished-game limit](product.md#game-lifecycle) for owners and joined participants.
 
 Account foreign keys do not cascade user deletion into games. The dedicated lifecycle removes solo games explicitly and applies the [shared-room retention policy](product.md#shared-room-retention). Only terminal human-room records may become ownerless. Full-history restoration verifies cached FEN/PGN and move projections; inconsistent data is rejected rather than silently repaired.
 
@@ -167,7 +167,7 @@ Reads establish authorization in a consistent read-only snapshot. Writes follow 
 
 ```mermaid
 flowchart LR
-    S["Solo AI / Sandbox write"] --> I["Requester identity row"] --> G["Game row"] --> D["Dependent records"]
+    S["Solo AI write"] --> I["Requester identity row"] --> G["Game row"] --> D["Dependent records"]
     R["Room write / account history deletion / account deletion"] --> Gate["Shared-room advisory gate"] --> RI["Requester identity row"] --> RG["Affected games in UUID order"] --> RD["Slots, access, receipts and dependent records"]
     C["Guest-bound terminal room cleanup"] --> CleanupGate["Same shared-room advisory gate"] --> GI["One guest row"] --> GG["Its eligible game rows"]
 ```
@@ -192,17 +192,14 @@ Shared runtime schemas live in `packages/contracts`. Fastify validates requests 
 - Provider contract tests: recorded or mocked responses for every adapter; no live paid calls in the default suite.
 - End-to-end tests: the three game modes, guest restrictions, history/replay/PGN, responsive layouts, and key lifecycle.
 
-Run the [Sandbox API](reference/http-api.md#sandbox-api) and persistence checks even when the optional screen is absent.
+Check these game and persistence invariants.
 
-- One guest completes a game through human commands, replays it, and exports PGN without calling a provider. Another guest cannot read or mutate any of these resources.
-- Sandbox creation/control paths are unavailable when disabled, production cannot enable them, and games in the public modes never inherit authority over both seats.
+- Guests can play against AI, replay the game and export PGN. Other guests cannot read or change the game.
 - Concurrent game creation respects the active/paused limit, completion or abortion releases the slot, and duplicate move submissions append only one move.
 - Pause and Resume preserve the full move history.
 - Repeating `g1f3 g8f6 f3g1 f6g8` twice from the initial position ends the game on the eighth half-move, including after database restoration between the cycles.
 - Internal fixtures verify the 99-to-100 half-move boundary, pawn/capture counter resets, repetition identity, and checkmate priority without exposing arbitrary-FEN creation.
 - Completed and aborted games reject new moves, and replay/PGN agree with the persisted result and termination reason.
-
-If the [optional screen](product.md#development-sandbox) ships, also exercise both colors, private replay and PGN export in the browser. Check that refresh recovers an unfinished game paused and Resume preserves the full move history. Follow the [browser checks](architecture/browser.md#localization-and-tests) for Start, reload and build isolation.
 
 ## Runtime constraints
 

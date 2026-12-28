@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { z } from "zod";
 
 import {
-  createGameRequestSchema,
   drawReasonSchema,
   gameCommandIdentitySchema,
   gameErrorCodeSchema,
@@ -16,7 +15,6 @@ import {
   moveCommandSchema,
   safeErrorResponseSchema,
   uciMoveSchema,
-  unfinishedGameResponseSchema,
   winReasonSchema,
 } from "./index.js";
 
@@ -102,18 +100,13 @@ describe("lifecycle and private read contracts", () => {
       expect(lifecycleCommandSchema.safeParse({ ...base, ...invalid }).success).toBe(false);
     }
   });
-  it("separates unfinished discovery from terminal replay and bounds export shapes", () => {
+  it("requires a terminal replay and bounds export shapes", () => {
     const terminal = {
       ...initialSnapshot,
       state: "aborted",
       terminationReason: "aborted",
       legalMoves: [],
     };
-    expect(unfinishedGameResponseSchema.safeParse({ snapshot: initialSnapshot }).success).toBe(
-      true,
-    );
-    expect(unfinishedGameResponseSchema.safeParse({ snapshot: null }).success).toBe(true);
-    expect(unfinishedGameResponseSchema.safeParse({ snapshot: terminal }).success).toBe(false);
     expect(
       gameReplayResponseSchema.safeParse({
         snapshot: initialSnapshot,
@@ -132,29 +125,6 @@ describe("lifecycle and private read contracts", () => {
         .success,
     ).toBe(false);
   });
-});
-
-describe("standard game creation contract", () => {
-  it("accepts only an empty request object", () => {
-    expect(createGameRequestSchema.parse({})).toEqual({});
-    for (const input of [undefined, null, [], "", 0]) {
-      expect(createGameRequestSchema.safeParse(input).success).toBe(false);
-    }
-  });
-
-  it.each([
-    "fen",
-    "moves",
-    "ownerId",
-    "guestId",
-    "sandbox",
-    "mode",
-    "provider",
-    "apiKey",
-    "result",
-  ])("does not accept client-supplied %s", (key) =>
-    expect(createGameRequestSchema.safeParse({ [key]: "untrusted" }).success).toBe(false),
-  );
 });
 
 describe("move command contracts", () => {
@@ -392,12 +362,7 @@ describe("snapshot contracts", () => {
   });
 
   it("can be represented as JSON Schema for future route integration", () => {
-    for (const schema of [
-      createGameRequestSchema,
-      moveCommandSchema,
-      gameSnapshotSchema,
-      gameErrorResponseSchema,
-    ]) {
+    for (const schema of [moveCommandSchema, gameSnapshotSchema, gameErrorResponseSchema]) {
       expect(z.toJSONSchema(schema)).toHaveProperty("$schema");
     }
   });

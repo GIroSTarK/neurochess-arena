@@ -67,7 +67,7 @@ it.each(journal.entries.slice(0, -1))(
         await expect(
           db.execute(sql`insert into games(owner_user_id, state, result, fen, pgn)
             values (${id}, 'active', '*', 'fen', 'pgn')`),
-        ).rejects.toMatchObject({ cause: { code: "23514", constraint: "games_mode_scope_check" } });
+        ).rejects.toMatchObject({ cause: { code: "23502", column: "mode" } });
         const game = randomUUID();
         await db.execute(sql`insert into games(id, owner_user_id, mode, state, result, fen, pgn)
           values (${game}, ${id}, 'ai_vs_ai', 'active', '*', 'fen', 'pgn')`);

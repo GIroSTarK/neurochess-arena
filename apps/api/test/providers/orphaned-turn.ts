@@ -46,8 +46,6 @@ async function execute(message: unknown) {
       ],
     });
     const service = createGameService(createGameRepository(database), {
-      nodeEnv: "test",
-      sandboxEnabled: false,
       aiAdapters: { openai: withTurnCatalog(adapter) },
     });
     await service.aiTurn({ kind: "guest", guestSessionId }, command, {

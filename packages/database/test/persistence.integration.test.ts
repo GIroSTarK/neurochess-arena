@@ -51,11 +51,11 @@ async function guest(guestIds = testGuestIds) {
   return result;
 }
 
-function gameValues(ownerGuestSessionId: string, sandbox = false): NewGame {
+function gameValues(ownerGuestSessionId: string): NewGame {
   return {
     id: randomUUID(),
     ownerGuestSessionId,
-    ...(sandbox ? { isSandbox: true, mode: null } : { mode: "ai_vs_human" }),
+    mode: "ai_vs_human",
     state: "active",
     result: "*",
     terminationReason: null,
@@ -590,15 +590,15 @@ describe("reviewed PostgreSQL migration and structural constraints", () => {
     ).rejects.toMatchObject({ cause: { code: "22P02" } });
   });
 
-  it.each([{ isSandbox: true }, { mode: null }])(
-    "rejects a scope and mode mismatch %j",
-    async (patch) => {
-      const created = await game();
-      await expect(
-        database.db.update(games).set(patch).where(eq(games.id, created.id)),
-      ).rejects.toMatchObject({ cause: { code: "23514", constraint: "games_mode_scope_check" } });
-    },
-  );
+  it("requires a mode for every game", async () => {
+    const created = await game();
+    await expect(
+      database.db
+        .update(games)
+        .set({ mode: sql`null` })
+        .where(eq(games.id, created.id)),
+    ).rejects.toMatchObject({ cause: { code: "23502", column: "mode" } });
+  });
 
   it.each([
     {
@@ -651,7 +651,7 @@ describe("reviewed PostgreSQL migration and structural constraints", () => {
     expect(await database.db.$count(gameCommands, eq(gameCommands.gameId, other.id))).toBe(1);
   });
 
-  it("reapplies migrations without changing persisted games or their scoped owner index", async () => {
+  it("reapplies migrations without changing persisted games or their owner index", async () => {
     const created = await game();
     await runMigrations(database);
     await runMigrations(database);
@@ -659,11 +659,11 @@ describe("reviewed PostgreSQL migration and structural constraints", () => {
       created,
     );
     const result = await database.db.execute<{ indexdef: string }>(sql`
-      select indexdef from pg_indexes where schemaname = 'public' and indexname = 'games_one_unfinished_per_guest_scope'
+      select indexdef from pg_indexes where schemaname = 'public' and indexname = 'games_one_unfinished_per_guest'
     `);
     expect(result.rows).toHaveLength(1);
     expect(result.rows[0]!.indexdef).toContain("UNIQUE INDEX");
-    expect(result.rows[0]!.indexdef).toContain("(owner_guest_session_id, is_sandbox)");
+    expect(result.rows[0]!.indexdef).toContain("(owner_guest_session_id)");
     expect(result.rows[0]!.indexdef).toContain("active");
     expect(result.rows[0]!.indexdef).toContain("paused");
   });
@@ -708,45 +708,29 @@ describe("reviewed PostgreSQL migration and structural constraints", () => {
     expect(await repository.expiredAiControllers(batch[0])).toEqual(batch.slice(1));
   });
 
-  it.each([false, true])(
-    "enforces the active/paused slot for isSandbox=%s even for direct racing inserts",
-    async (isSandbox) => {
-      const owner = await guest();
-      const second = integrationDatabase();
-      try {
-        const results = await Promise.allSettled([
-          database.db.insert(games).values(gameValues(owner.id, isSandbox)),
-          second.db.insert(games).values({ ...gameValues(owner.id, isSandbox), state: "paused" }),
-        ]);
-        expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
-        expect(results.filter((result) => result.status === "rejected")).toHaveLength(1);
-        expect(results.find((result) => result.status === "rejected")).toMatchObject({
-          reason: { cause: { code: "23505", constraint: "games_one_unfinished_per_guest_scope" } },
-        });
-        expect(await database.db.$count(games, eq(games.ownerGuestSessionId, owner.id))).toBe(1);
-      } finally {
-        await second.close();
-      }
-    },
-  );
-
-  it("allows independent ordinary and Sandbox slots during direct racing inserts", async () => {
+  it("enforces a single active or paused game across modes during direct racing inserts", async () => {
     const owner = await guest();
     const second = integrationDatabase();
     try {
-      await Promise.all([
+      const results = await Promise.allSettled([
         database.db.insert(games).values(gameValues(owner.id)),
-        second.db.insert(games).values({ ...gameValues(owner.id, true), state: "paused" }),
+        second.db
+          .insert(games)
+          .values({ ...gameValues(owner.id), mode: "ai_vs_ai", state: "paused" }),
       ]);
-      expect(await database.db.$count(games, eq(games.ownerGuestSessionId, owner.id))).toBe(2);
+      expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+      expect(results.filter((result) => result.status === "rejected")).toHaveLength(1);
+      expect(results.find((result) => result.status === "rejected")).toMatchObject({
+        reason: { cause: { code: "23505", constraint: "games_one_unfinished_per_guest" } },
+      });
+      expect(await database.db.$count(games, eq(games.ownerGuestSessionId, owner.id))).toBe(1);
     } finally {
       await second.close();
     }
   });
 
-  it("frees the slot on both completion and abortion and defaults ordinary games to no sandbox authority", async () => {
+  it("frees the slot on both completion and abortion", async () => {
     const first = await game();
-    expect(first.isSandbox).toBe(false);
     await database.db
       .update(games)
       .set({ state: "completed", result: "0-1", terminationReason: "checkmate" })

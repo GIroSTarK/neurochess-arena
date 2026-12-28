@@ -48,13 +48,12 @@ async function fixture() {
 }
 
 describe("relational account game constraints", () => {
-  it("requires exactly one existing owner and permits only guests to own Sandbox", async () => {
+  it("requires exactly one existing owner", async () => {
     const { database, userId, guestId, position } = await fixture();
     for (const owners of [
       {},
       { ownerUserId: userId, ownerGuestSessionId: guestId },
       { ownerUserId: randomUUID() },
-      { ownerUserId: userId, isSandbox: true, mode: null },
     ]) {
       await expect(database.db.insert(games).values({ ...position, ...owners })).rejects.toThrow();
     }
@@ -65,22 +64,8 @@ describe("relational account game constraints", () => {
     expect(accountGame).toMatchObject({
       ownerUserId: userId,
       ownerGuestSessionId: null,
-      isSandbox: false,
     });
     await expect(database.db.delete(authUsers).where(eq(authUsers.id, userId))).rejects.toThrow();
-  });
-
-  it("rejects a Sandbox game owned by both a guest and an account", async () => {
-    const { database, userId, guestId, position } = await fixture();
-    await expect(
-      database.db.insert(games).values({
-        ...position,
-        isSandbox: true,
-        mode: null,
-        ownerGuestSessionId: guestId,
-        ownerUserId: userId,
-      }),
-    ).rejects.toMatchObject({ cause: { code: "23514", constraint: "games_owner_check" } });
   });
 
   it("enforces the account limit without relying on application locks and releases only terminal slots", async () => {
@@ -99,17 +84,14 @@ describe("relational account game constraints", () => {
     await expect(
       database.db.insert(games).values({ ...position, ownerUserId: userId }),
     ).rejects.toThrow();
-    await database.db.insert(games).values([
-      { ...position, ownerGuestSessionId: guestId },
-      { ...position, ownerGuestSessionId: guestId, isSandbox: true, mode: null },
-    ]);
+    await database.db.insert(games).values({ ...position, ownerGuestSessionId: guestId });
     await database.db
       .update(games)
       .set({ state: "aborted", terminationReason: "aborted" })
       .where(eq(games.ownerUserId, userId));
     await database.db.insert(games).values({ ...position, ownerUserId: userId });
     expect(await database.db.$count(games, eq(games.ownerUserId, userId))).toBe(2);
-    expect(await database.db.$count(games, eq(games.ownerGuestSessionId, guestId))).toBe(2);
+    expect(await database.db.$count(games, eq(games.ownerGuestSessionId, guestId))).toBe(1);
   });
 
   it("rejects dual identities, nonexistent users and human authority on AI seats", async () => {

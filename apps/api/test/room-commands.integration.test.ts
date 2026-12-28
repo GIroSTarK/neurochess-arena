@@ -234,7 +234,7 @@ describe("authoritative private human commands", () => {
         })
       ).statusCode,
     ).toBe(403);
-    const service = createGameService(api.repository, { nodeEnv: "test", sandboxEnabled: true });
+    const service = createGameService(api.repository);
     await service.expireControllers();
     expect((await harness.view(api, owner.cookie, gameId)).snapshot.state).toBe("active");
     const close = await lifecycle("abort", 1);

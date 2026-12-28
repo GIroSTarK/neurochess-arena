@@ -33,7 +33,6 @@ export function createHistoryDeletion(repository: HistoryDeletionRepository, eve
         // Missing and out-of-scope IDs share the same retry-safe response; never lock a foreign game.
         if (
           !candidate ||
-          candidate.isSandbox ||
           !(candidate.mode === "human_vs_human"
             ? await tx.hasRetainedRoomAccess(candidate.id, principal.userId)
             : isAiGameMode(candidate.mode) && candidate.ownerUserId === principal.userId)

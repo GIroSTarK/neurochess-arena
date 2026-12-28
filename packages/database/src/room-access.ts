@@ -88,14 +88,7 @@ export async function getCurrentRoomAccess(
     .innerJoin(gameParticipants, eq(gameParticipants.gameId, games.id))
     .innerJoin(seats, eq(seats.gameId, games.id))
     .leftJoin(profiles, eq(profiles.userId, seats.userId))
-    .where(
-      and(
-        eq(games.id, gameId),
-        eq(games.mode, "human_vs_human"),
-        eq(games.isSandbox, false),
-        authority,
-      ),
-    );
+    .where(and(eq(games.id, gameId), eq(games.mode, "human_vs_human"), authority));
   const [room] = rows;
   return room && rows.length === 2 ? { room, seats: rows } : undefined;
 }

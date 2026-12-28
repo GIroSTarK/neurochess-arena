@@ -5,7 +5,6 @@ import {
   aiGameConfigurationSchema,
   aiTurnRequestSchema,
   createdAiGameSchema,
-  createGameRequestSchema,
   emptyQuerySchema,
   expectedAccountSchema,
   gameDeleteRequestSchema,
@@ -27,16 +26,14 @@ import {
   lifecycleCommandSchema,
   moveCommandSchema,
   unfinishedGameDetailsSchema,
-  unfinishedGameResponseSchema,
 } from "@neurochess/contracts";
-import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import type { FastifyInstance } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 
 import type { AccountAuth } from "../auth/service.js";
-import { authenticateGuestRequest, setGuestCookie } from "../guests/http.js";
+import { setGuestCookie } from "../guests/http.js";
 import { GUEST_COOKIE_NAME, type GuestService } from "../guests/service.js";
 import { publicPrincipalFor } from "../identity/http.js";
-import type { Principal } from "../identity/principal.js";
 import { AI_TURN_TIMEOUT_MS, providerRequestScope } from "../providers/request-scope.js";
 
 import { GameRequestError } from "./errors.js";
@@ -64,28 +61,6 @@ export async function registerGameRoutes(
   });
   app.setErrorHandler(handleGameError);
 
-  async function gameRequester(request: FastifyRequest, reply: FastifyReply, gameId: string) {
-    const route = await options.games.gameRouting(gameId);
-    const principal = route?.isSandbox
-      ? await authenticateGuestRequest(options.guests, request, reply)
-      : await publicPrincipalFor(options, request, reply);
-    return { principal, scope: route?.mode === "human_vs_human" ? "room" : "solo" } as const;
-  }
-
-  async function principalFor(
-    request: FastifyRequest,
-    reply: FastifyReply,
-    access: "public" | "account" = "public",
-  ): Promise<Principal> {
-    const params = gameParamsSchema.safeParse(request.params);
-    // The immutable server-owned marker selects Sandbox authority on shared routes.
-    // It never permits guest fallback for an ordinary public game.
-    if (access === "public" && params.success) {
-      return (await gameRequester(request, reply, params.data.gameId)).principal;
-    }
-    return publicPrincipalFor(options, request, reply, access);
-  }
-
   const aiErrors = {
     ...gameErrorResponses,
     409: aiErrorResponseSchema,
@@ -109,7 +84,7 @@ export async function registerGameRoutes(
         throw new GameRequestError("INVALID_REQUEST");
       }
       return options.games.deleteGame(
-        await principalFor(request, reply, "account"),
+        await publicPrincipalFor(options, request, reply, "account"),
         request.body,
         () => request.log.error("Shared room cleanup failed"),
       );
@@ -128,8 +103,10 @@ export async function registerGameRoutes(
       },
     },
     async (request, reply) =>
-      options.games.clearHistory(await principalFor(request, reply, "account"), request.body, () =>
-        request.log.error("Shared room cleanup failed"),
+      options.games.clearHistory(
+        await publicPrincipalFor(options, request, reply, "account"),
+        request.body,
+        () => request.log.error("Shared room cleanup failed"),
       ),
   );
 
@@ -142,7 +119,10 @@ export async function registerGameRoutes(
       },
     },
     async (request, reply) =>
-      options.games.history(await principalFor(request, reply, "account"), request.query),
+      options.games.history(
+        await publicPrincipalFor(options, request, reply, "account"),
+        request.query,
+      ),
   );
 
   routes.post(
@@ -159,7 +139,10 @@ export async function registerGameRoutes(
       if (request.params.gameId.toLowerCase() !== request.body.gameId.toLowerCase()) {
         throw new GameRequestError("INVALID_REQUEST");
       }
-      return options.games.controller(await principalFor(request, reply), request.body);
+      return options.games.controller(
+        await publicPrincipalFor(options, request, reply),
+        request.body,
+      );
     },
   );
 
@@ -173,7 +156,10 @@ export async function registerGameRoutes(
       },
     },
     async (request, reply) => {
-      const game = await options.games.createAi(await principalFor(request, reply), request.body);
+      const game = await options.games.createAi(
+        await publicPrincipalFor(options, request, reply),
+        request.body,
+      );
       return reply.code(201).send(game);
     },
   );
@@ -186,7 +172,8 @@ export async function registerGameRoutes(
         response: { 200: unfinishedGameDetailsSchema, ...gameErrorResponses },
       },
     },
-    async (request, reply) => options.games.unfinishedGame(await principalFor(request, reply)),
+    async (request, reply) =>
+      options.games.unfinishedGame(await publicPrincipalFor(options, request, reply)),
   );
 
   routes.get(
@@ -199,7 +186,10 @@ export async function registerGameRoutes(
       },
     },
     async (request, reply) =>
-      options.games.details(await principalFor(request, reply), request.params.gameId),
+      options.games.details(
+        await publicPrincipalFor(options, request, reply),
+        request.params.gameId,
+      ),
   );
 
   routes.get(
@@ -216,7 +206,7 @@ export async function registerGameRoutes(
         .optional()
         .safeParse(request.headers[invocationRevisionHeader]);
       if (!known.success) throw new GameRequestError("INVALID_REQUEST");
-      const principal = await principalFor(request, reply);
+      const principal = await publicPrincipalFor(options, request, reply);
       const { report, revision } = await options.games.pollInvocations(
         principal,
         request.params.gameId,
@@ -241,7 +231,7 @@ export async function registerGameRoutes(
       if (request.params.gameId.toLowerCase() !== request.body.gameId.toLowerCase()) {
         throw new GameRequestError("INVALID_REQUEST");
       }
-      const principal = await principalFor(request, reply);
+      const principal = await publicPrincipalFor(options, request, reply);
       const scope = providerRequestScope(
         request,
         reply,
@@ -302,40 +292,6 @@ export async function registerGameRoutes(
   );
 
   routes.post(
-    "/sandbox/games",
-    {
-      onRequest: async () => {
-        if (!options.games.sandboxEnabled) throw new GameRequestError("NOT_FOUND");
-      },
-      schema: {
-        body: createGameRequestSchema,
-        querystring: emptyQuerySchema,
-        response: { 201: gameSnapshotSchema, ...gameErrorResponses },
-      },
-    },
-    async (request, reply) => {
-      const principal = await authenticateGuestRequest(options.guests, request, reply);
-      const snapshot = await options.games.createSandbox(principal);
-      return reply.code(201).send(snapshot);
-    },
-  );
-
-  routes.get(
-    "/sandbox/games/unfinished",
-    {
-      onRequest: async () => {
-        if (!options.games.sandboxEnabled) throw new GameRequestError("NOT_FOUND");
-      },
-      schema: {
-        querystring: emptyQuerySchema,
-        response: { 200: unfinishedGameResponseSchema, ...gameErrorResponses },
-      },
-    },
-    async (request, reply) =>
-      options.games.unfinished(await authenticateGuestRequest(options.guests, request, reply)),
-  );
-
-  routes.post(
     "/games/:gameId/lifecycle",
     {
       schema: {
@@ -349,8 +305,8 @@ export async function registerGameRoutes(
       if (request.params.gameId.toLowerCase() !== request.body.gameId.toLowerCase()) {
         throw new GameRequestError("INVALID_REQUEST");
       }
-      const { principal, scope } = await gameRequester(request, reply, request.params.gameId);
-      return options.games.lifecycle(principal, request.body, scope);
+      const principal = await publicPrincipalFor(options, request, reply);
+      return options.games.lifecycle(principal, request.body);
     },
   );
 
@@ -364,7 +320,10 @@ export async function registerGameRoutes(
       },
     },
     async (request, reply) =>
-      options.games.replay(await principalFor(request, reply), request.params.gameId),
+      options.games.replay(
+        await publicPrincipalFor(options, request, reply),
+        request.params.gameId,
+      ),
   );
 
   routes.get(
@@ -377,7 +336,7 @@ export async function registerGameRoutes(
       },
     },
     async (request, reply) =>
-      options.games.pgn(await principalFor(request, reply), request.params.gameId),
+      options.games.pgn(await publicPrincipalFor(options, request, reply), request.params.gameId),
   );
 
   routes.get(
@@ -390,7 +349,7 @@ export async function registerGameRoutes(
       },
     },
     async (request, reply) => {
-      const principal = await principalFor(request, reply);
+      const principal = await publicPrincipalFor(options, request, reply);
       return options.games.snapshot(principal, request.params.gameId);
     },
   );
@@ -409,8 +368,8 @@ export async function registerGameRoutes(
       if (request.params.gameId.toLowerCase() !== request.body.gameId.toLowerCase()) {
         throw new GameRequestError("INVALID_REQUEST");
       }
-      const { principal, scope } = await gameRequester(request, reply, request.params.gameId);
-      return options.games.move(principal, request.body, scope);
+      const principal = await publicPrincipalFor(options, request, reply);
+      return options.games.move(principal, request.body);
     },
   );
 }

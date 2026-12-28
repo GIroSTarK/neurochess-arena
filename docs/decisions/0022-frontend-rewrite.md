@@ -29,7 +29,7 @@ Design the architecture as a separate step and approve it before implementation.
 
 ### Stack
 
-Keep npm workspaces, TypeScript, React and Vite. HTTP and WebSocket traffic of the public modes goes through `@neurochess/client`.
+Keep npm workspaces, TypeScript, React and Vite. All game HTTP and WebSocket traffic goes through `@neurochess/client`.
 
 | Area               | Choice                                                   | Use                                                                                                                   |
 | ------------------ | -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
@@ -66,7 +66,6 @@ One root `pre-commit` hook runs lint-staged: ESLint with fixes and no warnings, 
 - Set `HUSKY=0` for `npm ci` in CI and in source builds without a Git directory to skip hook installation.
 - Every bundled package needs an entry in the [third-party notices](../../THIRD_PARTY_NOTICES.md).
 - Until the release merge, fixes to the previous interface go to `master` only. Backend changes reach the branch by merging `master`.
-- The development Sandbox needs a new screen or a decision to retire it.
 
 ## Alternatives considered
 

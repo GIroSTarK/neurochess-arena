@@ -115,13 +115,6 @@ const auth = [
   "AUTH_RATE_LIMITED",
   "AUTH_UNAVAILABLE",
 ] as const;
-const sandbox = [
-  "INVALID_REQUEST",
-  "UNAUTHORIZED",
-  "FORBIDDEN",
-  "NOT_FOUND",
-  "INTERNAL_SERVER_ERROR",
-] as const;
 
 // The proxy and rate limiter can reject requests before any handler, including upgrades.
 export const httpRouteErrors = {
@@ -149,8 +142,6 @@ export const httpRouteErrors = {
   "POST /credentials/revoke": credentials,
   "POST /credentials/clear": credentials,
   "POST /guest-session": ["INVALID_REQUEST", "UNAUTHORIZED", "FORBIDDEN", "INTERNAL_SERVER_ERROR"],
-  "POST /sandbox/games": [...sandbox, "GAME_CONFLICT"],
-  "GET /sandbox/games/unfinished": sandbox,
   "POST /providers/models": game,
   "POST /games": [...game, "GAME_CONFLICT"],
   "GET /games/unfinished": game,

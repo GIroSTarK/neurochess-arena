@@ -89,7 +89,7 @@ export class RoomHistoryHarness extends AccountGameHarness {
         await tx.appendCommand({ gameId, commandId, kind: "move", version: move.ply });
       }
     });
-    const service = createGameService(api.repository, { nodeEnv: "test", sandboxEnabled: false });
+    const service = createGameService(api.repository);
     return { snapshot, service };
   }
 }

@@ -9,12 +9,12 @@ import type {
   GameSnapshot,
   NormalizedMoveResponse,
 } from "@neurochess/contracts";
+import type { GameRepository } from "@neurochess/database";
 
 import { createGameService, type GameService } from "../src/games/service.js";
 import type { Principal } from "../src/identity/principal.js";
 import type { AiAdapters, MoveRequest } from "../src/providers/adapter.js";
 
-import type { TestApi } from "./helpers.js";
 import { createScriptedAdapter } from "./providers/scripted-adapter.js";
 import { withTurnCatalog } from "./providers/turn-catalog.js";
 
@@ -40,13 +40,11 @@ export const humanMatch: AiGameConfiguration = {
 };
 
 export function createTestGameService(
-  api: TestApi,
+  api: { repository: GameRepository },
   aiAdapters: AiAdapters = {},
   repository = api.repository,
 ) {
   return createGameService(repository, {
-    nodeEnv: "test",
-    sandboxEnabled: true,
     aiAdapters: Object.fromEntries(
       Object.entries(aiAdapters).map(([provider, adapter]) => [provider, withTurnCatalog(adapter)]),
     ),

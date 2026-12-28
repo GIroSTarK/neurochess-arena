@@ -110,46 +110,10 @@ describe("parseApiEnvironment", () => {
     ).toBe("https://api.example.com");
   });
 
-  it("disables the sandbox by default and gives guests a 24-hour inactivity expiry", () => {
+  it("gives guests a 24-hour inactivity expiry", () => {
     expect(parseApiEnvironment(validEnvironment)).toMatchObject({
-      SANDBOX_ENABLED: false,
       GUEST_SESSION_TTL_SECONDS: 86_400,
     });
-  });
-
-  it.each(["development", "test"])("allows explicit sandbox enablement in %s", (NODE_ENV) => {
-    expect(
-      parseApiEnvironment({ ...validEnvironment, NODE_ENV, SANDBOX_ENABLED: "true" })
-        .SANDBOX_ENABLED,
-    ).toBe(true);
-  });
-
-  it("rejects production enablement but accepts an explicitly disabled production sandbox", () => {
-    expect(() =>
-      parseApiEnvironment({ ...validEnvironment, NODE_ENV: "production", SANDBOX_ENABLED: "true" }),
-    ).toThrow("SANDBOX_ENABLED");
-    expect(
-      parseApiEnvironment({
-        ...validEnvironment,
-        NODE_ENV: "production",
-        SANDBOX_ENABLED: "false",
-        WEB_ORIGIN: "https://arena.example.com",
-        BETTER_AUTH_URL: "https://api.example.com",
-      }).SANDBOX_ENABLED,
-    ).toBe(false);
-  });
-
-  it.each([
-    { name: "uppercase string", SANDBOX_ENABLED: "TRUE" },
-    { name: "numeric string", SANDBOX_ENABLED: "1" },
-    { name: "affirmative string", SANDBOX_ENABLED: "yes" },
-    { name: "empty string", SANDBOX_ENABLED: "" },
-    { name: "boolean", SANDBOX_ENABLED: true },
-    { name: "number", SANDBOX_ENABLED: 1 },
-  ])("rejects ambiguous sandbox flag: $name", ({ SANDBOX_ENABLED }) => {
-    expect(() => parseApiEnvironment({ ...validEnvironment, SANDBOX_ENABLED })).toThrow(
-      "SANDBOX_ENABLED",
-    );
   });
 
   it.each(["0", "-1", "1.5", "", "31536001", "secret-canary"])(

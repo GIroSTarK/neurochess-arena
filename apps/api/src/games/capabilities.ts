@@ -10,20 +10,15 @@ export function gameCapabilities(
   principal: GameIdentity,
   game: StoredGame,
   { snapshot, configuration, participants }: RestoredGame,
-  options: {
-    readonly sandboxEnabled: boolean;
-    readonly execution?: StoredAiTurnReservation["state"] | undefined;
-  },
+  execution?: StoredAiTurnReservation["state"],
 ): GameCapabilities {
-  const { execution, sandboxEnabled } = options;
   const active = snapshot.state === "active";
   const paused = snapshot.state === "paused";
   const owner = ownsGame(principal, game);
   const room = game.mode === "human_vs_human";
   const controls = owner && !room;
-  const aiTurn = controls && configuration?.seats[snapshot.turn].type === "ai" && !execution;
-  const controlledSeat = (seat: StoredParticipant) =>
-    controlsHumanSeat(principal, game, seat, sandboxEnabled);
+  const aiTurn = controls && configuration.seats[snapshot.turn].type === "ai" && !execution;
+  const controlledSeat = (seat: StoredParticipant) => controlsHumanSeat(principal, seat);
 
   return {
     canMove:

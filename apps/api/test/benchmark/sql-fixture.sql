@@ -30,8 +30,8 @@ select pg_temp.fixture('live', n), pg_temp.fixture('user', n), 'ai_vs_ai',
        '*', null, repeat('f', 64), '*', timestamptz '2026-02-01' + (n / 5) * interval '1 microsecond'
 from generate_series(1, 1000) n;
 
-insert into game_slots (game_id, user_id, scope)
-select id, owner_user_id, 'ordinary' from games where state in ('active', 'paused');
+insert into game_slots (game_id, user_id)
+select id, owner_user_id from games where state in ('active', 'paused');
 
 insert into ai_controllers (game_id, controller_id, expires_at)
 select pg_temp.fixture('live', n), pg_temp.fixture('controller', n),

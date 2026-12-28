@@ -15,7 +15,6 @@ export class ClientHarness extends AccountGameHarness {
 
   async start(options: Options = {}) {
     const api = await this.createAuthenticatedApi({
-      sandboxEnabled: false,
       trustedProxyIp: "127.0.0.1",
       repository: (repository) => ({
         ...repository,

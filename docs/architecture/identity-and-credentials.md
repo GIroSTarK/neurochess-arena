@@ -16,7 +16,7 @@ Profile writes lock the auth user, then recheck the exact unexpired session. A f
 
 On every read, revalidate the initial auth-user image against the linked Google or GitHub method. Return only username, completion and safe avatar metadata with fallback initials. Invalid metadata or failed image loading uses initials. The API never fetches images or accepts a client URL or provider identity. Removal atomically clears the image and sets the preference so later sign-ins cannot restore it.
 
-Account game and provider operations require a valid session. A signed-in account with an incomplete username returns `403 PROFILE_REQUIRED`. Invalid sessions return `401`. These checks also apply when opening a saved game. Command checks run under the account lock and at AI retry/outcome boundaries. Guest play and guest-only Sandbox keep their existing rules. Server controller cleanup uses stored ownership to pause abandoned games even if the owner's profile is incomplete.
+Account game and provider operations require a valid session. A signed-in account with an incomplete username returns `403 PROFILE_REQUIRED`. Invalid sessions return `401`. These checks also apply when opening a saved game. Command checks run under the account lock and at AI retry/outcome boundaries. Server controller cleanup uses stored ownership to pause abandoned games even if the owner's profile is incomplete.
 
 ### OAuth
 
@@ -66,13 +66,13 @@ Guests explicitly bootstrap an opaque 256-bit token in a host-only Secure, HttpO
 
 `guests/http.ts` handles guest cookie authentication/renewal and returns only the guest principal to game services. Both identity kinds require database validity for reads. Commands lock the identity before the game and recheck validity after both lock waits. AI reservation, dispatch/retry, and outcome checks use the same command preparation. The absence sweeper derives the guest/account owner from persisted metadata; server cleanup takes that identity lock but may discard an attempt or pause an abandoned AI game after every session expires. It cannot renew a session or dispatch inference.
 
-In [public modes](../product.md#game-modes), a valid account takes precedence. Never combine its authority with a guest cookie. HTTP identity assertions and the [socket expectation](rooms.md#room-transport-and-browser-entry) only reject mismatches. Follow the [guest fallback rules by route](../reference/http-api.md#common-http-conventions) for stale account cookies.
+In [all game modes](../product.md#game-modes), a valid account takes precedence. Never combine its authority with a guest cookie. HTTP identity assertions and the [socket expectation](rooms.md#room-transport-and-browser-entry) only reject mismatches. Follow the [guest fallback rules by route](../reference/http-api.md#common-http-conventions) for stale account cookies.
 
-Shared routes select guest-only Sandbox authority from the immutable stored marker before normal session and owner checks. The lookup discloses no position or metadata. Game and provider bodies cannot claim identity IDs or kinds.
+Game and provider bodies cannot claim identity IDs or kinds.
 
 ### Browser identity changes
 
-Follow [identity observation and disposal](browser.md#identity-lifetimes) before mounting public game controllers and after any change. Browser game and provider requests send both assertions. Profile and sign-out requests send the observed account UUID. Invalidate private state, keys, controllers and pending results before resolving a replacement.
+Follow [identity observation and disposal](browser.md#identity-lifetimes) before mounting game controllers and after any change. Browser game and provider requests send both assertions. Profile and sign-out requests send the observed account UUID. Invalidate private state, keys, controllers and pending results before resolving a replacement.
 
 Follow [account intent transitions](browser.md#identity-lifetimes) on cookie loss, reload or unavailable storage. Keep private records, account IDs, secrets and [return targets](../reference/browser.md#account-ui) out of storage under the [private data rules](browser.md#private-data). OAuth returns to Arena.
 
@@ -109,11 +109,11 @@ Browser key management uses the [typed client](../reference/frontend-integration
 
 ## Private history and account deletion
 
-[Private history](../reference/http-api.md#private-game-history) uses bounded keyset pagination over terminal public games. A read-only repeatable-read transaction checks session and profile, selects one page plus a lookahead row and batches participant reads. Validate lifecycle and configuration without loading PGN, moves or invocations. Opening the private game performs full-history restoration.
+[Private history](../reference/http-api.md#private-game-history) uses bounded keyset pagination over terminal games. A read-only repeatable-read transaction checks session and profile, selects one page plus a lookahead row and batches participant reads. Validate lifecycle and configuration without loading PGN, moves or invocations. Opening the private game performs full-history restoration.
 
 Use the partial index for the solo owner query and retained access for shared games. Anonymization cannot duplicate rows or change terminal order. Preserve PostgreSQL microseconds and UUID in the cursor. A cursor never grants access.
 
-Every account history deletion acquires the [shared-room gate](rooms.md#shared-room-write-order) before the requester account lock, even for a solo game. Lock affected games in UUID order. Repeat owner, non-Sandbox and terminal predicates when deleting solo records. Dependent records cascade. Shared deletion removes only the requester's access and samples unless the [last-access rule](../product.md#shared-room-retention) permits physical cleanup. Session and profile checks after waits and before commit protect both paths. No deletion receipts or tombstones are needed.
+Every account history deletion acquires the [shared-room gate](rooms.md#shared-room-write-order) before the requester account lock, even for a solo game. Lock affected games in UUID order. Repeat owner and terminal predicates when deleting solo records. Dependent records cascade. Shared deletion removes only the requester's access and samples unless the [last-access rule](../product.md#shared-room-retention) permits physical cleanup. Session and profile checks after waits and before commit protect both paths. No deletion receipts or tombstones are needed.
 
 An in-progress read can finish with its consistent pre-deletion view. A later request cannot read removed records. A late provider result can update only its own surviving attempt under the existing execution checks. Removing room access also stops protected socket delivery. Follow [browser cache eviction](browser.md#identity-lifetimes) after deletion.
 

@@ -1,11 +1,11 @@
 # Frontend integration
 
-Use [`@neurochess/client`](../../packages/client/src/index.ts) for the three public modes. Declare it and [`@neurochess/contracts`](../../packages/contracts/src/index.ts) as workspace dependencies at `*`. Run `npm run build:packages` before importing compiled packages.
+Use [`@neurochess/client`](../../packages/client/src/index.ts) for the three modes. Declare it and [`@neurochess/contracts`](../../packages/contracts/src/index.ts) as workspace dependencies at `*`. Run `npm run build:packages` before importing compiled packages.
 
 The client validates HTTP requests, responses and room frames. Construction sends nothing. Your application owns confirmation, scheduling, cancellation and [recovery](#reconciliation-and-retries). The client never acquires control, polls, reconnects or repeats commands on its own.
 
 - For wire formats and status codes, see the [HTTP and WebSocket reference](http-api.md).
-- Follow the browser rules for [private data and storage](../architecture/browser.md#private-data), [disposal](../architecture/browser.md#3-leaving-while-the-model-thinks) and the separate [Sandbox adapter](../architecture/browser.md#sandbox-web-client).
+- Follow the browser rules for [private data and storage](../architecture/browser.md#private-data) and [disposal](../architecture/browser.md#3-leaving-while-the-model-thinks).
 - For navigation, invitations and auth returns, see [browser routes](browser.md#browser-routes).
 
 ## Bind one client to one observed identity
@@ -131,7 +131,7 @@ Observe the [controlling tab rules](../product.md#controlling-tab) in both AI mo
 
 ### Return, refresh or server restart
 
-Read details first and check for an [Arena or Sandbox URL mismatch](browser.md#arena-entry-data). On the matching route, open terminal games in [replay](#replay-history-and-analysis), synchronize unfinished [rooms](#private-human-versus-human) and leave a null configuration to [Sandbox](../architecture/browser.md#sandbox-web-client). Discovery alone never changes play.
+Read game details first. Open terminal games in [replay](#replay-history-and-analysis) and synchronize unfinished [rooms](#private-human-versus-human). Discovery alone never changes play.
 
 On a new visit to either unfinished AI mode, follow the [recovery Pause rules](#game-commands). Call `games.lifecycle({ ...commandFor(current), action: "pause" })` **without `controllerId`**. This revokes previous control and outstanding execution even on a human turn or an already paused game. Use the returned revision, refresh details and request fresh seat sources. On explicit Resume or Next move, acquire a new controller first.
 

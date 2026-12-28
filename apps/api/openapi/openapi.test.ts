@@ -25,8 +25,6 @@ function accepts(path: string, status: number | "5XX") {
 it("describes exactly the production HTTP operations with stable, distinct IDs", () => {
   const expected = routeInventory(process.cwd()).routes;
   expected.delete("GET /rooms/realtime");
-  expected.delete("GET /sandbox/games/unfinished");
-  expected.delete("POST /sandbox/games");
   const actual = new Set<string>();
   const ids = new Set<string>();
   for (const [name, schema] of Object.entries(components.schemas)) {
@@ -171,18 +169,7 @@ it("requires viewer capabilities only on the game details read", () => {
   expect(created(view)).toBe(false);
   const unfinished = accepts("get /games/unfinished", 200);
   const unconfigured = { ...game, configuration: null };
-  expect(
-    details({
-      ...view,
-      configuration: null,
-      capabilities: {
-        ...activeAiCapabilities,
-        canMove: true,
-        canResign: true,
-        canRequestAiTurn: false,
-      },
-    }),
-  ).toBe(true);
+  expect(details({ ...view, configuration: null })).toBe(false);
   expect(created(unconfigured)).toBe(false);
   expect(unfinished({ game: unconfigured })).toBe(false);
   expect(unfinished({ game })).toBe(true);
@@ -192,7 +179,7 @@ it("requires viewer capabilities only on the game details read", () => {
   ]);
 });
 
-it("distinguishes a newly created AI game from a recoverable public game", () => {
+it("distinguishes a newly created AI game from a recoverable game", () => {
   const created = accepts("post /games", 201);
   const unfinished = accepts("get /games/unfinished", 200);
   const ai = { type: "ai", provider: "openai", modelId: "fixture", parameters: {} };

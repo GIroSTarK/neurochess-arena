@@ -34,14 +34,12 @@ export function requestPolicy(method: string, route: string | undefined): Reques
   }
   if (method === "GET" || method === "HEAD") {
     return route &&
-      ["/games", "/rooms", "/credentials", "/profile", "/sandbox/games"].some((prefix) =>
-        route.startsWith(prefix),
-      )
+      ["/games", "/rooms", "/credentials", "/profile"].some((prefix) => route.startsWith(prefix))
       ? "reads"
       : "fallback";
   }
   if (method === "POST") {
-    if (["/games", "/rooms", "/rooms/creation-operation", "/sandbox/games"].includes(route ?? "")) {
+    if (["/games", "/rooms", "/rooms/creation-operation"].includes(route ?? "")) {
       return "creation";
     }
     if (route === "/games/:gameId/controller" || route === "/games/:gameId/lifecycle") {

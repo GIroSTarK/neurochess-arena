@@ -85,8 +85,7 @@ export const games = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     ownerGuestSessionId: uuid("owner_guest_session_id").references(() => guestSessions.id),
     ownerUserId: uuid("owner_user_id").references(() => user.id),
-    isSandbox: boolean("is_sandbox").notNull().default(false),
-    mode: gameMode("mode"),
+    mode: gameMode("mode").notNull(),
     state: gameState("state").notNull(),
     result: gameResult("result").notNull(),
     terminationReason: terminationReason("termination_reason"),
@@ -101,9 +100,7 @@ export const games = pgTable(
     index("games_account_owner_idx").on(table.ownerUserId),
     index("games_account_history_idx")
       .on(table.ownerUserId, table.updatedAt.desc(), table.id.desc())
-      .where(
-        sql`${table.state} in ('completed', 'aborted') and not ${table.isSandbox} and ${table.mode} is not null`,
-      ),
+      .where(sql`${table.state} in ('completed', 'aborted')`),
     uniqueIndex("games_one_unfinished_per_account")
       .on(table.ownerUserId)
       .where(sql`${table.state} in ('active', 'paused')`),
@@ -114,15 +111,10 @@ export const games = pgTable(
           and (${table.ownerUserId} is not null or ${table.state} in ('completed', 'aborted'))
         else num_nonnulls(${table.ownerGuestSessionId}, ${table.ownerUserId}) = 1 end`,
     ),
-    check(
-      "games_sandbox_owner_check",
-      sql`not ${table.isSandbox} or ${table.ownerGuestSessionId} is not null`,
-    ),
-    uniqueIndex("games_one_unfinished_per_guest_scope")
-      .on(table.ownerGuestSessionId, table.isSandbox)
+    uniqueIndex("games_one_unfinished_per_guest")
+      .on(table.ownerGuestSessionId)
       .where(sql`${table.state} in ('active', 'paused')`),
     check("games_version_check", sql`${table.version} between 0 and 9007199254740991`),
-    check("games_mode_scope_check", sql`${table.isSandbox} = (${table.mode} is null)`),
     check("games_position_check", sql`length(${table.fen}) > 0 and length(${table.pgn}) > 0`),
     check(
       "games_lifecycle_check",

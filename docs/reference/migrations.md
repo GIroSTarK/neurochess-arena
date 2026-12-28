@@ -27,7 +27,7 @@ The [Drizzle migrator](../../packages/database/src/migrations.ts) applies pendin
 | ------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
 | [Identities and profiles](../../packages/database/drizzle/0000_identities_and_profiles.sql) | Guest sessions, Better Auth, account uniqueness and profiles                           |
 | [Provider credentials](../../packages/database/drizzle/0001_provider_credentials.sql)       | Encrypted credentials keyed by account and credential ID                               |
-| [Games and moves](../../packages/database/drizzle/0002_games_and_moves.sql)                 | Modes, Sandbox, ownership, seats, moves, slots, receipts and required pause reasons    |
+| [Games and moves](../../packages/database/drizzle/0002_games_and_moves.sql)                 | Modes, ownership, seats, moves, slots, receipts and required pause reasons             |
 | [AI execution](../../packages/database/drizzle/0003_ai_execution.sql)                       | Controllers, reservations, turns and attempts with timing, pricing and cost provenance |
 | [Private rooms](../../packages/database/drizzle/0004_private_rooms.sql)                     | Invitations, admission receipts, creation retries and per-account history access       |
 | [Private analysis](../../packages/database/drizzle/0005_private_analysis.sql)               | Account-specific evaluation samples linked to games                                    |

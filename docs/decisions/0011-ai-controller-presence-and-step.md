@@ -13,7 +13,7 @@ An AI match must stop when its controlling browser disappears, including between
 
 ## Decision
 
-- Extend ADR-0010 with one database-backed controller lease per ordinary AI game. The authenticated owner claims it with a page-memory UUID and the expected game revision. This UUID fences controllers; it grants no access without the owner's session. Initial creation installs a 15-second unclaimed lease so abandoned creation also pauses. Only the initial revision can claim an active unclaimed game.
+- Extend ADR-0010 with one database-backed controller lease per AI game. The authenticated owner claims it with a page-memory UUID and the expected game revision. This UUID fences controllers; it grants no access without the owner's session. Initial creation installs a 15-second unclaimed lease so abandoned creation also pauses. Only the initial revision can claim an active unclaimed game.
 - Heartbeats renew a live matching lease every 3 seconds, using the database clock and a 15-second duration. They cannot revive expired or replaced leases. Check the lease before reserving, before every provider dispatch, and before every outcome. An expired controller cannot commit even if the expiry worker has not run yet. Model thinking can continue indefinitely within the existing operational request deadline while heartbeats arrive; presence is not a chess clock.
 - Each API instance sweeps expired leases at startup and every 2 seconds, in bounded batches, under guest-before-game locks. Active AI games without leases also pause. The worker reconstructs full history and atomically records a versioned pause, invalidates reservations/unfinished attempts, and removes the lease. Paused games with an outstanding step are fenced with a new pause revision too. The worker never calls a provider or holds a key. During total API/database downtime no writes are possible; the first available worker performs overdue pauses. Multiple workers recheck under locks.
 - Normal Pause/Resume carries the matching controller UUID. Pause and Stop remain owner-authorized even when a controller is lost. Recovery uses an explicit versioned Pause without a controller UUID, including on already-paused games, to revoke the old controller and outstanding work. Reads never perform recovery. A competing tab first reads privately, then recovers paused; the previous controller's heartbeat/turn fails and it cannot automatically reclaim control. Continuing requires keys and explicit Resume or Next move.
@@ -22,7 +22,7 @@ An AI match must stop when its controlling browser disappears, including between
 
 ## Consequences
 
-Presence loss pauses within the lease duration plus a sweep interval under normal service availability. Expiry is a durable fence, not permission to redispatch. Existing retry budgets, receipt identities, Sandbox authority, private replay, and provider-error classification remain intact. Cancellation and recovery do not guarantee that an upstream request avoided a charge.
+Presence loss pauses within the lease duration plus a sweep interval under normal service availability. Expiry is a durable fence, not permission to redispatch. Existing retry budgets, receipt identities, private replay, and provider-error classification remain intact. Cancellation and recovery do not guarantee that an upstream request avoided a charge.
 
 ## Alternatives considered
 

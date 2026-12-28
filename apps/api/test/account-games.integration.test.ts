@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { gameDetailsSchema, gameSnapshotSchema } from "@neurochess/contracts";
+import { gameDetailsSchema } from "@neurochess/contracts";
 import { authSessions, gameParticipants, games } from "@neurochess/database";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
@@ -9,7 +9,7 @@ import { createLoggerOptions } from "../src/logger.js";
 
 import { AccountGameHarness } from "./account-game-helpers.js";
 import { aiMatch, control, humanMatch, turnCommand } from "./ai-turn-helpers.js";
-import { command, createSandbox, WEB_ORIGIN } from "./helpers.js";
+import { command, WEB_ORIGIN } from "./helpers.js";
 import { createScriptedAdapter } from "./providers/scripted-adapter.js";
 import { turnCatalog } from "./providers/turn-catalog.js";
 
@@ -91,11 +91,10 @@ describe("account-owned game HTTP authority", () => {
     expect(discovered.headers["set-cookie"]).toBeUndefined();
   });
 
-  it("prefers an account over a guest for public games while Sandbox keeps both-seat guest authority", async () => {
+  it("prefers an account over a guest when both cookies are present", async () => {
     const api = await harness.createAuthenticatedApi();
     const guest = await harness.guest(api);
     const guestGame = await harness.createGame(api, guest.cookie);
-    const sandbox = await createSandbox(api, guest);
     const account = await harness.account(api);
     const combined = `${account.cookie}; ${guest.cookie}`;
     const accountGame = await harness.createGame(api, combined, humanMatch);
@@ -111,20 +110,6 @@ describe("account-owned game HTTP authority", () => {
       });
       expect(denied.statusCode).toBe(404);
     }
-    const sandboxMove = await harness.post(
-      api,
-      combined,
-      `/games/${sandbox.gameId}/moves`,
-      command(sandbox, "e2e4"),
-    );
-    expect(sandboxMove.statusCode, sandboxMove.body).toBe(200);
-    const blackMove = await harness.post(
-      api,
-      combined,
-      `/games/${sandbox.gameId}/moves`,
-      command(gameSnapshotSchema.parse(sandboxMove.json()), "e7e5"),
-    );
-    expect(blackMove.statusCode).toBe(200);
     const seats = await api.database.db
       .select()
       .from(gameParticipants)

@@ -28,7 +28,7 @@ type UnfinishedGameReader = Pick<
 >;
 export type GameQueryReader = GameLookupReader &
   UnfinishedGameReader &
-  Pick<GameReader, "getGameRouting" | "getAiTurnReservation">;
+  Pick<GameReader, "getAiTurnReservation">;
 export type HistoryReader = IdentityReader & Pick<GameStateReader, "findAccountHistory">;
 
 export type InvocationRecordsReader = Pick<AiExecutionReader, "getAiTurns" | "getModelInvocations">;
@@ -53,7 +53,7 @@ export type HistoryDeletionTransaction = IdentityTransaction &
 
 export type CommandLockTransaction = IdentityTransaction &
   GameRestorationReader &
-  Pick<GameTransaction, "getGameRouting" | "lockSharedRooms" | "lockGame" | "hasCommand">;
+  Pick<GameTransaction, "lockSharedRooms" | "lockGame" | "hasCommand">;
 export type CommandPreparationTransaction = CommandLockTransaction &
   Pick<AiExecutionReader, "getAiTurnReservation">;
 export type CommandPersistenceTransaction = Pick<
@@ -72,6 +72,7 @@ export type LifecycleTransaction = Pick<
   "getAiController" | "clearAiController" | "getPauseReason"
 >;
 export type HumanCommandTransaction = CommandPreparationTransaction &
+  Pick<GameStateReader, "getGameMode"> &
   LifecycleTransaction &
   CommandPersistenceTransaction &
   AiWriteAuthority;

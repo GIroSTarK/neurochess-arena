@@ -15,20 +15,11 @@ import type { GameIdentity } from "../identity/principal.js";
 import { GameIntegrityError } from "./errors.js";
 
 export function configurationOf(
-  stored: Pick<
-    StoredGame,
-    "id" | "mode" | "state" | "isSandbox" | "ownerGuestSessionId" | "ownerUserId"
-  >,
+  stored: Pick<StoredGame, "id" | "mode" | "state" | "ownerGuestSessionId" | "ownerUserId">,
   participants: readonly StoredParticipant[],
   room?: StoredRoom,
-): GameConfiguration | null {
-  if (stored.isSandbox && stored.mode === null) return null;
-  if (
-    stored.isSandbox ||
-    stored.mode === null ||
-    participants.length !== 2 ||
-    new Set(participants.map((seat) => seat.color)).size !== 2
-  ) {
+): GameConfiguration {
+  if (participants.length !== 2 || new Set(participants.map((seat) => seat.color)).size !== 2) {
     throw new GameIntegrityError();
   }
   if (stored.mode === "human_vs_human") {
@@ -100,11 +91,11 @@ export function configurationOf(
 export function participantsFor(
   gameId: string,
   owner: GameIdentity,
-  configuration: AiGameConfiguration | null,
+  configuration: AiGameConfiguration,
 ): NewParticipant[] {
   return (["white", "black"] as const).map((color) => {
-    const seat = configuration?.seats[color];
-    return seat?.type === "ai"
+    const seat = configuration.seats[color];
+    return seat.type === "ai"
       ? {
           gameId,
           color,
@@ -118,10 +109,7 @@ export function participantsFor(
           gameId,
           color,
           seatType: "human",
-          guestSessionId:
-            owner.kind === "guest" && (configuration !== null || color === "white")
-              ? owner.guestSessionId
-              : null,
+          guestSessionId: owner.kind === "guest" ? owner.guestSessionId : null,
           userId: owner.kind === "account" ? owner.userId : null,
         };
   });

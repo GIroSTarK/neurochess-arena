@@ -11,7 +11,7 @@ import { createRoomService } from "../src/rooms/service.js";
 
 import { control, createTestGameService } from "./ai-turn-helpers.js";
 import { countReads, measuredDatabase } from "./benchmark/backend-metrics.js";
-import { claimController, command, createSandbox, submit, WEB_ORIGIN } from "./helpers.js";
+import { claimController, command, createGuestGame, submit, WEB_ORIGIN } from "./helpers.js";
 import { RoomApiHarness } from "./room-api-helpers.js";
 
 const harness = new RoomApiHarness(measuredDatabase);
@@ -30,6 +30,8 @@ it("reads the pending AI turn for details but skips it for a plain snapshot", as
     const response = await harness.get(api, guest.cookie, path + "/details");
     expect(response.json()).toMatchObject({ snapshot, capabilities: { canRequestAiTurn: true } });
   });
+  expect(positionReads.games).toBe(1);
+  expect(detailsReads.games).toBe(1);
   expect(positionReads.ai_turn_reservations).toBeUndefined();
   expect(detailsReads.ai_turn_reservations).toBe(1);
 });
@@ -222,9 +224,9 @@ it("returns the full conflict snapshot on a compact heartbeat for a terminal gam
 it("routes a guest command once and rechecks expiry at each lock and commit", async () => {
   const api = await harness.createApi();
   const guest = await harness.guest(api);
-  const sandbox = await createSandbox(api, guest);
+  const initial = await createGuestGame(api, guest);
   const reads = await countReads(async () => {
-    const result = await submit(api, guest, command(sandbox, "e2e4"));
+    const result = await submit(api, guest, command(initial, "e2e4"));
     expect(result.statusCode).toBe(200);
     expect(result.json()).toMatchObject({ version: 1, turn: "black" });
   });
@@ -232,15 +234,32 @@ it("routes a guest command once and rechecks expiry at each lock and commit", as
   expect(reads).toMatchObject({ guest_sessions: 5, games: 2 });
 });
 
+it("rejects a room move if the routing read selected the solo lock order", async () => {
+  const { api, owner, invitation } = await harness.room();
+  const opponent = await harness.account(api);
+  const joined = await harness.join(api, opponent.cookie, invitation, randomUUID());
+  const games = createTestGameService(
+    api,
+    {},
+    {
+      ...api.repository,
+      write: (action) =>
+        api.repository.write((tx) =>
+          action({ ...tx, getGameMode: async () => "ai_vs_ai" as const }),
+        ),
+    },
+  );
+  await expect(games.move(owner.principal, command(joined.snapshot, "e2e4"))).rejects.toMatchObject(
+    { code: "FORBIDDEN" },
+  );
+});
+
 it("projects both current account names with the seats and reads room metadata once", async () => {
   const { api, owner, invitation } = await harness.room();
   const opponent = await harness.account(api);
   const joined = await harness.join(api, opponent.cookie, invitation, randomUUID());
   const rooms = createRoomService(api.repository);
-  const games = createTestGameService(api);
-  await expect(
-    games.move(owner.principal, command(joined.snapshot, "e2e4"), "solo"),
-  ).rejects.toMatchObject({ code: "FORBIDDEN" });
+
   const reads = await countReads(async () => {
     const view = await rooms.read(owner.principal, joined.snapshot.gameId);
     expect(view.snapshot).toEqual(joined.snapshot);

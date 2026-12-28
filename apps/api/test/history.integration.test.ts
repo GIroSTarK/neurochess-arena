@@ -13,7 +13,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { AccountGameHarness } from "./account-game-helpers.js";
 import { control, humanMatch } from "./ai-turn-helpers.js";
-import { createSandbox, type TestApi } from "./helpers.js";
+import type { TestApi } from "./helpers.js";
 
 const harness = new AccountGameHarness();
 afterEach(() => harness.dispose());
@@ -33,7 +33,7 @@ function history(api: TestApi, cookie: string, query = "") {
 }
 
 describe("private account history", () => {
-  it("lists only terminal public account games across sessions and reuses private result paths", async () => {
+  it("lists only terminal account games across sessions and reuses private result paths", async () => {
     const api = await harness.createAuthenticatedApi();
     const owner = await harness.account(api);
     const other = await harness.account(api);
@@ -42,13 +42,6 @@ describe("private account history", () => {
     const completed = await terminal(api, owner.cookie, true);
     const current = await harness.createGame(api, owner.cookie);
     await terminal(api, guest.cookie);
-    const sandbox = await createSandbox(api, guest);
-    await harness.post(
-      api,
-      guest.cookie,
-      `/games/${sandbox.gameId}/lifecycle`,
-      control(sandbox, "abort"),
-    );
     await terminal(api, other.cookie);
     const second = await owner.anotherSession();
     const before = await api.database.db

@@ -189,26 +189,23 @@ describe("account recovery and session fences", () => {
       const api = await harness.createAuthenticatedApi();
       const account = await harness.account(api);
       const { snapshot } = await harness.createGame(api, account.cookie);
-      const service = createGameService(
-        {
-          ...api.repository,
-          write: (action) =>
-            api.repository.write((tx) =>
-              action({
-                ...tx,
-                lockAccount: (id) => {
-                  if (lock === "identity") locking.resolve();
-                  return tx.lockAccount(id);
-                },
-                lockGame: (id) => {
-                  if (lock === "game") locking.resolve();
-                  return tx.lockGame(id);
-                },
-              }),
-            ),
-        },
-        { nodeEnv: "test", sandboxEnabled: true },
-      );
+      const service = createGameService({
+        ...api.repository,
+        write: (action) =>
+          api.repository.write((tx) =>
+            action({
+              ...tx,
+              lockAccount: (id) => {
+                if (lock === "identity") locking.resolve();
+                return tx.lockAccount(id);
+              },
+              lockGame: (id) => {
+                if (lock === "game") locking.resolve();
+                return tx.lockGame(id);
+              },
+            }),
+          ),
+      });
       let pending: Promise<unknown> | undefined;
       await api.database.db.transaction(async (tx) => {
         if (lock === "identity") {

@@ -104,7 +104,7 @@ describe("private room admission transactions", () => {
     { kind: "account", configuration: humanMatch },
     { kind: "guest", configuration: humanMatch },
   ] as const)(
-    "arbitrates $configuration.mode creation versus $kind room joining at the public slot",
+    "arbitrates $configuration.mode creation versus $kind room joining for the same slot",
     async ({ kind, configuration }) => {
       const { api, invitation, room } = await harness.room();
       const second = await harness.createAuthenticatedApi();
@@ -126,11 +126,6 @@ describe("private room admission transactions", () => {
       expect(
         seats.filter((seat) => seat.userId !== null || seat.guestSessionId !== null),
       ).toHaveLength(join.statusCode === 200 ? 2 : 1);
-      if (kind === "guest") {
-        expect((await harness.post(api, opponent.cookie, "/sandbox/games", {})).statusCode).toBe(
-          201,
-        );
-      }
     },
   );
 

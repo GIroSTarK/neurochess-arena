@@ -1,6 +1,10 @@
 import { randomUUID } from "node:crypto";
 
-import { gameErrorResponseSchema, gameSnapshotSchema } from "@neurochess/contracts";
+import {
+  createdAiGameSchema,
+  gameErrorResponseSchema,
+  gameSnapshotSchema,
+} from "@neurochess/contracts";
 import { gameCommands, gameParticipants, games, guestSessions, moves } from "@neurochess/database";
 import { and, eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -11,8 +15,9 @@ import { createLoggerOptions } from "../src/logger.js";
 import {
   ApiHarness,
   command,
-  createSandbox,
+  createGuestGame,
   FOOLS_MATE,
+  humanWhite,
   KNIGHT_CYCLE,
   play,
   snapshot,
@@ -47,13 +52,13 @@ describe("guest HTTP boundary", () => {
     expect(cookie).toBeDefined();
     // Register the already-created identity for narrowly scoped fixture cleanup.
     const guest = await harness.guest(api, cookie);
-    const created = await fetch(`${address}/sandbox/games`, {
+    const created = await fetch(`${address}/games`, {
       method: "POST",
       headers: { ...headers, cookie: guest.cookie },
-      body: "{}",
+      body: JSON.stringify(humanWhite),
     });
     expect(created.status).toBe(201);
-    const initial = gameSnapshotSchema.parse(await created.json());
+    const initial = createdAiGameSchema.parse(await created.json()).snapshot;
     const accepted = await fetch(`${address}/games/${initial.gameId}/moves`, {
       method: "POST",
       headers: { ...headers, cookie: guest.cookie },
@@ -86,8 +91,8 @@ describe("guest HTTP boundary", () => {
     expect(repeated).toEqual(guest);
     const response = await api.app.inject({
       method: "POST",
-      url: "/sandbox/games",
-      payload: {},
+      url: "/games",
+      payload: humanWhite,
       headers: { origin: WEB_ORIGIN, cookie: guest.cookie },
     });
     expect(response.statusCode).toBe(201);
@@ -112,8 +117,8 @@ describe("guest HTTP boundary", () => {
       [1, 2].map(() =>
         api.app.inject({
           method: "POST",
-          url: "/sandbox/games",
-          payload: {},
+          url: "/games",
+          payload: humanWhite,
           headers: { origin: WEB_ORIGIN },
         }),
       ),
@@ -125,7 +130,7 @@ describe("guest HTTP boundary", () => {
 
   it("rejects malformed, unknown, tampered and expired cookies, without reviving an expired identity", async () => {
     const guest = await harness.guest(api);
-    const initial = await createSandbox(api, guest);
+    const initial = await createGuestGame(api, guest);
     for (const token of [
       "invalid",
       "A".repeat(43),
@@ -170,8 +175,8 @@ describe("guest HTTP boundary", () => {
     ]) {
       const response = await api.app.inject({
         method: "POST",
-        url: "/sandbox/games",
-        payload: {},
+        url: "/games",
+        payload: humanWhite,
         headers: { cookie: guest.cookie, ...(origin ? { origin } : {}) },
       });
       expect(response.statusCode).toBe(403);
@@ -180,7 +185,7 @@ describe("guest HTTP boundary", () => {
     expect(await api.database.db.$count(games, eq(games.ownerGuestSessionId, guest.id))).toBe(0);
     const response = await api.app.inject({
       method: "OPTIONS",
-      url: "/sandbox/games",
+      url: "/games",
       headers: {
         origin: WEB_ORIGIN,
         "access-control-request-method": "POST",
@@ -196,20 +201,11 @@ describe("guest HTTP boundary", () => {
   it("rejects extra fields, arbitrary positions, malformed commands and URL/body mismatches", async () => {
     const guest = await harness.guest(api);
     const headers = { origin: WEB_ORIGIN, cookie: guest.cookie };
-    for (const key of [
-      "fen",
-      "moves",
-      "ownerId",
-      "guestId",
-      "sandbox",
-      "isSandbox",
-      "mode",
-      "result",
-    ]) {
+    for (const key of ["fen", "moves", "ownerId", "guestId", "mode", "result"]) {
       const response = await api.app.inject({
         method: "POST",
-        url: "/sandbox/games",
-        payload: { [key]: "untrusted" },
+        url: "/games",
+        payload: { ...humanWhite, [key]: "untrusted" },
         headers,
       });
       expect(response.statusCode).toBe(400);
@@ -217,15 +213,15 @@ describe("guest HTTP boundary", () => {
     }
     const invalidQuery = await api.app.inject({
       method: "POST",
-      url: "/sandbox/games?fen=untrusted",
-      payload: {},
+      url: "/games?fen=untrusted",
+      payload: humanWhite,
       headers,
     });
     expect(invalidQuery.statusCode).toBe(400);
-    const initial = await createSandbox(api, guest);
+    const initial = await createGuestGame(api, guest);
     const valid = command(initial, "e2e4");
     for (const payload of [
-      { ...valid, sandbox: true },
+      { ...valid, ownerId: guest.id },
       { ...valid, expectedVersion: -1 },
       { ...valid, move: "e4" },
       { ...valid, commandId: "invalid" },
@@ -247,7 +243,7 @@ describe("guest HTTP boundary", () => {
       (
         await api.app.inject({
           method: "GET",
-          url: `/games/${initial.gameId}?sandbox=true`,
+          url: `/games/${initial.gameId}?owner=untrusted`,
           headers,
         })
       ).statusCode,
@@ -277,8 +273,8 @@ describe("guest HTTP boundary", () => {
     const guest = await harness.guest(logged);
     const response = await logged.app.inject({
       method: "POST",
-      url: "/sandbox/games",
-      payload: {},
+      url: "/games",
+      payload: humanWhite,
       headers: { origin: WEB_ORIGIN, cookie: guest.cookie, authorization: `Bearer ${canary}` },
     });
     expect(response.statusCode).toBe(500);
@@ -290,11 +286,11 @@ describe("guest HTTP boundary", () => {
   });
 });
 
-describe("private ownership and sandbox authority", () => {
+describe("private ownership and seat authority", () => {
   it("hides snapshots, moves and conflicts from another guest", async () => {
     const owner = await harness.guest(api);
     const intruder = await harness.guest(api);
-    const initial = await createSandbox(api, owner);
+    const initial = await createGuestGame(api, owner);
     const acceptedCommand = command(initial, "e2e4");
     expect((await submit(api, owner, acceptedCommand)).statusCode).toBe(200);
     const responses = [
@@ -314,51 +310,14 @@ describe("private ownership and sandbox authority", () => {
     expect((await snapshot(api, owner, initial.gameId)).moves).toHaveLength(1);
   });
 
-  it.each([
-    { name: "disabled in test", options: { sandboxEnabled: false, nodeEnv: "test" as const } },
-    {
-      name: "disabled in production",
-      options: { sandboxEnabled: false, nodeEnv: "production" as const },
-    },
-    {
-      name: "enabled in production",
-      options: { sandboxEnabled: true, nodeEnv: "production" as const },
-    },
-  ])("rejects Sandbox access: $name", async ({ options }) => {
-    const guest = await harness.guest(api);
-    const initial = await createSandbox(api, guest);
-    const disabled = await harness.createApi(options);
-    expect(
-      (
-        await disabled.app.inject({
-          method: "POST",
-          url: "/sandbox/games",
-          payload: {},
-          headers: { origin: WEB_ORIGIN, cookie: guest.cookie },
-        })
-      ).statusCode,
-    ).toBe(404);
-    expect(
-      (
-        await disabled.app.inject({
-          method: "GET",
-          url: `/games/${initial.gameId}`,
-          headers: { cookie: guest.cookie },
-        })
-      ).statusCode,
-    ).toBe(404);
-    expect((await submit(disabled, guest, command(initial, "e2e4"))).statusCode).toBe(404);
-    expect(await snapshot(api, guest, initial.gameId)).toEqual(initial);
-  });
-
-  it("keeps sandbox access owner-only even if another guest is assigned a seat", async () => {
+  it("keeps AI games owner-only even if another guest is assigned a seat", async () => {
     const owner = await harness.guest(api);
     const other = await harness.guest(api);
-    const initial = await createSandbox(api, owner);
+    const initial = await createGuestGame(api, owner);
     await api.database.db
       .update(gameParticipants)
       .set({ guestSessionId: other.id })
-      .where(and(eq(gameParticipants.gameId, initial.gameId), eq(gameParticipants.color, "black")));
+      .where(and(eq(gameParticipants.gameId, initial.gameId), eq(gameParticipants.color, "white")));
     expect(
       (
         await api.app.inject({
@@ -368,17 +327,11 @@ describe("private ownership and sandbox authority", () => {
         })
       ).statusCode,
     ).toBe(404);
-    const final = await play(api, owner, initial, ["e2e4", "e7e5"]);
-    expect(final.moves).toHaveLength(2);
   });
 
-  it("never turns sandbox authority into authority to submit an AI seat's move", async () => {
+  it("rejects an owner attempting to play the AI seat", async () => {
     const guest = await harness.guest(api);
-    const initial = await createSandbox(api, guest);
-    await api.database.db
-      .update(gameParticipants)
-      .set({ seatType: "ai", provider: "openai", modelId: "fixture-model", parameters: {} })
-      .where(and(eq(gameParticipants.gameId, initial.gameId), eq(gameParticipants.color, "black")));
+    const initial = await createGuestGame(api, guest);
     const current = await play(api, guest, initial, ["e2e4"]);
     expect((await submit(api, guest, command(current, "e7e5"))).statusCode).toBe(403);
   });
@@ -387,7 +340,7 @@ describe("private ownership and sandbox authority", () => {
 describe("atomic commands and concurrency", () => {
   it("recognizes UUID casing aliases without changing command identity", async () => {
     const guest = await harness.guest(api);
-    const initial = await createSandbox(api, guest);
+    const initial = await createGuestGame(api, guest);
     const acceptedCommand = command(initial, "e2e4");
     const response = await api.app.inject({
       method: "POST",
@@ -413,17 +366,17 @@ describe("atomic commands and concurrency", () => {
       [api, other, api, other].map((instance) =>
         instance.app.inject({
           method: "POST",
-          url: "/sandbox/games",
-          payload: {},
+          url: "/games",
+          payload: humanWhite,
           headers: { origin: WEB_ORIGIN, cookie: guest.cookie },
         }),
       ),
     );
     expect(responses.filter((response) => response.statusCode === 201)).toHaveLength(1);
     expect(responses.filter((response) => response.statusCode === 409)).toHaveLength(3);
-    const created = gameSnapshotSchema.parse(
+    const created = createdAiGameSchema.parse(
       responses.find((response) => response.statusCode === 201)!.json(),
-    );
+    ).snapshot;
     for (const conflict of responses.filter((response) => response.statusCode === 409)) {
       expect(conflict.json()).toHaveProperty("currentSnapshot", created);
     }
@@ -435,7 +388,7 @@ describe("atomic commands and concurrency", () => {
 
   it("counts paused games toward the slot and refuses moves while paused", async () => {
     const guest = await harness.guest(api);
-    const initial = await createSandbox(api, guest);
+    const initial = await createGuestGame(api, guest);
     await api.database.db
       .update(games)
       .set({ state: "paused", version: 1 })
@@ -444,8 +397,8 @@ describe("atomic commands and concurrency", () => {
     expect(paused.legalMoves).toEqual([]);
     const response = await api.app.inject({
       method: "POST",
-      url: "/sandbox/games",
-      payload: {},
+      url: "/games",
+      payload: humanWhite,
       headers: { origin: WEB_ORIGIN, cookie: guest.cookie },
     });
     expect(response.statusCode).toBe(409);
@@ -461,7 +414,7 @@ describe("atomic commands and concurrency", () => {
     async (kind) => {
       const other = await harness.createApi();
       const guest = await harness.guest(api);
-      const initial = await createSandbox(api, guest);
+      const initial = await createGuestGame(api, guest);
       const first = command(initial, "e2e4");
       const second = kind === "duplicate" ? first : command(initial, "d2d4");
       const responses = await Promise.all([
@@ -485,7 +438,7 @@ describe("atomic commands and concurrency", () => {
 
   it("returns the current snapshot for stale, future, repeated and changed-payload accepted IDs", async () => {
     const guest = await harness.guest(api);
-    const initial = await createSandbox(api, guest);
+    const initial = await createGuestGame(api, guest);
     const accepted = command(initial, "e2e4");
     const response = await submit(api, guest, accepted);
     const current = gameSnapshotSchema.parse(response.json());
@@ -510,7 +463,7 @@ describe("atomic commands and concurrency", () => {
 
   it("rejects illegal and out-of-turn moves without advancing the game", async () => {
     const guest = await harness.guest(api);
-    const initial = await createSandbox(api, guest);
+    const initial = await createGuestGame(api, guest);
     for (const uci of ["e2e5", "e7e5", "e2e4q"]) {
       expect((await submit(api, guest, command(initial, uci))).statusCode).toBe(422);
     }
@@ -519,7 +472,7 @@ describe("atomic commands and concurrency", () => {
 
   it("rolls back a real move insertion when the subsequent position update fails", async () => {
     const guest = await harness.guest(api);
-    const initial = await createSandbox(api, guest);
+    const initial = await createGuestGame(api, guest);
     let inserted = false;
     const failing = await harness.createApi({
       repository: (repository) => ({
@@ -554,7 +507,7 @@ describe("atomic commands and concurrency", () => {
 
   it("never combines an old game revision with newly committed moves in a snapshot", async () => {
     const guest = await harness.guest(api);
-    const initial = await createSandbox(api, guest);
+    const initial = await createGuestGame(api, guest);
     const readStarted = Promise.withResolvers<void>();
     const moveCommitted = Promise.withResolvers<void>();
     const reader = await harness.createApi({
@@ -589,8 +542,8 @@ describe("atomic commands and concurrency", () => {
 describe("natural results and database restoration", () => {
   it("persists checkmate atomically, releases the slot, and makes terminal retries safe", async () => {
     const guest = await harness.guest(api);
-    const initial = await createSandbox(api, guest);
-    const beforeMate = await play(api, guest, initial, FOOLS_MATE.slice(0, -1));
+    const initial = await createGuestGame(api, guest, "black");
+    const beforeMate = await play(api, guest, initial, FOOLS_MATE.slice(0, -1), "black");
     const mating = command(beforeMate, "d8h4");
     const response = await submit(api, guest, mating);
     const completed = gameSnapshotSchema.parse(response.json());
@@ -619,14 +572,14 @@ describe("natural results and database restoration", () => {
       terminationReason: "checkmate",
       version: 4,
     });
-    const next = await createSandbox(api, guest);
+    const next = await createGuestGame(api, guest);
     expect(next.gameId).not.toBe(initial.gameId);
     expect(await snapshot(api, guest, completed.gameId)).toEqual(completed);
   });
 
   it("rebuilds repetition after closing the API/pool and finishes exactly on ply eight", async () => {
     const guest = await harness.guest(api);
-    const initial = await createSandbox(api, guest);
+    const initial = await createGuestGame(api, guest);
     const halfway = await play(api, guest, initial, KNIGHT_CYCLE);
     await harness.close(api);
     api = await harness.createApi();
@@ -642,7 +595,7 @@ describe("natural results and database restoration", () => {
     await harness.close(api);
     api = await harness.createApi();
     expect(await snapshot(api, guest, initial.gameId)).toEqual(completed);
-    expect((await createSandbox(api, guest)).version).toBe(0);
+    expect((await createGuestGame(api, guest)).version).toBe(0);
   });
 
   it.each([
@@ -656,7 +609,7 @@ describe("natural results and database restoration", () => {
     "round-trips $name, including FEN, SAN and PGN, without a custom starting position",
     async ({ history }) => {
       const guest = await harness.guest(api);
-      const current = await play(api, guest, await createSandbox(api, guest), history);
+      const current = await play(api, guest, await createGuestGame(api, guest), history);
       await harness.close(api);
       api = await harness.createApi();
       expect(await snapshot(api, guest, current.gameId)).toEqual(current);
@@ -667,7 +620,7 @@ describe("natural results and database restoration", () => {
     "fails closed on corrupted persisted %s",
     async (field) => {
       const guest = await harness.guest(api);
-      const current = await play(api, guest, await createSandbox(api, guest), ["e2e4"]);
+      const current = await play(api, guest, await createGuestGame(api, guest), ["e2e4"]);
       if (field === "fen" || field === "pgn") {
         await api.database.db
           .update(games)
@@ -692,7 +645,7 @@ describe("natural results and database restoration", () => {
         "/games/" + current.gameId,
         "/games/" + current.gameId + "/replay",
         "/games/" + current.gameId + "/pgn",
-        ...(field === "lifecycle" ? [] : ["/sandbox/games/unfinished"]),
+        ...(field === "lifecycle" ? [] : ["/games/unfinished"]),
       ];
       const responses = [
         ...(await Promise.all(

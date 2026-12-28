@@ -150,16 +150,14 @@ describe("private room persistence foundations", () => {
   });
 
   it("allows ownerless terminal human records without weakening solo or unfinished ownership", async () => {
-    const { database, game, guest, userId } = await fixture();
+    const { database, game, guest } = await fixture();
     for (const patch of [
       { ownerUserId: null },
       { ownerUserId: null, ownerGuestSessionId: guest.id },
       { ownerUserId: null, mode: "ai_vs_ai", state: "aborted", terminationReason: "aborted" },
-      { isSandbox: true },
     ] as const) {
       await expect(
         database.db.insert(games).values({
-          ownerUserId: userId,
           mode: "human_vs_human",
           state: "paused",
           result: "*",

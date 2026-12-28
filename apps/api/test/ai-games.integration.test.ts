@@ -14,7 +14,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { GameConflictError, GameIntegrityError } from "../src/games/errors.js";
 import { createGameService } from "../src/games/service.js";
 
-import { ApiHarness, command, createSandbox, play, type TestApi, WEB_ORIGIN } from "./helpers.js";
+import { ApiHarness, command, type TestApi, WEB_ORIGIN } from "./helpers.js";
 
 const harness = new ApiHarness();
 afterEach(() => harness.dispose());
@@ -41,8 +41,8 @@ function humanMatch(color: "white" | "black"): AiGameConfiguration {
         : { white: ai, black: { type: "human" } },
   };
 }
-function service(api: TestApi, sandboxEnabled = true) {
-  return createGameService(api.repository, { nodeEnv: "test", sandboxEnabled });
+function service(api: TestApi) {
+  return createGameService(api.repository);
 }
 function control(snapshot: GameSnapshot, action: "pause" | "resume" | "abort") {
   return {
@@ -53,19 +53,18 @@ function control(snapshot: GameSnapshot, action: "pause" | "resume" | "abort") {
   };
 }
 
-describe("ordinary AI configuration through the real game service", () => {
+describe("AI configuration through the real game service", () => {
   it("uses one read-only transaction per game view and export, including rejected reads", async () => {
     const api = await harness.createApi();
     const { principal } = await harness.guest(api);
     const other = await harness.guest(api);
     const writer = service(api);
-    const sandbox = await writer.createSandbox(principal);
     const created = await writer.createAi(principal, aiMatch);
     const { gameId } = created.snapshot;
     const repository = { ...api.repository };
     const read = vi.spyOn(repository, "read");
     const write = vi.spyOn(repository, "write");
-    const reader = createGameService(repository, { nodeEnv: "test", sandboxEnabled: true });
+    const reader = createGameService(repository);
 
     async function query<T>(request: () => Promise<T>) {
       read.mockClear();
@@ -77,7 +76,6 @@ describe("ordinary AI configuration through the real game service", () => {
       }
     }
 
-    expect(await query(() => reader.unfinished(principal))).toEqual({ snapshot: sandbox });
     expect(await query(() => reader.unfinishedGame(principal))).toEqual({ game: created });
     expect(await query(() => reader.details(principal, gameId))).toMatchObject({
       ...created,
@@ -106,10 +104,10 @@ describe("ordinary AI configuration through the real game service", () => {
   ])(
     "persists and restores $name across independent instances privately",
     async ({ configuration }) => {
-      const api = await harness.createApi({ sandboxEnabled: false });
+      const api = await harness.createApi();
       const owner = await harness.guest(api);
       const principal = owner.principal;
-      const first = service(api, false);
+      const first = service(api);
       const input = structuredClone(configuration);
       const created = await first.createAi(principal, input);
       expect(createdAiGameSchema.parse(created)).toEqual(created);
@@ -120,7 +118,6 @@ describe("ordinary AI configuration through the real game service", () => {
       const stored = await api.repository.read((reader) => reader.getGame(created.snapshot.gameId));
       expect(stored).toMatchObject({
         mode: configuration.mode,
-        isSandbox: false,
         ownerGuestSessionId: owner.id,
       });
       const seats = await api.repository.read((reader) =>
@@ -137,8 +134,8 @@ describe("ordinary AI configuration through the real game service", () => {
       }
       if (input.seats.white.type === "ai") input.seats.white.parameters.temperature = 9;
       await harness.close(api);
-      const restarted = await harness.createApi({ sandboxEnabled: false });
-      const restored = service(restarted, false);
+      const restarted = await harness.createApi();
+      const restored = service(restarted);
       const { capabilities, ...details } = await restored.details(
         principal,
         created.snapshot.gameId,
@@ -150,36 +147,11 @@ describe("ordinary AI configuration through the real game service", () => {
         game: created,
       });
       const serialized = JSON.stringify(created);
-      for (const forbidden of [owner.id, owner.token, "apiKey", "guestSessionId", "isSandbox"]) {
+      for (const forbidden of [owner.id, owner.token, "apiKey", "guestSessionId"]) {
         expect(serialized).not.toContain(forbidden);
       }
     },
   );
-
-  it("preserves full Sandbox history, null configuration, existing discovery and its HTTP shape", async () => {
-    const api = await harness.createApi();
-    const owner = await harness.guest(api);
-    const principal = owner.principal;
-    const initial = await createSandbox(api, owner);
-    const played = await play(api, owner, initial, ["e2e4", "e7e5", "g1f3"]);
-    const paused = await service(api).lifecycle(principal, control(played, "pause"));
-    const restarted = await harness.createApi();
-    const recovered = await service(restarted).details(principal, initial.gameId);
-    expect(recovered).toMatchObject({
-      configuration: null,
-      snapshot: paused,
-      capabilities: { canResume: true },
-    });
-    expect(await service(restarted).unfinished(principal)).toEqual({ snapshot: paused });
-    expect(await service(restarted).unfinishedGame(principal)).toEqual({ game: null });
-    expect(await service(restarted).lifecycle(principal, control(paused, "resume"))).toMatchObject({
-      moves: played.moves,
-      fen: played.fen,
-    });
-    await expect(
-      service(restarted, false).details(principal, initial.gameId),
-    ).rejects.toMatchObject({ code: "NOT_FOUND" });
-  });
 
   it.each(["white", "black"] as const)(
     "assigns only the %s human seat and rejects moving or resigning the AI seat",
@@ -293,7 +265,6 @@ describe("ordinary AI configuration through the real game service", () => {
     const gamesService = service(api);
     for (const input of [
       { ...aiMatch, apiKey: "sentinel-key" },
-      { ...aiMatch, isSandbox: true },
       {
         ...aiMatch,
         seats: { white: { ...ai, parameters: { apiKey: "sentinel-key" } }, black: ai },
@@ -320,54 +291,30 @@ describe("ordinary AI configuration through the real game service", () => {
     }
     expect(await api.database.db.$count(games, eq(games.ownerGuestSessionId, owner.id))).toBe(0);
     expect((await gamesService.createAi(principal, aiMatch)).configuration).toEqual(aiMatch);
-    expect(await gamesService.unfinished(principal)).toEqual({ snapshot: null });
   });
 
   it.each([
     { name: "AI versus AI", configuration: aiMatch },
     { name: "human White versus AI", configuration: humanMatch("white") },
     { name: "AI versus human Black", configuration: humanMatch("black") },
-  ])("keeps paused $name independent from Sandbox commands", async ({ configuration }) => {
+  ])("recovers paused $name and releases its slot on abort", async ({ configuration }) => {
     const api = await harness.createApi();
     const owner = await harness.guest(api);
     const principal = owner.principal;
     const gamesService = service(api);
     const created = await gamesService.createAi(principal, configuration);
     const paused = await gamesService.lifecycle(principal, control(created.snapshot, "pause"));
-    expect(await gamesService.unfinished(principal)).toEqual({ snapshot: null });
-
-    const sandbox = await gamesService.createSandbox(principal);
-    expect(sandbox.gameId).not.toBe(paused.gameId);
-    expect(sandbox).toMatchObject({ state: "active", version: 0, moves: [] });
-    const recovered = await gamesService.lifecycle(principal, control(sandbox, "pause"));
-    const resumed = await gamesService.lifecycle(principal, control(recovered, "resume"));
-    const played = await gamesService.move(principal, command(resumed, "e2e4"));
-    expect(await gamesService.unfinished(principal)).toEqual({ snapshot: played });
     expect(await gamesService.unfinishedGame(principal)).toEqual({
       game: { snapshot: paused, configuration },
-    });
-    expect(await service(api, false).unfinishedGame(principal)).toEqual({
-      game: { snapshot: paused, configuration },
-    });
-    await expect(service(api, false).createSandbox(principal)).rejects.toMatchObject({
-      code: "NOT_FOUND",
-    });
-    await expect(gamesService.createSandbox(principal)).rejects.toMatchObject({
-      code: "GAME_CONFLICT",
-      currentSnapshot: played,
     });
     await expect(gamesService.createAi(principal, configuration)).rejects.toMatchObject({
       code: "GAME_CONFLICT",
       currentSnapshot: paused,
     });
 
-    await gamesService.lifecycle(principal, control(played, "abort"));
-    const replacement = await gamesService.createSandbox(principal);
-    expect(replacement.gameId).not.toBe(played.gameId);
     expect(await gamesService.snapshot(principal, paused.gameId)).toEqual(paused);
     await gamesService.lifecycle(principal, control(paused, "abort"));
     expect(await gamesService.unfinishedGame(principal)).toEqual({ game: null });
-    expect(await gamesService.unfinished(principal)).toEqual({ snapshot: replacement });
     expect((await gamesService.createAi(principal, configuration)).snapshot.gameId).not.toBe(
       paused.gameId,
     );
@@ -379,19 +326,16 @@ describe("ordinary AI configuration through the real game service", () => {
     const { principal } = await harness.guest(api);
     const inserted = Promise.withResolvers<void>();
     const release = Promise.withResolvers<void>();
-    const delayed = createGameService(
-      {
-        ...api.repository,
-        write: (action) =>
-          api.repository.write(async (tx) => {
-            const result = await action(tx);
-            inserted.resolve();
-            await release.promise;
-            return result;
-          }),
-      },
-      { nodeEnv: "test", sandboxEnabled: false },
-    );
+    const delayed = createGameService({
+      ...api.repository,
+      write: (action) =>
+        api.repository.write(async (tx) => {
+          const result = await action(tx);
+          inserted.resolve();
+          await release.promise;
+          return result;
+        }),
+    });
     const start = delayed.createAi(principal, aiMatch);
     await Promise.race([inserted.promise, start]);
     try {
@@ -410,13 +354,8 @@ describe("ordinary AI configuration through the real game service", () => {
     });
   });
 
-  it("serializes concurrent creation within each of the ordinary and Sandbox slots", async () => {
-    const apis = await Promise.all([
-      harness.createApi(),
-      harness.createApi(),
-      harness.createApi(),
-      harness.createApi(),
-    ]);
+  it("serializes concurrent creation across AI modes", async () => {
+    const apis = await Promise.all([harness.createApi(), harness.createApi()]);
     const owner = await harness.guest(apis[0]);
     const principal = owner.principal;
     const results = await Promise.allSettled([
@@ -426,27 +365,21 @@ describe("ordinary AI configuration through the real game service", () => {
       service(apis[1])
         .createAi(principal, humanMatch("black"))
         .then((game) => game.snapshot),
-      service(apis[2]).createSandbox(principal),
-      service(apis[3]).createSandbox(principal),
     ]);
     const gamesService = service(apis[0]);
-    for (const group of [results.slice(0, 2), results.slice(2)]) {
-      const winners = group.filter((result) => result.status === "fulfilled");
-      expect(winners).toHaveLength(1);
-      for (const result of group) {
-        if (result.status === "rejected") {
-          expect(result.reason).toBeInstanceOf(GameConflictError);
-          expect((result.reason as GameConflictError).currentSnapshot).toEqual(winners[0]!.value);
-        }
+    const winners = results.filter((result) => result.status === "fulfilled");
+    expect(winners).toHaveLength(1);
+    for (const result of results) {
+      if (result.status === "rejected") {
+        expect(result.reason).toBeInstanceOf(GameConflictError);
+        expect((result.reason as GameConflictError).currentSnapshot).toEqual(winners[0]!.value);
       }
     }
     expect(await apis[0].database.db.$count(games, eq(games.ownerGuestSessionId, owner.id))).toBe(
-      2,
+      1,
     );
-    const ordinary = (await gamesService.unfinishedGame(principal)).game!.snapshot;
-    const sandbox = (await gamesService.unfinished(principal)).snapshot!;
-    const paused = await gamesService.lifecycle(principal, control(ordinary, "pause"));
-    const pausedSandbox = await gamesService.lifecycle(principal, control(sandbox, "pause"));
+    const active = (await gamesService.unfinishedGame(principal)).game!.snapshot;
+    const paused = await gamesService.lifecycle(principal, control(active, "pause"));
     for (const create of [
       () => gamesService.createAi(principal, aiMatch),
       () => gamesService.createAi(principal, humanMatch("white")),
@@ -456,10 +389,6 @@ describe("ordinary AI configuration through the real game service", () => {
         currentSnapshot: paused,
       });
     }
-    await expect(gamesService.createSandbox(principal)).rejects.toMatchObject({
-      code: "GAME_CONFLICT",
-      currentSnapshot: pausedSandbox,
-    });
     const aborted = await gamesService.lifecycle(principal, control(paused, "abort"));
     expect((await gamesService.createAi(principal, aiMatch)).snapshot.gameId).not.toBe(
       aborted.gameId,
@@ -470,22 +399,19 @@ describe("ordinary AI configuration through the real game service", () => {
   it("rolls back the entire AI creation after an actual participant insert fails", async () => {
     const api = await harness.createApi();
     const owner = await harness.guest(api);
-    const failing = createGameService(
-      {
-        ...api.repository,
-        write: (action) =>
-          api.repository.write((tx) =>
-            action({
-              ...tx,
-              async insertGame(game, participants) {
-                await tx.insertGame(game, participants);
-                throw new Error("Injected failure after insertion");
-              },
-            }),
-          ),
-      },
-      { nodeEnv: "test", sandboxEnabled: true },
-    );
+    const failing = createGameService({
+      ...api.repository,
+      write: (action) =>
+        api.repository.write((tx) =>
+          action({
+            ...tx,
+            async insertGame(game, participants) {
+              await tx.insertGame(game, participants);
+              throw new Error("Injected failure after insertion");
+            },
+          }),
+        ),
+    });
     await expect(failing.createAi(owner.principal, aiMatch)).rejects.toThrow(
       "Injected failure after insertion",
     );

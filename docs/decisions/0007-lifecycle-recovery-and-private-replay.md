@@ -3,7 +3,7 @@
 **Status:** Accepted  
 **Date:** 2026-09-03
 
-**Scope update (2026-10-27):** [ADR-0017](0017-data-router-and-canonical-game-paths.md) replaces the query-string game addresses below with canonical paths. [ADR-0018](0018-private-room-lifecycle-and-shared-retention.md) limits paused recovery to AI/Sandbox and adds participant retention for human rooms. The original decision remains below; use the linked records and [current navigation policy](../product.md#navigation-and-guest-access) for those extensions.
+**Scope update (2026-10-27):** [ADR-0017](0017-data-router-and-canonical-game-paths.md) replaces the query-string game addresses below with canonical paths. [ADR-0018](0018-private-room-lifecycle-and-shared-retention.md) limits paused recovery to AI games and adds participant retention for human rooms. The original decision remains below; use the linked records and [current navigation policy](../product.md#navigation-and-guest-access) for those extensions.
 
 **Scope update (2026-12-13):** [ADR-0019](0019-browser-analysis-and-private-samples.md) adds private analysis to replay without changing accepted history, game revisions or PGN.
 
@@ -15,8 +15,8 @@ PR 4 extends ADR-0006's move-only API to pause, resume, abort, and human resigna
 
 - Record every accepted move or lifecycle command in normalized `game_commands`, unique by `(game_id, command_id)` and `(game_id, version)`. Retain move constraints. Rejected commands reserve nothing. IDs are game-scoped and cannot be reused across command kinds or changed payloads.
 - Keep guest-before-game row locking and conflict checks after read authorization. Atomically persist the receipt, lifecycle/result/PGN, and optional move, advancing the aggregate revision once. Abort remains `aborted` with result `*`; human resignation records the opposite color's win. Owner controls and human-seat permissions remain distinct.
-- Keep discovery, snapshot, replay, and export reads free of lifecycle changes. The browser discovers an existing identity's unfinished sandbox or reads a UUID game URL, then issues the ordinary versioned pause command. It reconciles at most three active conflicts automatically, preserves uncertain commands for identical retries, and never enables play until paused recovery followed by explicit Resume.
-- Use `/sandbox?game=<uuid>` as a resource pointer, never a bearer capability. Opening a terminal game requires the same valid owning guest cookie and sandbox policy as all other game reads. Creating a new game does not delete earlier results. Existing inactivity expiry controls access; production cleanup/retention remain follow-ups.
+- Keep discovery, snapshot, replay, and export reads free of lifecycle changes. The browser discovers an existing identity's unfinished game or reads a UUID game URL, then issues the ordinary versioned pause command. It reconciles at most three active conflicts automatically, preserves uncertain commands for identical retries, and never enables play until paused recovery followed by explicit Resume.
+- Use `?game=<uuid>` as a resource pointer, never a bearer capability. Opening a terminal game requires the same valid owning guest cookie as all other game reads. Creating a new game does not delete earlier results. Existing inactivity expiry controls access; production cleanup/retention remain follow-ups.
 - Expose terminal-only replay and PGN endpoints using full-history restoration and projection verification. The browser keeps replay presentation separate from accepted state. Export preserves canonical PGN text, including its result header and final marker; no identity or commentary tags are added.
 
 ## Consequences

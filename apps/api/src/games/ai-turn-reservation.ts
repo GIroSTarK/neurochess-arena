@@ -2,11 +2,7 @@ import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 
 import type { ChessGame } from "@neurochess/chess";
-import type {
-  AiControlledTurnCommand,
-  ChessColor,
-  GameCommandIdentity,
-} from "@neurochess/contracts";
+import type { AiControlledTurnCommand, ChessColor } from "@neurochess/contracts";
 
 import type { Principal } from "../identity/principal.js";
 import type { AiAdapters } from "../providers/adapter.js";
@@ -20,18 +16,8 @@ import { type AuthorizedGame, restorePosition } from "./restoration.js";
 import type {
   AiExecutionRecheckTransaction,
   AiReservationTransaction,
-  CommandLockTransaction,
   MoveReader,
 } from "./transactions.js";
-
-function lockAiCommand(
-  tx: CommandLockTransaction,
-  principal: Principal,
-  command: GameCommandIdentity,
-  sandboxEnabled: boolean,
-) {
-  return lockGameCommand(tx, principal, command, { sandboxEnabled, scope: "solo" });
-}
 
 function requireAiSeat(
   principal: Principal,
@@ -43,9 +29,9 @@ function requireAiSeat(
   if (stored.state !== (step ? "paused" : "active")) {
     throw new GameRequestError("INVALID_GAME_STATE");
   }
-  const seat = configuration?.seats[color];
+  const seat = configuration.seats[color];
   const participant = participants.find((entry) => entry.color === color);
-  if (stored.isSandbox || seat?.type !== "ai" || participant?.seatType !== "ai") {
+  if (seat.type !== "ai" || participant?.seatType !== "ai") {
     throw new GameRequestError("FORBIDDEN");
   }
   return { seat, participantId: participant.id, color };
@@ -62,12 +48,11 @@ export async function reserveAiExecution(
   principal: Principal,
   command: AiControlledTurnCommand,
   options: {
-    readonly sandboxEnabled: boolean;
     readonly adapters: AiAdapters;
     readonly signal: AbortSignal;
   },
 ) {
-  const authorized = await lockAiCommand(tx, principal, command, options.sandboxEnabled);
+  const authorized = await lockGameCommand(tx, principal, command, "solo");
   const restored = await restorePosition(tx, authorized);
   const { snapshot: persistedSnapshot } = restored;
   const selected = requireAiSeat(principal, authorized, persistedSnapshot.turn, command.step);
@@ -130,9 +115,8 @@ export async function recheckAiExecution(
   principal: Principal,
   command: AiControlledTurnCommand,
   reserved: ReservedAiExecution,
-  sandboxEnabled: boolean,
 ) {
-  const authorized = await lockAiCommand(tx, principal, command, sandboxEnabled);
+  const authorized = await lockGameCommand(tx, principal, command, "solo");
   const { stored } = authorized;
   const selected = requireAiSeat(principal, authorized, reserved.selected.color, command.step);
   // Only the engine at reservation determines the turn. These projections fence that context.

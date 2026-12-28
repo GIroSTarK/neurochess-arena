@@ -11,9 +11,9 @@ afterEach(async () => {
 
 describe("API response security", () => {
   it.each([
-    [400, "/sandbox/games/game-canary%ZZ", "REQUEST_REJECTED"],
+    [400, "/games/game-canary%ZZ", "REQUEST_REJECTED"],
     [414, `/games/game-canary${"a".repeat(100)}`, "REQUEST_REJECTED"],
-    [404, "/sandbox/games/game-canary", "NOT_FOUND"],
+    [404, "/games/game-canary/unknown", "NOT_FOUND"],
     [500, "/games/game-canary", "INTERNAL_SERVER_ERROR"],
   ] as const)(
     "keeps private paths and diagnostics out of %i responses and logs",

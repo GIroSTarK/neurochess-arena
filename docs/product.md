@@ -25,7 +25,7 @@ Guests and registered users can watch two models play, play against AI, join by 
 
 ## Game modes
 
-The three public modes are AI versus AI, AI versus human and private human versus human. Only authorized owners and participants can access a game or replay. The [development Sandbox](#development-sandbox) is separate.
+The three modes are AI versus AI, AI versus human and private human versus human. Only authorized owners and participants can access a game or replay.
 
 ### AI versus AI
 
@@ -74,24 +74,15 @@ Only the waiting owner can [replace or revoke the invitation](interaction.md#inv
 
 Follow [room entry](reference/browser.md#arena-entry-data) and [private data handling](architecture/browser.md#private-data) for both links and pasted codes. Send codes to the API only in resolution or Join POST bodies. Never include them in referrers or auth returns. Clear on successful Join, departure, identity change or `pagehide`. Leaving for sign-in or onboarding requires reopening the link or pasting the code again. Warn before departure.
 
-### Development Sandbox
-
-The [Sandbox](architecture/games.md#local-development-sandbox) is restricted to development and tests. One guest controls both colors in a separate unfinished-game slot, even with an account session. Public games and Sandbox never block or recover each other.
-
-- Only explicit Start bootstraps a guest. Confirm Abort and resignation. Either color can resign while paused or off-turn.
-- Pause and Resume preserve position, history and draw counters. Terminal replay and PGN remain private until guest expiry. New game preserves the previous record and URL.
-
-The [decision about the Sandbox screen](roadmap.md#phase-6--frontend-redesign) leaves its API and slot limit unchanged. If included, follow the [Sandbox walkthrough](reference/browser.md#sandbox-ui).
-
 ## Live game experience
 
-All three public modes show players and colors, the interactive board, move history, turn, game state and [Stockfish evaluation](#stockfish-analysis) with its graph. Human rooms show connection and presence. Model information appears only in AI games.
+All three modes show players and colors, the interactive board, move history, turn, game state and [Stockfish evaluation](#stockfish-analysis) with its graph. Human rooms show connection and presence. Model information appears only in AI games.
 
 For each AI seat show the provider and model, optional move commentary, response latency, reported input, output and total tokens, and estimated move and cumulative cost. Keep attempts, provider interruptions and retry state inspectable. Apply the [measurement rules](architecture/providers.md#display-and-totals) when data is incomplete. See [game screens](interaction.md#game-screens) for the controls and views by mode.
 
 ## Post-game experience
 
-For completed and aborted games in all three public modes, offer private [move-by-move replay](interaction.md#replay), result, termination reason, Stockfish graph and PGN copy or download. Replay navigates the recorded moves without changing game state.
+For completed and aborted games in all three modes, offer private [move-by-move replay](interaction.md#replay), result, termination reason, Stockfish graph and PGN copy or download. Replay navigates the recorded moves without changing game state.
 
 In AI games, reconstruct each model's latest commentary as of the selected move. Never reveal commentary from later moves. Per-move measurements follow the selection. Game and seat totals stay fixed. Replay requires neither provider credentials nor a controller.
 
@@ -103,19 +94,19 @@ Choose a credential and reload the model catalog for each AI seat. A missing or 
 
 ### Stockfish analysis
 
-All three public modes evaluate the initial position and every accepted move asynchronously during play and replay. Prioritize the displayed position and backfill missing positions while visible. Slow, unavailable or unsaved analysis never delays play or changes results. Retrying analysis is independent of game recovery and AI requests.
+All three modes evaluate the initial position and every accepted move asynchronously during play and replay. Prioritize the displayed position and backfill missing positions while visible. Slow, unavailable or unsaved analysis never delays play or changes results. Retrying analysis is independent of game recovery and AI requests.
 
 Show scores and graphs only. Exclude principal variations, best-move hints and coaching. Follow the [score, depth, profile and gap rules](interaction.md#stockfish-analysis).
 
 Each account automatically retains its own [verified samples](architecture/analysis.md#private-persistence-and-replacement) for accessible games. Room participants may see different scores and never receive each other's samples. Removing a participant’s retained room access deletes only their samples. Physical account or game deletion removes the associated samples, subject to the [limits of deletion](#private-history-and-deletion).
 
-Guest and Sandbox analysis stays in page memory. Reloading may recompute samples. Signing in never transfers them. See [ADR-0019](decisions/0019-browser-analysis-and-private-samples.md) and the [worker contract](architecture/analysis.md#stockfish-worker).
+Guest analysis stays in page memory. Reloading may recompute samples. Signing in never transfers them. See [ADR-0019](decisions/0019-browser-analysis-and-private-samples.md) and the [worker contract](architecture/analysis.md#stockfish-worker).
 
 ## Game lifecycle
 
-Each account or guest session may have one `active` or `paused` game across public modes, including an AI match with no human seat. [Rooms](#room-lifecycle-and-permissions) reserve slots for seated participants regardless of connection. Every terminal transition releases all occupied slots atomically.
+Each account or guest session may have one `active` or `paused` game across all modes, including an AI match with no human seat. [Rooms](#room-lifecycle-and-permissions) reserve slots for seated participants regardless of connection. Every terminal transition releases all occupied slots atomically.
 
-AI games and Sandbox start from the standard position. The [engine](architecture/games.md#deterministic-domain-and-core-contracts) begins in `configuring`. Start creates an `active` game.
+AI games start from the standard position. The [engine](architecture/games.md#deterministic-domain-and-core-contracts) begins in `configuring`. Start creates an `active` game.
 
 | From                 | To          | Trigger                                                                                                |
 | -------------------- | ----------- | ------------------------------------------------------------------------------------------------------ |
@@ -131,7 +122,7 @@ Terminal games reject further play. Keep the specific termination reason for che
 
 ## Navigation and guest access
 
-Arena opens at `/`. The same [private game URL](reference/browser.md#browser-routes) covers live play, recovery and replay. A UUID or link alone grants no access. Follow the [browser rules](reference/browser.md#arena-entry-data) for navigation, invalid targets and mode mismatches.
+Arena opens at `/`. The same [private game URL](reference/browser.md#browser-routes) covers live play, recovery and replay. A UUID or link alone grants no access. Follow the [browser rules](reference/browser.md#arena-entry-data) for navigation and invalid targets.
 
 In-app navigation keeps the document open. Leaving play immediately stops control and clears page-owned keys, even while the destination loads. Cancelled departure requires explicit recovery. [Confirmed Start](architecture/browser.md#start-handoff) preserves the controller and keys.
 
@@ -141,12 +132,11 @@ Production guest access has a sliding 24-hour expiry. Apply [shared-room cleanup
 
 Opening an authorized game URL first reads the accepted state. The same private URL format covers AI games and human rooms. Use the returned mode to choose the recovery flow. Discovery and sign-in alone never change play.
 
-| Unfinished game     | On reload or return                                                                          | How play continues                                                                                                    |
-| ------------------- | -------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| AI versus AI        | Pause explicitly, even when already paused, to revoke the old controller.                    | Choose credentials for both seats. Resume or Next move explicitly claims control.                                     |
-| AI versus human     | Apply the same controller recovery, including on the human turn.                             | Choose the AI seat's credential. Resume on either turn. Next move is available only on the AI turn.                   |
-| Private human room  | Synchronize the waiting or joined room over an authorized WebSocket. Preserve its lifecycle. | After synchronization, use the viewer's current permissions. No Pause, Resume, AI controller or provider key applies. |
-| Development Sandbox | Pause an active game. An already paused game needs no write.                                 | Resume explicitly with the original guest identity.                                                                   |
+| Unfinished game    | On reload or return                                                                          | How play continues                                                                                                    |
+| ------------------ | -------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| AI versus AI       | Pause explicitly, even when already paused, to revoke the old controller.                    | Choose credentials for both seats. Resume or Next move explicitly claims control.                                     |
+| AI versus human    | Apply the same controller recovery, including on the human turn.                             | Choose the AI seat's credential. Resume on either turn. Next move is available only on the AI turn.                   |
+| Private human room | Synchronize the waiting or joined room over an authorized WebSocket. Preserve its lifecycle. | After synchronization, use the viewer's current permissions. No Pause, Resume, AI controller or provider key applies. |
 
 For either AI mode, re-enter session-only keys or explicitly choose saved credentials after a reload. A normal pause in the same view retains available keys. Completed and aborted games open in [private replay](#post-game-experience) without a controller or provider credentials.
 
@@ -160,7 +150,7 @@ AI models cannot resign in the MVP.
 
 ### Automatic draw policy
 
-All modes and Sandbox use automatic draws without claims or offers. Check for these outcomes before the next turn, in order.
+All modes use automatic draws without claims or offers. Check for these outcomes before the next turn, in order.
 
 1. Checkmate, including on a draw threshold.
 2. Stalemate.
@@ -236,7 +226,7 @@ Before account gameplay, require users of every sign-in method to choose a usern
 
 ### Private history and deletion
 
-History lists completed and aborted account games across all three public modes, newest first. Include result, state and private replay. Offer unfinished games separately for recovery. Exclude Sandbox and guest records.
+History lists completed and aborted account games across all three modes, newest first. Include result, state and private replay. Offer unfinished games separately for recovery. Exclude guest records.
 
 | Confirmed action | Scope                                                                                                                                                                                            |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

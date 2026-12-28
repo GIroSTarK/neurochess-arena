@@ -128,7 +128,6 @@ it("paginates mixed solo/shared ties without duplicates or restoring full histor
         {
           ...stored!,
           id,
-          isSandbox: false,
           mode: "human_vs_human",
           pgn: "history summaries must not restore this PGN",
         },

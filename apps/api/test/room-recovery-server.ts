@@ -31,8 +31,6 @@ const app = await buildApp({
       operations,
       aiAdapters,
       roomEvents,
-      nodeEnv: "test",
-      sandboxEnabled: false,
     }),
     guests,
   },

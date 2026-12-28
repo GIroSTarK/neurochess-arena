@@ -73,21 +73,21 @@ it.each([
 
 it("requires the configuration field and rejects extra fields in HTTP and room payloads", () => {
   const snapshot = { ...pausedGame, pauseReason: "manual" };
-  const sandbox = {
+  const view = {
     snapshot: pausedGame,
     capabilities: {
       ...activeAiCapabilities,
       canPause: false,
       canResume: true,
       canRequestAiTurn: false,
-      canResign: true,
     },
   };
-  expect(gameViewSchema.safeParse({ ...sandbox, configuration: null }).success).toBe(true);
-  expect(gameViewSchema.safeParse(sandbox).success).toBe(false);
-  expect(gameViewSchema.safeParse({ ...sandbox, snapshot, configuration: null }).success).toBe(
-    false,
-  );
+  const ai = { type: "ai", provider: "openai", modelId: "fixture", parameters: {} };
+  const configuration = { mode: "ai_vs_ai", seats: { white: ai, black: ai } };
+  expect(gameViewSchema.safeParse({ ...view, configuration }).success).toBe(true);
+  expect(gameViewSchema.safeParse({ ...view, configuration: null }).success).toBe(false);
+  expect(gameViewSchema.safeParse(view).success).toBe(false);
+  expect(gameViewSchema.safeParse({ ...view, snapshot, configuration }).success).toBe(false);
   expect(
     roomServerMessageSchema.safeParse({
       ...guestFrame,

@@ -7,11 +7,7 @@ import type { RoomEvents } from "../realtime/room-events.js";
 
 import { authorizeHumanSeat } from "./authorization.js";
 import { persistCommand } from "./command-persistence.js";
-import {
-  type CommandScope,
-  type PreparedGameCommand,
-  prepareGameCommand,
-} from "./command-preparation.js";
+import { type PreparedGameCommand, prepareGameCommand } from "./command-preparation.js";
 import { requireAiWriteAuthority } from "./controller-presence.js";
 import { GameIntegrityError, GameRequestError } from "./errors.js";
 import { applyLifecycle, type HumanCommandResult } from "./lifecycle.js";
@@ -21,30 +17,27 @@ function playHumanMove(
   principal: Principal,
   { stored, participants, snapshot, game }: PreparedGameCommand,
   command: MoveCommand,
-  sandboxEnabled: boolean,
 ): HumanCommandResult {
   if (stored.state !== "active") throw new GameRequestError("INVALID_GAME_STATE");
-  authorizeHumanSeat(principal, stored, participants, snapshot.turn, sandboxEnabled);
+  authorizeHumanSeat(principal, stored, participants, snapshot.turn);
   return { accepted: game.playMove(command.move) };
 }
 
 export function createHumanCommands(
   repository: { write: RunGameTransaction<HumanCommandTransaction> },
-  sandboxEnabled: boolean,
   roomEvents?: RoomEvents,
 ) {
   async function execute(
     principal: Principal,
     command: MoveCommand | LifecycleCommand,
-    scope?: CommandScope,
   ): Promise<GameSnapshot> {
     const result = await repository.write(async (tx) => {
-      const prepared = await prepareGameCommand(tx, principal, command, { sandboxEnabled, scope });
+      const prepared = await prepareGameCommand(tx, principal, command);
       const { stored, commandId } = prepared;
       const isMove = "move" in command;
       const { accepted, pauseReason, resumeControllerId } = isMove
-        ? playHumanMove(principal, prepared, command, sandboxEnabled)
-        : await applyLifecycle(tx, principal, prepared, command, sandboxEnabled);
+        ? playHumanMove(principal, prepared, command)
+        : await applyLifecycle(tx, principal, prepared, command);
       if (!accepted.ok) {
         const { code } = accepted.error;
         if (code === "ILLEGAL_MOVE" || code === "INVALID_UCI" || code === "INVALID_GAME_STATE") {

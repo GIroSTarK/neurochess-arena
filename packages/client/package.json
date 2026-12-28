@@ -10,11 +10,6 @@
       "development": "./src/index.ts",
       "import": "./dist/index.js"
     },
-    "./sandbox": {
-      "types": "./src/sandbox.ts",
-      "development": "./src/sandbox.ts",
-      "import": "./dist/sandbox.js"
-    },
     "./presentation": {
       "types": "./src/presentation.ts",
       "development": "./src/presentation.ts",

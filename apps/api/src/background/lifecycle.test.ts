@@ -20,10 +20,12 @@ afterEach(() => {
 async function buildGameApp() {
   const expiredAiControllers = vi.fn(async () => []);
   const cleanupSharedRooms = vi.fn<() => Promise<void>>().mockResolvedValue(undefined);
-  const games = createGameService(
-    { read: vi.fn(), write: vi.fn(), expiredAiControllers, cleanupSharedRooms },
-    { nodeEnv: "test", sandboxEnabled: false },
-  );
+  const games = createGameService({
+    read: vi.fn(),
+    write: vi.fn(),
+    expiredAiControllers,
+    cleanupSharedRooms,
+  });
   const app = await buildApp({
     readiness: { check: async () => undefined },
     webOrigin: "http://localhost:5173",

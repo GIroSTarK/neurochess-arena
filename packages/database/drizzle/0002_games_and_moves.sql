@@ -63,8 +63,7 @@ CREATE TABLE "games" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"owner_guest_session_id" uuid,
 	"owner_user_id" uuid,
-	"is_sandbox" boolean DEFAULT false NOT NULL,
-	"mode" "ai_game_mode",
+	"mode" "ai_game_mode" NOT NULL,
 	"state" "game_state" NOT NULL,
 	"result" "game_result" NOT NULL,
 	"termination_reason" "termination_reason",
@@ -77,9 +76,7 @@ CREATE TABLE "games" (
         then "games"."owner_guest_session_id" is null
           and ("games"."owner_user_id" is not null or "games"."state" in ('completed', 'aborted'))
         else num_nonnulls("games"."owner_guest_session_id", "games"."owner_user_id") = 1 end),
-	CONSTRAINT "games_sandbox_owner_check" CHECK (not "games"."is_sandbox" or "games"."owner_guest_session_id" is not null),
 	CONSTRAINT "games_version_check" CHECK ("games"."version" between 0 and 9007199254740991),
-	CONSTRAINT "games_mode_scope_check" CHECK ("games"."is_sandbox" = ("games"."mode" is null)),
 	CONSTRAINT "games_position_check" CHECK (length("games"."fen") > 0 and length("games"."pgn") > 0),
 	CONSTRAINT "games_lifecycle_check" CHECK (
     ("games"."state" in ('configuring', 'active', 'paused') and "games"."result" = '*' and "games"."termination_reason" is null)
@@ -112,11 +109,9 @@ CREATE TABLE "moves" (
 CREATE TABLE "game_slots" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"game_id" uuid NOT NULL,
-	"scope" text NOT NULL,
 	"user_id" uuid,
 	"guest_session_id" uuid,
-	CONSTRAINT "game_slots_identity_check" CHECK (num_nonnulls("game_slots"."user_id", "game_slots"."guest_session_id") = 1),
-	CONSTRAINT "game_slots_scope_check" CHECK ("game_slots"."scope" in ('ordinary', 'sandbox') and ("game_slots"."scope" = 'ordinary' or "game_slots"."guest_session_id" is not null))
+	CONSTRAINT "game_slots_identity_check" CHECK (num_nonnulls("game_slots"."user_id", "game_slots"."guest_session_id") = 1)
 );
 --> statement-breakpoint
 ALTER TABLE "game_commands" ADD CONSTRAINT "game_commands_game_id_games_id_fk" FOREIGN KEY ("game_id") REFERENCES "public"."games"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
@@ -137,12 +132,12 @@ CREATE UNIQUE INDEX "game_participants_account_unique" ON "game_participants" US
 CREATE INDEX "game_participants_account_idx" ON "game_participants" USING btree ("user_id");--> statement-breakpoint
 CREATE INDEX "games_owner_idx" ON "games" USING btree ("owner_guest_session_id");--> statement-breakpoint
 CREATE INDEX "games_account_owner_idx" ON "games" USING btree ("owner_user_id");--> statement-breakpoint
-CREATE INDEX "games_account_history_idx" ON "games" USING btree ("owner_user_id","updated_at" DESC NULLS LAST,"id" DESC NULLS LAST) WHERE "games"."state" in ('completed', 'aborted') and not "games"."is_sandbox" and "games"."mode" is not null;--> statement-breakpoint
+CREATE INDEX "games_account_history_idx" ON "games" USING btree ("owner_user_id","updated_at" DESC NULLS LAST,"id" DESC NULLS LAST) WHERE "games"."state" in ('completed', 'aborted');--> statement-breakpoint
 CREATE UNIQUE INDEX "games_one_unfinished_per_account" ON "games" USING btree ("owner_user_id") WHERE "games"."state" in ('active', 'paused');--> statement-breakpoint
-CREATE UNIQUE INDEX "games_one_unfinished_per_guest_scope" ON "games" USING btree ("owner_guest_session_id","is_sandbox") WHERE "games"."state" in ('active', 'paused');--> statement-breakpoint
+CREATE UNIQUE INDEX "games_one_unfinished_per_guest" ON "games" USING btree ("owner_guest_session_id") WHERE "games"."state" in ('active', 'paused');--> statement-breakpoint
 CREATE UNIQUE INDEX "moves_ply_unique" ON "moves" USING btree ("game_id","ply");--> statement-breakpoint
 CREATE UNIQUE INDEX "moves_command_unique" ON "moves" USING btree ("game_id","command_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "moves_version_unique" ON "moves" USING btree ("game_id","version");--> statement-breakpoint
 CREATE INDEX "game_slots_game_idx" ON "game_slots" USING btree ("game_id");--> statement-breakpoint
-CREATE UNIQUE INDEX "game_slots_account_scope_unique" ON "game_slots" USING btree ("user_id","scope");--> statement-breakpoint
-CREATE UNIQUE INDEX "game_slots_guest_scope_unique" ON "game_slots" USING btree ("guest_session_id","scope");
+CREATE UNIQUE INDEX "game_slots_account_unique" ON "game_slots" USING btree ("user_id");--> statement-breakpoint
+CREATE UNIQUE INDEX "game_slots_guest_unique" ON "game_slots" USING btree ("guest_session_id");

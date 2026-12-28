@@ -4,10 +4,10 @@ Use this guide for URLs, history, hosting and performance. The [route tree](../a
 
 ## Browser routes
 
-Serve the app at the domain root. See [hosting and smoke checks](#hosting-and-build-checks) for fallback behavior. All public modes use `/games/<uuid>` for live play and private replay, including waiting rooms. The [HTTP reference](http-api.md#shared-game-routes) writes `:gameId` and the router writes `$gameId`.
+Serve the app at the domain root. See [hosting and smoke checks](#hosting-and-build-checks) for fallback behavior. All three modes use `/games/<uuid>` for live play and private replay, including waiting rooms. The [HTTP reference](http-api.md#shared-game-routes) writes `:gameId` and the router writes `$gameId`.
 
 - Match path segments case-sensitively. Accept either UUID case and one trailing slash without redirect. Generate links without a trailing slash and use lowercase UUIDs for links and requests.
-- Show **Page unavailable** without requests or redirects for unknown or disabled routes, missing or malformed IDs, encoded separators or extra segments. Apply the same rule to a `game` query on `/`, `/sandbox`, `/games/<uuid>` or `/sandbox/games/<uuid>`, even if empty or repeated.
+- Show **Page unavailable** without requests or redirects for unknown routes, missing or malformed IDs, encoded separators or extra segments. Apply the same rule to a `game` query on `/` or `/games/<uuid>`, even if empty or repeated.
 - Use shared URL builders and router links. Use native navigation for validated OAuth departure, fatal reload, fragment focus, static pages and downloads. Follow [startup validation](../architecture/browser.md#browser-routing) before matching any URL.
 
 ### Incoming URL fields
@@ -34,16 +34,12 @@ Scrub malformed, duplicate or misplaced secrets and callbacks before routing, in
 | Confirmed AI Start at `/`                                 | Replace with `/games/<uuid>`                | [Current visit](../architecture/browser.md#start-handoff) and scroll position |
 | Create or Join from `/rooms` or `/rooms/join`             | Push `/games/<uuid>`                        | [Room data](../architecture/browser.md#private-rooms) for the new visit       |
 | **Set up a rematch** or **Start with different settings** | Replace the terminal path with `/`          | Only the first action carries a [draft](../product.md#ai-rematch)             |
-| Confirmed Sandbox Start                                   | Push `/sandbox/games/<uuid>`                | Current visit and scroll position                                             |
-| Unfinished game discovered at `/sandbox`                  | Replace with `/sandbox/games/<uuid>`        | [Recover the game](../architecture/browser.md#sandbox-web-client)             |
 | Auth completion                                           | Replace the auth entry                      | Only the [destination for that outcome](#account-ui)                          |
 | Skip link on the same path and query                      | Native fragment, including Back and Forward | Same form, session, keys and control. No entry reads or recovery Pause        |
 
 Open an [invitation](../product.md#invitations-and-entry) at `/rooms/join#invite=…`. The [manual entry field](../interaction.md#invitation-entry) accepts the code alone. Only explicit Join admits a player.
 
-Check the private URL against [authorized game details](http-api.md#shared-game-routes) before recovery or replay. A snapshot alone has no `configuration`. A [matching Start handoff](../architecture/browser.md#start-handoff) skips the entry read.
-
-All three public modes share `/games/<uuid>`. A mode mismatch occurs only when that URL identifies a Sandbox game (`configuration: null`) or an enabled `/sandbox/games/<uuid>` URL identifies a public game (non-null configuration). Explain the mismatch and offer a link only if the destination branch is enabled. Never switch automatically.
+Use the mode in [authorized game details](http-api.md#shared-game-routes) to select recovery or replay. A snapshot alone has no `configuration`. A [matching Start handoff](../architecture/browser.md#start-handoff) skips the entry read.
 
 ### Account UI
 
@@ -78,14 +74,6 @@ If the outcome is uncertain, keep the dialog open and refresh under the same acc
 - Offer an explicit **Delete game** retry only for the same UUID while the game is still accessible. Absence from one page is inconclusive. If the row is missing, check [game details](http-api.md#shared-game-routes) by ID. On a private 404, say the game is no longer available and withdraw the retry.
 - **Clear history** always requires a fresh confirmation of the current scope. Warn that another clear can include games finished since the previous request.
 
-### Sandbox UI
-
-If the [optional Sandbox screen](../product.md#development-sandbox) ships, enable `SANDBOX_ENABLED=true` in the local `.env`, migrate, run `npm run dev` and open `http://localhost:5173/sandbox`. Disabled builds omit its navigation item. The [Sandbox API](http-api.md#sandbox-api) still enforces access independently.
-
-Label the screen **Sandbox** and reuse the shared game components. Show a read-only starting board and one Start action. Show `/ready` separately from game access. Follow [Sandbox controls](../interaction.md#development-sandbox) and [session recovery](../architecture/browser.md#sandbox-web-client).
-
-New game leaves the old private URL reachable with Back until guest expiry. Use the [shared replay and PGN download rules](../interaction.md#replay). Sandbox has no recent-games list or retention cleanup.
-
 ## Hosting and build checks
 
 `apps/web/build.ts` selects production mode before Vite reads the shared API environment. This keeps development React out of production builds even with a development or test `NODE_ENV`.
@@ -98,7 +86,7 @@ Preserve these interfaces when restoring the web build or update their consumers
 
 Serve the same SPA HTML for [document paths](#browser-routes) and unknown routes without redirects. Preserve asset types and the separate API origin. Never proxy game document paths to the API. Overlapping private API paths return JSON authorization or not-found responses even for HTML requests.
 
-- **Local preview.** Stop development and preview servers. With a web build and [migrated local database](testing.md#fresh-install-and-migration-acceptance), [`npm run smoke`](testing.md#web-and-release-checks) starts the API and Vite preview. Check Arena, Sandbox, account, auth, History, unknown paths and assets. Missing assets return 404 for non-HTML requests. Preview can return HTML when Accept permits HTML or `*/*`.
+- **Local preview.** Stop development and preview servers. With a web build and [migrated local database](testing.md#fresh-install-and-migration-acceptance), [`npm run smoke`](testing.md#web-and-release-checks) starts the API and Vite preview. Check Arena, account, auth, History, unknown paths and assets. Missing assets return 404 for non-HTML requests. Preview can return HTML when Accept permits HTML or `*/*`.
 - **Production.** Verify fallback, MIME types and cache behavior. Missing assets must return 404 regardless of Accept.
 
 ### Static legal pages

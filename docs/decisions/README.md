@@ -17,7 +17,6 @@ Use an ADR for a decision that spans subsystems or would be costly to reverse. F
 | [0009](0009-ai-turn-reservations.md)                            | Accepted | AI turn reservations. [0010](0010-ai-failure-policy-and-invocations.md) replaces the interim dispatch policy                     |
 | [0010](0010-ai-failure-policy-and-invocations.md)               | Accepted | AI retry budgets and invocation outcomes                                                                                         |
 | [0011](0011-ai-controller-presence-and-step.md)                 | Accepted | Controller leases and paused single steps                                                                                        |
-| [0012](0012-independent-sandbox-game-slot.md)                   | Accepted | Independent Sandbox game slot                                                                                                    |
 | [0013](0013-server-derived-principals-and-account-lifecycle.md) | Accepted | Server-derived identities and separate account ownership                                                                         |
 | [0014](0014-encrypted-provider-credentials.md)                  | Accepted | Encrypted provider credentials. See [0015](0015-saved-credential-dispatch-and-revocation.md) for dispatch and revocation         |
 | [0015](0015-saved-credential-dispatch-and-revocation.md)        | Accepted | Saved credential dispatch and revocation                                                                                         |

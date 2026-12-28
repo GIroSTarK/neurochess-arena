@@ -22,7 +22,7 @@ import {
   output,
   turnCommand,
 } from "./ai-turn-helpers.js";
-import { createSandbox, type TestApi } from "./helpers.js";
+import type { TestApi } from "./helpers.js";
 import { gameRecords, residualExecution, terminalGame } from "./history-deletion-helpers.js";
 
 const harness = new AccountGameHarness();
@@ -73,7 +73,6 @@ describe("account deletion", () => {
     const guest = await harness.guest(api);
     const otherGame = await harness.createGame(api, other.cookie);
     const guestGame = await harness.createGame(api, guest.cookie);
-    const sandbox = await createSandbox(api, guest);
     const stopped = await terminalGame(harness, api, owner);
     const completed = await terminalGame(harness, api, owner, true);
     await residualExecution(api, stopped);
@@ -153,7 +152,7 @@ describe("account deletion", () => {
       ).toBe(401);
     }
     expect(await accountRecords(api, other.principal.userId)).toEqual(preserved);
-    for (const id of [otherGame.snapshot.gameId, guestGame.snapshot.gameId, sandbox.gameId]) {
+    for (const id of [otherGame.snapshot.gameId, guestGame.snapshot.gameId]) {
       expect((await gameRecords(api, id)).games).toHaveLength(1);
     }
   });

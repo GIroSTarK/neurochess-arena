@@ -141,7 +141,7 @@ function sanitizeUrl(value: string): string {
 }
 
 function redactPath(path: string): string {
-  if (path.startsWith("/games/") || path.startsWith("/sandbox/games/")) {
+  if (path.startsWith("/games/")) {
     return "/games/[Redacted]";
   }
   if (path.startsWith("/rooms/")) {

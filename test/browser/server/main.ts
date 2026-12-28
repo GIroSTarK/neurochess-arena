@@ -1,6 +1,4 @@
 import { randomBytes } from "node:crypto";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
@@ -25,7 +23,7 @@ import { createRoomEvents } from "../../../apps/api/src/realtime/room-events.js"
 import { createRoomService } from "../../../apps/api/src/rooms/service.js";
 import { buildWeb } from "../../../apps/web/build.js";
 import { integrationDatabase } from "../../database.js";
-import { API_ORIGIN, DISABLED_WEB_ORIGIN, WEB_ORIGIN } from "../environment.js";
+import { API_ORIGIN, WEB_ORIGIN } from "../environment.js";
 import { deleteBrowserGuests } from "../guest-cleanup.js";
 
 import { accountHarness } from "./account-harness.js";
@@ -58,7 +56,6 @@ async function main() {
   const operations = createOperations();
   let app: Awaited<ReturnType<typeof buildApp>> | undefined;
   let web: Awaited<ReturnType<typeof createServer>> | undefined;
-  let disabledWeb: Awaited<ReturnType<typeof createServer>> | undefined;
   let productionWeb: PreviewServer | undefined;
   let closing: Promise<void> | undefined;
   let stopping: Promise<void> | undefined;
@@ -66,7 +63,6 @@ async function main() {
   function close(): Promise<void> {
     closing ??= closeResources([
       { name: "web", close: () => web?.close() },
-      { name: "disabled web", close: () => disabledWeb?.close() },
       {
         name: "production web",
         close: () =>
@@ -119,7 +115,7 @@ async function main() {
   try {
     await startup;
     if (!stopping) {
-      process.stdout.write("Sandbox browser test services ready.\n");
+      process.stdout.write("Browser test services ready.\n");
       await notifyParent("ready");
     }
   } catch {
@@ -157,8 +153,6 @@ async function main() {
         games: createGameService(repository, {
           operations,
           roomEvents,
-          nodeEnv: "test",
-          sandboxEnabled: true,
           aiAdapters,
           credentialCipher,
         }),
@@ -167,7 +161,6 @@ async function main() {
     accounts.install(app);
     installRetryControls(app);
     process.env.VITE_API_BASE_URL = API_ORIGIN;
-    process.env.SANDBOX_ENABLED = "false";
     const webConfig = {
       root: fileURLToPath(new URL("../../../apps/web", import.meta.url)),
       configFile: fileURLToPath(new URL("../../../apps/web/vite.config.ts", import.meta.url)),
@@ -196,20 +189,6 @@ async function main() {
       });
       return;
     }
-    disabledWeb = await createServer({
-      ...webConfig,
-      cacheDir: join(tmpdir(), "neurochess-playwright-disabled-vite"),
-      mode: "test",
-      server: {
-        https: testTls,
-        // Browser fixtures classify diagnostics without forwarding arbitrary private console data.
-        forwardConsole: false,
-        host: "localhost",
-        port: Number(new URL(DISABLED_WEB_ORIGIN).port),
-        strictPort: true,
-      },
-    });
-    process.env.SANDBOX_ENABLED = "true";
     web = await createServer({
       ...webConfig,
       mode: "test",
@@ -224,14 +203,13 @@ async function main() {
     await database.check();
     await runMigrations(database);
     await app.listen({ host: "localhost", port: Number(new URL(API_ORIGIN).port) });
-    await disabledWeb.listen();
     await web.listen();
   }
 }
 
 void main().catch(() => {
   process.stderr.write(
-    "Browser test setup failed. TEST_DATABASE_URL must target the disposable test service; ports 3101, 5174 and 5175 must be free.\n",
+    "Browser test setup failed. TEST_DATABASE_URL must target the disposable test service; ports 3101 and 5174 must be free.\n",
   );
   process.exitCode = 1;
 });

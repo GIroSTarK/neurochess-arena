@@ -16,7 +16,7 @@ import {
   output,
   turnCommand,
 } from "./ai-turn-helpers.js";
-import { ApiHarness, claimController, createSandbox, FOOLS_MATE, WEB_ORIGIN } from "./helpers.js";
+import { ApiHarness, claimController, FOOLS_MATE, WEB_ORIGIN } from "./helpers.js";
 import { createScriptedAdapter } from "./providers/scripted-adapter.js";
 
 const harness = new ApiHarness();
@@ -285,11 +285,9 @@ describe("database-backed AI controllers and paused single steps", () => {
     },
   );
 
-  it("recovers active AI games with no lease without affecting Sandbox", async () => {
+  it("recovers active AI games with no lease", async () => {
     const api = await harness.createApi();
     const owner = await harness.guest(api);
-    const sandboxOwner = await harness.guest(api);
-    const sandbox = await createSandbox(api, sandboxOwner);
     const principal = owner.principal;
     const gamesService = createTestGameService(api);
     const { snapshot } = await gamesService.createAi(principal, aiMatch);
@@ -299,7 +297,6 @@ describe("database-backed AI controllers and paused single steps", () => {
       state: "paused",
       version: 1,
     });
-    expect(await gamesService.snapshot(sandboxOwner.principal, sandbox.gameId)).toEqual(sandbox);
   });
 
   it("preserves a replacement lease committed while the expiry sweep waits for the game lock", async () => {

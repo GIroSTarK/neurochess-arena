@@ -34,7 +34,6 @@ interface ControllerRepository extends Pick<GameRepository, "expiredAiController
 export function createControllerService(
   repository: ControllerRepository,
   options: {
-    readonly sandboxEnabled: boolean;
     readonly controllerLeaseMs?: number;
     readonly operations?: Operations | undefined;
   },
@@ -55,7 +54,7 @@ export function createControllerService(
         stored.state === "active" ||
         (stored.state === "paused" && (await tx.getAiTurnReservation(stored.id)))
       ) {
-        const { game } = await restoreAuthorizedGame(tx, owner, stored, options.sandboxEnabled);
+        const { game } = await restoreAuthorizedGame(tx, owner, stored);
         const paused =
           stored.state === "active" ? game.pause() : { ok: true as const, value: game.snapshot() };
         if (!paused.ok) throw new GameIntegrityError();
@@ -77,7 +76,7 @@ export function createControllerService(
         const stored = await tx.lockGame(command.gameId);
         await requireActivePrincipal(tx, principal);
         if (!stored) throw new GameRequestError("NOT_FOUND");
-        const authorized = await readAuthorizedGame(tx, principal, stored, options.sandboxEnabled);
+        const authorized = await readAuthorizedGame(tx, principal, stored);
         authorizeGameControl(principal, stored);
         if (!isAiGameMode(stored.mode)) throw new GameRequestError("FORBIDDEN");
         if (

@@ -58,7 +58,6 @@ export const gameLifecycleSchema = z.union([
 ]);
 
 /** The server supplies context; clients cannot choose a position or privileges. */
-export const createGameRequestSchema = z.strictObject({});
 export const guestSessionRequestSchema = z.strictObject({});
 export const guestSessionResponseSchema = z.strictObject({ status: z.literal("ready") });
 export const gameParamsSchema = z.strictObject({ gameId: gameIdSchema });
@@ -141,10 +140,6 @@ export const lifecycleCommandSchema = z.discriminatedUnion("action", [
   gameCommandIdentitySchema.extend({ action: z.literal("resign"), losingColor: chessColorSchema }),
 ]);
 
-export const unfinishedGameResponseSchema = z.strictObject({
-  snapshot: unfinishedSnapshotSchema.nullable(),
-});
-
 export const gameReplayResponseSchema = z.strictObject({
   snapshot: gameSnapshotSchema.refine(
     (snapshot) => snapshot.state === "completed" || snapshot.state === "aborted",
@@ -192,14 +187,12 @@ export type GameId = z.infer<typeof gameIdSchema>;
 export type CommandId = z.infer<typeof commandIdSchema>;
 export type GameVersion = z.infer<typeof gameVersionSchema>;
 export type GameLifecycle = z.infer<typeof gameLifecycleSchema>;
-export type CreateGameRequest = z.infer<typeof createGameRequestSchema>;
 export type GuestSessionResponse = z.infer<typeof guestSessionResponseSchema>;
 export type MoveRecord = z.infer<typeof moveRecordSchema>;
 export type GameSnapshot = z.infer<typeof gameSnapshotSchema>;
 export type GameCommandIdentity = z.infer<typeof gameCommandIdentitySchema>;
 export type MoveCommand = z.infer<typeof moveCommandSchema>;
 export type LifecycleCommand = z.infer<typeof lifecycleCommandSchema>;
-export type UnfinishedGameResponse = z.infer<typeof unfinishedGameResponseSchema>;
 export type GameReplayResponse = z.infer<typeof gameReplayResponseSchema>;
 export type GamePgnResponse = z.infer<typeof gamePgnResponseSchema>;
 export type GameErrorCode = z.infer<typeof gameErrorCodeSchema>;

@@ -69,10 +69,6 @@ const apiEnvironmentSchema = z
     LOG_LEVEL: z
       .enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"])
       .default("info"),
-    SANDBOX_ENABLED: z
-      .enum(["true", "false"])
-      .default("false")
-      .transform((value) => value === "true"),
     GUEST_SESSION_TTL_SECONDS: z.coerce.number().int().min(1).max(31_536_000).default(86_400),
   })
   .superRefine((environment, context) => {
@@ -117,9 +113,6 @@ const apiEnvironmentSchema = z
       ) {
         context.addIssue({ code: "custom", path: ["SMTP_SECURITY"] });
       }
-    }
-    if (environment.NODE_ENV === "production" && environment.SANDBOX_ENABLED) {
-      context.addIssue({ code: "custom", path: ["SANDBOX_ENABLED"] });
     }
     if (environment.NODE_ENV === "production") {
       if (!environment.TRUSTED_PROXY_IP) {

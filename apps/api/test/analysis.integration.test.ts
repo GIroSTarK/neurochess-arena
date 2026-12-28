@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { analysisWriteResponseSchema, gameSnapshotSchema } from "@neurochess/contracts";
+import { analysisWriteResponseSchema } from "@neurochess/contracts";
 import { authSessions, games } from "@neurochess/database";
 import { eq } from "drizzle-orm";
 import { afterEach, expect, it } from "vitest";
@@ -98,7 +98,7 @@ it("denies anonymous, guest, outsider, wrong-account, incomplete-profile and exp
   ).toBe(401);
 });
 
-it("requires the exact write Origin and rejects Sandbox, guest games and deleted games", async () => {
+it("requires the exact write Origin and rejects guest games and deleted games", async () => {
   const api = await harness.createAuthenticatedApi();
   const owner = await harness.account(api);
   const { snapshot } = await harness.createGame(api, owner.cookie);
@@ -116,14 +116,8 @@ it("requires the exact write Origin and rejects Sandbox, guest games and deleted
     ).toBe(403);
   }
   const guest = await harness.guest(api);
-  const sandbox = await harness.post(api, guest.cookie, "/sandbox/games", {});
-  expect(sandbox.statusCode, sandbox.body).toBe(201);
   const guestGame = await harness.createGame(api, guest.cookie);
-  for (const gameId of [
-    gameSnapshotSchema.parse(sandbox.json()).gameId,
-    guestGame.snapshot.gameId,
-    randomUUID(),
-  ]) {
+  for (const gameId of [guestGame.snapshot.gameId, randomUUID()]) {
     const path = `/games/${gameId}/analysis`;
     expect(
       (await api.app.inject({ url: path, headers: { cookie: `${owner.cookie}; ${guest.cookie}` } }))

@@ -6,9 +6,9 @@ import { createGameRepository, games, guestSessions } from "@neurochess/database
 import { eq, inArray, sql } from "drizzle-orm";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
-import { ApiHarness, createSandbox } from "../../../apps/api/test/helpers.js";
+import { ApiHarness, createGuestGame, humanWhite } from "../../../apps/api/test/helpers.js";
 import { integrationDatabase } from "../../database.js";
-import { API_ORIGIN, DISABLED_WEB_ORIGIN, WEB_ORIGIN } from "../environment.js";
+import { API_ORIGIN, WEB_ORIGIN } from "../environment.js";
 import { deleteBrowserGuests } from "../guest-cleanup.js";
 
 import { testTls } from "./https.js";
@@ -23,7 +23,7 @@ it("lets a final guest request lock its game while browser cleanup waits for the
   try {
     const api = await harness.createApi();
     const guest = await harness.guest(api);
-    const game = await createSandbox(api, guest);
+    const game = await createGuestGame(api, guest);
     const { db } = api.database;
     let cleanup: Promise<void> | undefined;
     try {
@@ -103,10 +103,10 @@ it("cleans guests with and without games, preserves unrelated data, and closes e
         expect(Boolean(guest)).toBe(true);
         ownedIds.push(guest!.id);
         if (withGame) {
-          const created = await fetch(API_ORIGIN + "/sandbox/games", {
+          const created = await fetch(API_ORIGIN + "/games", {
             method: "POST",
             headers: { ...headers, cookie: cookie! },
-            body: "{}",
+            body: JSON.stringify(humanWhite),
           });
           expect(created.status).toBe(201);
           await created.arrayBuffer();
@@ -119,7 +119,7 @@ it("cleans guests with and without games, preserves unrelated data, and closes e
     expect(await database.db.$count(guestSessions, inArray(guestSessions.id, ownedIds))).toBe(0);
     expect(await database.db.$count(games, inArray(games.ownerGuestSessionId, ownedIds))).toBe(0);
     expect(await database.db.$count(guestSessions, eq(guestSessions.id, unrelated.id))).toBe(1);
-    for (const origin of [API_ORIGIN, WEB_ORIGIN, DISABLED_WEB_ORIGIN]) {
+    for (const origin of [API_ORIGIN, WEB_ORIGIN]) {
       expect(await isListening(origin)).toBe(false);
     }
   } finally {
@@ -145,7 +145,6 @@ it("refuses an occupied test port and closes resources from the failed startup",
     await expect(startBrowserTestServer()).rejects.toThrow(/failure/);
     expect(await isListening(API_ORIGIN)).toBe(true);
     expect(await isListening(WEB_ORIGIN)).toBe(false);
-    expect(await isListening(DISABLED_WEB_ORIGIN)).toBe(false);
   } finally {
     await new Promise<void>((resolve, reject) => {
       occupied.close((error) => {

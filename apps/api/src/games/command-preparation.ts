@@ -11,25 +11,15 @@ import { lockPrincipal, requireActivePrincipal } from "../identity/validity.js";
 
 import { AiTurnError, GameConflictError, GameRequestError } from "./errors.js";
 import { type AuthorizedGame, readAuthorizedGame, restorePosition } from "./restoration.js";
-import type { CommandLockTransaction, CommandPreparationTransaction } from "./transactions.js";
-
-export type CommandScope = "room" | "solo";
-
-export interface CommandPreparationOptions {
-  readonly sandboxEnabled: boolean;
-  readonly scope: CommandScope | undefined;
-}
+import type { CommandLockTransaction, HumanCommandTransaction } from "./transactions.js";
 
 export async function lockGameCommand(
   tx: CommandLockTransaction,
   principal: Principal,
   identity: GameCommandIdentity,
-  options: CommandPreparationOptions,
+  scope: "room" | "solo",
 ): Promise<AuthorizedGame> {
-  const lockRoom =
-    options.scope === undefined
-      ? (await tx.getGameRouting(identity.gameId))?.mode === "human_vs_human"
-      : options.scope === "room";
+  const lockRoom = scope === "room";
   if (lockRoom) await tx.lockSharedRooms();
   if (!(await lockPrincipal(tx, principal))) {
     throw new GameRequestError("UNAUTHORIZED");
@@ -37,7 +27,7 @@ export async function lockGameCommand(
   const stored = await tx.lockGame(identity.gameId);
   await requireActivePrincipal(tx, principal);
   if (!stored) throw new GameRequestError("NOT_FOUND");
-  const authorized = await readAuthorizedGame(tx, principal, stored, options.sandboxEnabled);
+  const authorized = await readAuthorizedGame(tx, principal, stored);
   // Routing can select a lock protocol, never authorize an ungated room write.
   if (stored.mode === "human_vs_human" && !lockRoom) {
     throw new GameRequestError("FORBIDDEN");
@@ -61,12 +51,17 @@ export function requireNoAiReservation(pending: StoredAiTurnReservation | undefi
 }
 
 export async function prepareGameCommand(
-  tx: CommandPreparationTransaction,
+  tx: HumanCommandTransaction,
   principal: Principal,
   command: MoveCommand | LifecycleCommand,
-  options: CommandPreparationOptions,
 ) {
-  const authorized = await lockGameCommand(tx, principal, command, options);
+  const mode = await tx.getGameMode(command.gameId);
+  const authorized = await lockGameCommand(
+    tx,
+    principal,
+    command,
+    mode === "human_vs_human" ? "room" : "solo",
+  );
   const restored = await restorePosition(tx, authorized);
   const { stored } = authorized;
   const commandId = command.commandId.toLowerCase();

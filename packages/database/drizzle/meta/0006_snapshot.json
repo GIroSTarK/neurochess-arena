@@ -594,12 +594,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "scope": {
-          "name": "scope",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
         "user_id": {
           "name": "user_id",
           "type": "uuid",
@@ -629,17 +623,11 @@
           "method": "btree",
           "with": {}
         },
-        "game_slots_account_scope_unique": {
-          "name": "game_slots_account_scope_unique",
+        "game_slots_account_unique": {
+          "name": "game_slots_account_unique",
           "columns": [
             {
               "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "scope",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -650,17 +638,11 @@
           "method": "btree",
           "with": {}
         },
-        "game_slots_guest_scope_unique": {
-          "name": "game_slots_guest_scope_unique",
+        "game_slots_guest_unique": {
+          "name": "game_slots_guest_unique",
           "columns": [
             {
               "expression": "guest_session_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "scope",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -720,10 +702,6 @@
         "game_slots_identity_check": {
           "name": "game_slots_identity_check",
           "value": "num_nonnulls(\"game_slots\".\"user_id\", \"game_slots\".\"guest_session_id\") = 1"
-        },
-        "game_slots_scope_check": {
-          "name": "game_slots_scope_check",
-          "value": "\"game_slots\".\"scope\" in ('ordinary', 'sandbox') and (\"game_slots\".\"scope\" = 'ordinary' or \"game_slots\".\"guest_session_id\" is not null)"
         }
       },
       "isRLSEnabled": false
@@ -1346,19 +1324,12 @@
           "primaryKey": false,
           "notNull": false
         },
-        "is_sandbox": {
-          "name": "is_sandbox",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
         "mode": {
           "name": "mode",
           "type": "ai_game_mode",
           "typeSchema": "public",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "state": {
           "name": "state",
@@ -1469,7 +1440,7 @@
             }
           ],
           "isUnique": false,
-          "where": "\"games\".\"state\" in ('completed', 'aborted') and not \"games\".\"is_sandbox\" and \"games\".\"mode\" is not null",
+          "where": "\"games\".\"state\" in ('completed', 'aborted')",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -1490,17 +1461,11 @@
           "method": "btree",
           "with": {}
         },
-        "games_one_unfinished_per_guest_scope": {
-          "name": "games_one_unfinished_per_guest_scope",
+        "games_one_unfinished_per_guest": {
+          "name": "games_one_unfinished_per_guest",
           "columns": [
             {
               "expression": "owner_guest_session_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "is_sandbox",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -1549,17 +1514,9 @@
           "name": "games_owner_check",
           "value": "case when \"games\".\"mode\"::text = 'human_vs_human'\n        then \"games\".\"owner_guest_session_id\" is null\n          and (\"games\".\"owner_user_id\" is not null or \"games\".\"state\" in ('completed', 'aborted'))\n        else num_nonnulls(\"games\".\"owner_guest_session_id\", \"games\".\"owner_user_id\") = 1 end"
         },
-        "games_sandbox_owner_check": {
-          "name": "games_sandbox_owner_check",
-          "value": "not \"games\".\"is_sandbox\" or \"games\".\"owner_guest_session_id\" is not null"
-        },
         "games_version_check": {
           "name": "games_version_check",
           "value": "\"games\".\"version\" between 0 and 9007199254740991"
-        },
-        "games_mode_scope_check": {
-          "name": "games_mode_scope_check",
-          "value": "\"games\".\"is_sandbox\" = (\"games\".\"mode\" is null)"
         },
         "games_position_check": {
           "name": "games_position_check",

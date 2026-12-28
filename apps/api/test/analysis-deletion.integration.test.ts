@@ -67,25 +67,22 @@ it("rolls back analysis removal with retained access if history deletion fails",
     (await harness.post(api, owner.cookie, url, { samples: [analysisSample(snapshot)] }))
       .statusCode,
   ).toBe(200);
-  const failing = createGameService(
-    {
-      ...api.repository,
-      write: (action) =>
-        api.repository.write((tx) =>
-          action({
-            ...tx,
-            deleteAccountHistory: async (...args) => {
-              await tx.deleteAccountHistory(...args);
-              expect(
-                await tx.getAnalysisSamples(owner.principal.userId, snapshot.gameId, 128),
-              ).toEqual([]);
-              throw new Error("Injected deletion failure");
-            },
-          }),
-        ),
-    },
-    { nodeEnv: "test", sandboxEnabled: false },
-  );
+  const failing = createGameService({
+    ...api.repository,
+    write: (action) =>
+      api.repository.write((tx) =>
+        action({
+          ...tx,
+          deleteAccountHistory: async (...args) => {
+            await tx.deleteAccountHistory(...args);
+            expect(
+              await tx.getAnalysisSamples(owner.principal.userId, snapshot.gameId, 128),
+            ).toEqual([]);
+            throw new Error("Injected deletion failure");
+          },
+        }),
+      ),
+  });
   await expect(
     failing.deleteGame(owner.principal, { gameId: snapshot.gameId, confirm: true }),
   ).rejects.toThrow("Injected deletion failure");

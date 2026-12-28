@@ -34,7 +34,6 @@ try {
   const html = await checkWebDocument(webOrigin, "/");
   for (const path of [
     `/games/${gameId}`,
-    `/sandbox/games/${gameId}`,
     "/history",
     "/account/credentials",
     "/auth/sign-in",
@@ -70,12 +69,7 @@ try {
     "application/javascript",
   );
   assert.equal(missing.status, 404, "A non-HTML asset request must not receive the SPA fallback");
-  for (const path of [
-    `/games/${gameId}/details`,
-    `/games/${gameId}`,
-    `/sandbox/games/${gameId}`,
-    "/unknown-route",
-  ]) {
+  for (const path of [`/games/${gameId}/details`, `/games/${gameId}`, "/unknown-route"]) {
     const response = await request("http://127.0.0.1:3001" + path);
     assert.match(response.headers.get("content-type") ?? "", /application\/json/);
     assert([401, 403, 404].includes(response.status), `Private or unknown API route at ${path}`);

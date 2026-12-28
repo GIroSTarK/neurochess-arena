@@ -78,7 +78,7 @@ export function operationalTotals(
     return (
       move.ply <= moveCount &&
       (!color || moveColor === color) &&
-      details.configuration?.seats[moveColor].type === "ai" &&
+      details.configuration.seats[moveColor].type === "ai" &&
       !recordedMoves.has(move.ply)
     );
   }).length;

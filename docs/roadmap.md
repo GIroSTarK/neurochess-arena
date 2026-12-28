@@ -63,7 +63,6 @@ Work on `frontend-redesign` in the order below. `master` keeps the previous inte
 - [ ] Private rooms: creation, invitation, joining, live play, reconnection and replay.
 - [ ] Private history with deletion.
 - [ ] Finish error, unavailable, legal and license pages. Verify [public links and downloads](licensing.md#release-procedure) against the packaged artifacts.
-- [ ] Build a new development Sandbox screen or decide to retire the screen. Keep the [Sandbox API and independent slot](product.md#development-sandbox) either way.
 - [ ] Design and implement [production deployment](#production-deployment) for the completed app.
 - [ ] Complete the full browser matrix, performance budgets and [release acceptance](reference/testing.md#release-acceptance), then merge into `master`.
 

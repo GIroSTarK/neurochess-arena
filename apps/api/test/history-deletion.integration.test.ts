@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { AccountGameHarness } from "./account-game-helpers.js";
 import { control } from "./ai-turn-helpers.js";
-import { createSandbox, WEB_ORIGIN } from "./helpers.js";
+import { WEB_ORIGIN } from "./helpers.js";
 import {
   deletionBody,
   deletionPath,
@@ -75,18 +75,11 @@ describe("scoped terminal history deletion", () => {
     await terminalGame(harness, api, owner);
     const foreign = await terminalGame(harness, api, other);
     const { snapshot: guestGame } = await harness.createGame(api, guest.cookie);
-    const sandbox = await createSandbox(api, guest);
     await harness.post(
       api,
       guest.cookie,
       `/games/${guestGame.gameId}/lifecycle`,
       control(guestGame, "abort"),
-    );
-    await harness.post(
-      api,
-      guest.cookie,
-      `/games/${sandbox.gameId}/lifecycle`,
-      control(sandbox, "abort"),
     );
     const { snapshot: unfinished } = await harness.createGame(api, owner.cookie);
     const credential = await harness.postAsAccount(api, owner, "/credentials", {
@@ -110,12 +103,10 @@ describe("scoped terminal history deletion", () => {
       .from(authUsers)
       .where(eq(authUsers.id, owner.principal.userId));
     const preserved = await Promise.all(
-      [foreign.gameId, guestGame.gameId, sandbox.gameId, unfinished.gameId].map((id) =>
-        gameRecords(api, id),
-      ),
+      [foreign.gameId, guestGame.gameId, unfinished.gameId].map((id) => gameRecords(api, id)),
     );
     const second = await owner.anotherSession();
-    for (const id of [foreign.gameId, guestGame.gameId, sandbox.gameId, randomUUID()]) {
+    for (const id of [foreign.gameId, guestGame.gameId, randomUUID()]) {
       const response = await harness.postAsAccount(
         api,
         { ...second, cookie: `${second.cookie}; ${guest.cookie}` },
@@ -130,9 +121,7 @@ describe("scoped terminal history deletion", () => {
     expect(clear.statusCode, clear.body).toBe(200);
     expect(
       await Promise.all(
-        [foreign.gameId, guestGame.gameId, sandbox.gameId, unfinished.gameId].map((id) =>
-          gameRecords(api, id),
-        ),
+        [foreign.gameId, guestGame.gameId, unfinished.gameId].map((id) => gameRecords(api, id)),
       ),
     ).toEqual(preserved);
     expect(

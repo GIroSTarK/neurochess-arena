@@ -14,7 +14,7 @@ describe("scoped terminal history deletion", () => {
         expiredAiControllers: vi.fn(),
         cleanupSharedRooms: vi.fn(),
       };
-      const service = createGameService(repository, { nodeEnv: "test", sandboxEnabled: true });
+      const service = createGameService(repository);
       const owner = { kind: "account" as const, userId: randomUUID(), sessionId: randomUUID() };
       await expect(service[method](owner, { confirm: false })).rejects.toMatchObject({
         code: "INVALID_REQUEST",

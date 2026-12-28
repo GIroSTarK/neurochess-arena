@@ -49,7 +49,7 @@ describe("AI turn command boundary", () => {
   });
 });
 
-describe("ordinary AI game configuration", () => {
+describe("AI game configuration", () => {
   it("round trips independent seats, identical models, all providers and either human color", () => {
     for (const provider of aiProviderSchema.options) {
       const white = { ...ai, provider, parameters: { temperature: 0, maxOutputTokens: 500 } };
@@ -67,7 +67,7 @@ describe("ordinary AI game configuration", () => {
   });
 
   it.each([
-    { name: "Sandbox mode", input: { ...configuration, mode: "sandbox" } },
+    { name: "unknown mode", input: { ...configuration, mode: "unknown" } },
     { name: "human-only mode", input: { ...configuration, mode: "human_vs_human" } },
     { name: "AI versus human with two AI seats", input: { ...configuration, mode: "ai_vs_human" } },
     {
@@ -85,13 +85,12 @@ describe("ordinary AI game configuration", () => {
     expect(aiGameConfigurationSchema.safeParse(input).success).toBe(false);
   });
 
-  it("rejects credentials, identity, sandbox privileges and domain context at every configuration level", () => {
+  it("rejects credentials, identity and domain context at every configuration level", () => {
     for (const field of [
       "apiKey",
       "credentialId",
       "ownerId",
       "guestSessionId",
-      "isSandbox",
       "fen",
       "pgn",
       "prompt",

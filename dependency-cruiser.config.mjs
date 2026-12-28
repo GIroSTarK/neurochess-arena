@@ -24,11 +24,9 @@ const webModules = {
   analysis: { imports: ["ui", "i18n"] },
   ui: { imports: ["i18n"] },
   i18n: { imports: [] },
-  sandbox: { imports: ["game", "ui", "i18n"] },
 };
 const ownerPath = webSource + "(" + Object.keys(webModules).join("|") + ")/";
 const entryPath = webSource + "main\\.tsx$";
-const descriptorPath = webSource + "sandbox/routes\\.ts$";
 const chessEntry = "(^|/)packages/chess/src/index\\.ts$";
 
 function lazyRule(owner, from, targets) {
@@ -81,7 +79,7 @@ export default {
       from: { path: entryPath },
       to: {
         path: webSource,
-        pathNot: [webSource + "(configure-zod\\.ts|styles\\.css|app/index\\.ts)$", descriptorPath],
+        pathNot: webSource + "(configure-zod\\.ts|styles\\.css|app/index\\.ts)$",
       },
     },
     {
@@ -96,16 +94,9 @@ export default {
       from: { pathNot: [ownerPath, entryPath] },
       to: {
         path: webSource + "[^/]+/",
-        pathNot: webSource + "(?!app/|sandbox/)[^/]+/index\\.ts$",
+        pathNot: webSource + "(?!app/)[^/]+/index\\.ts$",
       },
     },
-    {
-      name: "web-sandbox-descriptor-imports",
-      severity: "error",
-      from: { path: descriptorPath },
-      to: { path: webSource, pathNot: webSource + "sandbox/index\\.ts$" },
-    },
-    lazyRule("sandbox", { path: descriptorPath }, webSource + "sandbox/index\\.ts$"),
     {
       name: "web-chess-only-analysis",
       severity: "error",
@@ -251,17 +242,10 @@ export default {
       to: { path: "(^|/)packages/client/src/(?!(position|telemetry)\\.ts$)" },
     },
     {
-      name: "client-sandbox-entrypoint-restricted",
-      comment: "Public modes and transport tests use the typed client directly.",
-      severity: "error",
-      from: { pathNot: webSource + "sandbox/adapter\\.ts$" },
-      to: { path: "(^|/)packages/client/src/sandbox\\.ts$" },
-    },
-    {
       name: "client-public-entrypoints-only",
       severity: "error",
       from: { pathNot: "(^|/)packages/client/" },
-      to: { path: "(^|/)packages/client/src/(?!(index|presentation|sandbox)\\.ts$)" },
+      to: { path: "(^|/)packages/client/src/(?!(index|presentation)\\.ts$)" },
     },
     {
       name: "contracts-remain-a-leaf",

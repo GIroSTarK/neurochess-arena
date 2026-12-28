@@ -14,7 +14,6 @@ export default defineConfig({
     alias: {
       "@neurochess/chess": workspacePath("./packages/chess/src/index.ts"),
       "@neurochess/client/presentation": workspacePath("./packages/client/src/presentation.ts"),
-      "@neurochess/client/sandbox": workspacePath("./packages/client/src/sandbox.ts"),
       "@neurochess/client": workspacePath("./packages/client/src/index.ts"),
       "@neurochess/contracts": workspacePath("./packages/contracts/src/index.ts"),
       "@neurochess/database": workspacePath("./packages/database/src/index.ts"),

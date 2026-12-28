@@ -6,7 +6,7 @@ Use [OpenAPI](#private-openapi-document) for fields, headers, responses and stat
 - **Games.** [Reads and commands](#shared-game-routes) · [AI operations](#ai-provider-and-game-api) · [Walkthrough](#ai-lifecycle-walkthrough) · [Controller](#arena-controller-api) · [Telemetry](#polling-invocations) · [Analysis](#private-analysis-api)
 - **Rooms.** [Create and join](#private-room-http-api) · [WebSocket protocol](#private-room-websocket-protocol)
 - **Accounts.** [Sessions](#account-sessions) · [Email](#emailpassword-api) · [OAuth](#google-and-github-oauth) · [Profile](#profile-api) · [Keys](#saved-credential-api) · [History](#private-game-history) · [Deletion](#account-deletion)
-- **Development.** [Sandbox](#sandbox-api) · [Diagnostics](#diagnostics) · [Compatibility and rollout](#compatibility-and-rollout)
+- **Development.** [Diagnostics](#diagnostics) · [Compatibility and rollout](#compatibility-and-rollout)
 
 ## Private OpenAPI document
 
@@ -21,7 +21,7 @@ For production HTTP calls, look up the route under `paths`. Replace `:gameId` wi
 
 The [OpenAPI 3.1 generator](../../apps/api/openapi/document.ts) uses registered schemas and the [auth allowlist](../../apps/api/src/auth/operations.ts) with all optional auth methods enabled. The [operation table](../../apps/api/openapi/operations.ts) maps routes to stable operation IDs.
 
-[Sandbox](#sandbox-api), [WebSocket](#private-room-websocket-protocol), [probes](runtime.md#health-checks) and [monitoring](runtime.md#private-metrics) have separate contracts. The API serves no spec or Swagger UI. Keep the generated JSON out of Git and follow [OpenAPI verification](testing.md#openapi-verification) when changing routes.
+[WebSocket](#private-room-websocket-protocol), [probes](runtime.md#health-checks) and [monitoring](runtime.md#private-metrics) have separate contracts. The API serves no spec or Swagger UI. Keep the generated JSON out of Git and follow [OpenAPI verification](testing.md#openapi-verification) when changing routes.
 
 ## Common HTTP conventions
 
@@ -38,7 +38,7 @@ Cookies establish identity. Headers check that the session still matches the use
 
 - The web client sends both headers on protected game, room, provider and analysis operations. It also sends the observed UUID for profile, sign-out and saved keys.
 - **Required for every client.** Send the observed UUID on account deletion, saved-key writes and history deletion or clearing. Elsewhere the assertion is optional. A missing required or malformed value returns 400. Mismatches return 401 without acting on a replacement session.
-- A valid account takes precedence. With an invalid account cookie, the [public identity resolver](../../apps/api/src/identity/http.ts) permits fallback only with explicit `X-Neurochess-Identity: guest` and a valid guest session. [Sandbox](#sandbox-api) uses its original guest cookie and ignores both headers.
+- A valid account takes precedence. With an invalid account cookie, the [public identity resolver](../../apps/api/src/identity/http.ts) permits fallback only with explicit `X-Neurochess-Identity: guest` and a valid guest session.
 - Protected [`/rooms` HTTP routes](#private-room-http-api) and [room WebSocket upgrades](#private-room-websocket-protocol) reject an invalid account cookie even with explicit guest intent. Invitation resolution is anonymous.
 - Responses use `Cache-Control: no-store` and `Referrer-Policy: no-referrer`. Keep secrets and private state in [page memory](../architecture/browser.md#private-data). Apply [rate limits](runtime.md#request-and-socket-limits) and [failure handling](#failure-handling) across routes.
 
@@ -63,17 +63,17 @@ Never bootstrap on a read. See [first guest entry](../architecture/browser.md#fi
 
 ## Shared game routes
 
-Shared reads and commands under `/games/:gameId` use the [public identity resolver](#common-http-conventions) for all public modes, including `human_vs_human`. [History deletion](#private-game-history) and [analysis persistence](#private-analysis-api) remain account-only.
+Shared reads and commands under `/games/:gameId` use the [public identity resolver](#common-http-conventions) for all modes, including `human_vs_human`. [History deletion](#private-game-history) and [analysis persistence](#private-analysis-api) remain account-only.
 
 The stored mode and [viewer access](../architecture/games.md#game-command-model) determine which actions are available. Missing sessions return 401. Inaccessible games return 404 without a position. Reads never advance play or acquire control.
 
-| Read                         | When to use it                                                                                                                                                                 |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `GET /games/unfinished`      | Find the caller's public slot across all three modes, including either room participant. An empty slot returns `game: null`. A match supplies snapshot and configuration only. |
-| `GET /games/:gameId`         | Read the current authorized snapshot.                                                                                                                                          |
-| `GET /games/:gameId/details` | Choose the mode and inspect [capabilities](#game-capabilities). Only Sandbox has `configuration: null`.                                                                        |
-| `GET /games/:gameId/replay`  | Open the initial position and accepted history for a completed or aborted game.                                                                                                |
-| `GET /games/:gameId/pgn`     | Export canonical PGN for the same game and revision.                                                                                                                           |
+| Read                         | When to use it                                                                                                                           |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /games/unfinished`      | Find an unfinished game the caller owns or joined. An empty slot returns `game: null`. A match supplies snapshot and configuration only. |
+| `GET /games/:gameId`         | Read the current authorized snapshot.                                                                                                    |
+| `GET /games/:gameId/details` | Read the snapshot, configuration and viewer [capabilities](#game-capabilities).                                                          |
+| `GET /games/:gameId/replay`  | Open the initial position and accepted history for a completed or aborted game.                                                          |
+| `GET /games/:gameId/pgn`     | Export canonical PGN for the same game and revision.                                                                                     |
 
 Replay and PGN reject unfinished games with `INVALID_GAME_STATE`. Neither requires a provider key or controller. For an unfinished game follow [recovery by mode](../product.md#recovery-by-mode).
 
@@ -84,12 +84,12 @@ Match body and path game IDs. Use the accepted [game version](#compatibility-and
 - `POST /games/:gameId/moves` accepts only a legal UCI move for the viewer's active human seat. Distinguish malformed UCI (400), a fresh move while paused or terminal (409) and an illegal move (422).
 - `POST /games/:gameId/lifecycle` changes state without adding a move. The [shared schema](../../packages/contracts/src/game.ts) covers several modes. Apply these additional restrictions.
 
-| Action   | Authorization and effects                                                                                                                           |
-| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pause`  | Send the [AI controller](#arena-controller-api) for ordinary Pause. Omit it for recovery. Rooms reject Pause and Resume.                            |
-| `resume` | AI games require live control and no pending or blocked Step. Resume itself performs no inference.                                                  |
-| `abort`  | Owner only, including a waiting room or after AI control loss. Omit `controllerId`.                                                                 |
-| `resign` | Supply the viewer's own `losingColor` without `controllerId`. Allowed off-turn. Rooms require joined play. Sandbox grants both colors to the owner. |
+| Action   | Authorization and effects                                                                                                |
+| -------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `pause`  | Send the [AI controller](#arena-controller-api) for ordinary Pause. Omit it for recovery. Rooms reject Pause and Resume. |
+| `resume` | AI games require live control and no pending or blocked Step. Resume itself performs no inference.                       |
+| `abort`  | Owner only, including a waiting room or after AI control loss. Omit `controllerId`.                                      |
+| `resign` | Supply the viewer's own `losingColor` without `controllerId`. Allowed off-turn. Rooms require joined play.               |
 
 ### Game capabilities
 
@@ -165,7 +165,7 @@ For `createAiHumanGame` human White opens with a move from `legalMoves`. Use [hu
 
 ### Polling invocations
 
-`GET /games/:gameId/invocations` rechecks access and returns JSON with `X-Neurochess-Invocation-Revision` on success. Human rooms reject this read. Sandbox can return an empty report. Only AI games produce model attempts.
+`GET /games/:gameId/invocations` rechecks access and returns JSON with `X-Neurochess-Invocation-Revision` on success. Human rooms reject this read. Only AI games produce model attempts.
 
 - Send the opaque revision back in the same header only while retaining that exact report. A match returns 200 with `unchanged: true`. Reuse the report only if game ID, version and pause reason also match.
 - A different or absent revision returns the full report. Replace all turns together. Omit the header after a gap or for full refresh. Malformed revisions return 400.
@@ -178,7 +178,7 @@ Both report forms carry `pauseReason`. Apply it only when the report's `gameId` 
 
 | Cause                   | Interpretation                                                                                                                        |
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `manual`                | Ordinary AI Pause with controller, or Sandbox pause                                                                                   |
+| `manual`                | AI Pause with a controller                                                                                                            |
 | `step`                  | One requested AI move completed and left play paused                                                                                  |
 | `provider_error`        | Only this cause permits attributing the pause to a failed attempt on the unaccepted logical turn.                                     |
 | `invalid_parameters`    | Saved settings failed validation before inference, including when the 422 was lost                                                    |
@@ -257,7 +257,7 @@ Validate [protocol 1 frames](../../packages/contracts/src/room-realtime.ts) and 
 
 ## Private analysis API
 
-Only an onboarded account can persist its own samples, including in shared rooms. The API rejects guest and Sandbox persistence. Evaluations are untrusted. Reads run no engine or provider. Writes leave canonical play and execution unchanged.
+Only an onboarded account can persist its own samples, including in shared rooms. The API rejects guest persistence. Evaluations are untrusted. Reads run no engine or provider. Writes leave canonical play and execution unchanged.
 
 - `GET /games/:gameId/analysis` returns ascending plies, 1–128 per page (default 128). Pass the returned cursor unchanged. Each page rechecks the account and game.
 - `POST /games/:gameId/analysis` accepts 1–32 distinct plies per [batch](#request-body-limits). Each [sample object](../../packages/contracts/src/analysis.ts) is limited to 1 KiB of serialized JSON. The API verifies FEN and history digest against accepted history, including ply 0. No current game version is needed.
@@ -329,37 +329,14 @@ Follow [save reconciliation and retry](frontend-integration.md#saved-credentials
 
 ## Private game history
 
-`GET /games/history` lists terminal games for an onboarded account, excluding guest and Sandbox records. Results sort by terminal `updated_at` then UUID, both descending. Pass `nextCursor` unchanged to retain microsecond precision. Null ends pagination. Refresh for new results. A cursor grants no access.
+`GET /games/history` lists terminal games for an onboarded account, excluding guest records. Results sort by terminal `updated_at` then UUID, both descending. Pass `nextCursor` unchanged to retain microsecond precision. Null ends pagination. Refresh for new results. A cursor grants no access.
 
 Summaries expose current participant labels without account or guest IDs. AI seats have no human label. A waiting room closed before Join has an unassigned seat. [Retained access](../product.md#shared-room-retention) governs shared entries.
 
-- `POST /games/:gameId/delete` requires matching path and body IDs. An owned or joined unfinished game returns `409 INVALID_GAME_STATE`. Missing, foreign, guest and Sandbox IDs succeed without effect.
+- `POST /games/:gameId/delete` requires matching path and body IDs. An owned or joined unfinished game returns `409 INVALID_GAME_STATE`. Missing, foreign and guest IDs succeed without effect.
 - `POST /games/history/clear` skips unfinished games. Every explicit clear takes a new [history boundary](../product.md#private-history-and-deletion) across all pages.
 
 Both require the observed UUID and separate confirmation. Neither returns counts. After removal, private reads by that account return 404. A room opponent can retain access. Refresh before [explicit retry](frontend-integration.md#other-operations).
-
-## Sandbox API
-
-Set `NODE_ENV=development` and `SANDBOX_ENABLED=true` in the local `.env`, migrate and start the API. Production rejects enablement. Disabled servers also reject existing Sandbox games. The [optional screen](browser.md#sandbox-ui) uses the same guest-only API.
-
-| Operation                       | Request                                        | Success                                                          |
-| ------------------------------- | ---------------------------------------------- | ---------------------------------------------------------------- |
-| `POST /sandbox/games`           | `{}` after [guest bootstrap](#guest-bootstrap) | 201, active standard-position snapshot at version 0              |
-| `GET /sandbox/games/unfinished` | No query fields                                | 200, `{ snapshot }` with the unfinished Sandbox position or null |
-
-Use [shared game routes](#shared-game-routes) for both colors, lifecycle, replay and PGN. Guest access lasts until expiry. Never print, share or commit the temporary cookie jar. This PowerShell example creates a game and plays one move.
-
-```powershell
-$guestCookieJar = Join-Path ([IO.Path]::GetTempPath()) ("neurochess-" + [guid]::NewGuid() + ".cookies")
-$headers = @("-H", "Origin: http://localhost:5173", "-H", "Content-Type: application/json")
-curl.exe -sS -c $guestCookieJar @headers --data "{}" http://localhost:3001/guest-session | Out-Null
-$game = curl.exe -sS -b $guestCookieJar -c $guestCookieJar @headers --data "{}" http://localhost:3001/sandbox/games | ConvertFrom-Json
-$move = @{ gameId = $game.gameId; move = "e2e4"; expectedVersion = $game.version; commandId = [guid]::NewGuid().ToString() } | ConvertTo-Json -Compress
-$move | curl.exe -sS -b $guestCookieJar -c $guestCookieJar @headers --data-binary "@-" "http://localhost:3001/games/$($game.gameId)/moves"
-curl.exe -sS -b $guestCookieJar -c $guestCookieJar "http://localhost:3001/games/$($game.gameId)"
-# When finished with this CLI identity:
-Remove-Item -LiteralPath $guestCookieJar
-```
 
 ## Logging and errors
 

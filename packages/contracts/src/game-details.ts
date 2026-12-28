@@ -32,8 +32,6 @@ export const gameCapabilitiesSchema = z.strictObject({
 });
 
 export const gameViewSchema = gameDetailsSchema.extend({
-  // The details endpoint also serves Sandbox, which has no public configuration.
-  configuration: gameConfigurationSchema.nullable(),
   capabilities: gameCapabilitiesSchema,
 });
 

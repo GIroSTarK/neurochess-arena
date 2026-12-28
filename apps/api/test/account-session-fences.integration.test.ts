@@ -26,22 +26,19 @@ describe("account session dispatch and revocation races", () => {
     const api = await harness.createAuthenticatedApi();
     const account = await harness.account(api);
     const locking = Promise.withResolvers<void>();
-    const service = createGameService(
-      {
-        ...api.repository,
-        write: (action) =>
-          api.repository.write((tx) =>
-            action({
-              ...tx,
-              lockAccount: (id) => {
-                locking.resolve();
-                return tx.lockAccount(id);
-              },
-            }),
-          ),
-      },
-      { nodeEnv: "test", sandboxEnabled: true },
-    );
+    const service = createGameService({
+      ...api.repository,
+      write: (action) =>
+        api.repository.write((tx) =>
+          action({
+            ...tx,
+            lockAccount: (id) => {
+              locking.resolve();
+              return tx.lockAccount(id);
+            },
+          }),
+        ),
+    });
     let pending: Promise<unknown> | undefined;
     await api.database.db.transaction(async (tx) => {
       await tx
@@ -59,22 +56,14 @@ describe("account session dispatch and revocation races", () => {
     ).toBe(0);
   });
 
-  it("does not accept another account's session ID or account authority for Sandbox", async () => {
+  it("does not accept another account's session ID", async () => {
     const api = await harness.createAuthenticatedApi();
     const owner = await harness.account(api);
     const other = await harness.account(api);
-    const service = createGameService(api.repository, { nodeEnv: "test", sandboxEnabled: true });
+    const service = createGameService(api.repository);
     await expect(
       service.createAi({ ...owner.principal, sessionId: other.principal.sessionId }, aiMatch),
     ).rejects.toMatchObject({ code: "UNAUTHORIZED" });
-    await expect(service.createSandbox(owner.principal)).rejects.toMatchObject({
-      code: "NOT_FOUND",
-    });
-    await expect(service.unfinished(owner.principal)).rejects.toMatchObject({ code: "NOT_FOUND" });
-    const guest = await harness.guest(api);
-    const cookie = `${owner.cookie}; ${guest.cookie}`;
-    const disabled = await harness.createAuthenticatedApi({ sandboxEnabled: false });
-    expect((await harness.post(disabled, cookie, "/sandbox/games", {})).statusCode).toBe(404);
   });
 
   it.each(["acquire", "heartbeat"] as const)(
@@ -82,7 +71,7 @@ describe("account session dispatch and revocation races", () => {
     async (action) => {
       const api = await harness.createAuthenticatedApi();
       const account = await harness.account(api);
-      const original = createGameService(api.repository, { nodeEnv: "test", sandboxEnabled: true });
+      const original = createGameService(api.repository);
       const { snapshot } = await original.createAi(account.principal, aiMatch);
       const controllerId = randomUUID();
       await original.controller(account.principal, {
@@ -96,22 +85,19 @@ describe("account session dispatch and revocation races", () => {
         .from(aiControllers)
         .where(eq(aiControllers.gameId, snapshot.gameId));
       const locking = Promise.withResolvers<void>();
-      const service = createGameService(
-        {
-          ...api.repository,
-          write: (command) =>
-            api.repository.write((tx) =>
-              command({
-                ...tx,
-                lockGame: (id) => {
-                  locking.resolve();
-                  return tx.lockGame(id);
-                },
-              }),
-            ),
-        },
-        { nodeEnv: "test", sandboxEnabled: true },
-      );
+      const service = createGameService({
+        ...api.repository,
+        write: (command) =>
+          api.repository.write((tx) =>
+            command({
+              ...tx,
+              lockGame: (id) => {
+                locking.resolve();
+                return tx.lockGame(id);
+              },
+            }),
+          ),
+      });
       let pending: Promise<unknown> | undefined;
       await api.database.db.transaction(async (tx) => {
         await tx.select().from(games).where(eq(games.id, snapshot.gameId)).for("update");
@@ -161,10 +147,7 @@ describe("account session dispatch and revocation races", () => {
           }, config),
         );
       try {
-        const service = createGameService(api.repository, {
-          nodeEnv: "test",
-          sandboxEnabled: true,
-        });
+        const service = createGameService(api.repository);
         const read = service.snapshot(account.principal, snapshot.gameId);
         if (valid) expect(await read).toEqual(snapshot);
         else await expect(read).rejects.toMatchObject({ code: "UNAUTHORIZED" });
@@ -192,8 +175,6 @@ describe("account session dispatch and revocation races", () => {
     const account = await harness.account(api);
     const { snapshot } = await harness.createGame(api, account.cookie);
     const service = createGameService(api.repository, {
-      nodeEnv: "test",
-      sandboxEnabled: true,
       aiAdapters: { openai: adapter },
     });
     await service.controller(account.principal, {
@@ -260,7 +241,7 @@ describe("account session dispatch and revocation races", () => {
           return result;
         },
       },
-      { nodeEnv: "test", sandboxEnabled: true, aiAdapters: { openai: withTurnCatalog(adapter) } },
+      { aiAdapters: { openai: withTurnCatalog(adapter) } },
     );
     await service.controller(account.principal, {
       gameId: snapshot.gameId,
@@ -298,24 +279,21 @@ describe("account session dispatch and revocation races", () => {
     const account = await harness.account(api);
     const other = await account.anotherSession();
     const { snapshot } = await harness.createGame(api, account.cookie);
-    const service = createGameService(
-      {
-        ...api.repository,
-        write: (action) =>
-          api.repository.write((tx) =>
-            action({
-              ...tx,
-              lockGame: async (id) => {
-                const game = await tx.lockGame(id);
-                holding.resolve();
-                await release.promise;
-                return game;
-              },
-            }),
-          ),
-      },
-      { nodeEnv: "test", sandboxEnabled: true },
-    );
+    const service = createGameService({
+      ...api.repository,
+      write: (action) =>
+        api.repository.write((tx) =>
+          action({
+            ...tx,
+            lockGame: async (id) => {
+              const game = await tx.lockGame(id);
+              holding.resolve();
+              await release.promise;
+              return game;
+            },
+          }),
+        ),
+    });
     const command = service.lifecycle(account.principal, {
       gameId: snapshot.gameId,
       expectedVersion: 0,

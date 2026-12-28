@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 
-import { eq, inArray, sql } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { integrationDatabase } from "../../../test/database.js";
@@ -43,7 +43,7 @@ async function fixture() {
       await Promise.all([database.close(), otherDatabase.close()]);
     }
   });
-  function values(patch: Partial<Extract<NewGame, { isSandbox?: false }>> = {}) {
+  function values(patch: Partial<NewGame> = {}) {
     const id = randomUUID();
     gameIds.push(id);
     return {
@@ -68,7 +68,7 @@ async function fixture() {
 
 describe("participant unfinished game slots", () => {
   it.each(["account", "guest"] as const)(
-    "arbitrates concurrent ordinary %s creations with a seatless AI owner",
+    "arbitrates concurrent %s creations with a seatless AI owner",
     async (kind) => {
       const { database, repository, otherRepository, accounts, guest, values } = await fixture();
       const owner =
@@ -115,9 +115,7 @@ describe("participant unfinished game slots", () => {
       });
       const results = await Promise.allSettled([
         repository.write((tx) => tx.insertGame(ai, [])),
-        otherRepository.write((tx) =>
-          tx.reserveGameSlot({ gameId: room.id, scope: "ordinary", ...identity }),
-        ),
+        otherRepository.write((tx) => tx.reserveGameSlot({ gameId: room.id, ...identity })),
       ]);
       expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
       expect(results.find((r) => r.status === "rejected")).toMatchObject({
@@ -126,7 +124,7 @@ describe("participant unfinished game slots", () => {
       const occupied =
         kind === "account"
           ? await repository.read((r) => r.findUnfinishedAccountGame(accounts[1]!))
-          : await repository.read((r) => r.findUnfinishedGame(guest.id, "ordinary"));
+          : await repository.read((r) => r.findUnfinishedGame(guest.id));
       expect(occupied?.id).toBe(results[0].status === "fulfilled" ? ai.id : room.id);
       expect(await database.db.$count(games, eq(games.id, ai.id))).toBe(
         results[0].status === "fulfilled" ? 1 : 0,
@@ -160,7 +158,7 @@ describe("participant unfinished game slots", () => {
     expect(await database.db.$count(gameSlots, eq(gameSlots.gameId, room.id))).toBe(2);
   });
 
-  it("enforces exclusive existing identities and independent guest scopes at the SQL boundary", async () => {
+  it("enforces exclusive existing identities at the SQL boundary", async () => {
     const { database, repository, accounts, guest, values, seats } = await fixture();
     const room = values({ state: "paused" });
     await repository.write((tx) => tx.insertGame(room, seats(room, { guestSessionId: guest.id })));
@@ -169,61 +167,28 @@ describe("participant unfinished game slots", () => {
       { userId: accounts[1]!, guestSessionId: guest.id },
       { userId: randomUUID() },
       { guestSessionId: randomUUID() },
+      { guestSessionId: guest.id },
+      { userId: accounts[0]! },
     ]) {
       await expect(
-        database.db.insert(gameSlots).values({ gameId: room.id, scope: "ordinary", ...identity }),
+        database.db.insert(gameSlots).values({ gameId: room.id, ...identity }),
       ).rejects.toThrow();
     }
     await expect(
-      database.db
-        .insert(gameSlots)
-        .values({ gameId: randomUUID(), scope: "ordinary", userId: accounts[1]! }),
+      database.db.insert(gameSlots).values({ gameId: randomUUID(), userId: accounts[1]! }),
     ).rejects.toThrow();
-    await expect(
-      database.db
-        .insert(gameSlots)
-        .values({ gameId: room.id, scope: "sandbox", userId: accounts[1]! }),
-    ).rejects.toThrow();
-    await expect(
-      database.db.execute(
-        sql`insert into game_slots(game_id, scope, user_id) values (${room.id}, 'unknown', ${accounts[1]})`,
-      ),
-    ).rejects.toThrow();
-    const sandbox = {
-      ...values({ ownerUserId: null, ownerGuestSessionId: guest.id }),
-      mode: null,
-      isSandbox: true,
-    } as const;
-    await repository.write((tx) => tx.insertGame(sandbox, []));
-    expect(await repository.read((r) => r.findUnfinishedGame(guest.id, "sandbox"))).toMatchObject({
-      id: sandbox.id,
-    });
     await database.db.delete(games).where(eq(games.id, room.id));
-    expect(
-      await repository.read((r) => r.findUnfinishedGame(guest.id, "ordinary")),
-    ).toBeUndefined();
-    expect(await repository.read((r) => r.findUnfinishedGame(guest.id, "sandbox"))).toMatchObject({
-      id: sandbox.id,
-    });
+    expect(await repository.read((r) => r.findUnfinishedGame(guest.id))).toBeUndefined();
   });
 
-  it("does not reserve terminal games and rejects explicit reservations for terminal or mismatched scopes", async () => {
+  it("does not reserve terminal games automatically or explicitly", async () => {
     const { database, repository, accounts, values, seats } = await fixture();
     const room = values({ state: "aborted", terminationReason: "aborted" });
     await repository.write((tx) => tx.insertGame(room, seats(room, { userId: accounts[1]! })));
     expect(await database.db.$count(gameSlots, eq(gameSlots.gameId, room.id))).toBe(0);
     await expect(
-      repository.write((tx) =>
-        tx.reserveGameSlot({ gameId: room.id, scope: "ordinary", userId: accounts[1]! }),
-      ),
+      repository.write((tx) => tx.reserveGameSlot({ gameId: room.id, userId: accounts[1]! })),
     ).rejects.toThrow("unfinished game");
-    const active = values();
-    await repository.write((tx) => tx.insertGame(active, seats(active)));
-    await expect(
-      repository.write((tx) =>
-        tx.reserveGameSlot({ gameId: active.id, scope: "sandbox", userId: accounts[1]! }),
-      ),
-    ).rejects.toThrow("matching scope");
   });
 
   it.each([
@@ -306,12 +271,10 @@ describe("participant unfinished game slots", () => {
       await repository.write((tx) =>
         tx.insertGame(guestRoom, seats(guestRoom, { guestSessionId: guest.id })),
       );
-      expect(
-        await otherRepository.read((r) => r.findUnfinishedGame(guest.id, "ordinary")),
-      ).toMatchObject({ id: guestRoom.id, state });
-      expect(
-        await otherRepository.read((r) => r.findUnfinishedGame(guest.id, "sandbox")),
-      ).toBeUndefined();
+      expect(await otherRepository.read((r) => r.findUnfinishedGame(guest.id))).toMatchObject({
+        id: guestRoom.id,
+        state,
+      });
     },
   );
 

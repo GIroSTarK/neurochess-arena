@@ -10,7 +10,7 @@ Use one named button for the knight and wordmark at every width. Keep its access
 
 Focus the first link on open. Tab and Shift+Tab follow reading order. Close the popover when focus leaves it without moving focus back. In the modal sheet, [contain focus](#control-behavior) and provide a close button. Escape or explicit dismissal returns focus to the trigger or its replacement. After following a link, use [page navigation focus](architecture/browser.md#navigation-and-errors).
 
-Offer Arena, Private rooms, History and account access. Mark the current destination with `aria-current`. AI games belong to Arena and human games to Private rooms. Include Sandbox only when enabled. Guests see **Guest session** and **Sign in**. Signed-in users get links to [Account](reference/browser.md#account-ui) for profile and sign-out and to [Provider keys](reference/browser.md#credential-ui).
+Offer Arena, Private rooms, History and account access. Mark the current destination with `aria-current`. AI games belong to Arena and human games to Private rooms. Guests see **Guest session** and **Sign in**. Signed-in users get links to [Account](reference/browser.md#account-ui) for profile and sign-out and to [Provider keys](reference/browser.md#credential-ui).
 
 The [header](design-system.md#navigation) shows session status outside play and game status during play. Keep identity, activity, lifecycle and connection distinct. While identity is unknown, keep the header neutral and offer an Account link without assuming a guest or signed-in session. On [unmatched routes](architecture/browser.md#route-tree-and-reads), keep navigation, theme and supported full-screen controls available without observing identity or showing private status.
 
@@ -50,10 +50,6 @@ Show White before Black. Keep each seat's provider, credential, model discovery 
 Only AI versus AI offers **Delay between moves**. Choose **0.5, 1.5 or 5 seconds** during setup and change it during play. Default to **1.5 seconds**. Carry the selection through Start and ordinary Pause. Reload resets it.
 
 Measure the delay from the last accepted move to the next automatic AI request. Changing it during a wait recalculates the remaining time from that same move. If already due, send one request as soon as [eligible](architecture/browser.md#ai-game-session). Never restart an in-flight request. The delay never sets a chess clock or provider deadline. AI versus human adds no wait. [Replay](#replay) uses its own timer.
-
-### Development Sandbox
-
-If the [Sandbox screen](reference/browser.md#sandbox-ui) ships, show both participants, turn, lifecycle and service readiness. Put orientation and inspection before Abort in keyboard order. Follow [Sandbox permissions](product.md#development-sandbox).
 
 ## Arena components
 
@@ -159,11 +155,11 @@ If the archive fails while access remains valid, keep the accepted final board, 
 - Change the local cursor without gameplay commands. Synchronize board, last move, selected SAN, [commentary](#commentary), per-move measurements and evaluation. Keep selected SAN visible without page scrolling or focus changes. At ply zero scroll the list to the beginning. Keep result, reason and totals fixed.
 - **Copy PGN** and **Download PGN** are secondary. Export only after [archive agreement](reference/frontend-integration.md#replay-history-and-analysis). Download canonical UTF-8 PGN as `neurochess-<uuid>.pgn` in all modes. Offer Retry and a selectable fallback for denied clipboard access.
 - AI games offer primary **Set up a rematch** and secondary **Start with different settings**. Follow [draft rules](product.md#ai-rematch). Focus the setup heading, mark previous models pending discovery and explain required corrections.
-- Offer **New private room** to eligible accounts, **Join another room** to guests and **New game** in Sandbox.
+- Offer **New private room** to eligible accounts and **Join another room** to guests.
 
 ### Focus during commands
 
-Pause and Resume keep focus on the same control while pending and after acceptance. Responses never steal focus. When Start or Sandbox New game disappears, focus the current square only if the user has not moved focus. Page-load recovery never moves focus.
+Pause and Resume keep focus on the same control while pending and after acceptance. Responses never steal focus. When Start disappears, focus the current square only if the user has not moved focus. Page-load recovery never moves focus.
 
 If a confirmed Stop or resignation removes the focused control and focus falls to the document body, reveal and focus the result heading. Preserve focus on passive completion. Invalidate destructive confirmations on game state changes regardless of focus.
 

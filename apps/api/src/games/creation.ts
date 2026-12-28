@@ -5,7 +5,6 @@ import {
   type AiGameConfiguration,
   aiGameConfigurationSchema,
   type CreatedAiGame,
-  type GameSnapshot,
   initialSnapshotSchema,
 } from "@neurochess/contracts";
 import type { RunGameTransaction } from "@neurochess/database";
@@ -21,32 +20,22 @@ import type { GameCreationTransaction } from "./transactions.js";
 
 export function createGameFactory(
   repository: { write: RunGameTransaction<GameCreationTransaction> },
-  options: { readonly sandboxEnabled: boolean; readonly controllerLeaseMs: number },
+  controllerLeaseMs: number,
 ) {
-  const { sandboxEnabled, controllerLeaseMs } = options;
-
-  function createOwnedGame(principal: Principal, configuration: AiGameConfiguration | null) {
+  function createOwnedGame(principal: Principal, configuration: AiGameConfiguration) {
     return repository.write(async (tx) => {
-      if (configuration === null && (!sandboxEnabled || principal.kind !== "guest")) {
-        throw new GameRequestError("NOT_FOUND");
-      }
       if (!(await lockPrincipal(tx, principal))) {
         throw new GameRequestError("UNAUTHORIZED");
       }
       const occupied =
         principal.kind === "account"
           ? await tx.findUnfinishedAccountGame(principal.userId)
-          : await tx.findUnfinishedGame(
-              principal.guestSessionId,
-              configuration === null ? "sandbox" : "ordinary",
-            );
+          : await tx.findUnfinishedGame(principal.guestSessionId);
       if (occupied) {
         const locked = await tx.lockGame(occupied.id);
         await requireActivePrincipal(tx, principal);
         if (!locked) throw new GameIntegrityError();
-        throw new GameConflictError(
-          (await restoreAuthorizedGame(tx, principal, locked, sandboxEnabled)).snapshot,
-        );
+        throw new GameConflictError((await restoreAuthorizedGame(tx, principal, locked)).snapshot);
       }
       const started = createGame().start();
       if (!started.ok) throw new GameIntegrityError();
@@ -62,21 +51,18 @@ export function createGameFactory(
           id: snapshot.gameId,
           ownerGuestSessionId: principal.kind === "guest" ? principal.guestSessionId : null,
           ownerUserId: principal.kind === "account" ? principal.userId : null,
-          ...(configuration ? { mode: configuration.mode } : { isSandbox: true, mode: null }),
+          mode: configuration.mode,
           ...positionOf(snapshot),
         },
         participantsFor(snapshot.gameId, principal, configuration),
       );
-      if (configuration) await tx.setAiController(snapshot.gameId, null, controllerLeaseMs);
+      await tx.setAiController(snapshot.gameId, null, controllerLeaseMs);
       await requireActivePrincipal(tx, principal);
       return snapshot;
     });
   }
 
   return {
-    async createSandbox(principal: Principal): Promise<GameSnapshot> {
-      return createOwnedGame(principal, null);
-    },
     async createAi(principal: Principal, input: unknown): Promise<CreatedAiGame> {
       const configuration = aiGameConfigurationSchema.safeParse(input);
       if (!configuration.success) throw new GameRequestError("INVALID_REQUEST");

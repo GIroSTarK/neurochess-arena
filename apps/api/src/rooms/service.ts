@@ -137,12 +137,12 @@ async function requireFreeSlot(
   const occupied =
     principal.kind === "account"
       ? await tx.findUnfinishedAccountGame(principal.userId)
-      : await tx.findUnfinishedGame(principal.guestSessionId, "ordinary");
+      : await tx.findUnfinishedGame(principal.guestSessionId);
   if (!occupied) return;
   const stored = await tx.lockGame(occupied.id);
   await requireRoomPrincipal(tx, principal);
   if (!stored) throw new GameIntegrityError();
-  throw new GameConflictError((await restoreAuthorizedGame(tx, principal, stored, false)).snapshot);
+  throw new GameConflictError((await restoreAuthorizedGame(tx, principal, stored)).snapshot);
 }
 
 function roomPlayers(
@@ -173,14 +173,14 @@ async function project(
 ): Promise<RoomView> {
   if (stored.mode !== "human_vs_human") throw new GameRequestError("NOT_FOUND");
   const participants = await reader.getRoomParticipants(stored.id);
-  const authorized = await authorizeParticipants(reader, principal, stored, false, participants);
+  const authorized = await authorizeParticipants(reader, principal, stored, participants);
   const restored = await restorePosition(reader, authorized);
   const { room } = authorized;
   const seat = participants.find((seat) => occupiesSeat(principal, seat));
   if (!room || !seat) throw new GameIntegrityError();
   const isOwner = ownsGame(principal, stored);
   const waiting = room.state === "waiting" && stored.state === "paused";
-  const actions = gameCapabilities(principal, stored, restored, { sandboxEnabled: false });
+  const actions = gameCapabilities(principal, stored, restored);
   const result = roomViewSchema.safeParse({
     snapshot: restored.snapshot,
     ownerColor: room.ownerColor,
@@ -363,7 +363,7 @@ export function createRoomService(repository: RoomRepository, events?: RoomEvent
           throw new RoomRequestError("ROOM_UNAVAILABLE");
         }
         // Validate the canonical waiting position internally before granting the second seat.
-        const restored = await restoreAuthorizedGame(tx, ownerOf(stored), stored, false);
+        const restored = await restoreAuthorizedGame(tx, ownerOf(stored), stored);
         const active = restored.game.resume();
         if (!active.ok) throw new GameIntegrityError();
         const identity =
@@ -375,7 +375,7 @@ export function createRoomService(repository: RoomRepository, events?: RoomEvent
           room.ownerColor === "white" ? "black" : "white",
           identity,
         );
-        await tx.reserveGameSlot({ gameId: stored.id, scope: "ordinary", ...identity });
+        await tx.reserveGameSlot({ gameId: stored.id, ...identity });
         await tx.acceptRoomJoin(stored.id, commandId, digest);
         await persistCommand(tx, stored, commandId, "room_join", active.value);
         const joined = await tx.getGame(stored.id);

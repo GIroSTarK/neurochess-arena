@@ -33,8 +33,6 @@ export const operations = {
   "GET /ready": null,
   "GET /internal/operations": null,
   "GET /rooms/realtime": null,
-  "POST /sandbox/games": null,
-  "GET /sandbox/games/unfinished": null,
   "GET /api/auth/get-session": ["getSession", "session"],
   "POST /api/auth/sign-out": ["signOut", "session"],
   "POST /api/auth/delete-account": ["deleteAccount", "account"],

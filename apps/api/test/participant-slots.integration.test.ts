@@ -11,7 +11,6 @@ import { positionOf, transportSnapshot } from "../src/games/snapshot.js";
 
 import { AccountGameHarness } from "./account-game-helpers.js";
 import { aiMatch, humanMatch } from "./ai-turn-helpers.js";
-import { createSandbox } from "./helpers.js";
 
 const harness = new AccountGameHarness();
 const gameIds: string[] = [];
@@ -25,29 +24,26 @@ afterEach(async () => {
   }
 });
 
-describe("participant-wide public game recovery and creation", () => {
+describe("participant-wide game recovery and creation", () => {
   it("rolls back game, seats and reservation when the account session expires during creation", async () => {
     const api = await harness.createAuthenticatedApi();
     const player = await harness.account(api);
-    const service = createGameService(
-      {
-        ...api.repository,
-        write: (action) =>
-          api.repository.write((tx) =>
-            action({
-              ...tx,
-              async insertGame(game, seats) {
-                await tx.insertGame(game, seats);
-                await api.database.db
-                  .update(authSessions)
-                  .set({ expiresAt: new Date(0) })
-                  .where(eq(authSessions.id, player.principal.sessionId));
-              },
-            }),
-          ),
-      },
-      { nodeEnv: "test", sandboxEnabled: true },
-    );
+    const service = createGameService({
+      ...api.repository,
+      write: (action) =>
+        api.repository.write((tx) =>
+          action({
+            ...tx,
+            async insertGame(game, seats) {
+              await tx.insertGame(game, seats);
+              await api.database.db
+                .update(authSessions)
+                .set({ expiresAt: new Date(0) })
+                .where(eq(authSessions.id, player.principal.sessionId));
+            },
+          }),
+        ),
+    });
     await expect(service.createAi(player.principal, aiMatch)).rejects.toMatchObject({
       code: "UNAUTHORIZED",
     });
@@ -60,7 +56,7 @@ describe("participant-wide public game recovery and creation", () => {
   });
 
   it.each(["account", "guest"] as const)(
-    "recovers a non-owner %s room after restart and blocks both AI modes without affecting Sandbox",
+    "recovers a non-owner %s room after restart and blocks both AI modes",
     async (kind) => {
       const api = await harness.createAuthenticatedApi();
       const owner = await harness.account(api);
@@ -126,16 +122,6 @@ describe("participant-wide public game recovery and creation", () => {
         headers: { cookie: outsider.cookie },
       });
       expect(empty.json()).toEqual({ game: null });
-      if (player.principal.kind === "guest") {
-        const sandbox = await createSandbox(
-          restarted,
-          player as Awaited<ReturnType<typeof harness.guest>>,
-        );
-        expect(sandbox.gameId).not.toBe(gameId);
-        const duplicate = await harness.post(restarted, player.cookie, "/sandbox/games", {});
-        expect(duplicate.statusCode).toBe(409);
-        expect(duplicate.json()).toMatchObject({ currentSnapshot: sandbox });
-      }
     },
   );
 });

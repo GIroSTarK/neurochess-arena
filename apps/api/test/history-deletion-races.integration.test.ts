@@ -28,7 +28,6 @@ import {
 
 const harness = new AccountGameHarness();
 afterEach(() => harness.dispose());
-const options = { nodeEnv: "test", sandboxEnabled: true } as const;
 
 async function waitForBlockedOperations(
   observer: Pick<TestApi["database"]["db"], "execute">,
@@ -107,7 +106,7 @@ describe("history deletion transactions and concurrency", () => {
       const owner = await harness.account(api);
       const snapshot = await terminalGame(harness, api, owner);
       const before = await gameRecords(api, snapshot.gameId);
-      const deleting = createGameService(api.repository, options);
+      const deleting = createGameService(api.repository);
       let pending: Promise<unknown> | undefined;
       await api.database.db.transaction(async (tx) => {
         const blocker = await tx.execute<{ pid: number }>(sql`select pg_backend_pid() as pid`);
@@ -132,7 +131,7 @@ describe("history deletion transactions and concurrency", () => {
     const api = await harness.createAuthenticatedApi();
     const owner = await harness.account(api);
     const snapshot = await terminalGame(harness, api, owner);
-    const deleting = createGameService(api.repository, options);
+    const deleting = createGameService(api.repository);
     let pending: Promise<unknown> | undefined;
     await api.database.db.transaction(async (tx) => {
       const blocker = await tx.execute<{ pid: number }>(sql`select pg_backend_pid() as pid`);
@@ -159,8 +158,8 @@ describe("history deletion transactions and concurrency", () => {
       const owner = await harness.account(api);
       const previous = await terminalGame(harness, api, owner);
       const { snapshot: active } = await harness.createGame(api, owner.cookie);
-      const first = createGameService(api.repository, options);
-      const second = createGameService(otherApi.repository, options);
+      const first = createGameService(api.repository);
+      const second = createGameService(otherApi.repository);
       let initial: Promise<unknown> | undefined;
       let next: Promise<unknown> | undefined;
       await api.database.db.transaction(async (tx) => {
@@ -223,9 +222,7 @@ describe("history deletion transactions and concurrency", () => {
       harness.post(otherApi, second.cookie, "/games", aiMatch),
     ]);
     expect(responses.map((response) => response.statusCode)).toEqual([200, 200, 200, 201]);
-    const unfinished = await createGameService(api.repository, options).unfinishedGame(
-      owner.principal,
-    );
+    const unfinished = await createGameService(api.repository).unfinishedGame(owner.principal);
     expect(unfinished.game?.snapshot.state).toBe("active");
     expect((await gameRecords(api, snapshot.gameId)).games).toHaveLength(0);
   });
@@ -236,24 +233,21 @@ describe("history deletion transactions and concurrency", () => {
     const snapshot = await terminalGame(harness, api, owner);
     const entered = Promise.withResolvers<void>();
     const release = Promise.withResolvers<void>();
-    const reader = createGameService(
-      {
-        ...api.repository,
-        read: (action) =>
-          api.repository.read((tx) =>
-            action({
-              ...tx,
-              getGame: async (id) => {
-                const row = await tx.getGame(id);
-                entered.resolve();
-                await release.promise;
-                return row;
-              },
-            }),
-          ),
-      },
-      options,
-    );
+    const reader = createGameService({
+      ...api.repository,
+      read: (action) =>
+        api.repository.read((tx) =>
+          action({
+            ...tx,
+            getGame: async (id) => {
+              const row = await tx.getGame(id);
+              entered.resolve();
+              await release.promise;
+              return row;
+            },
+          }),
+        ),
+    });
     const pending = reader.replay(owner.principal, snapshot.gameId);
     await entered.promise;
     try {

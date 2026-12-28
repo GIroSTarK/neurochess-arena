@@ -7,17 +7,19 @@ import {
   type GameSnapshot,
   gameSnapshotSchema,
   type LifecycleCommand,
-  unfinishedGameResponseSchema,
+  unfinishedGameDetailsSchema,
 } from "@neurochess/contracts";
-import { gameCommands, gameParticipants, games, guestSessions, moves } from "@neurochess/database";
-import { and, eq, sql } from "drizzle-orm";
+import { gameCommands, games, guestSessions, moves } from "@neurochess/database";
+import { eq, sql } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
   ApiHarness,
+  claimController,
   command,
-  createSandbox,
+  createGuestGame,
   FOOLS_MATE,
+  humanWhite,
   KNIGHT_CYCLE,
   play,
   snapshot,
@@ -48,7 +50,12 @@ function send(api: TestApi, guest: TestGuest, body: LifecycleCommand) {
   });
 }
 async function apply(api: TestApi, guest: TestGuest, current: GameSnapshot, action: Action) {
-  const response = await send(api, guest, control(current, action));
+  const body = control(current, action);
+  if (body.action === "resume") {
+    await claimController(api, guest, current, current.gameId);
+    body.controllerId = current.gameId;
+  }
+  const response = await send(api, guest, body);
   expect(response.statusCode, response.body).toBe(200);
   return gameSnapshotSchema.parse(response.json());
 }
@@ -75,12 +82,12 @@ describe("persisted lifecycle controls", () => {
       .split(" ");
     let api = await harness.createApi();
     const guest = await harness.guest(api);
-    const before = await play(api, guest, await createSandbox(api, guest), history.slice(0, 99));
+    const before = await play(api, guest, await createGuestGame(api, guest), history.slice(0, 99));
     await harness.close(api);
     api = await harness.createApi();
-    const recovered = unfinishedGameResponseSchema.parse(
-      (await get(api, guest, "/sandbox/games/unfinished")).json(),
-    ).snapshot!;
+    const recovered = unfinishedGameDetailsSchema.parse(
+      (await get(api, guest, "/games/unfinished")).json(),
+    ).game!.snapshot;
     expect(recovered).toEqual(before);
     const paused = await apply(api, guest, recovered, { action: "pause" });
     expect(paused.fen.split(" ")[4]).toBe("99");
@@ -103,7 +110,7 @@ describe("persisted lifecycle controls", () => {
   it("pauses and resumes without changing history or releasing the unfinished slot", async () => {
     const api = await harness.createApi();
     const guest = await harness.guest(api);
-    const active = await play(api, guest, await createSandbox(api, guest), KNIGHT_CYCLE);
+    const active = await play(api, guest, await createGuestGame(api, guest), KNIGHT_CYCLE);
     const paused = await apply(api, guest, active, { action: "pause" });
     expect(paused).toEqual({
       ...active,
@@ -113,25 +120,17 @@ describe("persisted lifecycle controls", () => {
     });
     const occupied = await api.app.inject({
       method: "POST",
-      url: "/sandbox/games",
-      payload: {},
+      url: "/games",
+      payload: humanWhite,
       headers: { cookie: guest.cookie, origin: WEB_ORIGIN },
     });
     expect(occupied.json()).toHaveProperty("currentSnapshot", paused);
-    expect((await send(api, guest, control(paused, { action: "pause" }))).json()).toHaveProperty(
-      "code",
-      "INVALID_GAME_STATE",
-    );
     expect((await submit(api, guest, command(paused, "g1f3"))).json()).toHaveProperty(
       "code",
       "INVALID_GAME_STATE",
     );
     const resumed = await apply(api, guest, paused, { action: "resume" });
     expect(resumed).toEqual({ ...active, version: active.version + 2 });
-    expect((await send(api, guest, control(resumed, { action: "resume" }))).json()).toHaveProperty(
-      "code",
-      "INVALID_GAME_STATE",
-    );
     const finished = await play(api, guest, resumed, KNIGHT_CYCLE);
     expect(finished).toMatchObject({
       state: "completed",
@@ -146,7 +145,7 @@ describe("persisted lifecycle controls", () => {
     async (losingColor) => {
       const api = await harness.createApi();
       const guest = await harness.guest(api);
-      let current = await createSandbox(api, guest);
+      let current = await createGuestGame(api, guest, losingColor);
       if (losingColor === "white") current = await play(api, guest, current, ["e2e4"]);
       current = await apply(api, guest, current, { action: "pause" });
       const resigned = await apply(api, guest, current, { action: "resign", losingColor });
@@ -160,7 +159,7 @@ describe("persisted lifecycle controls", () => {
       expect(resigned.fen).toBe(current.fen);
       expect(resigned.pgn).toContain('[Result "' + resigned.result + '"]');
       expect(await snapshot(api, guest, resigned.gameId)).toEqual(resigned);
-      expect((await createSandbox(api, guest)).gameId).not.toBe(resigned.gameId);
+      expect((await createGuestGame(api, guest)).gameId).not.toBe(resigned.gameId);
     },
   );
 
@@ -169,7 +168,7 @@ describe("persisted lifecycle controls", () => {
     async (paused) => {
       const api = await harness.createApi();
       const guest = await harness.guest(api);
-      let current = await createSandbox(api, guest);
+      let current = await createGuestGame(api, guest);
       if (paused) {
         current = await play(api, guest, current, ["e2e4"]);
         current = await apply(api, guest, current, { action: "pause" });
@@ -189,7 +188,6 @@ describe("persisted lifecycle controls", () => {
       );
       for (const action of [
         { action: "pause" },
-        { action: "resume" },
         { action: "abort" },
         { action: "resign", losingColor: "white" },
       ] as const) {
@@ -198,7 +196,7 @@ describe("persisted lifecycle controls", () => {
           "INVALID_GAME_STATE",
         );
       }
-      await createSandbox(api, guest);
+      await createGuestGame(api, guest);
       expect(
         gameReplayResponseSchema.parse(
           (await get(api, guest, "/games/" + aborted.gameId + "/replay")).json(),
@@ -215,7 +213,7 @@ describe("persisted lifecycle controls", () => {
   it("deduplicates accepted IDs across moves and every lifecycle kind, including uppercase aliases", async () => {
     const api = await harness.createApi();
     const guest = await harness.guest(api);
-    const initial = await createSandbox(api, guest);
+    const initial = await createGuestGame(api, guest);
     const moved = command(initial, "e2e4");
     const current = gameSnapshotSchema.parse((await submit(api, guest, moved)).json());
     const reused = {
@@ -251,7 +249,7 @@ describe("persisted lifecycle controls", () => {
     const api = await harness.createApi();
     const other = await harness.createApi();
     const guest = await harness.guest(api);
-    const initial = await createSandbox(api, guest);
+    const initial = await createGuestGame(api, guest);
     const responses = await Promise.all([
       submit(api, guest, command(initial, "e2e4")),
       send(other, guest, control(initial, { action: "pause" })),
@@ -268,7 +266,7 @@ describe("persisted lifecycle controls", () => {
   it("rolls back lifecycle receipts and state when position persistence fails", async () => {
     const api = await harness.createApi();
     const guest = await harness.guest(api);
-    const initial = await createSandbox(api, guest);
+    const initial = await createGuestGame(api, guest);
     const failing = await harness.createApi({
       repository: (repository) => ({
         ...repository,
@@ -296,20 +294,18 @@ describe("persisted lifecycle controls", () => {
 });
 
 describe("private discovery, replay and PGN", () => {
-  it("discovers only the owner's unfinished sandbox, without changing its lifecycle or creating a guest", async () => {
+  it("discovers only the owner's unfinished game, without changing its lifecycle or creating a guest", async () => {
     const api = await harness.createApi();
     const owner = await harness.guest(api);
     const other = await harness.guest(api);
     expect(
-      unfinishedGameResponseSchema.parse(
-        (await get(api, owner, "/sandbox/games/unfinished")).json(),
-      ).snapshot,
+      unfinishedGameDetailsSchema.parse((await get(api, owner, "/games/unfinished")).json()).game,
     ).toBeNull();
-    const current = await createSandbox(api, owner);
-    expect((await get(api, owner, "/sandbox/games/unfinished")).json()).toEqual({
-      snapshot: current,
+    const current = await createGuestGame(api, owner);
+    expect((await get(api, owner, "/games/unfinished")).json()).toEqual({
+      game: { snapshot: current, configuration: humanWhite },
     });
-    expect((await get(api, other, "/sandbox/games/unfinished")).json()).toEqual({ snapshot: null });
+    expect((await get(api, other, "/games/unfinished")).json()).toEqual({ game: null });
     expect(await snapshot(api, owner, current.gameId)).toEqual(current);
     for (const endpoint of ["replay", "pgn"]) {
       expect(
@@ -317,15 +313,14 @@ describe("private discovery, replay and PGN", () => {
       ).toHaveProperty("code", "INVALID_GAME_STATE");
     }
     await apply(api, owner, current, { action: "abort" });
-    expect((await get(api, owner, "/sandbox/games/unfinished")).json()).toEqual({ snapshot: null });
+    expect((await get(api, owner, "/games/unfinished")).json()).toEqual({ game: null });
   });
 
-  it("rejects foreign, absent, expired and disabled access without disclosing private snapshots or exports", async () => {
+  it("rejects foreign, absent and expired access without disclosing private snapshots or exports", async () => {
     const api = await harness.createApi();
     const owner = await harness.guest(api);
     const intruder = await harness.guest(api);
-    const current = await play(api, owner, await createSandbox(api, owner), FOOLS_MATE);
-    const disabled = await harness.createApi({ sandboxEnabled: false });
+    const current = await play(api, owner, await createGuestGame(api, owner), FOOLS_MATE);
     for (const path of [
       "/games/" + current.gameId,
       "/games/" + current.gameId + "/replay",
@@ -336,7 +331,6 @@ describe("private discovery, replay and PGN", () => {
       expect(denied.json()).not.toHaveProperty("currentSnapshot");
       expect(denied.body).not.toContain(current.fen);
       expect((await api.app.inject({ method: "GET", url: path })).statusCode).toBe(401);
-      expect((await get(disabled, owner, path)).statusCode).toBe(404);
     }
     expect((await send(api, intruder, control(current, { action: "abort" }))).statusCode).toBe(404);
     await api.database.db
@@ -351,20 +345,16 @@ describe("private discovery, replay and PGN", () => {
         401,
       );
     }
-    expect((await get(api, owner, "/sandbox/games/unfinished")).statusCode).toBe(401);
+    expect((await get(api, owner, "/games/unfinished")).statusCode).toBe(401);
     expect((await send(api, owner, control(current, { action: "abort" }))).statusCode).toBe(401);
   });
 
-  it("refuses to resign an AI seat even for the Sandbox owner", async () => {
+  it("refuses to resign an AI seat even for the game owner", async () => {
     const api = await harness.createApi();
     const owner = await harness.guest(api);
-    const sandbox = await createSandbox(api, owner);
-    await api.database.db
-      .update(gameParticipants)
-      .set({ seatType: "ai", provider: "openai", modelId: "fixture-model", parameters: {} })
-      .where(and(eq(gameParticipants.gameId, sandbox.gameId), eq(gameParticipants.color, "black")));
+    const game = await createGuestGame(api, owner);
     expect(
-      (await send(api, owner, control(sandbox, { action: "resign", losingColor: "black" })))
+      (await send(api, owner, control(game, { action: "resign", losingColor: "black" })))
         .statusCode,
     ).toBe(403);
   });
@@ -381,9 +371,9 @@ describe("private discovery, replay and PGN", () => {
   ])("replays and exports $name without mutating accepted data", async ({ history }) => {
     const api = await harness.createApi();
     const owner = await harness.guest(api);
-    let current = await play(api, owner, await createSandbox(api, owner), history);
+    let current = await play(api, owner, await createGuestGame(api, owner), history);
     if (current.state === "active") {
-      current = await apply(api, owner, current, { action: "resign", losingColor: "black" });
+      current = await apply(api, owner, current, { action: "resign", losingColor: "white" });
     }
     const before = await api.database.db.select().from(games).where(eq(games.id, current.gameId));
     const storedMoves = await api.database.db
@@ -422,7 +412,7 @@ describe("private discovery, replay and PGN", () => {
   it("validates lifecycle bodies, matching game IDs, queries and Origin before mutation", async () => {
     const api = await harness.createApi();
     const guest = await harness.guest(api);
-    const current = await createSandbox(api, guest);
+    const current = await createGuestGame(api, guest);
     const body = control(current, { action: "pause" });
     for (const invalid of [
       { ...body, losingColor: "white" },
@@ -454,7 +444,7 @@ describe("private discovery, replay and PGN", () => {
       ).statusCode,
     ).toBe(403);
     for (const path of [
-      "/sandbox/games/unfinished",
+      "/games/unfinished",
       "/games/" + current.gameId + "/replay",
       "/games/" + current.gameId + "/pgn",
     ]) {

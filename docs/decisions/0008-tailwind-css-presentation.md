@@ -9,7 +9,7 @@
 
 ## Context
 
-The web app styled the sandbox with one hand-written stylesheet: design tokens as `--nc-*` custom properties, BEM-style component classes, and media queries. Every new component required naming classes, keeping selectors in sync with markup, and re-deriving responsive and state rules by hand. The [design system](../design-system.md) defines a fixed semantic palette, type scale, geometry, and motion contract, and forbids hardcoded colors in components. Upcoming milestones add configuration forms, tabs, telemetry tables, and dialogs, which multiplies that maintenance cost.
+The web app used one hand-written stylesheet: design tokens as `--nc-*` custom properties, BEM-style component classes, and media queries. Every new component required naming classes, keeping selectors in sync with markup, and re-deriving responsive and state rules by hand. The [design system](../design-system.md) defines a fixed semantic palette, type scale, geometry, and motion contract, and forbids hardcoded colors in components. Upcoming milestones add configuration forms, tabs, telemetry tables, and dialogs, which multiplies that maintenance cost.
 
 ## Decision
 

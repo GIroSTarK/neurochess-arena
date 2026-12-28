@@ -54,7 +54,6 @@ describe("server-derived game identity", () => {
     const command = turnCommand(snapshot, snapshot.gameId);
     const requests = [
       { url: "/guest-session", payload: {} },
-      { url: "/sandbox/games", payload: {} },
       { url: "/games", payload: aiMatch },
       { url: "/providers/models", payload: { provider: "openai", apiKey: "fixture-key" } },
       {
@@ -108,29 +107,25 @@ describe("server-derived game identity", () => {
     const api = await harness.createApi();
     const owner = await harness.guest(api);
     const locking = Promise.withResolvers<void>();
-    const gamesService = createGameService(
-      {
-        ...api.repository,
-        write: (action) =>
-          api.repository.write((tx) =>
-            action({
-              ...tx,
-              lockGuest: (id) => {
-                locking.resolve();
-                return tx.lockGuest(id);
-              },
-            }),
-          ),
-      },
-      { nodeEnv: "test", sandboxEnabled: true },
-    );
+    const gamesService = createGameService({
+      ...api.repository,
+      write: (action) =>
+        api.repository.write((tx) =>
+          action({
+            ...tx,
+            lockGuest: (id) => {
+              locking.resolve();
+              return tx.lockGuest(id);
+            },
+          }),
+        ),
+    });
     let outcome: Promise<unknown> | undefined;
     await api.database.db.transaction(async (tx) => {
       await tx.select().from(guestSessions).where(eq(guestSessions.id, owner.id)).for("update");
-      outcome = gamesService.createSandbox({ kind: "guest", guestSessionId: owner.id }).then(
-        (snapshot) => ({ snapshot }),
-        (error: unknown) => ({ error }),
-      );
+      outcome = gamesService
+        .createAi(owner.principal, aiMatch)
+        .catch((error: unknown) => ({ error }));
       await locking.promise;
       await tx
         .update(guestSessions)

@@ -43,8 +43,6 @@ async function setup(steps: HttpStep[]) {
   const owner = await harness.guest(api);
   const http = mockHttp([Response.json(openAiCatalog([modelId])), ...steps]);
   const service = createGameService(api.repository, {
-    nodeEnv: "test",
-    sandboxEnabled: true,
     aiAdapters: { openai: createOpenAiAdapter(http.transport) },
   });
   const { snapshot } = await service.createAi(owner.principal, configuration);
@@ -89,8 +87,6 @@ describe("durable private invocation estimates", () => {
     ]);
     const adapter = createOpenAiAdapter(http.transport);
     const service = createGameService(api.repository, {
-      nodeEnv: "test",
-      sandboxEnabled: false,
       aiAdapters: {
         openai: {
           ...adapter,

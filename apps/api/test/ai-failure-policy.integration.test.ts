@@ -21,7 +21,7 @@ import {
   output,
   turnCommand,
 } from "./ai-turn-helpers.js";
-import { ApiHarness, createSandbox } from "./helpers.js";
+import { ApiHarness, createGuestGame } from "./helpers.js";
 import { createScriptedAdapter } from "./providers/scripted-adapter.js";
 
 const harness = new ApiHarness();
@@ -437,7 +437,7 @@ describe("durable AI failure policy and private invocation records", () => {
       expect((await gamesService.replay(principal, terminal.gameId)).snapshot).toEqual(terminal);
       expect((await gamesService.pgn(principal, terminal.gameId)).pgn).toBe(terminal.pgn);
       expect((await gamesService.unfinishedGame(principal)).game).toBeNull();
-      expect((await createSandbox(api, owner)).gameId).not.toBe(terminal.gameId);
+      expect((await createGuestGame(api, owner)).gameId).not.toBe(terminal.gameId);
       expect(await gamesService.invocations(principal, terminal.gameId)).toEqual(records);
     },
   );

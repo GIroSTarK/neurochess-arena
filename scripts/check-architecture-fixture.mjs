@@ -53,13 +53,11 @@ const fixtures = [
   ...webProductionFixtures,
   ...backendFixtures,
   { path: "apps/web/src/forbidden-story-import.ts", rule: "web-production-no-stories" },
-  ...["board", "ui", "analysis"].flatMap((layer) =>
-    ["index", "sandbox"].map((entry) => ({
-      path: `apps/web/src/${layer}/forbidden-client-transport.ts`,
-      rule: "web-no-client-transport",
-      target: `packages/client/src/${entry}.ts`,
-    })),
-  ),
+  ...["board", "ui", "analysis"].map((layer) => ({
+    path: `apps/web/src/${layer}/forbidden-client-transport.ts`,
+    rule: "web-no-client-transport",
+    target: "packages/client/src/index.ts",
+  })),
   {
     path: "apps/web/src/analysis/forbidden-engine-import.ts",
     rule: "stockfish-only-as-worker-asset",
@@ -68,17 +66,9 @@ const fixtures = [
   { path: "apps/web/forbidden-engine-import.ts", rule: "chess-engine-is-encapsulated" },
   { path: "apps/api/forbidden-chess-internal-import.ts", rule: "chess-public-entrypoint-only" },
   {
-    path: "apps/web/src/ai/forbidden-sandbox-import.ts",
-    rule: "client-sandbox-entrypoint-restricted",
-  },
-  {
     path: "apps/web/src/ai/forbidden-dynamic-client.ts",
     rule: "web-client-dynamic-import-only-identity",
     target: "packages/client/src/index.ts",
-  },
-  {
-    path: "packages/client/src/forbidden-sandbox-import.test.ts",
-    rule: "client-sandbox-entrypoint-restricted",
   },
   { path: "packages/client/forbidden-api-import.ts", rule: "client-only-contracts" },
   { path: "packages/client/forbidden-database-import.ts", rule: "client-only-contracts" },
@@ -111,7 +101,6 @@ const allowedFixtures = [
   "apps/web/src/allowed-component.stories.tsx",
   "apps/web/src/identity/allowed-dynamic-client.ts",
   "apps/web/src/board/allowed-client-presentation.ts",
-  "apps/web/src/sandbox/adapter.ts",
   "packages/client/src/allowed-vitest-import.test.ts",
   "apps/web/test/allowed-server-imports.ts",
   "scripts/check-architecture-fixture.mjs",

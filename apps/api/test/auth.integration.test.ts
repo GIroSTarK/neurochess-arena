@@ -1,6 +1,6 @@
 import { randomInt, randomUUID } from "node:crypto";
 
-import { authSessionResponseSchema, gameSnapshotSchema } from "@neurochess/contracts";
+import { authSessionResponseSchema, createdAiGameSchema } from "@neurochess/contracts";
 import {
   authAccounts,
   authRateLimits,
@@ -27,11 +27,14 @@ import { createLoggerOptions } from "../src/logger.js";
 import { createOperations } from "../src/monitoring/operations.js";
 import { createProviderModelService } from "../src/providers/model-service.js";
 
+import { aiMatch } from "./ai-turn-helpers.js";
+
 const environment = {
   BETTER_AUTH_URL: "http://localhost:3001",
   BETTER_AUTH_SECRET: "test-only-auth-secret-canary-unique-to-this-fixture",
   WEB_ORIGIN: "http://localhost:5173",
 };
+
 const accountFixtureSchema = z.object({ token: z.string(), user: z.object({ id: z.uuid() }) });
 let database: ReturnType<typeof integrationDatabase>;
 let auth: ReturnType<typeof createAccountAuth>;
@@ -70,8 +73,6 @@ beforeEach(async () => {
     gameApi: {
       games: createGameService(repository, {
         operations,
-        nodeEnv: "test",
-        sandboxEnabled: true,
         aiAdapters,
       }),
       guests,
@@ -475,7 +476,7 @@ describe("PostgreSQL Better Auth foundation", () => {
     expect((await session(account.cookie)).json()).toBeNull();
   });
 
-  it("keeps guest gameplay and Sandbox authority unchanged when account cookies coexist", async () => {
+  it("keeps the account identity when a guest cookie is also present", async () => {
     const account = await accountFixture();
     const bootstrap = await app.inject({
       method: "POST",
@@ -491,20 +492,17 @@ describe("PostgreSQL Better Auth foundation", () => {
     const cookies = `${account.cookie}; ${GUEST_COOKIE_NAME}=${token}`;
     const created = await app.inject({
       method: "POST",
-      url: "/sandbox/games",
-      payload: {},
-      headers: { origin: environment.WEB_ORIGIN, cookie: cookies },
+      url: "/games",
+      payload: aiMatch,
+      headers: { origin: environment.WEB_ORIGIN, cookie: GUEST_COOKIE_NAME + "=" + token },
     });
     expect(created.statusCode).toBe(201);
-    const id = gameSnapshotSchema.parse(created.json()).gameId;
+    const id = createdAiGameSchema.parse(created.json()).snapshot.gameId;
     const [record] = await database.db.select().from(games).where(eq(games.id, id));
     expect(record?.ownerGuestSessionId).toBe(guest.principal.guestSessionId);
-    expect(
-      (await app.inject({ url: `/games/${id}`, headers: { cookie: account.cookie } })).statusCode,
-    ).toBe(401);
-    expect(
-      (await app.inject({ url: `/games/${id}`, headers: { cookie: cookies } })).statusCode,
-    ).toBe(200);
+    const combined = await app.inject({ url: "/games/" + id, headers: { cookie: cookies } });
+    expect(combined.statusCode).toBe(403);
+    expect(combined.json()).toMatchObject({ code: "PROFILE_REQUIRED" });
     expect(await auth.resolve(new Headers({ cookie: cookies }))).toEqual({
       kind: "account",
       userId: account.user.id,

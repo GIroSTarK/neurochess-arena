@@ -9,7 +9,6 @@ export function authorizeGameRead(
   principal: GameIdentity,
   game: StoredGame,
   participants: readonly StoredParticipant[],
-  sandboxEnabled: boolean,
   retainedRoomAccess = false,
 ): void {
   if (
@@ -20,12 +19,9 @@ export function authorizeGameRead(
   ) {
     throw new GameRequestError("NOT_FOUND");
   }
-  const isOwner = ownsGame(principal, game);
-  const allowed = game.isSandbox
-    ? sandboxEnabled && isOwner
-    : isOwner ||
-      (game.mode === "human_vs_human" &&
-        participants.some((seat) => occupiesSeat(principal, seat)));
+  const allowed =
+    ownsGame(principal, game) ||
+    (game.mode === "human_vs_human" && participants.some((seat) => occupiesSeat(principal, seat)));
   if (!allowed) throw new GameRequestError("NOT_FOUND");
 }
 
@@ -34,23 +30,16 @@ export function authorizeHumanSeat(
   game: StoredGame,
   participants: readonly StoredParticipant[],
   turn: ChessColor,
-  sandboxEnabled: boolean,
 ): void {
-  authorizeGameRead(principal, game, participants, sandboxEnabled);
+  authorizeGameRead(principal, game, participants);
   const seat = participants.find((participant) => participant.color === turn);
-  if (!seat || !controlsHumanSeat(principal, game, seat, sandboxEnabled)) {
+  if (!seat || !controlsHumanSeat(principal, seat)) {
     throw new GameRequestError("FORBIDDEN");
   }
 }
 
-export function controlsHumanSeat(
-  principal: GameIdentity,
-  game: StoredGame,
-  seat: StoredParticipant,
-  sandboxEnabled: boolean,
-): boolean {
-  const sandboxControl = game.isSandbox && sandboxEnabled && ownsGame(principal, game);
-  return seat.seatType === "human" && (sandboxControl || occupiesSeat(principal, seat));
+export function controlsHumanSeat(principal: GameIdentity, seat: StoredParticipant): boolean {
+  return seat.seatType === "human" && occupiesSeat(principal, seat);
 }
 
 export function authorizeGameControl(principal: GameIdentity, game: StoredGame): void {
@@ -74,7 +63,7 @@ export function ownerOf(
 export function ownsGame(principal: GameIdentity, game: StoredGame): boolean {
   return isGuestPrincipal(principal)
     ? game.ownerGuestSessionId === principal.guestSessionId
-    : !game.isSandbox && game.ownerUserId === principal.userId;
+    : game.ownerUserId === principal.userId;
 }
 
 export function occupiesSeat(principal: GameIdentity, seat: StoredParticipant): boolean {

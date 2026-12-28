@@ -20,7 +20,7 @@ import { createProfileService } from "../src/profiles/service.js";
 
 import { AccountGameHarness } from "./account-game-helpers.js";
 import { aiMatch, control, humanMatch, turnCommand } from "./ai-turn-helpers.js";
-import { command, createSandbox } from "./helpers.js";
+import { command } from "./helpers.js";
 
 const harness = new AccountGameHarness();
 afterEach(() => harness.dispose());
@@ -126,13 +126,10 @@ describe("private account profiles", () => {
         })
       ).json(),
     ).toMatchObject({ code: "PROFILE_REQUIRED" });
-    const service = createGameService(api.repository, { nodeEnv: "test", sandboxEnabled: true });
+    const service = createGameService(api.repository);
     await expect(service.createAi(account.principal, aiMatch)).rejects.toMatchObject({
       code: "PROFILE_REQUIRED",
     });
-    expect(
-      (await createSandbox(api, { ...guest, cookie: `${account.cookie}; ${guest.cookie}` })).state,
-    ).toBe("active");
     const initial = await api.app.inject({ url: "/profile", headers: { cookie: account.cookie } });
     expect(initial.statusCode).toBe(200);
     expect(initial.json()).toEqual({
@@ -307,7 +304,7 @@ describe("private account profiles", () => {
       .update(aiControllers)
       .set({ expiresAt: new Date(Date.now() - 60_000) })
       .where(eq(aiControllers.gameId, snapshot.gameId));
-    const service = createGameService(api.repository, { nodeEnv: "test", sandboxEnabled: true });
+    const service = createGameService(api.repository);
     await service.expireControllers();
     expect(
       (

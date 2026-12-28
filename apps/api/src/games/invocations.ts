@@ -21,10 +21,9 @@ import type {
   InvocationReportReader,
 } from "./transactions.js";
 
-export function createInvocationReader(
-  repository: { read: RunGameTransaction<InvocationQueryReader> },
-  sandboxEnabled: boolean,
-) {
+export function createInvocationReader(repository: {
+  read: RunGameTransaction<InvocationQueryReader>;
+}) {
   function read<T>(
     principal: Principal,
     gameId: string,
@@ -38,7 +37,7 @@ export function createInvocationReader(
       await requireActivePrincipal(reader, principal);
       const stored = await reader.getGame(gameId);
       if (!stored) throw new GameRequestError("NOT_FOUND");
-      const authorized = await readAuthorizedGame(reader, principal, stored, sandboxEnabled);
+      const authorized = await readAuthorizedGame(reader, principal, stored);
       if (stored.mode === "human_vs_human") throw new GameRequestError("FORBIDDEN");
       const pauseReason =
         stored.state === "paused" ? await requirePauseReason(reader, stored) : null;

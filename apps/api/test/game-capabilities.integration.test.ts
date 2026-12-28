@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { type GameSnapshot, gameSnapshotSchema, gameViewSchema } from "@neurochess/contracts";
+import { gameViewSchema } from "@neurochess/contracts";
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
@@ -142,41 +142,6 @@ describe("personal game actions", () => {
     });
     await expect(owner.games.move(command(snapshot, "d2d4"))).rejects.toMatchObject({
       code: "GAME_CONFLICT",
-    });
-  });
-
-  it("grants both Sandbox seats only to the owning guest on an enabled server", async () => {
-    const api = await harness.start({ sandboxEnabled: true });
-    const { client, session } = await harness.client(api);
-    const created = await harness.post(api, session.cookie, "/sandbox/games", {});
-    expect(created.statusCode).toBe(201);
-    const initial = gameSnapshotSchema.parse(created.json());
-    const { games } = client;
-    const read = async (snapshot: GameSnapshot) => {
-      const details = await games.getDetails(snapshot.gameId);
-      expect(details.snapshot).toEqual(snapshot);
-      expect(details.configuration).toBeNull();
-      return details.capabilities;
-    };
-    const active = { ...none, canMove: true, canPause: true, canResign: true, canAbort: true };
-    expect(await read(initial)).toEqual(active);
-    const other = await harness.client(api);
-    await expect(other.client.games.getDetails(initial.gameId)).rejects.toMatchObject({
-      status: 404,
-    });
-    const moved = await games.move(command(initial, "e2e4"));
-    expect(await read(moved)).toEqual(active);
-    const paused = await games.lifecycle({ ...revision(moved), action: "pause" });
-    expect(await read(paused)).toEqual({
-      ...none,
-      canResume: true,
-      canResign: true,
-      canAbort: true,
-    });
-    const disabled = await harness.start();
-    const returning = await harness.client(disabled, session);
-    await expect(returning.client.games.getDetails(initial.gameId)).rejects.toMatchObject({
-      status: 404,
     });
   });
 });

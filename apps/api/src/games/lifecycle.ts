@@ -1,5 +1,5 @@
 import type { ChessSnapshot, DomainResult } from "@neurochess/chess";
-import { isAiGameMode, type LifecycleCommand, type PauseReason } from "@neurochess/contracts";
+import type { LifecycleCommand, PauseReason } from "@neurochess/contracts";
 
 import type { Principal } from "../identity/principal.js";
 
@@ -21,7 +21,6 @@ export async function applyLifecycle(
   principal: Principal,
   { stored, participants, game, hasReservation }: PreparedGameCommand,
   command: LifecycleCommand,
-  sandboxEnabled: boolean,
 ): Promise<HumanCommandResult> {
   if (stored.mode === "human_vs_human") {
     if (command.action === "pause" || command.action === "resume") {
@@ -32,20 +31,19 @@ export async function applyLifecycle(
     }
   }
   if (command.action === "resign") {
-    authorizeHumanSeat(principal, stored, participants, command.losingColor, sandboxEnabled);
+    authorizeHumanSeat(principal, stored, participants, command.losingColor);
     return { accepted: game.resignHuman(command.losingColor) };
   }
 
   authorizeGameControl(principal, stored);
-  const ai = isAiGameMode(stored.mode);
-  if (command.action === "resume" && ai) {
+  if (command.action === "resume") {
     await requireController(tx, stored.id, command.controllerId);
     return { accepted: game.resume(), resumeControllerId: command.controllerId };
   }
   if (command.action !== "pause") return { accepted: game[command.action]() };
 
   let pauseReason: PauseReason = "manual";
-  if (ai && !command.controllerId) {
+  if (!command.controllerId) {
     // Re-entry fences even an already paused game. Keep its cause unless we interrupted a step.
     pauseReason = hasReservation
       ? "execution_interrupted"
@@ -55,7 +53,7 @@ export async function applyLifecycle(
     await tx.clearAiController(stored.id);
   }
   return {
-    accepted: ai && stored.state === "paused" ? { ok: true, value: game.snapshot() } : game.pause(),
+    accepted: stored.state === "paused" ? { ok: true, value: game.snapshot() } : game.pause(),
     pauseReason,
   };
 }

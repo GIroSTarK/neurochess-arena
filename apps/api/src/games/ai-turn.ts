@@ -64,9 +64,8 @@ export function createAiTurnExecutor(options: {
   readonly repository: { write: RunGameTransaction<AiTurnTransaction> };
   readonly adapters: AiAdapters;
   readonly useCredential: ProviderCredentialAccess<AiDispatchTransaction>;
-  readonly sandboxEnabled: boolean;
 }) {
-  const { repository, sandboxEnabled, operations, useCredential } = options;
+  const { repository, operations, useCredential } = options;
   const adapters = { ...options.adapters };
 
   async function reserveExecution(
@@ -77,7 +76,6 @@ export function createAiTurnExecutor(options: {
     const { signal } = access;
     const { reserved, credential } = await repository.write(async (tx) => {
       const reserved = await reserveAiExecution(tx, principal, command, {
-        sandboxEnabled,
         adapters,
         signal,
       });
@@ -91,7 +89,7 @@ export function createAiTurnExecutor(options: {
       return { reserved, credential };
     });
     const recheck = (tx: AiExecutionRecheckTransaction) =>
-      recheckAiExecution(tx, principal, command, reserved, sandboxEnabled);
+      recheckAiExecution(tx, principal, command, reserved);
     const authorization = {
       lock: recheck,
       checkValidity: (tx: AiWriteAuthority) => requireAiWriteAuthority(tx, principal, command),

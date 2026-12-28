@@ -23,7 +23,7 @@ import {
   modelInvocations,
   moves,
 } from "@neurochess/database";
-import { eq, inArray, sql } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createLoggerOptions } from "../src/logger.js";
@@ -34,7 +34,6 @@ import {
   ApiHarness,
   claimController,
   command,
-  createSandbox,
   FOOLS_MATE,
   type TestApi,
   type TestGuest,
@@ -153,7 +152,6 @@ describe("private terminal AI HTTP reads", () => {
       });
       const api = await harness.createApi({
         aiAdapters: { openai: adapter },
-        sandboxEnabled: false,
       });
       const owner = await harness.guest(api);
       const stranger = await harness.guest(api);
@@ -214,7 +212,7 @@ describe("private terminal AI HTTP reads", () => {
   );
 });
 
-describe("protected discovery and ordinary AI HTTP operations", () => {
+describe("protected discovery and AI HTTP operations", () => {
   it("commits a legal move once even when timing and counter updates throw", async () => {
     const operations = createOperations();
     const fail = vi.fn(() => {
@@ -507,7 +505,6 @@ describe("protected discovery and ordinary AI HTTP operations", () => {
       ],
     });
     const api = await harness.createApi({
-      sandboxEnabled: false,
       aiAdapters: { openai: adapter },
       logger: {
         ...createLoggerOptions("info"),
@@ -906,54 +903,39 @@ describe("protected discovery and ordinary AI HTTP operations", () => {
     expect(adapter.moveCalls).toBe(0);
   });
 
-  it("rejects crossed guest slots on discovery and creation without exposing either position", async () => {
+  it("rejects a terminal game in an occupied slot without exposing the position", async () => {
     const api = await harness.createApi();
     const guest = await harness.guest(api);
-    const sandbox = await createSandbox(api, guest);
-    const { snapshot: ordinary } = await createControlledGame(api, guest);
+    const { snapshot } = await createControlledGame(api, guest);
+    const aborted = await post(
+      api,
+      guest,
+      "/games/" + snapshot.gameId + "/lifecycle",
+      control(snapshot, "abort"),
+    );
+    expect(aborted.statusCode).toBe(200);
     await api.database.db
-      .update(gameSlots)
-      .set({
-        gameId: sql`case when ${gameSlots.scope} = 'sandbox' then ${ordinary.gameId}::uuid else ${sandbox.gameId}::uuid end`,
-      })
-      .where(eq(gameSlots.guestSessionId, guest.id));
+      .insert(gameSlots)
+      .values({ gameId: snapshot.gameId, guestSessionId: guest.id });
 
     const restarted = await harness.createApi();
     for (const response of [
       await get(restarted, guest, "/games/unfinished"),
-      await get(restarted, guest, "/sandbox/games/unfinished"),
       await post(restarted, guest, "/games", configuration),
-      await post(restarted, guest, "/sandbox/games", {}),
     ]) {
       expect(response.statusCode).toBe(500);
       expect(gameErrorResponseSchema.parse(response.json()).code).toBe("INTERNAL_SERVER_ERROR");
-      expect(response.body).not.toContain(ordinary.gameId);
-      expect(response.body).not.toContain(sandbox.gameId);
-    }
-    for (const snapshot of [ordinary, sandbox]) {
-      expect((await get(restarted, guest, `/games/${snapshot.gameId}`)).json()).toEqual(snapshot);
+      expect(response.body).not.toContain(snapshot.gameId);
     }
   });
 
-  it("preserves Sandbox control with separate unfinished slots and discovery for ordinary games", async () => {
+  it("discovers a guest game and enforces seat permissions across turns", async () => {
     const api = await harness.createApi();
     const guest = await harness.guest(api);
-    const sandbox = await createSandbox(api, guest);
     expect((await get(api, guest, "/games/unfinished")).json()).toEqual({ game: null });
-    expect(
-      (
-        await post(api, guest, `/games/${sandbox.gameId}/ai-turn`, {
-          ...turnCommand(sandbox, sandbox.gameId),
-          apiKey,
-        })
-      ).statusCode,
-    ).toBe(403);
     const game = await createControlledGame(api, guest, {
       mode: "ai_vs_human",
       seats: { white: { type: "human" }, black: aiMatch.seats.black },
-    });
-    expect((await get(api, guest, "/sandbox/games/unfinished")).json()).toEqual({
-      snapshot: sandbox,
     });
     expect((await get(api, guest, "/games/unfinished")).json()).toEqual({ game });
     const conflict = await post(api, guest, "/games", configuration);
@@ -982,12 +964,5 @@ describe("protected discovery and ordinary AI HTTP operations", () => {
         })
       ).json(),
     ).toMatchObject({ code: "AI_ADAPTER_UNAVAILABLE" });
-    const sandboxConflict = await post(api, guest, "/sandbox/games", {});
-    expect(sandboxConflict.statusCode).toBe(409);
-    expect(sandboxConflict.json()).toMatchObject({
-      code: "GAME_CONFLICT",
-      currentSnapshot: sandbox,
-    });
-    expect((await get(api, guest, `/games/${sandbox.gameId}`)).json()).toEqual(sandbox);
   });
 });

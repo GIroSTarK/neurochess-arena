@@ -114,7 +114,7 @@ async function complete(configuration: AiGameConfiguration) {
     transports.set(provider, http);
     adapters[provider] = fixture.createAdapter(http.transport);
   }
-  const api = await harness.createApi({ aiAdapters: adapters, sandboxEnabled: false });
+  const api = await harness.createApi({ aiAdapters: adapters });
   const guest = await harness.guest(api);
   let snapshot = await createControlledGame(api, guest, configuration);
   const initial = snapshot;

@@ -64,12 +64,11 @@ export function createAnalysisService(
     principal: AccountPrincipal,
     game: StoredGame | undefined,
   ) {
-    if (!game || game.isSandbox || game.mode === null) throw new GameRequestError("NOT_FOUND");
+    if (!game) throw new GameRequestError("NOT_FOUND");
     authorizeGameRead(
       principal,
       game,
       await reader.getParticipants(game.id),
-      false,
       game.mode === "human_vs_human"
         ? await reader.hasRetainedRoomAccess(game.id, principal.userId)
         : false,

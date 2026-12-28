@@ -43,7 +43,7 @@ npm run start --workspace @neurochess/api
 
 Check [API liveness](http://localhost:3001/health) and [database readiness](http://localhost:3001/ready). Stop the API before running other servers on port 3001. `npm run infra:down` stops PostgreSQL and preserves its data volume.
 
-For web development and optional Sandbox access, see [starting the web app](docs/development.md#starting-the-web-app).
+For web development, see [starting the web app](docs/development.md#starting-the-web-app).
 
 ## Verification
 

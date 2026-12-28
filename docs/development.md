@@ -16,7 +16,7 @@ Follow the [quick start](../README.md#quick-start) with Node.js 24 (24.15 or new
 
 Check [Phase 6 availability](roadmap.md#phase-6--frontend-redesign) first. With a web entry point, choose one startup path after migration.
 
-- **Development** — `npm run dev` starts shared package watchers, the API and Vite. Open `http://localhost:5173`. See the [Sandbox walkthrough](reference/browser.md#sandbox-ui) for optional local access.
+- **Development** — `npm run dev` starts shared package watchers, the API and Vite. Open `http://localhost:5173`.
 - **Preview** — stop development servers and run `npm start` after a full web build.
 
 Both paths start the API. Stop any standalone API process first.
@@ -56,7 +56,6 @@ Declare web-only build tools and React types in `apps/web`. Keep shared lint, fo
 | `SMTP_USER`, `SMTP_PASSWORD`                                | API        | Optional SMTP credentials; supply both or neither; server-only secrets                                                                                                   |
 | `DATABASE_URL`                                              | API, tools | PostgreSQL connection URL                                                                                                                                                |
 | `LOG_LEVEL`                                                 | API        | Pino log level                                                                                                                                                           |
-| `SANDBOX_ENABLED`                                           | API, web   | Exactly `true` or `false`; defaults to false; production API rejects true                                                                                                |
 | `GUEST_SESSION_TTL_SECONDS`                                 | API        | Inactivity expiry, 1–31536000 seconds; defaults to 86400                                                                                                                 |
 | `VITE_API_BASE_URL`                                         | web        | Public HTTPS API origin (HTTP allowed only for `localhost`), without credentials, non-root paths, query, or fragment                                                     |
 | `POSTGRES_*`                                                | Compose    | Local database name, user, password, and port                                                                                                                            |
@@ -69,7 +68,7 @@ The web entrypoint must validate `VITE_API_BASE_URL` before creating the router 
 
 The API's `BETTER_AUTH_URL` and `WEB_ORIGIN` accept HTTPS, or HTTP `localhost` outside production. Credentials, paths, trailing slashes, wildcards, queries, and fragments are rejected. Production enforces HTTPS and same-site browser/API origins, including private public-suffix entries; use `localhost` consistently during development. Production database URLs require exactly one `sslmode=verify-full`, optionally with a mounted `sslrootcert`, and reject ambiguous TLS overrides. `NODE_TLS_REJECT_UNAUTHORIZED=0` is rejected in production. Trusted auth origins and credentialed CORS use the exact `WEB_ORIGIN`, never a request-supplied Host or forwarded header. Production requires the direct proxy address in `TRUSTED_PROXY_IP`. Leave it unset for direct local requests. The [proxy trust contract](reference/runtime.md#proxy-trust) defines forwarded client-IP validation and the shared identity used by auth, HTTP limits and socket admission.
 
-Configure Vite to expose only `SANDBOX_ENABLED` in addition to the public `VITE_` variables. For this flag use the process environment first, then the root `.env` in both applications, with a default of `false`. Vite-specific `.env.local` and mode files can override `VITE_` variables but cannot set Sandbox. Restart development services after changing it, or rebuild the web bundle and restart the API when using `npm start`. The web value is fixed at Vite startup/build time; API checks still apply if the configurations differ.
+Expose only public `VITE_` variables to the browser. Restart Vite after changing them or rebuild the production bundle.
 
 ## Local account services
 
@@ -140,7 +139,7 @@ See [branch availability](roadmap.md#phase-6--frontend-redesign) before running 
 - `apps/api` may consume `packages/contracts`, `packages/chess`, and `packages/database`.
 - Production modules in `apps/api/src` cannot import first-party test support from workspace `test/` or `src/test/` directories, root `test/` or `test-fixtures/`, or `*.test.*` files. Colocated tests and `apps/api/src/test/` helpers are excluded from this restriction.
 - The architecture fixture runner and API tests may use test infrastructure, including database helpers.
-- `packages/client` exposes the [frontend integration API](reference/frontend-integration.md). Only the [Sandbox adapter](architecture/browser.md#sandbox-web-client) at `apps/web/src/sandbox/adapter.ts` may import shared transport and validation primitives from `@neurochess/client/sandbox`. Production code uses Web APIs, `@neurochess/contracts` and Zod. The [Node consumer](../test-fixtures/client-node/consumer.ts) checks the public import without DOM types during `npm run typecheck`.
+- `packages/client` exposes the [frontend integration API](reference/frontend-integration.md). Production code uses Web APIs, `@neurochess/contracts` and Zod. The [Node consumer](../test-fixtures/client-node/consumer.ts) checks the public import without DOM types during `npm run typecheck`.
 - `packages/contracts` and `packages/chess` are infrastructure-independent leaves.
 - `packages/database` is server-only and does not depend on application code.
 - Product packages expose explicit entrypoints; consumers must not deep-import their source files.

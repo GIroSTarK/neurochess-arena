@@ -26,14 +26,7 @@ import {
   output,
   turnCommand,
 } from "./ai-turn-helpers.js";
-import {
-  ApiHarness,
-  command,
-  createSandbox,
-  FOOLS_MATE,
-  KNIGHT_CYCLE,
-  WEB_ORIGIN,
-} from "./helpers.js";
+import { ApiHarness, command, FOOLS_MATE, KNIGHT_CYCLE, WEB_ORIGIN } from "./helpers.js";
 import { createScriptedAdapter } from "./providers/scripted-adapter.js";
 import { turnCatalog } from "./providers/turn-catalog.js";
 
@@ -165,7 +158,9 @@ describe("authoritative AI turns through injected adapters", () => {
       gamesService.aiTurn(principal, turnCommand(final, controllerId), access()),
     ).rejects.toMatchObject({ code: "INVALID_GAME_STATE" });
     expect([white.moveCalls, black.moveCalls]).toEqual([2, 2]);
-    expect((await gamesService.createSandbox(principal)).gameId).not.toBe(final.gameId);
+    expect((await gamesService.createAi(principal, aiMatch)).snapshot.gameId).not.toBe(
+      final.gameId,
+    );
   });
 
   it("reconstructs repetition history across instance restart and pause/resume before accepting the drawing AI move", async () => {
@@ -302,17 +297,12 @@ describe("authoritative AI turns through injected adapters", () => {
     }
   });
 
-  it("rejects Sandbox and ordinary human turns while preserving human/AI receipt identity across kinds", async () => {
+  it("rejects human turns while preserving human/AI receipt identity across kinds", async () => {
     const api = await harness.createApi();
     const owner = await harness.guest(api);
     const principal = owner.principal;
     const adapter = createScriptedAdapter({ provider: "openai", moves: [output("e2e4")] });
     const gamesService = createTestGameService(api, { openai: adapter });
-    const sandbox = await createSandbox(api, owner);
-    await expect(
-      gamesService.aiTurn(principal, turnCommand(sandbox, sandbox.gameId), access()),
-    ).rejects.toMatchObject({ code: "FORBIDDEN" });
-    await gamesService.lifecycle(principal, control(sandbox, "abort"));
     const { details, controllerId } = await createControlledAiGame(
       gamesService,
       principal,

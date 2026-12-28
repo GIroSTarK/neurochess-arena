@@ -15,27 +15,19 @@ export type StoredParticipant = typeof gameParticipants.$inferSelect;
 type NamedParticipant = StoredParticipant & { username: string | null };
 type StoredHistoryGame = Pick<
   StoredGame,
-  | "id"
-  | "ownerUserId"
-  | "ownerGuestSessionId"
-  | "isSandbox"
-  | "mode"
-  | "state"
-  | "result"
-  | "terminationReason"
+  "id" | "ownerUserId" | "ownerGuestSessionId" | "mode" | "state" | "result" | "terminationReason"
 > & {
   finishedAt: string;
   participants: NamedParticipant[];
   room: StoredRoom | undefined;
 };
-export type NewGame = Omit<typeof games.$inferInsert, "mode" | "isSandbox"> &
-  ({ isSandbox: true; mode: null } | { isSandbox?: false; mode: NonNullable<StoredGame["mode"]> });
+export type NewGame = typeof games.$inferInsert;
 export type NewParticipant = typeof gameParticipants.$inferInsert;
 export type NewMove = typeof moves.$inferInsert;
 export type NewGameCommand = typeof gameCommands.$inferInsert;
 
 const gameSlotReservationSchema = z.intersection(
-  z.object({ gameId: z.uuid(), scope: z.enum(["ordinary", "sandbox"]) }),
+  z.object({ gameId: z.uuid() }),
   z.union([
     z.object({ userId: z.uuid(), guestSessionId: z.never().optional() }),
     z.object({ guestSessionId: z.uuid(), userId: z.never().optional() }),
@@ -50,7 +42,7 @@ export interface GameStateReader {
     before?: { finishedAt: string; gameId: string },
   ): Promise<StoredHistoryGame[]>;
   getGame(id: string): Promise<StoredGame | undefined>;
-  getGameRouting(id: string): Promise<Pick<StoredGame, "mode" | "isSandbox"> | undefined>;
+  getGameMode(id: string): Promise<StoredGame["mode"] | undefined>;
   getPauseReason(
     gameId: string,
     version: number,
@@ -58,10 +50,7 @@ export interface GameStateReader {
   getParticipants(gameId: string): Promise<StoredParticipant[]>;
   getRoomParticipants(gameId: string): Promise<NamedParticipant[]>;
   getMoves(gameId: string): Promise<StoredMove[]>;
-  findUnfinishedGame(
-    guestId: string,
-    scope: "ordinary" | "sandbox",
-  ): Promise<StoredGame | undefined>;
+  findUnfinishedGame(guestId: string): Promise<StoredGame | undefined>;
   findUnfinishedAccountGame(userId: string): Promise<StoredGame | undefined>;
 }
 
@@ -81,25 +70,21 @@ export interface GameStateTransaction extends GameStateReader {
   ): Promise<boolean>;
 }
 
-function requireMatchingSlot(game: StoredGame | undefined, scope: GameSlotReservation["scope"]) {
-  if (
-    !game ||
-    !["active", "paused"].includes(game.state) ||
-    game.isSandbox !== (scope === "sandbox")
-  ) {
-    throw new Error("Game slot requires an unfinished game in the matching scope");
+function requireUnfinishedGame(game: StoredGame | undefined) {
+  if (!game || !["active", "paused"].includes(game.state)) {
+    throw new Error("Game slot requires an unfinished game");
   }
 }
 
 export function gameStateReaderFor(db: SelectExecutor): GameStateReader {
-  async function unfinished(identity: SQL, scope: GameSlotReservation["scope"]) {
+  async function unfinished(identity: SQL) {
     const [row] = await db
       .select({ game: games })
       .from(gameSlots)
       .innerJoin(games, eq(gameSlots.gameId, games.id))
-      .where(and(identity, eq(gameSlots.scope, scope)));
+      .where(identity);
     // Filtering out an inconsistent game would present its occupied slot as free.
-    if (row) requireMatchingSlot(row.game, scope);
+    if (row) requireUnfinishedGame(row.game);
     return row?.game;
   }
 
@@ -119,7 +104,6 @@ export function gameStateReaderFor(db: SelectExecutor): GameStateReader {
             and(
               mode,
               access,
-              eq(games.isSandbox, false),
               inArray(games.state, ["completed", "aborted"]),
               before
                 ? sql`(${games.updatedAt}, ${games.id}) < (${before.finishedAt}::timestamptz, ${before.gameId}::uuid)`
@@ -139,7 +123,6 @@ export function gameStateReaderFor(db: SelectExecutor): GameStateReader {
           id: history.id,
           ownerUserId: history.ownerUserId,
           ownerGuestSessionId: history.ownerGuestSessionId,
-          isSandbox: history.isSandbox,
           mode: history.mode,
           state: history.state,
           result: history.result,
@@ -182,12 +165,9 @@ export function gameStateReaderFor(db: SelectExecutor): GameStateReader {
       const [game] = await db.select().from(games).where(eq(games.id, id));
       return game;
     },
-    async getGameRouting(id) {
-      const [route] = await db
-        .select({ mode: games.mode, isSandbox: games.isSandbox })
-        .from(games)
-        .where(eq(games.id, id));
-      return route;
+    async getGameMode(id) {
+      const [game] = await db.select({ mode: games.mode }).from(games).where(eq(games.id, id));
+      return game?.mode;
     },
     async getPauseReason(gameId, version) {
       const [receipt] = await db
@@ -210,9 +190,8 @@ export function gameStateReaderFor(db: SelectExecutor): GameStateReader {
     },
     getMoves: (gameId) =>
       db.select().from(moves).where(eq(moves.gameId, gameId)).orderBy(asc(moves.ply)),
-    findUnfinishedGame: (guestId, scope) =>
-      unfinished(eq(gameSlots.guestSessionId, guestId), scope),
-    findUnfinishedAccountGame: (userId) => unfinished(eq(gameSlots.userId, userId), "ordinary"),
+    findUnfinishedGame: (guestId) => unfinished(eq(gameSlots.guestSessionId, guestId)),
+    findUnfinishedAccountGame: (userId) => unfinished(eq(gameSlots.userId, userId)),
   };
 }
 
@@ -221,7 +200,7 @@ export function gameStateTransactionFor(tx: GameWriteExecutor): GameStateTransac
   async function reserveGameSlot(input: GameSlotReservation) {
     const reservation = gameSlotReservationSchema.parse(input);
     const game = await reader.getGame(reservation.gameId);
-    requireMatchingSlot(game, reservation.scope);
+    requireUnfinishedGame(game);
     await tx.insert(gameSlots).values(reservation);
   }
   async function releaseGameSlots(gameId: string) {
@@ -257,7 +236,6 @@ export function gameStateTransactionFor(tx: GameWriteExecutor): GameStateTransac
         if (accounts.length) await tx.insert(roomHistoryAccess).values(accounts);
       }
       if (created.state === "active" || created.state === "paused") {
-        const scope = created.isSandbox ? "sandbox" : "ordinary";
         const identities = new Map<string, GameSlotReservation>();
         for (const identity of [
           { userId: created.ownerUserId, guestSessionId: created.ownerGuestSessionId },
@@ -266,14 +244,12 @@ export function gameStateTransactionFor(tx: GameWriteExecutor): GameStateTransac
           if (identity.userId) {
             identities.set(`account:${identity.userId}`, {
               gameId: created.id,
-              scope,
               userId: identity.userId,
             });
           }
           if (identity.guestSessionId) {
             identities.set(`guest:${identity.guestSessionId}`, {
               gameId: created.id,
-              scope,
               guestSessionId: identity.guestSessionId,
             });
           }

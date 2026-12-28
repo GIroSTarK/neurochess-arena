@@ -244,10 +244,7 @@ describe.each(["google", "github"] as const)(
       const principal = (await createAccountAuth(database, environment, mailbox).resolve(
         new Headers({ cookie }),
       ))!;
-      const games = createGameService(createGameRepository(database), {
-        nodeEnv: "test",
-        sandboxEnabled: true,
-      });
+      const games = createGameService(createGameRepository(database));
       await expect(games.unfinishedGame(principal)).rejects.toMatchObject({
         code: "PROFILE_REQUIRED",
       });

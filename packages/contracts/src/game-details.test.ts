@@ -32,14 +32,14 @@ describe("common game details", () => {
     { mode: "ai_vs_human", seats: { white: human, black: ai } },
     { mode: "ai_vs_human", seats: { white: ai, black: human } },
     humanConfiguration,
-  ])("round trips public configurations: %j", (configuration) => {
+  ])("round trips game configurations: %j", (configuration) => {
     const details = { snapshot, configuration };
     expect(gameDetailsSchema.parse(details)).toEqual(details);
     expect(unfinishedGameDetailsSchema.parse({ game: details })).toEqual({ game: details });
     expect(gameViewSchema.safeParse(details).success).toBe(false);
   });
 
-  it("rejects unconfigured public games but permits an empty unfinished slot", () => {
+  it("rejects unconfigured games but permits an empty unfinished slot", () => {
     const game = { snapshot, configuration: null };
     expect(gameDetailsSchema.safeParse(game).success).toBe(false);
     expect(unfinishedGameDetailsSchema.safeParse({ game }).success).toBe(false);

@@ -84,8 +84,7 @@ describe("seeded private human game reads", () => {
         );
         for (const color of ["white", "black"] as const) {
           const allowed = (player === owner) === (color === ownerColor);
-          const authorize = () =>
-            authorizeHumanSeat(player.principal, stored!, seats, color, false);
+          const authorize = () => authorizeHumanSeat(player.principal, stored!, seats, color);
           if (allowed) expect(authorize).not.toThrow();
           else expect(authorize).toThrow(expect.objectContaining({ code: "FORBIDDEN" }));
         }
@@ -218,12 +217,12 @@ describe("seeded private human game reads", () => {
     ).toEqual([]);
   });
 
-  it("denies participant access and restoration when an ordinary game has no mode", async () => {
+  it("denies participant access and restoration when room seats are attached to a solo game", async () => {
     const { api, opponent, snapshot } = await harness.room({ state: "active", guest: true });
     const game = await api.repository.read((reader) => reader.getGame(snapshot.gameId));
     const seats = await api.repository.read((reader) => reader.getParticipants(snapshot.gameId));
-    const invalid = { ...game!, mode: null };
-    expect(() => authorizeGameRead(opponent.principal, invalid, seats, true)).toThrow(
+    const invalid = { ...game!, mode: "ai_vs_ai" as const };
+    expect(() => authorizeGameRead(opponent.principal, invalid, seats)).toThrow(
       expect.objectContaining({ code: "NOT_FOUND" }),
     );
     expect(() => configurationOf(invalid, seats)).toThrow(GameIntegrityError);

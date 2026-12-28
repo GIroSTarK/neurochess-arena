@@ -8,13 +8,13 @@
 
 Build the static React/Vite client in `apps/web` under [ADR-0022](../decisions/0022-frontend-rewrite.md). The [server](../architecture.md#authority-boundaries) decides identity, access, seats, room state, legal moves, positions and results.
 
-A **visit** runs from accepting a destination until departure. Confirmed Start in Arena or Sandbox changes the address within the same visit, keeping the board mounted. Returning later to the same game creates a new visit.
+A **visit** runs from accepting a destination until departure. Confirmed Start in Arena changes the address within the same visit, keeping the board mounted. Returning later to the same game creates a new visit.
 
 The eight walkthroughs cover [Start](#1-start-with-two-keys), [reload](#2-reload-during-play), [departure](#3-leaving-while-the-model-thinks), [account changes](#4-account-replacement-during-a-turn), [lost AI responses](#5-lost-ai-turn-response), [background updates](#6-telemetry-and-evaluation-during-piece-movement), [room reconnection](#7-socket-lost-just-after-a-human-move) and [replay and rematch](#8-completion-replay-and-rematch).
 
 ## Module map
 
-Each module under `apps/web/src/` has one public entry, `index.ts`, except for the [optional route descriptor](#sandbox-web-client). The table lists permitted imports of other modules. Internal imports within a module are allowed.
+Each module under `apps/web/src/` has one public entry, `index.ts`. The table lists permitted imports of other modules. Internal imports within a module are allowed.
 
 These boundaries govern browser modules. The [Node build interfaces](../reference/browser.md#hosting-and-build-checks) are separate.
 
@@ -32,7 +32,6 @@ These boundaries govern browser modules. The [Node build interfaces](../referenc
 | `analysis`    | `createAnalysis`, `Evaluation`. Verified history, displayed ply, optional sample operations, sample updates, engine and save retries, suspension and disposal                            | `ui`, `i18n`                                                                              |
 | `ui`          | Shared controls, secret input, dialogs, tabs, status and focus primitives using props and callbacks                                                                                      | `i18n`                                                                                    |
 | `i18n`        | `initEnglish`, `register`, common and startup copy, typed translation and `Intl` formatting                                                                                              | None                                                                                      |
-| `sandbox`     | Optional `routes.ts` and lazy `openSandbox`, `SandboxView`, `SandboxStatus`. Guest scope, adapter, recovery and controls                                                                 | `game`, `ui`, `i18n`                                                                      |
 
 Arrows point to imported modules. Dashed arrows load code on demand. The graph omits repeated edges to `ui` and `i18n`.
 
@@ -40,13 +39,11 @@ Arrows point to imported modules. Dashed arrows load code on demand. The graph o
 flowchart TD
   main["main.tsx"] --> init["configure-zod.ts (first)"]
   main --> app
-  main --> descriptor["sandbox/routes.ts (optional)"]
-  descriptor -.-> sandbox
   app --> identity
   app -.-> account & history & credentials & ai & rooms & game
   account & history & credentials & ai & rooms --> identity
   ai --> credentials
-  ai & rooms & sandbox --> game
+  ai & rooms --> game
   game --> board
   game -.-> analysis
   app & board & analysis --> ui
@@ -55,7 +52,7 @@ flowchart TD
 
 ### Composition
 
-1. Start `main.tsx` with `import "./configure-zod"`. That sibling imports only Zod and runs `z.config({ jitless: true })` before any schema construction, including shared imports. Running it in the entry body is too late. Then load `styles.css`, optional route data and `app`.
+1. Start `main.tsx` with `import "./configure-zod"`. That sibling imports only Zod and runs `z.config({ jitless: true })` before any schema construction, including shared imports. Running it in the entry body is too late. Then load `styles.css` and `app`.
 2. Only `app` knows the typed route tree. It passes link elements and navigation callbacks to screens and the observed scope to the authorized mode.
 3. The mode supplies its typed state, QueryClient and scoped operations to `game.createSession`. It returns `{ View, Status, activate, dispose }` to `app`. Both components read one session store across route matches. Only synchronous typed transitions write it. Keep timers, network and worker effects separate.
 
@@ -68,7 +65,7 @@ Generate [dependency-cruiser](https://github.com/sverweij/dependency-cruiser/blo
 - Allow public `@neurochess/contracts` types and schemas. Use `@neurochess/client/presentation` for pure position, board, panel and telemetry helpers. Presentation modules and `analysis` cannot import transport entry points.
 - Only `analysis` may import from `@neurochess/chess`, and only `replayPositions` for [read-only replay](games.md#deterministic-domain-and-core-contracts). Pass sample operations into `analysis` and translate transport errors at the caller.
 - Only `identity` imports `createClient` and keeps the factory private. Request owners may import client types and errors. [ESLint](../../eslint.config.mjs) covers named imports, aliases, namespaces and re-exports. Check resolved paths for direct source access or dynamic client imports outside `identity`.
-- Only the Sandbox adapter imports `@neurochess/client/sandbox`. Block outside imports of `sandbox` except the optional descriptor. Test allowed and forbidden imports with fixtures. Verify emitted chunks, optional builds and callback behavior separately.
+- Test allowed and forbidden imports with fixtures. Verify emitted chunks and callback behavior separately.
 
 ## State ownership
 
@@ -127,16 +124,16 @@ For narrower removals, block affected observers and invalidate outstanding reads
 
 #### First guest entry
 
-On [routes that check the public slot](#route-tree-and-reads), `app` keeps the pending form or [invitation](../product.md#invitations-and-entry) unbound in memory for this entry. Discard it on departure, identity change or `pagehide`.
+On [routes that check the unfinished slot](#route-tree-and-reads), `app` keeps the pending form or [invitation](../product.md#invitations-and-entry) unbound in memory for this entry. Discard it on departure, identity change or `pagehide`.
 
 1. Once guest entry is allowed, read `games.unfinished()` without bootstrapping. On success, bind the inputs to the current scope. A successful protected guest read (even an empty slot) or guest bootstrap establishes guest authority.
 2. Handle a validated `401 UNAUTHORIZED` from this initial lookup in the `app` entry coordinator. [The client](../../packages/client/src/game-request.ts) has already called `onAccessLost`. Outside the retired scope's `isCurrent()` guard, check that the same entry and lookup are still pending and no guest authority was previously established. Allow this exception once, never for a private game read or a lost guest session or seat.
 3. Have `identity` recheck the account outside the aborted lifetime. On failure, **Retry** repeats the session check. If an account appeared, discard the pending guest inputs and follow account entry.
 4. If the account is still absent and the same entry still permits guest play, `identity` creates one fresh guest scope. Bind the pending inputs to it without repeating `games.unfinished()`.
 
-Only [explicit user action](../reference/frontend-integration.md#account-and-guest-entry) may bootstrap a guest. Serialize [bootstrap](../reference/http-api.md#guest-bootstrap) across all tabs sharing the guest cookie, including [Sandbox](#sandbox-web-client) when enabled. Wait for the response to set the cookie before allowing another bootstrap. Concurrent requests without a cookie can create different guests, leaving one tab without access to its game.
+Only [explicit user action](../reference/frontend-integration.md#account-and-guest-entry) may bootstrap a guest. Serialize [bootstrap](../reference/http-api.md#guest-bootstrap) across all tabs sharing the guest cookie. Wait for the response to set the cookie before allowing another bootstrap. Concurrent requests without a cookie can create different guests, leaving one tab without access to its game.
 
-After waiting, recheck the pending action, destination and identity. Discard stale actions. In public modes, check for an account again and cancel the guest action if one appeared. Sandbox remains guest-only.
+After waiting, recheck the pending action, destination and identity. Discard stale actions. Check for an account again and cancel the guest action if one appeared.
 
 ## Browser routing
 
@@ -148,27 +145,26 @@ Use one [code-based TanStack route tree](https://tanstack.com/router/latest/docs
 
 ### Route tree and reads
 
-`root` owns the shell and error boundaries. Its children are `observed`, optional Sandbox and the unavailable fallback. Only the two Arena leaves share the pathless `play` layout.
+`root` owns the shell and error boundaries. Its children are `observed` and the unavailable fallback. Only the two Arena leaves share the pathless `play` layout.
 
 **Preload code only.** No visit, identity change, API call or handoff consumption. On navigation, `beforeLoad` checks identity and access after target validation. Loaders prepare authorized data and code without returning records, bootstrapping guests or issuing gameplay commands.
 
 | Branch and path                                                                                                | Entry checks and reads                                                                                                                                                                    | Lazy content                                                          |
 | -------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| `observed / play` · `/`                                                                                        | Guest or onboarded account. Check `games.unfinished()` across public modes and offer Return to game. Read masked keys for account setup.                                                  | `game`, `ai` setup, account key controls as needed                    |
+| `observed / play` · `/`                                                                                        | Guest or onboarded account. Check `games.unfinished()` across all modes and offer Return to game. Read masked keys for account setup.                                                     | `game`, `ai` setup, account key controls as needed                    |
 | `observed / play` · `/games/$gameId`                                                                           | Same access. Fresh `games.getDetails(id)` selects the mode except on [Start](#start-handoff). Unfinished AI may read masked keys. Rooms require `rooms.read`. Terminal games load replay. | `game` with authorized `ai` or `rooms`. Defer replay until completion |
 | `observed` · `/rooms`                                                                                          | Same unfinished lookup and return offer. Verified, onboarded account may create. Guests can sign in or join.                                                                              | `rooms` entry                                                         |
 | `observed` · `/rooms/join`                                                                                     | Resolve supplied code. Check identity and slot before explicit Join by a guest or verified, onboarded account.                                                                            | `rooms` entry                                                         |
 | `observed` · `/history`                                                                                        | Onboarded account, newest page. Give guests guidance without fetching history.                                                                                                            | `history`                                                             |
 | `observed` · `/account`, `/account/credentials`                                                                | Account even before onboarding. Read profile and, for credentials, masked metadata. Guide guests to sign in.                                                                              | `account` profile or `credentials` settings                           |
 | `observed` · `/auth/sign-up`, `/auth/sign-in`, `/auth/verify`, `/auth/forgot-password`, `/auth/reset-password` | Public forms with session context. Loaders never authenticate, submit tokens or resend links.                                                                                             | `account` auth screens                                                |
-| Optional · `/sandbox`, `/sandbox/games/$gameId`                                                                | [Independent guest scope](#sandbox-web-client). No public observer.                                                                                                                       | Enabled descriptor's dynamic import                                   |
 | Unmatched                                                                                                      | No observation or API reads. Exclude test-only routes from production.                                                                                                                    | Eager fallback                                                        |
 
 When a task requires a username, render `account.Onboarding` before loading the feature. Follow the [auth return rules](../reference/browser.md#account-ui). Split heavy subviews inside their modules, including credentials settings, room admission and replay controls.
 
 Share [Query options](https://tanstack.com/router/latest/docs/framework/react/guide/external-data-loading) between loaders and components. Use `fetchQuery` with `staleTime: 0` on access-sensitive entry and [disable automatic refetch](#library-defaults-to-change). Order results by scope and resource generation.
 
-Check for an [Arena or Sandbox URL mismatch](../reference/browser.md#arena-entry-data) before routing the result. `game.readEntry` sends matching live details directly to the session and terminal details to Query. Cancelling a loader detaches its waiter. Only the owner cancels shared work.
+`game.readEntry` sends live details directly to the session and terminal details to Query. Cancelling a loader detaches its waiter. Only the owner cancels shared work.
 
 ### Game entry
 
@@ -181,7 +177,7 @@ Check for an [Arena or Sandbox URL mismatch](../reference/browser.md#arena-entry
 
 ### Start handoff
 
-Only a validated Arena or Sandbox creation (201) qualifies. Immediately before [navigation](../reference/browser.md#arena-entry-data), register a one-use handoff with `app` in memory, bound to authority, source visit, session and exact destination including game ID.
+Only a validated Arena creation (201) qualifies. Immediately before [navigation](../reference/browser.md#arena-entry-data), register a one-use handoff with `app` in memory, bound to authority, source visit, session and exact destination including game ID.
 
 On a match, retarget the existing visit. The loader skips the entry read and the committed leaf skips recovery. Preserve scroll. Mismatch, failed navigation or supersession discards the handoff and retires the source. Discovery, conflicts and uncertain replies never qualify. [Rooms](#private-rooms) use a new visit.
 
@@ -193,7 +189,7 @@ Keep expected failures local and route errors limited to bounded, localized code
 
 ## HTTP transport
 
-Use the [typed client](../reference/frontend-integration.md) for credentialed no-store requests with `referrerPolicy: "no-referrer"` and validated room frames. Combine caller and lifetime cancellation through verification. Follow [client deadlines and rate limits](../reference/frontend-integration.md#deadlines-and-rate-limits). Sandbox uses the ordinary 10-second deadline.
+Use the [typed client](../reference/frontend-integration.md) for credentialed no-store requests with `referrerPolicy: "no-referrer"` and validated room frames. Combine caller and lifetime cancellation through verification. Follow [client deadlines and rate limits](../reference/frontend-integration.md#deadlines-and-rate-limits).
 
 Retain only validated status, codes, process-local request IDs, cooldowns and authorized conflict data. Follow [write classification](../reference/frontend-integration.md#was-the-write-sent) to distinguish a withheld response from a request that never left.
 
@@ -264,17 +260,6 @@ Clear the entry reference in a microtask after the committed view adopts it so S
 Bind the [sharing value](../interaction.md#invitation-sharing) to the game ID and `room.snapshot.version` returned with the code on Create or Replace. A newer accepted revision invalidates the old value, even when `invitationAvailable` stays true after replacement in another tab. Adopt a new code only from the matching issuance acknowledgement at the current revision, including when its socket update arrived first. Discard late codes for older revisions. Clear the value on revocation, admission or closure.
 
 This handoff never grants the [Start exception](#start-handoff). Use normal entry reads. For unfinished rooms start the socket after `rooms.read` on committed entry. Render [waiting and disconnected states](../interaction.md#private-room-interaction) separately. Only synchronized viewer permissions enable [room actions](../product.md#room-lifecycle-and-permissions).
-
-## Sandbox web client
-
-`main.tsx` passes the optional result of `import.meta.glob('./sandbox/routes.ts', { eager: true, import: 'default' })` to `app`. The side-effect-free descriptor constructs no schemas. Only under the literal [build flag](../development.md#environment-contract) `import.meta.env.SANDBOX_ENABLED === "true"` does it provide path validation, link builders, navigation metadata and `() => import('./index')`. No public module names a Sandbox route. A missing directory leaves an empty [glob](https://vite.dev/guide/features.html#glob-import) match even when enabled.
-
-The enabled module owns a guest-only scope and QueryClient with the existing guest cookie and [independent slot](../decisions/0012-independent-sandbox-game-slot.md). One adapter declares endpoints and implements `GameCommandApi` using `@neurochess/client/sandbox` transport and full-history validators. No account observation, providers, sockets or account persistence.
-
-- Read readiness on [entry](../reference/browser.md#sandbox-ui). At setup, look up the unfinished Sandbox game. On a private game URL, read authorized details and check the [route](../reference/browser.md#arena-entry-data) before using the snapshot or starting recovery.
-- Only explicit Start bootstraps. Follow the [cross-tab bootstrap rule](#first-guest-entry). On confirmed creation accept the active version-zero position and use the [Start handoff](#start-handoff). Enable the first legal move immediately.
-- After discovery, reload, return or creation conflict, pause an active game on committed entry with the versioned Pause command. Reconcile active conflicts for at most three automatic attempts, then require Retry recovery. Keep uncertain commands for identical explicit retry. A paused snapshot needs no write. Block play until explicit Resume.
-- Both colors use the shared board, [command handling](#uncertain-commands), replay and PGN verification. Access loss clears the session to preview and requires a fresh explicit Start.
 
 ## Session walkthroughs
 
@@ -360,7 +345,7 @@ For each new route check metadata, URL builders, [entry reads](#route-tree-and-r
 - Traverse a skip link in both directions without losing control or sending Pause.
 - Check that replay navigation and hiding the page stop playback without gameplay requests.
 
-If the [Sandbox screen](../product.md#development-sandbox) ships, run the [browser regressions](../architecture.md#verification-strategy) with it enabled. Expect zero recovery pauses after Start and one on active reload. Always test disabled and missing-module builds. In production check startup for CSP violations and simulate a missing route chunk. Navigation and manual Reload must remain usable without automatic reload or extra storage keys.
+In production check startup for CSP violations and simulate a missing route chunk. Navigation and manual Reload must remain usable without automatic reload or extra storage keys.
 
 ## Dependency limits
 

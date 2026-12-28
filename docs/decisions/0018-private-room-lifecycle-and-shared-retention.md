@@ -9,9 +9,9 @@
 
 ## Context
 
-Private human rooms add a second independent principal to a game. Owner-only unfinished indexes cannot reserve the opponent's public slot, and deleting an owner's games would erase the opponent's promised history. The current account-deletion adapter acquires the auth-user lock before application cleanup. Adding an opponent lock inside that cleanup can deadlock simultaneous deletions or a command already holding a game lock.
+Private human rooms add a second independent principal to a game. Owner-only unfinished indexes cannot reserve the opponent's unfinished slot, and deleting an owner's games would erase the opponent's promised history. The current account-deletion adapter acquires the auth-user lock before application cleanup. Adding an opponent lock inside that cleanup can deadlock simultaneous deletions or a command already holding a game lock.
 
-The product already requires private invitation joining, owner-selected color, reconnection without a gameplay deadline, owner closure as `aborted`, and history for registered participants. It leaves waiting, invitation transport, shared deletion, and cleanup eligibility unresolved. Existing AI/Sandbox recovery issues a Pause; a human room needs to preserve its lifecycle through transport failure.
+The product already requires private invitation joining, owner-selected color, reconnection without a gameplay deadline, owner closure as `aborted`, and history for registered participants. It leaves waiting, invitation transport, shared deletion, and cleanup eligibility unresolved. Existing AI recovery issues a Pause; a human room needs to preserve its lifecycle through transport failure.
 
 ## Decision
 
@@ -19,7 +19,7 @@ The canonical [product policies](../product.md#human-versus-human), [shared rete
 
 | Area                           | Decision                                                                                                                                        | Consequence                                                                                               |
 | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| Waiting and admission          | Standard-position `paused` game plus waiting room metadata; creation reserves the owner, atomic join seats the opponent and activates           | A waiting room occupies the public slot; owner Black still waits for White's first move                   |
+| Waiting and admission          | Standard-position `paused` game plus waiting room metadata; creation reserves the owner, atomic join seats the opponent and activates           | A waiting room occupies the unfinished slot; owner Black still waits for White's first move               |
 | Creation retries               | One server-issued operation per account, valid for ten minutes and independent of game cleanup                                                  | Deleted, expired, or replaced results never turn a retry into a new room                                  |
 | Lifecycle and authority        | Presence is independent; either player moves/resigns only their own seat, only the owner closes, no Pause/Resume or seat replacement            | Disconnect/restart never supplies a chess result; expired identities still lose access                    |
 | Shared history                 | One canonical game with independent account retained-access records and temporary guest participation                                           | Deleting/clearing history removes only the requester's access, including direct replay/PGN                |
@@ -46,7 +46,7 @@ The [transport contract](../architecture/rooms.md#room-transport-and-browser-ent
 
 ### Relationship to accepted decisions
 
-This record extends [ADR-0012](0012-independent-sandbox-game-slot.md) and [ADR-0013](0013-server-derived-principals-and-account-lifecycle.md) to non-owner slot reservations and participant retention. It adds a shared-room exception to [ADR-0016](0016-atomic-account-deletion.md)'s owned-game physical deletion and prepends the room gate to deletion's lock order. It scopes the recovery wording in [ADR-0007](0007-lifecycle-recovery-and-private-replay.md) and [ADR-0017](0017-data-router-and-canonical-game-paths.md) to AI/Sandbox while retaining their command, privacy, canonical-path, and browser-lifetime contracts. Their other decisions remain in force; their historical records remain unchanged.
+This record extends [ADR-0013](0013-server-derived-principals-and-account-lifecycle.md) to non-owner slot reservations and participant retention. It adds a shared-room exception to [ADR-0016](0016-atomic-account-deletion.md)'s owned-game physical deletion and prepends the room gate to deletion's lock order. It scopes the recovery wording in [ADR-0007](0007-lifecycle-recovery-and-private-replay.md) and [ADR-0017](0017-data-router-and-canonical-game-paths.md) to AI games while retaining their command, privacy, canonical-path, and browser-lifetime contracts. Their other decisions remain in force; their historical records remain unchanged.
 
 ## Consequences
 

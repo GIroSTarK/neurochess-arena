@@ -38,7 +38,6 @@ export async function removeAccountHistory(
     .where(
       and(
         eq(games.ownerUserId, userId),
-        eq(games.isSandbox, false),
         inArray(games.mode, ["ai_vs_ai", "ai_vs_human"]),
         inArray(games.state, ["completed", "aborted"]),
         gameId === undefined ? undefined : eq(games.id, gameId),

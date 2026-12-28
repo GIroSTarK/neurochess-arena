@@ -60,7 +60,7 @@ Do not add JSDoc to every function, method, hook, or component by default. Add J
 - During an AI turn, provider, network, authentication, quota, and timeout failures confirmed by the API pause play for user-directed recovery. They never count as technical losses.
 - A lost AI turn or Step reply leaves the outcome unknown. Never resend that inference. [Synchronize and pause](docs/reference/frontend-integration.md#lost-ai-turn-response) before continuing an unfinished game.
 - AI resignation and chess clocks are outside the MVP.
-- Only one game across the public modes may be in the `active` or `paused` state per authenticated user or guest session. The development-only Sandbox has its own independent one-game limit.
+- Only one game may be in the `active` or `paused` state per authenticated user or guest session.
 
 ## Security and privacy
 

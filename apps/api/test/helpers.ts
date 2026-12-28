@@ -1,6 +1,12 @@
 import { createHash, randomUUID } from "node:crypto";
 
-import { type GameSnapshot, gameSnapshotSchema, type MoveCommand } from "@neurochess/contracts";
+import {
+  type AiGameConfiguration,
+  createdAiGameSchema,
+  type GameSnapshot,
+  gameSnapshotSchema,
+  type MoveCommand,
+} from "@neurochess/contracts";
 import {
   createCredentialRepository,
   createGameRepository,
@@ -30,6 +36,16 @@ import { createProviderModelService } from "../src/providers/model-service.js";
 import { createRoomEvents, type RoomEvents } from "../src/realtime/room-events.js";
 import { createRoomService } from "../src/rooms/service.js";
 
+import {
+  access,
+  createTestGameService,
+  humanMatch,
+  output,
+  turnCommand,
+  whiteAi,
+} from "./ai-turn-helpers.js";
+import { createScriptedAdapter } from "./providers/scripted-adapter.js";
+
 export const WEB_ORIGIN = "http://localhost:5173";
 export const KNIGHT_CYCLE = ["g1f3", "g8f6", "f3g1", "f6g8"];
 export const FOOLS_MATE = ["f2f3", "e7e5", "g2g4", "d8h4"];
@@ -55,8 +71,6 @@ export class ApiHarness {
 
   async createApi(
     options: {
-      sandboxEnabled?: boolean;
-      nodeEnv?: "development" | "test" | "production";
       ttlSeconds?: number;
       repository?: (repository: GameRepository) => GameRepository;
       logger?: BuildAppOptions["logger"];
@@ -123,8 +137,6 @@ export class ApiHarness {
         games: createGameService(repository, {
           operations,
           roomEvents,
-          nodeEnv: options.nodeEnv ?? "test",
-          sandboxEnabled: options.sandboxEnabled ?? true,
           aiAdapters,
           ...(credentialCipher ? { credentialCipher } : {}),
         }),
@@ -218,15 +230,24 @@ export function submit(api: TestApi, guest: TestGuest, move: MoveCommand) {
   });
 }
 
-export async function createSandbox(api: TestApi, guest: TestGuest): Promise<GameSnapshot> {
+export const humanWhite = {
+  mode: "ai_vs_human",
+  seats: { white: { type: "human" }, black: whiteAi },
+} satisfies AiGameConfiguration;
+
+export async function createGuestGame(
+  api: TestApi,
+  guest: TestGuest,
+  human: "white" | "black" = "white",
+): Promise<GameSnapshot> {
   const response = await api.app.inject({
     method: "POST",
-    url: "/sandbox/games",
-    payload: {},
+    url: "/games",
+    payload: human === "white" ? humanWhite : humanMatch,
     headers: { origin: WEB_ORIGIN, cookie: guest.cookie },
   });
   expect(response.statusCode, response.body).toBe(201);
-  return gameSnapshotSchema.parse(response.json());
+  return createdAiGameSchema.parse(response.json()).snapshot;
 }
 
 export async function claimController(
@@ -268,9 +289,29 @@ export async function play(
   guest: TestGuest,
   initial: GameSnapshot,
   moves: readonly string[],
+  human: "white" | "black" = "white",
 ): Promise<GameSnapshot> {
+  const firstAiIndex = initial.turn === human ? 1 : 0;
+  const aiMoves = moves.filter((_, index) => index % 2 === firstAiIndex);
+  const adapter = createScriptedAdapter({
+    provider: "openai",
+    moves: aiMoves.map((move) => output(move)),
+  });
+  const service = createTestGameService(api, { openai: adapter });
+  if (initial.version === 0 && aiMoves.length > 0) {
+    await claimController(api, guest, initial, initial.gameId);
+  }
   let current = initial;
   for (const uci of moves) {
+    if (current.turn !== human) {
+      current = await service.aiTurn(
+        guest.principal,
+        turnCommand(current, current.gameId),
+        access(),
+      );
+      expect(current.moves.at(-1)?.uci).toBe(uci);
+      continue;
+    }
     const response = await submit(api, guest, command(current, uci));
     expect(response.statusCode, response.body).toBe(200);
     current = gameSnapshotSchema.parse(response.json());

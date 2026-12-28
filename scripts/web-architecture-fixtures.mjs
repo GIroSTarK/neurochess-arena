@@ -16,7 +16,6 @@ const publicImports = {
   analysis: ["ui", "i18n"],
   ui: ["i18n"],
   i18n: [],
-  sandbox: ["game", "ui", "i18n"],
 };
 const lazy = {
   app: ["account", "credentials", "history", "game", "ai", "rooms"],
@@ -29,9 +28,7 @@ const probes = {
 };
 
 const cases = {
-  "main.tsx": [
-    'import "./configure-zod"; import "./styles.css"; import "./app"; import.meta.glob("./sandbox/routes.ts", { eager: true, import: "default" });',
-  ],
+  "main.tsx": ['import "./configure-zod"; import "./styles.css"; import "./app";'],
   "configure-zod.ts": ['import { z } from "zod"; z.config({ jitless: true });'],
   "app/eager.ts": ['export * from "../rooms";', "web-app-lazy"],
   "app/types.ts": ['export type { Item } from "../ai";'],
@@ -53,12 +50,6 @@ const cases = {
   "ui/storybook.ts": ['import "storybook/test";', "web-production-no-stories"],
   "ui/storybook-react.ts": ['import "@storybook/react";', "web-production-no-stories"],
   "i18n/transport.ts": ['import "@neurochess/client";', "web-no-client-transport"],
-  "app/descriptor.ts": ['import "../sandbox/routes";', "web-app-imports"],
-  "sandbox/routes.ts": ['export const load = () => import("./index");'],
-  "sandbox/screen.ts": [
-    'import "@neurochess/client/sandbox";',
-    "client-sandbox-entrypoint-restricted",
-  ],
   "board/chess.ts": ['import "@neurochess/chess";', "web-chess-only-analysis"],
   "analysis/replay.ts": [
     'import { replayPositions } from "@neurochess/chess"; void replayPositions;',
@@ -70,15 +61,9 @@ const cases = {
   ],
 };
 const invalidComposition = {
-  "main.tsx": ['import "./sandbox";', "web-entry-imports"],
+  "main.tsx": ['import "./ai";', "web-entry-imports"],
   "configure-zod.ts": ['import "@neurochess/contracts";', "web-configure-zod-imports"],
-  "sandbox/index.ts": ["export const load = 1;"],
-  "sandbox/routes.ts": [
-    'export * from "./index"; import "./screen";',
-    "web-sandbox-lazy",
-    "web-sandbox-descriptor-imports",
-  ],
-  "sandbox/screen.ts": ["export const screen = 1;"],
+  "ai/index.ts": ["export const load = 1;"],
 };
 
 function write(path, source) {

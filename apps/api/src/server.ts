@@ -78,8 +78,6 @@ async function main(): Promise<void> {
       games: createGameService(repository, {
         operations,
         roomEvents,
-        nodeEnv: environment.NODE_ENV,
-        sandboxEnabled: environment.SANDBOX_ENABLED,
         ...(credentialCipher ? { credentialCipher } : {}),
         aiAdapters,
       }),
