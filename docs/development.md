@@ -10,7 +10,7 @@ Keep the [migration journal](reference/migrations.md#supported-starting-points) 
 
 ## Local setup
 
-Follow the [quick start](../README.md#quick-start) with Node.js 24 (24.15 or newer) and npm 11. The API reads the root `.env`. Copy `.env.example` for local use only, set `BETTER_AUTH_URL` to the API origin and keep `BETTER_AUTH_SECRET` stable. Never commit production credentials. See [environment settings](#environment-contract) and [optional account services](#local-account-services). Compose publishes development PostgreSQL on `127.0.0.1` only.
+Follow the [quick start](../README.md#quick-start) with Node.js 24 (24.15 or newer) and npm 11. The API reads the root `.env`. Create it only if absent. When updating a checkout, add missing settings from `.env.example` without replacing existing values. Set `BETTER_AUTH_URL` to the API origin and keep `BETTER_AUTH_SECRET` stable. Never commit production credentials. See [environment settings](#environment-contract) and [optional account services](#local-account-services). Compose publishes development PostgreSQL on `127.0.0.1` only.
 
 ### Starting the web app
 
@@ -56,7 +56,7 @@ Declare web-only build tools and React types in `apps/web`. Keep shared lint, fo
 | `SMTP_USER`, `SMTP_PASSWORD`                                | API        | Optional SMTP credentials; supply both or neither; server-only secrets                                                                                                   |
 | `DATABASE_URL`                                              | API, tools | PostgreSQL connection URL                                                                                                                                                |
 | `LOG_LEVEL`                                                 | API        | Pino log level                                                                                                                                                           |
-| `GUEST_SESSION_TTL_SECONDS`                                 | API        | Inactivity expiry, 1–31536000 seconds; defaults to 86400                                                                                                                 |
+| `GUEST_SESSION_TTL_SECONDS`                                 | API        | Sliding inactivity expiry in seconds. The API accepts 1–31536000 and defaults to 86400. [Production](product.md#navigation-and-guest-access) must use 86400.             |
 | `VITE_API_BASE_URL`                                         | web        | Public HTTPS API origin (HTTP allowed only for `localhost`), without credentials, non-root paths, query, or fragment                                                     |
 | `POSTGRES_*`                                                | Compose    | Local database name, user, password, and port                                                                                                                            |
 | `TEST_DATABASE_URL`                                         | Tests      | Explicit disposable PostgreSQL database ending in `_test`; no fallback                                                                                                   |

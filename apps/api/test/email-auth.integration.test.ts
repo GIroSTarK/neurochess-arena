@@ -86,8 +86,8 @@ function post(path: string, payload: object, cookie?: string, expectedAccount?: 
   });
 }
 
-async function register() {
-  const response = await post("sign-up/email", { email, password });
+async function register(value = password) {
+  const response = await post("sign-up/email", { email, password: value });
   expect(response.statusCode).toBe(200);
   expect(response.json()).toMatchObject({ status: "accepted" });
   expect(response.headers["set-cookie"]).toBeUndefined();
@@ -154,6 +154,26 @@ async function requestReset() {
 }
 
 describe("verified email/password lifecycle", () => {
+  it("accepts up to 128 Unicode code points across registration, sign-in and reset", async () => {
+    const initial = "😀".repeat(65);
+    const replacement = "🚀".repeat(128);
+    await register(initial);
+    expect((await verify()).statusCode).toBe(303);
+    await signIn(initial);
+
+    const token = await requestReset();
+    for (const invalid of ["😀".repeat(11), "a".repeat(129)]) {
+      expect((await post("reset-password", { token, newPassword: invalid })).statusCode).toBe(400);
+    }
+    expect((await post("reset-password", { token, newPassword: replacement })).statusCode).toBe(
+      200,
+    );
+    await signIn(replacement);
+    expect((await post("sign-in/email", { email, password: "a".repeat(129) })).statusCode).toBe(
+      400,
+    );
+  });
+
   it("keeps email private in explicit username onboarding and profile updates", async () => {
     await register();
     await verify();

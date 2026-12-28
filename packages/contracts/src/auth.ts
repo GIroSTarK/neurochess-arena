@@ -28,7 +28,11 @@ export const authOAuthCallbackQuerySchema = z
     hd: z.string().max(254).optional(),
   })
   .refine((query) => Boolean(query.code) !== Boolean(query.error));
-export const authPasswordSchema = z.string().min(12).max(128);
+export const authPasswordLimits = { minNewCodePoints: 12, maxCodePoints: 128 } as const;
+export const authPasswordSchema = z
+  .string()
+  .min(authPasswordLimits.minNewCodePoints)
+  .max(authPasswordLimits.maxCodePoints);
 const emailSchema = z.email().max(254);
 const tokenSchema = z.string().min(1).max(2048);
 export const authRegistrationRequestSchema = z.strictObject({
@@ -37,7 +41,7 @@ export const authRegistrationRequestSchema = z.strictObject({
 });
 export const authSignInRequestSchema = z.strictObject({
   email: emailSchema,
-  password: z.string().min(1).max(128),
+  password: z.string().min(1).max(authPasswordLimits.maxCodePoints),
 });
 export const authEmailRequestSchema = z.strictObject({ email: emailSchema });
 export const authVerificationQuerySchema = z.strictObject({ token: tokenSchema });

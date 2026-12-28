@@ -192,7 +192,7 @@ Show [attempts, retries and terminal reasons](interaction.md#game-state-and-reco
 
 ### Email/password lifecycle
 
-Require 12–128 characters when setting a password at registration or reset. Accept 1–128 characters in the [sign-in request](../packages/contracts/src/auth.ts). Allow spaces and Unicode without composition rules. Username onboarding happens separately. Sign-in requires verified email. Neither registration nor verification creates a session.
+Measure the submitted password in Unicode code points. Require 12–128 at registration or reset and accept 1–128 at [sign-in](../packages/contracts/src/auth.ts). A surrogate pair counts as one code point. A base letter and a combining mark count as two. Allow spaces and Unicode without composition rules. Username onboarding happens separately. Sign-in requires verified email. Neither registration nor verification creates a session.
 
 - Verification and reset links expire after one hour. Reusing a valid verification link is idempotent.
 - A reset works once, even under concurrent submission. Success revokes all sessions and requires explicit sign-in with the new password. Unverified accounts still need verification.

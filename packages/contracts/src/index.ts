@@ -160,6 +160,7 @@ export {
   accountWriteHeadersSchema,
   expectedAccountIdSchema,
   expectedAccountSchema,
+  authPasswordLimits,
   authPasswordSchema,
   authRegistrationRequestSchema,
   authSignInRequestSchema,

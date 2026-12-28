@@ -1,3 +1,4 @@
+import { authPasswordLimits } from "@neurochess/contracts";
 import type { BetterAuthOptions } from "better-auth";
 import { createEmailVerificationToken } from "better-auth/api";
 
@@ -35,8 +36,10 @@ export function authOptions(environment: AuthEnvironment, sender?: AuthEmailSend
       disableSignUp: !sender,
       requireEmailVerification: true,
       autoSignIn: false,
-      minPasswordLength: 12,
-      maxPasswordLength: 128,
+      minPasswordLength: authPasswordLimits.minNewCodePoints,
+      // Shared request schemas enforce code points first. Better Auth counts up to two
+      // UTF-16 code units per code point on registration, sign-in and reset.
+      maxPasswordLength: authPasswordLimits.maxCodePoints * 2,
       resetPasswordTokenExpiresIn: 3600,
       revokeSessionsOnPasswordReset: true,
       ...(sender

@@ -62,7 +62,11 @@ Method names below omit the `client.` prefix. After intentional identity changes
 
 `games.getDetails(gameId)` supplies [viewer capabilities](http-api.md#game-capabilities). Creation and command replies omit them. Discard them on identity or revision change. Refresh after Pause, Step or conflict. Order reads by request as reservations can change at the same version.
 
-Apply [AI action permissions](../architecture/browser.md#ai-game-session) before dispatch. Missing flags block Resume and Step. A false `requiresRecovery` never bypasses [re-entry](#return-refresh-or-server-restart) or [lost-response recovery](#lost-ai-turn-response). Rooms use synchronized permissions.
+Apply [AI action permissions](../architecture/browser.md#ai-game-session) before dispatch. Resume requires `canResume` and Next move requires `canStep`. Missing flags block the corresponding actions. A false `requiresRecovery` never bypasses [re-entry](#return-refresh-or-server-restart) or [lost-response recovery](#lost-ai-turn-response). Rooms use synchronized permissions.
+
+Before enabling Resume or Step, require a non-null [pause reason](http-api.md#pause-reason) from an invocation report read under the current identity for the same `gameId` and paused `version`. For `provider_error`, identify the failed attempt on the unaccepted turn. Apply [pause restrictions](../interaction.md#confirmed-ai-pauses) before acquiring control and recheck before dispatch.
+
+Without that evidence, block Resume and Step even when the flags allow them. Follow [report refresh and backoff](#telemetry-and-cost) for missing, failed or stale reads. A transient poll failure preserves a previously confirmed cause for the same pause. Discard it on identity, game or revision change. Recovery Pause requires neither the report nor these flags.
 
 ### Saved credentials
 

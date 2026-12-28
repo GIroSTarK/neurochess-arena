@@ -12,7 +12,7 @@ Use an ADR for a decision that spans subsystems or would be costly to reverse. F
 | [0004](0004-bring-your-own-key-security.md)                     | Accepted | Session-only keys and opt-in storage                                                                                             |
 | [0005](0005-zod-runtime-contracts.md)                           | Accepted | Zod 4 runtime contracts                                                                                                          |
 | [0006](0006-guest-owned-game-commands.md)                       | Accepted | Guest identity and atomic game commands                                                                                          |
-| [0007](0007-lifecycle-recovery-and-private-replay.md)           | Accepted | Lifecycle receipts, paused recovery and private replay. [0017](0017-data-router-and-canonical-game-paths.md) replaces query URLs |
+| [0007](0007-lifecycle-recovery-and-private-replay.md)           | Accepted | Receipts, retries by operation and private game replay. [0017](0017-data-router-and-canonical-game-paths.md) replaces query URLs |
 | [0008](0008-tailwind-css-presentation.md)                       | Accepted | Tailwind utilities and semantic theme                                                                                            |
 | [0009](0009-ai-turn-reservations.md)                            | Accepted | AI turn reservations. [0010](0010-ai-failure-policy-and-invocations.md) replaces the interim dispatch policy                     |
 | [0010](0010-ai-failure-policy-and-invocations.md)               | Accepted | AI retry budgets and invocation outcomes                                                                                         |

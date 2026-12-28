@@ -4,8 +4,8 @@ The [maintenance CLI](../apps/api/src/credentials/rotate-cli.ts) rotates the sin
 
 ## Before rotation
 
-- Stop the API and other database clients. Keep writers stopped until the stored records and API configuration agree. Verify that the database and both key versions can be recovered independently.
-- Use a private environment with `DATABASE_URL` configured for [verified TLS](development.md#environment-contract). Keep keys outside PostgreSQL, Git, command arguments, logs and terminal output.
+- Stop the API and other database clients. Prevent reconnection throughout verification, rotation and the configuration switch, including between commands. Verify that the database and both key versions can be recovered independently.
+- Supply `DATABASE_URL` with [verified TLS](development.md#environment-contract) in the process environment. The compiled CLI does not load the root `.env`. Keep keys outside PostgreSQL, Git, command arguments, logs and terminal output.
 - Prepare a private regular file of at most 8 KiB with no group or other permissions. The [strict JSON schema](../apps/api/src/credentials/rotation.ts) requires `confirm` set to `rotate-provider-credentials-v1` and two objects, `old` and `next`. Each contains a `keyId` and a canonical base64 `key` encoding 32 random bytes. Use distinct keys and IDs. Never reuse an ID for different material.
 
 ## Verify, rotate and switch
@@ -23,7 +23,9 @@ Run each mode separately. Require exit zero, a `credential_maintenance` success 
 3. `verify-new` authenticates committed rows with the new key.
 4. Set `CREDENTIAL_ENCRYPTION_KEY_ID` and `CREDENTIAL_ENCRYPTION_KEY` together to the verified new pair. Confirm the selected pair and database before allowing writes.
 
-Each transaction excludes concurrent clients and locks the table. Allow time and space for the entire table, scanned in batches of 250. Keep each key pair recoverable for as long as any retained data depends on it.
+Each transaction checks `pg_stat_activity` once and refuses to proceed if another client is connected to this database. It then takes an [`ACCESS EXCLUSIVE` lock](https://www.postgresql.org/docs/18/explicit-locking.html#LOCKING-TABLES) on `provider_credentials` until the transaction ends. New database connections remain possible.
+
+Allow time and space for the entire table, scanned in batches of 250. Keep each key pair recoverable for as long as any retained data depends on it.
 
 ## Interruption and reversal
 

@@ -15,22 +15,15 @@ The repository is an npm workspaces monorepo. Dependency versions are locked in 
 
 ## Quick start
 
-Install dependencies and create a local environment file:
+Run `npm ci` from the repository root.
 
-```powershell
-npm ci
-Copy-Item .env.example .env
-```
-
-On macOS or Linux, use `cp .env.example .env` instead of `Copy-Item`.
-
-Set `BETTER_AUTH_SECRET` in `.env` to at least 32 cryptographically random characters before starting the API. This cross-platform command fills the empty example value without printing the secret or replacing an existing one:
+**First setup.** Create a local `.env` from `.env.example` with a random `BETTER_AUTH_SECRET`. This command works in PowerShell, macOS and Linux shells and leaves an existing file untouched.
 
 ```text
-node --input-type=module -e "import { randomBytes } from 'node:crypto'; import { readFileSync, writeFileSync } from 'node:fs'; const path = '.env'; const text = readFileSync(path, 'utf8'); if (/^BETTER_AUTH_SECRET=(?=\r?$)/m.test(text) === false) throw new Error('Expected an empty BETTER_AUTH_SECRET'); writeFileSync(path, text.replace(/^BETTER_AUTH_SECRET=(?=\r?$)/m, 'BETTER_AUTH_SECRET=' + randomBytes(32).toString('base64')));"
+node --input-type=module -e "import { randomBytes } from 'node:crypto'; import { existsSync, readFileSync, writeFileSync } from 'node:fs'; if (existsSync('.env') === false) writeFileSync('.env', readFileSync('.env.example', 'utf8').replace(/^BETTER_AUTH_SECRET=(?=\r?$)/m, 'BETTER_AUTH_SECRET=' + randomBytes(32).toString('base64')), { flag: 'wx', mode: 0o600 });"
 ```
 
-Keep this value stable across restarts. See the [environment contract](docs/development.md#environment-contract) for optional sign-in, email, and saved-credential configuration.
+**Existing checkout.** Compare `.env` with `.env.example` and add only missing settings. If `BETTER_AUTH_SECRET` is unset, supply at least 32 cryptographically random characters. Keep existing auth and credential-encryption keys stable across restarts. See the [environment contract](docs/development.md#environment-contract) for optional settings.
 
 Start PostgreSQL, apply the reviewed migrations, build the packages and API, then start the API. For an existing database, check [migration compatibility](docs/reference/migrations.md#supported-starting-points) first.
 

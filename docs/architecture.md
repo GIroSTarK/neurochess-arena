@@ -168,9 +168,11 @@ Reads establish authorization in a consistent read-only snapshot. Writes follow 
 ```mermaid
 flowchart LR
     S["Solo AI write"] --> I["Requester identity row"] --> G["Game row"] --> D["Dependent records"]
-    R["Room write / account history deletion / account deletion"] --> Gate["Shared-room advisory gate"] --> RI["Requester identity row"] --> RG["Affected games in UUID order"] --> RD["Slots, access, receipts and dependent records"]
-    C["Guest-bound terminal room cleanup"] --> CleanupGate["Same shared-room advisory gate"] --> GI["One guest row"] --> GG["Its eligible game rows"]
+    R["Room write / account history deletion / account deletion"] --> Gate["Shared-room advisory gate"] --> RI["Requester identity row"] --> RG["Shared game rows in UUID order"] --> RD["Slots, access, receipts and dependent records"]
+    C["Guest-bound terminal room cleanup"] --> CleanupGate["Same shared-room advisory gate"] --> GI["One guest row"] --> GG["Eligible shared game rows in UUID order"]
 ```
+
+For [history and account deletion](architecture/identity-and-credentials.md#private-history-and-account-deletion), the requester account lock serializes solo writes. Bulk deletion handles solo games separately after shared rooms, without a UUID ordering requirement across modes.
 
 Auth/profile/credential-only writes lock the account before their dependent rows. Solo analysis follows requester account → game → sample; room analysis prepends the shared-room gate. Shared account deletion acquires the gate before the outer auth-user lock. Recheck exact session, profile where required, and applicable deadlines after lock waits and before committing; cleanup has its own stored-identity authority and cannot renew a session or call a provider.
 
