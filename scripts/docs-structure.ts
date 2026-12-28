@@ -1,7 +1,64 @@
+import { readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import { parseArgs } from "node:util";
 
 const statuses = new Set(["Proposed", "Accepted", "Superseded", "Rejected"]);
 const recordName = /^(\d{4})-[^/\\]+\.md$/;
+
+function packageManifest(root: string, directory = ".") {
+  try {
+    return JSON.parse(readFileSync(join(root, directory, "package.json"), "utf8")) as {
+      name: string;
+      scripts?: Record<string, string>;
+      workspaces?: string[];
+    };
+  } catch {
+    throw new Error(`${directory}/package.json: missing or invalid package manifest`);
+  }
+}
+
+export function npmScriptChecker(root: string) {
+  const { scripts, workspaces = [] } = packageManifest(root);
+  if (!scripts || typeof scripts !== "object" || Array.isArray(scripts)) {
+    throw new Error("package.json must contain a scripts object");
+  }
+  const packages = workspaces.map((path) => ({ path, ...packageManifest(root, path) }));
+  return (line: string, location: string) => {
+    const errors: string[] = [];
+    for (const [command] of line.matchAll(/\bnpm\s+(?=run\b|-)[^`;&|]+/g)) {
+      const { values, positionals } = parseArgs({
+        args: command.trim().split(/\s+/).slice(1),
+        strict: false,
+        options: {
+          workspace: { type: "string", short: "w", multiple: true },
+          workspaces: { type: "boolean" },
+          prefix: { type: "string" },
+        },
+      });
+      const [action, name] = positionals;
+      if (action !== "run" && action !== "run-script") continue;
+      const script = /^[\w:-]+/.exec(name ?? "")?.[0];
+      if (!script) continue;
+      const targets = new Set(values.workspaces ? workspaces : values.workspace);
+      if (values.prefix) targets.add(values.prefix);
+      if (targets.size === 0 && !Object.hasOwn(scripts, script)) {
+        errors.push(`${location}: root npm script does not exist: ${script}`);
+      }
+      for (const value of targets) {
+        const target = String(value)
+          .replace(/^["']|["']$/g, "")
+          .replace(/^\.\//, "")
+          .replace(/\/$/, "");
+        const workspace = packages.find(({ name, path }) => name === target || path === target);
+        if (!workspace) errors.push(`${location}: unknown npm workspace`);
+        else if (!Object.hasOwn(workspace.scripts ?? {}, script)) {
+          errors.push(`${location}: npm script does not exist in ${workspace.path}: ${script}`);
+        }
+      }
+    }
+    return errors;
+  };
+}
 
 export function unreachableGuides(links: ReadonlyMap<string, Set<string>>) {
   const index = "docs/README.md";

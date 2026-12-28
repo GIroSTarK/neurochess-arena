@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, posix, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseEnv } from "node:util";
 
 import {
   aiControllerRequestSchema,
@@ -11,14 +12,17 @@ import {
   modelDiscoveryRequestSchema,
 } from "@neurochess/contracts";
 
-import { currentAnalysisProfile } from "../apps/api/src/analysis/profiles.js";
+import { type AnalysisProfile, currentAnalysisProfile } from "../apps/api/src/analysis/profiles.js";
+import { EnvironmentValidationError, parseApiEnvironment } from "../apps/api/src/env.js";
 
 import {
   analysisReferenceErrors,
   apiReferenceErrors,
+  clientExampleErrors,
   playwrightReferenceErrors,
 } from "./docs-reference.js";
-import { checkDecisions, unreachableGuides } from "./docs-structure.js";
+import { checkDecisions, npmScriptChecker, unreachableGuides } from "./docs-structure.js";
+import { budgetReferenceErrors, pricingReferenceErrors } from "./docs-tables.js";
 
 const ignoredDirectories = new Set([
   ".git",
@@ -40,14 +44,12 @@ const ignoredDirectories = new Set([
 function documentationFiles(root: string) {
   const files: string[] = [];
   const tests = new Set<string>();
-  const testNames = new Set<string>();
   function visit(directory: string): void {
     for (const entry of readdirSync(directory, { withFileTypes: true })) {
       const path = join(directory, entry.name);
       if (entry.isDirectory() && !ignoredDirectories.has(entry.name)) visit(path);
       else if (entry.isFile() && entry.name.endsWith(".md")) files.push(path);
       else if (entry.isFile() && /\.(?:test|spec)\.tsx?$/.test(entry.name)) {
-        testNames.add(entry.name);
         tests.add(relative(root, path).replaceAll("\\", "/"));
       }
     }
@@ -55,11 +57,12 @@ function documentationFiles(root: string) {
   visit(root);
   const rebuild = join(root, "vendor/stockfish/REBUILD.md");
   if (existsSync(rebuild)) files.push(rebuild);
-  return { files: files.sort(), tests, testNames };
+  return { files: files.sort(), tests };
 }
 
-function proseLines(markdown: string): string[] {
+function markdownLines(markdown: string, mode: "prose" | "typescript" = "prose"): string[] {
   let fence: string | undefined;
+  let typeScript = false;
   return markdown.split(/\r?\n/).map((line) => {
     const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
     if (fence !== undefined) {
@@ -70,14 +73,16 @@ function proseLines(markdown: string): string[] {
         marker[2]?.trim() === ""
       ) {
         fence = undefined;
+        return "";
       }
-      return "";
+      return mode === "typescript" && typeScript ? line : "";
     }
     if (marker?.[1] !== undefined) {
       fence = marker[1];
+      typeScript = /^(?:ts|typescript)$/.test(marker[2]?.trim() ?? "");
       return "";
     }
-    return line;
+    return mode === "prose" ? line : "";
   });
 }
 
@@ -120,6 +125,22 @@ function linkTargets(line: string) {
   return inline;
 }
 
+function environmentExampleErrors(root: string): string[] {
+  try {
+    const example = parseEnv(readFileSync(join(root, ".env.example"), "utf8"));
+    if (example.BETTER_AUTH_SECRET !== "") {
+      return [".env.example: expected an empty BETTER_AUTH_SECRET"];
+    }
+    parseApiEnvironment({ ...example, BETTER_AUTH_SECRET: "x".repeat(32) });
+    return [];
+  } catch (error) {
+    if (error instanceof EnvironmentValidationError) {
+      return [`.env.example: invalid API settings: ${error.variables.join(", ")}`];
+    }
+    return [".env.example: missing or unreadable environment example"];
+  }
+}
+
 function environmentErrors(root: string, developmentLines: string[]): string[] {
   const source = readFileSync(join(root, "apps/api/src/env.ts"), "utf8");
   // Delimit the one schema rather than evaluating startup code or matching unrelated keys.
@@ -152,18 +173,13 @@ function environmentErrors(root: string, developmentLines: string[]): string[] {
 
 export function checkDocumentation(
   root: string,
-  analysisProfileId = currentAnalysisProfile.id,
+  analysisProfile: Pick<AnalysisProfile, "id" | "manifestSha256"> = currentAnalysisProfile,
 ): { filesChecked: number; errors: string[] } {
   root = realpathSync.native(root);
-  const { files, tests, testNames } = documentationFiles(root);
-  const { scripts } = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as {
-    scripts?: unknown;
-  };
-  if (typeof scripts !== "object" || scripts === null || Array.isArray(scripts)) {
-    throw new Error("package.json must contain a scripts object");
-  }
+  const { files, tests } = documentationFiles(root);
+  const checkScripts = npmScriptChecker(root);
   const sources = new Map(files.map((path) => [path, readFileSync(path, "utf8")]));
-  const documents = new Map([...sources].map(([path, source]) => [path, proseLines(source)]));
+  const documents = new Map([...sources].map(([path, source]) => [path, markdownLines(source)]));
   const anchors = new Map([...documents].map(([path, lines]) => [path, headingAnchors(lines)]));
   const guides = new Map<string, Set<string>>();
   const { records, errors } = checkDecisions(root, documents);
@@ -175,11 +191,16 @@ export function checkDocumentation(
     if (name === "docs/reference/http-api.md") {
       errors.push(...apiReferenceErrors(root, lines, source));
     }
+    if (name === "docs/reference/frontend-integration.md") {
+      errors.push(...clientExampleErrors(root, markdownLines(source, "typescript").join("\n")));
+    }
     if (name === "docs/reference/testing.md") {
       errors.push(...playwrightReferenceErrors(root, source));
     }
+    if (name === "docs/reference/providers.md") errors.push(...pricingReferenceErrors(lines));
+    if (name === "docs/reference/runtime.md") errors.push(...budgetReferenceErrors(lines));
     if (name === "docs/architecture/analysis.md") {
-      errors.push(...analysisReferenceErrors(root, lines, analysisProfileId));
+      errors.push(...analysisReferenceErrors(root, lines, analysisProfile));
     }
     for (const [index, line] of lines.entries()) {
       const location = `${name}:${index + 1}`;
@@ -228,7 +249,7 @@ export function checkDocumentation(
         if (documents.has(target)) targets.add(targetName);
         if (fragment && target.endsWith(".md")) {
           const targetAnchors =
-            anchors.get(target) ?? headingAnchors(proseLines(readFileSync(target, "utf8")));
+            anchors.get(target) ?? headingAnchors(markdownLines(readFileSync(target, "utf8")));
           if (!targetAnchors.has(fragment)) {
             errors.push(`${location}: heading anchor does not exist: ${destination}`);
           }
@@ -239,35 +260,24 @@ export function checkDocumentation(
     for (const [index, line] of source.split(/\r?\n/).entries()) {
       if (name.startsWith("docs/") && !name.startsWith("docs/decisions/")) {
         // Link targets already resolve against the document, including those starting with ./.
-        const text = lines[index] ? line.replace(inlineLink, "").replace(referenceLink, "") : line;
+        const text = lines[index]
+          ? line.replace(/\[[^\]]*\]\([^)]+\)/g, "").replace(referenceLink, "")
+          : line;
         for (const [file] of text.matchAll(
           /(?<![\w*./-])(?:\.\.?\/)*(?:[\w-]+\/)*[\w-]+(?:\.[\w-]+)*\.(?:test|spec)\.tsx?\b/g,
         )) {
           const base = file.startsWith("../") ? posix.dirname(name) : ".";
-          const found = file.includes("/")
-            ? tests.has(posix.join(base, file))
-            : testNames.has(file);
-          if (!found) {
+          if (!tests.has(posix.join(base, file))) {
             errors.push(`${name}:${index + 1}: test file does not exist: ${file}`);
           }
         }
       }
-      for (const match of line.matchAll(/\bnpm[ \t]+run(?:-script)?[ \t]+([\w:-]+)/g)) {
-        const commandTail = line.slice(match.index + match[0].length).split(/[`;&|]/, 1)[0] ?? "";
-        if (
-          /(?:^|\s)(?:--workspace(?:s)?(?:=|\s|$)|-w(?:=|\s)|--prefix(?:=|\s))/.test(commandTail)
-        ) {
-          continue;
-        }
-        const script = match[1] ?? "";
-        if (!Object.hasOwn(scripts, script)) {
-          errors.push(`${name}:${index + 1}: root npm script does not exist: ${script}`);
-        }
-      }
+      if (line.includes("npm")) errors.push(...checkScripts(line, `${name}:${index + 1}`));
     }
   }
   errors.push(...unreachableGuides(guides));
   errors.push(...environmentErrors(root, documents.get(join(root, "docs/development.md")) ?? []));
+  errors.push(...environmentExampleErrors(root));
   return { filesChecked: files.length, errors };
 }
 

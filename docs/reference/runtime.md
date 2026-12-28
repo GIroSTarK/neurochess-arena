@@ -10,22 +10,22 @@ Set `TRUSTED_PROXY_IP` to the exact address of the direct reverse proxy in produ
 
 [API policy](../../apps/api/src/limits/policy.ts) uses fixed 60-second windows. IP admission includes invalid requests before parsing or authentication. Clients behind NAT share a budget. IPv4-mapped addresses normalize to IPv4 and IPv6 addresses share a `/64`. After verification use account UUID across sessions or guest UUID before reads, mutations or dispatch.
 
-| Traffic                                                       | Per IP/minute | Per verified identity/minute | In-flight requests per API |
-| ------------------------------------------------------------- | ------------: | ---------------------------: | -------------------------: |
-| Guest bootstrap                                               |           120 |                            — |                         32 |
-| Auth bridge (additional to existing endpoint limits)          |          3600 |                            — |                        128 |
-| Provider discovery                                            |           120 |                           20 |                         32 |
-| Game/room creation and creation-operation issuance            |           240 |                           30 |                         32 |
-| Moves, AI turns, history deletion, invitation changes         |          6000 |                          600 |                         64 |
-| AI controller and lifecycle/recovery commands                 |          4800 |                          240 |                         64 |
-| Game, room, history, invocation, profile and credential reads |         12000 |                         1200 |                        128 |
-| Credential and profile writes                                 |           240 |                           30 |                         32 |
-| Analysis reads                                                |          4800 |                          600 |                         64 |
-| Analysis uploads                                              |          9600 |                         2400 |                         64 |
-| Invitation resolution                                         |            30 |                            — |                         32 |
-| Invitation join                                               |           120 |                           30 |                         32 |
-| Socket handshakes                                             |           240 |                           60 |  See connection caps below |
-| Other requests, including public probes/unknown routes        |           120 |                            — |                         32 |
+| Policy          | Traffic                                                       | Per IP/minute | Per verified identity/minute | In-flight requests per API |
+| --------------- | ------------------------------------------------------------- | ------------: | ---------------------------: | -------------------------: |
+| `bootstrap`     | Guest bootstrap                                               |           120 |                            — |                         32 |
+| `auth`          | Auth bridge (additional to existing endpoint limits)          |          3600 |                            — |                        128 |
+| `discovery`     | Provider discovery                                            |           120 |                           20 |                         32 |
+| `creation`      | Game/room creation and creation-operation issuance            |           240 |                           30 |                         32 |
+| `commands`      | Moves, AI turns, history deletion, invitation changes         |          6000 |                          600 |                         64 |
+| `control`       | AI controller and lifecycle/recovery commands                 |          4800 |                          240 |                         64 |
+| `reads`         | Game, room, history, invocation, profile and credential reads |         12000 |                         1200 |                        128 |
+| `credentials`   | Credential and profile writes                                 |           240 |                           30 |                         32 |
+| `analysisRead`  | Analysis reads                                                |          4800 |                          600 |                         64 |
+| `analysisWrite` | Analysis uploads                                              |          9600 |                         2400 |                         64 |
+| `invitation`    | Invitation resolution                                         |            30 |                            — |                         32 |
+| `join`          | Invitation join                                               |           120 |                           30 |                         32 |
+| `handshake`     | Socket handshakes                                             |           240 |                           60 |  See connection caps below |
+| `fallback`      | Other requests, including public probes/unknown routes        |           120 |                            — |                         32 |
 
 - Each category has separate 4,096-entry IP and identity stores. Reclaim expired entries on admission. Reject new entries at capacity without evicting live quotas. Keys contain normalized IPs or internal IDs and fixed categories. Release request slots on completion, timeout or close. Exempt loopback probes and CORS preflight.
 - [Auth endpoint budgets](../architecture/identity-and-credentials.md#account-sessions) persist in PostgreSQL. Before admission the bridge prunes counters older than the longest auth window at most once per minute, including on previously unseen addresses. Pruning failure blocks new auth work. Other limits and sockets reset on API restart. Keep one process. These limits cannot guarantee protection against distributed overload.

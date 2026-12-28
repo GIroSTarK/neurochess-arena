@@ -39,8 +39,11 @@ Finish with the [full verification baseline](../development.md#verification). Us
 
 - Local link targets, exact filename case, heading anchors and paths from the [documentation index](../README.md) to every guide.
 - [ADR](../decisions/README.md) numbers, titles, dates, statuses, index entries and references.
-- Root npm scripts, the API environment table and test filenames in current guides. Test paths in commands and prose start at the repository root, including `./`. Resolve `../` and Markdown links from the document.
-- Playwright image and server versions against the lockfile, and the Stockfish version and API profile against the engine manifest.
+- Root and workspace npm scripts against their package manifests. In current guides, use full test paths from the repository root in commands and prose, including `./`. Resolve `../` and Markdown links from the document.
+- [API environment table](../development.md#environment-contract) coverage and [`.env.example`](../../.env.example) validation against the API schema. Leave `BETTER_AUTH_SECRET` empty. The check substitutes a temporary value in memory and never loads `.env`.
+- [Pricing](providers.md#ai-cost-estimates) against the local catalogue, including dimensions, rates and source URLs. [Request budgets](runtime.md#request-and-socket-limits) match API policies by name.
+- Playwright image and server versions against the lockfile. The [Stockfish manifest](../../vendor/stockfish/manifest.json) must match the API profile, web dependency and lockfile. Check every listed npm and vendored file for size and SHA-256. Verify [web packaging](browser.md#browser-analysis-service) separately.
+- The TypeScript compiler API checks the [client examples](frontend-integration.md) together as one module without running them. Use `ts` or `typescript` fences. Diagnostics refer to the original Markdown lines.
 - Inline `GET`, `POST`, `PUT`, `PATCH` and `DELETE` paths in the [API reference](http-api.md) against [route declarations and the auth allowlist](../../scripts/docs-reference.ts). Include the WebSocket upgrade alongside production HTTP operations. Probes and monitoring routes are optional. Review the extractor when registration patterns change.
 - Both directions of the room WebSocket examples and the [AI walkthrough requests](../examples/ai-lifecycle.json), including IDs and revisions across alternative branches.
 
@@ -331,7 +334,7 @@ Verify all [eight MVP criteria](../product.md#mvp-acceptance-criteria) on one id
 
 - Complete [fresh installation and upgrade checks](#fresh-install-and-migration-acceptance), all required [CI jobs](#ci-workflows-and-evidence), [browser projects and performance checks](#web-and-release-checks), the [physical matrix](#physical-browser-release-matrix) and [accessibility checks](../interaction.md#accessibility-and-acceptance).
 - Exercise all three modes, AI controls and explicit recovery, room reconnects, private history, replay, analysis and PGN export. Verify email delivery, reset, Google and GitHub consent, session revocation and account deletion with dedicated test accounts.
-- Before deployment, verify that the effective [`GUEST_SESSION_TTL_SECONDS`](../development.md#environment-contract) is `86400` and that guest sessions expire [24 hours](../product.md#navigation-and-guest-access) after the last renewal. Block deployment on a mismatch. API startup alone does not enforce this policy.
+- The API checks [`GUEST_SESSION_TTL_SECONDS`](../development.md#environment-contract) at startup. Before deployment, verify that guest sessions expire [24 hours](../product.md#navigation-and-guest-access) after the last renewal. Block deployment on a mismatch.
 - Obtain authorization, model selection and spending limits before any live provider calls. Check discovery and a legal turn for each provider within the approved budget, including retries. Keep credentials, prompts and responses out of evidence.
 - Review dependency audits, [security and privacy](runtime.md), saved-key rotation and restoration safeguards. Verify [public files and matching sources](../licensing.md#release-procedure) anonymously and confirm that private settings and tests are excluded.
 - Complete the [Phase 6 deployment milestone](../roadmap.md#production-deployment) and review unresolved defects with the owner before release.

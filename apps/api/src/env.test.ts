@@ -110,10 +110,33 @@ describe("parseApiEnvironment", () => {
     ).toBe("https://api.example.com");
   });
 
-  it("gives guests a 24-hour inactivity expiry", () => {
-    expect(parseApiEnvironment(validEnvironment)).toMatchObject({
-      GUEST_SESSION_TTL_SECONDS: 86_400,
-    });
+  it("requires exactly 24 hours of guest inactivity in production, including the default", () => {
+    const production = {
+      ...validEnvironment,
+      NODE_ENV: "production",
+      WEB_ORIGIN: "https://arena.example.com",
+      BETTER_AUTH_URL: "https://api.example.com",
+    };
+    for (const GUEST_SESSION_TTL_SECONDS of [undefined, "86400"]) {
+      expect(
+        parseApiEnvironment({ ...production, GUEST_SESSION_TTL_SECONDS }).GUEST_SESSION_TTL_SECONDS,
+      ).toBe(86_400);
+    }
+    for (const GUEST_SESSION_TTL_SECONDS of ["86399", "86401", "172800"]) {
+      expect(() => parseApiEnvironment({ ...production, GUEST_SESSION_TTL_SECONDS })).toThrow(
+        "Invalid environment variables: GUEST_SESSION_TTL_SECONDS",
+      );
+    }
+  });
+
+  it.each(["development", "test"])("keeps guest expiry configurable in %s", (NODE_ENV) => {
+    const local = { ...validEnvironment, NODE_ENV };
+    expect(parseApiEnvironment(local).GUEST_SESSION_TTL_SECONDS).toBe(86_400);
+    for (const GUEST_SESSION_TTL_SECONDS of ["1", "31536000"]) {
+      expect(
+        parseApiEnvironment({ ...local, GUEST_SESSION_TTL_SECONDS }).GUEST_SESSION_TTL_SECONDS,
+      ).toBe(Number(GUEST_SESSION_TTL_SECONDS));
+    }
   });
 
   it.each(["0", "-1", "1.5", "", "31536001", "secret-canary"])(

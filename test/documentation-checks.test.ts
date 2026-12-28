@@ -1,4 +1,5 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -8,6 +9,11 @@ import examples from "../docs/examples/ai-lifecycle.json";
 import { checkDocumentation, checkDocumentationExamples } from "../scripts/check-docs.js";
 
 const temporaryRoots: string[] = [];
+const environmentExample = [
+  "BETTER_AUTH_URL=http://localhost:3001",
+  "BETTER_AUTH_SECRET=",
+  "DATABASE_URL=postgresql://localhost/fixture",
+].join("\n");
 
 function decision(id: string, status = "Accepted", date = "2026-09-14") {
   return `# ADR-${id}: Example\n\n**Status:** ${status}  \n**Date:** ${date}\n`;
@@ -18,6 +24,7 @@ function repository(files: Record<string, string>): string {
   temporaryRoots.push(root);
   const guides = new Set(["docs/development.md", ...Object.keys(files)]);
   for (const [path, contents] of Object.entries({
+    ".env.example": environmentExample,
     "package.json": JSON.stringify({ scripts: { lint: "eslint .", "test:unit": "vitest run" } }),
     "docs/README.md": [...guides]
       .filter((file) => file.startsWith("docs/") && file.endsWith(".md"))
@@ -48,6 +55,77 @@ afterEach(() => {
 });
 
 describe("documentation drift checks", () => {
+  describe("reference tables", () => {
+    const providers = "docs/reference/providers.md";
+    const runtime = "docs/reference/runtime.md";
+    const prices = readFileSync(new URL("../docs/reference/providers.md", import.meta.url), "utf8")
+      .split(/\r?\n\r?\n/)
+      .filter((block) => block.includes("Version `") || block.includes("USD per million tokens"))
+      .join("\n\n")
+      .replace(/\[pricing catalogue\]\([^)]+\)/, "catalogue");
+    const budgets = readFileSync(new URL("../docs/reference/runtime.md", import.meta.url), "utf8")
+      .split(/\r?\n\r?\n/)
+      .find((block) => block.includes("Per IP/minute"))!;
+
+    it("checks all published rows independent of their ordering", () => {
+      const rows = budgets.split("\n");
+      const root = repository({
+        [providers]: prices,
+        [runtime]: [...rows.slice(0, 2), ...rows.slice(2).reverse()].join("\n"),
+      });
+      expect(checkDocumentation(root).errors).toEqual([]);
+    });
+
+    it.each([
+      ["rate", /\d+\.\d+(?= \/)/, "999999"],
+      ["rounded rate", /\d+\.\d+(?= \/)/, "$&000000000000000000001"],
+      ["dimension", /ordinary input/, "other dimension"],
+      ["source", /https:\/\/[^)]+/, "https://private-canary.invalid"],
+      ["model", /\| (\w+) `[^`]+`/, "| $1 `other-model`"],
+      ["version", /Version `[^`]+`/, "Version `unknown`"],
+    ] as const)("detects a wrong catalogue %s without echoing the row", (_, before, after) => {
+      const errors = checkDocumentation(
+        repository({ [providers]: prices.replace(before, after) }),
+      ).errors;
+      expect(errors).toContainEqual(expect.stringContaining("pricing"));
+      expect(errors.join()).not.toContain("private-canary");
+    });
+
+    it.each([
+      ["IP", "reads", 3],
+      ["identity", "analysisWrite", 4],
+      ["in-flight", "auth", 5],
+      ["anonymous", "bootstrap", 4],
+      ["handshake", "handshake", 5],
+    ] as const)("detects drift in the %s budget", (_, policy, column) => {
+      const rows = budgets.split("\n").map((row) => {
+        if (!row.includes(`\`${policy}\``)) return row;
+        const cells = row.split("|");
+        cells[column] = "999999";
+        return cells.join("|");
+      });
+      const root = repository({ [runtime]: rows.join("\n") });
+      expect(checkDocumentation(root).errors).toContainEqual(
+        expect.stringContaining("request budget"),
+      );
+    });
+
+    it("fails on missing, duplicate and absent table rows", () => {
+      for (const [file, table] of [
+        [providers, prices],
+        [runtime, budgets],
+      ] as const) {
+        const lines = table.trimEnd().split("\n");
+        const last = lines.pop()!;
+        for (const broken of ["", lines.join("\n"), [table, last].join("\n")]) {
+          expect(checkDocumentation(repository({ [file]: broken })).errors.length).toBeGreaterThan(
+            0,
+          );
+        }
+      }
+    });
+  });
+
   it("matches documented methods and paths to direct and table-driven registrations", () => {
     const root = repository({
       "apps/api/src/games/routes.ts": [
@@ -193,19 +271,20 @@ describe("documentation drift checks", () => {
     ]);
   });
 
-  it("checks concrete test paths and short names in commands and prose", () => {
+  it("requires exact test paths even when the basename exists in another workspace", () => {
     const root = repository({
       "apps/api/test/games.integration.test.ts": "",
       "docs/reference/testing.md": [
-        "See `games.integration.test.ts` and `lost.spec.ts`.",
+        "See `games.integration.test.ts` and `apps/api/test/games.integration.test.ts`.",
         "```text",
         "npm run test:unit -- packages/chess/games.integration.test.ts",
         "```",
         "Use `*.test.ts` with `.test.tsx`.",
+        "[games.integration.test.ts](../../apps/api/test/games.integration.test.ts)",
       ].join("\n"),
     });
     expect(checkDocumentation(root).errors).toEqual([
-      "docs/reference/testing.md:1: test file does not exist: lost.spec.ts",
+      "docs/reference/testing.md:1: test file does not exist: games.integration.test.ts",
       "docs/reference/testing.md:3: test file does not exist: packages/chess/games.integration.test.ts",
     ]);
   });
@@ -268,21 +347,132 @@ describe("documentation drift checks", () => {
     ]);
   });
 
+  it("type-checks client examples together against package types without executing or printing them", () => {
+    const file = "docs/reference/frontend-integration.md";
+    const guide = [
+      "```ts",
+      'import type { Client } from "@neurochess/client";',
+      "declare const client: Client;",
+      "```",
+      "A separate block uses the same client.",
+      "```typescript",
+      'client.send("private-canary");',
+      "```",
+      "```text",
+      "invalid TypeScript",
+      "```",
+    ].join("\n");
+    const types = "node_modules/@neurochess/client/index.d.ts";
+    const root = repository({
+      [file]: guide,
+      [types]: "export interface Client { send(value: string): void }",
+    });
+    expect(checkDocumentation(root).errors).toEqual([]);
+    writeFileSync(join(root, types), 'export interface Client { send(value: "other"): void }');
+    expect(checkDocumentation(root).errors).toEqual([
+      "docs/reference/frontend-integration.md:7: invalid TypeScript example (TS2345)",
+    ]);
+  });
+
+  it("reports missing client examples", () => {
+    const file = "docs/reference/frontend-integration.md";
+    expect(checkDocumentation(repository({ [file]: "No example" })).errors).toEqual([
+      `${file}: missing TypeScript examples`,
+    ]);
+  });
+
   describe("analysis references", () => {
     const manifest = "vendor/stockfish/manifest.json";
     const web = "apps/web/package.json";
     const guide = "docs/architecture/analysis.md";
+    const engine = "node_modules/stockfish/bin/engine.wasm";
+    const source = "vendor/stockfish/source.tar.gz";
+    const pkg = {
+      version: "19.0.2",
+      integrity: "sha512-fixture",
+      tarball: "https://example.org/engine.tgz",
+    };
+    const data = {
+      profileId: "fixture-profile",
+      package: pkg,
+      files: {
+        "engine.wasm": {
+          origin: "npm",
+          bytes: 3,
+          sha256: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+        },
+        "source.tar.gz": {
+          origin: "vendored",
+          bytes: 5,
+          sha256: "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
+        },
+      },
+    };
+    const profile = {
+      id: data.profileId,
+      manifestSha256: createHash("sha256").update(JSON.stringify(data)).digest("hex"),
+    };
     const files = {
       [web]: JSON.stringify({ dependencies: { stockfish: "19.0.2" } }),
-      [manifest]: JSON.stringify({ profileId: "fixture-profile", package: { version: "19.0.2" } }),
+      [manifest]: JSON.stringify(data, null, 2),
+      [engine]: "abc",
+      [source]: "hello",
+      "package-lock.json": JSON.stringify({
+        packages: {
+          "node_modules/stockfish": {
+            version: pkg.version,
+            integrity: pkg.integrity,
+            resolved: pkg.tarball,
+          },
+        },
+      }),
       [guide]: "Use `stockfish@19.0.2`.\nCurrent profile: `fixture-profile`.",
     };
 
     it("compares the manifest with the supplied API profile independently of the checkout", () => {
       const root = repository(files);
-      expect(checkDocumentation(root, "fixture-profile").errors).toEqual([]);
-      expect(checkDocumentation(root, "other-profile").errors).toEqual([
+      expect(checkDocumentation(root, profile).errors).toEqual([]);
+      expect(checkDocumentation(root, { ...profile, id: "other-profile" }).errors).toEqual([
         "vendor/stockfish/manifest.json: engine or current API profile mismatch",
+      ]);
+    });
+
+    it.each([
+      [engine, "abd", "engine.wasm"],
+      [source, "private-canary", "source.tar.gz"],
+      [source, undefined, "source.tar.gz"],
+    ] as const)(
+      "rejects missing or changed Stockfish bytes for %s (case %#)",
+      (path, value, name) => {
+        const root = repository(files);
+        if (value === undefined) rmSync(join(root, path));
+        else writeFileSync(join(root, path), value);
+        expect(checkDocumentation(root, profile).errors).toEqual([
+          `${manifest}: missing or mismatched artifact ${name}`,
+        ]);
+      },
+    );
+
+    it("rejects a truncated manifest even when every remaining file is intact", () => {
+      const root = repository({
+        ...files,
+        [manifest]: JSON.stringify({
+          ...data,
+          files: { "engine.wasm": data.files["engine.wasm"] },
+        }),
+      });
+      expect(checkDocumentation(root, profile).errors).toEqual([
+        `${manifest}: digest differs from the API profile`,
+      ]);
+    });
+
+    it("checks package integrity against the lockfile", () => {
+      const root = repository({
+        ...files,
+        "package-lock.json": files["package-lock.json"].replace("sha512-fixture", "private-canary"),
+      });
+      expect(checkDocumentation(root, profile).errors).toEqual([
+        `${manifest}: package differs from package-lock.json`,
       ]);
     });
 
@@ -291,7 +481,7 @@ describe("documentation drift checks", () => {
         ...files,
         [guide]: "Use `stockfish@19.0.1`.\nCurrent profile: `previous-profile`.",
       });
-      expect(checkDocumentation(root, "fixture-profile").errors).toEqual([
+      expect(checkDocumentation(root, profile).errors).toEqual([
         "docs/architecture/analysis.md: expected stockfish@19.0.2 and current profile fixture-profile",
       ]);
     });
@@ -304,7 +494,7 @@ describe("documentation drift checks", () => {
           package: { version: "19.0.1" },
         }),
       });
-      expect(checkDocumentation(root, "fixture-profile").errors).toEqual([
+      expect(checkDocumentation(root, profile).errors).toEqual([
         "vendor/stockfish/manifest.json: engine or current API profile mismatch",
       ]);
     });
@@ -318,7 +508,7 @@ describe("documentation drift checks", () => {
       ],
     ] as const)("reports %s inputs without exposing their contents", (_, inputs) => {
       const root = repository({ [guide]: files[guide], ...inputs });
-      expect(checkDocumentation(root, "fixture-profile").errors).toEqual([
+      expect(checkDocumentation(root, profile).errors).toEqual([
         "vendor/stockfish/manifest.json: missing or invalid profileId or package.version",
         "apps/web/package.json: missing or invalid dependencies.stockfish",
       ]);
@@ -548,15 +738,77 @@ describe("documentation drift checks", () => {
     ]);
   });
 
-  it("checks root npm commands in prose and fences while excluding workspace commands", () => {
+  it("checks root npm commands in prose and fences before forwarded arguments", () => {
     const root = repository({
       "README.md":
-        "Run `npm run missing`.\n```sh\nnpm run misspelled\nnpm run test:unit\nnpm run package-only --workspace @neurochess/api\n```\n",
+        "Run `npm run missing`.\n```sh\nnpm run misspelled\nnpm run test:unit\nnpm run lint -- --workspace unknown\n```\n",
     });
 
     expect(checkDocumentation(root).errors).toEqual([
       "README.md:1: root npm script does not exist: missing",
       "README.md:3: root npm script does not exist: misspelled",
+    ]);
+  });
+
+  it("resolves workspace scripts by package name or path without falling back to root scripts", () => {
+    const root = repository({
+      "package.json": JSON.stringify({
+        scripts: { lint: "eslint" },
+        workspaces: ["apps/api", "apps/web"],
+      }),
+      "apps/api/package.json": JSON.stringify({
+        name: "@neurochess/api",
+        scripts: { start: "node server.js", build: "tsc" },
+      }),
+      "apps/web/package.json": JSON.stringify({
+        name: "@neurochess/web",
+        scripts: { build: "vite build" },
+      }),
+      "README.md": [
+        "Run `npm run start --workspace @neurochess/api`.",
+        "npm run-script start -w ./apps/api",
+        "npm run build --workspaces",
+        "npm run lint --workspace=apps/api",
+        "npm -w @neurochess/web run start",
+        "npm run start --workspace @neurochess/missing",
+        "npm run start --workspaces",
+        'npm run lint --workspace="apps/web"',
+        "npm run lint --workspace",
+        "Use npm to run npm run unknown",
+      ].join("\n"),
+    });
+    expect(checkDocumentation(root).errors).toEqual([
+      "README.md:4: npm script does not exist in apps/api: lint",
+      "README.md:5: npm script does not exist in apps/web: start",
+      "README.md:6: unknown npm workspace",
+      "README.md:7: npm script does not exist in apps/web: start",
+      "README.md:8: npm script does not exist in apps/web: lint",
+      "README.md:9: unknown npm workspace",
+      "README.md:10: root npm script does not exist: unknown",
+    ]);
+  });
+
+  it("validates only the example environment with a temporary secret", () => {
+    const root = repository({ ".env": "API_PORT=private-canary" });
+    expect(checkDocumentation(root).errors).toEqual([]);
+    writeFileSync(join(root, ".env.example"), environmentExample + "\nAPI_PORT=private-canary");
+    expect(checkDocumentation(root).errors).toEqual([
+      ".env.example: invalid API settings: API_PORT",
+    ]);
+    writeFileSync(join(root, ".env.example"), "BETTER_AUTH_SECRET=");
+    expect(checkDocumentation(root).errors).toEqual([
+      ".env.example: invalid API settings: BETTER_AUTH_URL, DATABASE_URL",
+    ]);
+    writeFileSync(
+      join(root, ".env.example"),
+      environmentExample.replace("SECRET=", "SECRET=private-canary"),
+    );
+    expect(checkDocumentation(root).errors).toEqual([
+      ".env.example: expected an empty BETTER_AUTH_SECRET",
+    ]);
+    rmSync(join(root, ".env.example"));
+    expect(checkDocumentation(root).errors).toEqual([
+      ".env.example: missing or unreadable environment example",
     ]);
   });
 

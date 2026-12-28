@@ -39,6 +39,8 @@ const oauthCredentialSchema = z
   .regex(/^[\x21-\x7e]+$/)
   .optional();
 
+const productionGuestTtlSeconds = 86_400;
+
 const apiEnvironmentSchema = z
   .object({
     NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
@@ -69,7 +71,12 @@ const apiEnvironmentSchema = z
     LOG_LEVEL: z
       .enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"])
       .default("info"),
-    GUEST_SESSION_TTL_SECONDS: z.coerce.number().int().min(1).max(31_536_000).default(86_400),
+    GUEST_SESSION_TTL_SECONDS: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(31_536_000)
+      .default(productionGuestTtlSeconds),
   })
   .superRefine((environment, context) => {
     if (
@@ -115,6 +122,9 @@ const apiEnvironmentSchema = z
       }
     }
     if (environment.NODE_ENV === "production") {
+      if (environment.GUEST_SESSION_TTL_SECONDS !== productionGuestTtlSeconds) {
+        context.addIssue({ code: "custom", path: ["GUEST_SESSION_TTL_SECONDS"] });
+      }
       if (!environment.TRUSTED_PROXY_IP) {
         context.addIssue({ code: "custom", path: ["TRUSTED_PROXY_IP"] });
       }

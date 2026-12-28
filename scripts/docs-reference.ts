@@ -1,16 +1,53 @@
+import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import baseConfig from "@neurochess/config/tsconfig/base.json" with { type: "json" };
+import browserConfig from "@neurochess/config/tsconfig/react.json" with { type: "json" };
 import {
   authOAuthProviderSchema,
   roomClientMessageSchema,
   roomServerMessageSchema,
 } from "@neurochess/contracts";
+import ts from "typescript";
+import { z } from "zod";
 
+import type { AnalysisProfile } from "../apps/api/src/analysis/profiles.js";
 import { authRoutes } from "../apps/api/src/auth/operations.js";
 
 const apiReference = "docs/reference/http-api.md";
 const httpMethods = new Set(["GET", "POST", "PUT", "PATCH", "DELETE"]);
+
+export function clientExampleErrors(root: string, code: string): string[] {
+  const guide = "docs/reference/frontend-integration.md";
+  if (!code.trim()) return [`${guide}: missing TypeScript examples`];
+  const { options, errors } = ts.convertCompilerOptionsFromJson(
+    {
+      ...baseConfig.compilerOptions,
+      ...browserConfig.compilerOptions,
+      composite: false,
+      types: [],
+    },
+    root,
+  );
+  if (errors.length) return [`${guide}: invalid compiler settings for client examples`];
+
+  // Later blocks reuse the first block's imports. Blank lines preserve Markdown locations.
+  const path = join(root, guide + ".ts").replaceAll("\\", "/");
+  const example = ts.createSourceFile(path, code, ts.ScriptTarget.Latest);
+  const host = ts.createCompilerHost(options);
+  const read = host.getSourceFile.bind(host);
+  host.getSourceFile = (file, ...args) => (file === path ? example : read(file, ...args));
+  const program = ts.createProgram([path], options, host);
+  const diagnostics = [
+    ...program.getSyntacticDiagnostics(example),
+    ...program.getSemanticDiagnostics(example),
+  ];
+  return diagnostics.map(({ start, code }) => {
+    const { line } = example.getLineAndCharacterOfPosition(start ?? 0);
+    return `${guide}:${line + 1}: invalid TypeScript example (TS${code})`;
+  });
+}
 
 function collectRoutes(source: string, routes: Set<string>) {
   function add(method: string | undefined, path: string | undefined) {
@@ -150,12 +187,62 @@ export function playwrightReferenceErrors(root: string, markdown: string): strin
   return errors;
 }
 
+const artifactManifest = z.object({
+  package: z.object({ version: z.string(), integrity: z.string(), tarball: z.string() }),
+  files: z.record(
+    z.string().regex(/^[\w-][\w .-]*$/),
+    z.object({
+      origin: z.enum(["npm", "vendored"]),
+      bytes: z.int().positive(),
+      sha256: z.hash("sha256"),
+    }),
+  ),
+});
+
+const manifestPath = "vendor/stockfish/manifest.json";
+
+function artifactErrors(root: string, manifest: unknown, digest: string) {
+  if (createHash("sha256").update(JSON.stringify(manifest)).digest("hex") !== digest) {
+    return [`${manifestPath}: digest differs from the API profile`];
+  }
+  const parsed = artifactManifest.safeParse(manifest);
+  if (!parsed.success || !Object.keys(parsed.data.files).length) {
+    return [`${manifestPath}: invalid package or file inventory`];
+  }
+  const { package: pkg, files } = parsed.data;
+  const errors: string[] = [];
+  const lock = readJson(root, "package-lock.json");
+  const locked = (key: string) => stringField(lock, "packages", "node_modules/stockfish", key);
+  if (
+    locked("version") !== pkg.version ||
+    locked("integrity") !== pkg.integrity ||
+    locked("resolved") !== pkg.tarball
+  ) {
+    errors.push(`${manifestPath}: package differs from package-lock.json`);
+  }
+  for (const [name, { origin, bytes, sha256 }] of Object.entries(files)) {
+    const directory = origin === "npm" ? "node_modules/stockfish/bin" : "vendor/stockfish";
+    try {
+      const contents = readFileSync(join(root, directory, name));
+      if (
+        contents.length === bytes &&
+        createHash("sha256").update(contents).digest("hex") === sha256
+      ) {
+        continue;
+      }
+    } catch {
+      // Report missing and unreadable files without exposing local filesystem details.
+    }
+    errors.push(`${manifestPath}: missing or mismatched artifact ${name}`);
+  }
+  return errors;
+}
+
 export function analysisReferenceErrors(
   root: string,
   prose: string[],
-  currentProfileId: string,
+  currentProfile: Pick<AnalysisProfile, "id" | "manifestSha256">,
 ): string[] {
-  const manifestPath = "vendor/stockfish/manifest.json";
   const manifest = readJson(root, manifestPath);
   const profileId = stringField(manifest, "profileId");
   const manifestVersion = stringField(manifest, "package", "version");
@@ -168,8 +255,10 @@ export function analysisReferenceErrors(
     if (!version) errors.push("apps/web/package.json: missing or invalid dependencies.stockfish");
     return errors;
   }
-  if (profileId !== currentProfileId || version !== manifestVersion) {
+  if (profileId !== currentProfile.id || version !== manifestVersion) {
     errors.push(`${manifestPath}: engine or current API profile mismatch`);
+  } else {
+    errors.push(...artifactErrors(root, manifest, currentProfile.manifestSha256));
   }
   const text = prose.join("\n");
   const profile = /^Current profile: `([^`]+)`/m.exec(text)?.[1];
