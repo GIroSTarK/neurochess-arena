@@ -7,6 +7,8 @@
 
 **Compatibility (2026-12-25).** The rewrite follows the [pre-release policy](../development.md#pre-release-compatibility).
 
+**Branch update (2026-12-28).** The [Phase 6 workflow](../roadmap.md#phase-6--frontend-redesign) replaces the plan to keep and maintain the previous interface on `master` until release. The rewrite scope and technology stack are unchanged.
+
 ## Context
 
 The backend, the typed client and the [integration guide](../reference/frontend-integration.md) are ready for a new interface. The owner wants a new visual design, called Quiet, and a frontend written from scratch. [Phase 6](../roadmap.md#phase-6--frontend-redesign) tracks the work.

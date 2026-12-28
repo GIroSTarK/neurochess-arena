@@ -44,7 +44,7 @@
 
 ## Phase 6 — Frontend redesign
 
-Work on `frontend-redesign` in the order below. `master` keeps the previous interface until the release merge. Follow the [acceptance rules](#phase-6-acceptance) for each item.
+The preparation work from `frontend-redesign-prep`, including removal of the previous interface, is on `master`. Implement the new frontend on a fresh `frontend-redesign` branch based on `master`. Work in the order below and follow the [acceptance rules](#phase-6-acceptance) for each item.
 
 **Branch availability**
 
