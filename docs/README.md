@@ -6,12 +6,13 @@ Use the [roadmap](roadmap.md) to check delivery status, including [which web bui
 
 - **Run locally.** [Quick start](../README.md#quick-start) · [Environment](development.md#environment-contract) · [Email and OAuth](development.md#local-account-services) · [Commands](development.md#root-commands)
 - **Understand the product.** [Game rules and permissions](product.md) · [Interaction and accessibility](interaction.md) · [Quiet design system](design-system.md)
-- **Build a screen.** [Frontend instructions](../apps/web/AGENTS.md) · [Browser architecture](architecture/browser.md) · [URLs, hosting and performance](reference/browser.md)
+- **Build a screen.** [Frontend instructions](../apps/web/AGENTS.md) · [Browser architecture](architecture/browser.md) · [URLs, hosting and performance](reference/browser.md) · [Screen acceptance](interaction.md#accessibility-and-acceptance)
 - **Integrate the client.** [Typed operations](reference/frontend-integration.md) · [Client recovery and retries](reference/frontend-integration.md#reconciliation-and-retries) · [HTTP and WebSocket API](reference/http-api.md)
-- **Change an endpoint.** [OpenAPI](reference/http-api.md#private-openapi-document) · [Shared schemas](../packages/contracts/src/index.ts) · [Verification](reference/testing.md#openapi-verification)
-- **Add a provider.** [Adapter requirements](architecture/providers.md) · [Provider details and pricing](reference/providers.md)
+- **Recover a game.** [AI re-entry](reference/frontend-integration.md#return-refresh-or-server-restart) · [Lost AI turn or Step](reference/frontend-integration.md#lost-ai-turn-response) · [Command retries](reference/frontend-integration.md#game-commands) · [Room synchronization](reference/frontend-integration.md#synchronize-the-room)
+- **Change an endpoint.** [Shared schemas](../packages/contracts/src/index.ts) · [OpenAPI](reference/http-api.md#private-openapi-document) · [Compatibility](reference/http-api.md#compatibility-and-rollout) · [Verification](reference/testing.md#openapi-verification)
+- **Add a provider.** [Implementation checklist](reference/providers.md#adding-a-provider) · [Adapter contract](architecture/providers.md#ai-provider-boundary) · [Adapter tests](reference/providers.md#adapter-verification) · [Pricing](reference/providers.md#ai-cost-estimates)
 - **Change the schema.** [Migration workflow](development.md#migrations) · [Compatibility](reference/migrations.md) · [Upgrade tests](reference/testing.md#fresh-install-and-migration-acceptance)
-- **Verify a change.** [Contributor checks](development.md#verification) · [Testing guide](reference/testing.md) · [Browser acceptance](reference/testing.md#running-acceptance)
+- **Verify a change.** [Contributor checks](development.md#verification) · [Tests by task](reference/testing.md) · [Focused runs](reference/testing.md#local-iteration) · [Browser acceptance](reference/testing.md#running-acceptance)
 
 ## Subsystem contracts
 

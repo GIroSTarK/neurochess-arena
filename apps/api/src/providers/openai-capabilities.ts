@@ -2,7 +2,7 @@ import type { ModelCapabilities } from "@neurochess/contracts";
 
 // /models has no capability metadata. These documented profiles annotate live
 // discovery; unrecognized IDs remain available with unknown capabilities.
-// Sources and the conservative parameter policy are in docs/development.md.
+// See docs/reference/providers.md#openai-adapter for sources and parameter limits.
 export function openAiCapabilities(modelId: string): ModelCapabilities {
   const capabilities: ModelCapabilities = {
     moveGeneration: "unknown",

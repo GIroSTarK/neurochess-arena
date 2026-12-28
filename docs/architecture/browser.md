@@ -2,7 +2,10 @@
 
 **Status:** Approved
 
-[Phase 6](../roadmap.md#phase-6--frontend-redesign) · [Modules](#module-map) · [State](#state-ownership) · [Routes](#browser-routing) · [Dependency limits](#dependency-limits)
+- **Implementation.** [Phase 6 status](../roadmap.md#phase-6--frontend-redesign) · [Module map](#module-map) · [State ownership](#state-ownership) · [Dependency limits](#dependency-limits) · [Library defaults](#library-defaults-to-change)
+- **Navigation and data.** [Identity lifetimes](#identity-lifetimes) · [Routing](#browser-routing) · [Game entry](#game-entry) · [HTTP transport](#http-transport)
+- **Play and recovery.** [AI session](#ai-game-session) · [Uncertain commands](#uncertain-commands) · [Lost AI response](../reference/frontend-integration.md#lost-ai-turn-response) · [Game view](#the-quiet-game-view) · [Private rooms](#private-rooms)
+- **Verification.** [Session walkthroughs](#session-walkthroughs) · [Localization and tests](#localization-and-tests) · [Production CSP](#production-csp)
 
 ## Authority and visits
 
@@ -337,7 +340,9 @@ For each new route check metadata, URL builders, [entry reads](#route-tree-and-r
 - Hold the first AI reply open and test Pause and Stop before any details read.
 - Allow Resume and Step in details while delaying, failing or returning a stale pause report. Verify that neither action starts, that Stop and eligible resignation remain available, and that refreshing the report applies the current restrictions without dispatching a command.
 - Simulate losing both a turn reply and the acknowledgement of Stop or resignation. Check [recovery order](#uncertain-commands) at the same revision, after a late turn reply and after another client ends play.
-- Revoke Black's saved key in another tab during White's turn. Accept White's authorized result and verify that Black's request never starts.
+- Revoke Black's saved key in another tab while White's inference is in flight. In both cases accept White's [still-authorized move](../product.md#saved-credential-use-and-revocation).
+  - **Browser detects revocation first.** Refresh metadata before Black's turn is due. Verify that the browser clears Black's selection and sends no turn command to the API. Metadata alone must leave the game active.
+  - **API detects revocation first.** Delay the refresh so the browser submits Black's turn with the revoked ID. Verify [at the provider boundary](../../apps/api/test/saved-credential-operations.integration.test.ts) that the API sends neither discovery nor inference requests for Black. Expect a paused snapshot and a [matching report](../reference/http-api.md#pause-reason) with `provider_error` and a `provider_auth` attempt. Require a replacement source and [explicit continuation](../interaction.md#confirmed-ai-pauses).
 - Check [model ordering](../interaction.md#ai-setup) with mixed capabilities and a search filter.
 - Test successful, failed and unconfirmed Save in setup and Restore keys. Check that the seat keeps its source and settings until an explicit switch. After success, verify that pressing Save again sends nothing without fresh consent and a label. Retry an unconfirmed save with an unchanged tab key and verify a replacement key is never submitted for the original save.
 - Hide the tab during inference, a delay and a human turn. Return before the next automatic turn is due and check uninterrupted play with a live lease. Let the turn fall due while hidden, including with a delayed timer. Expect one ordinary Pause and no inference until explicit continuation.

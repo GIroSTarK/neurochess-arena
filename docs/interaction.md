@@ -4,6 +4,12 @@ This guide defines user actions, feedback, recovery, keyboard play, copy and acc
 
 Labels are part of the contract. When one changes, update the localized catalog and tests that use its accessible name together.
 
+- **Screens and controls.** [Navigation](#navigation-and-layout-changes) · [Game screens](#game-screens) · [AI setup](#ai-setup) · [Controls](#control-behavior) · [Command focus](#focus-during-commands)
+- **Play and replay.** [Arena components](#arena-components) · [Board and keyboard](#board) · [Replay](#replay) · [Stockfish](#stockfish-analysis) · [Private rooms](#private-room-interaction)
+- **Recovery.** [Game state](#game-state-and-recovery) · [Confirmed AI pauses](#confirmed-ai-pauses) · [Restore keys](#credential-and-telemetry-rules) · [Invitation entry](#invitation-entry)
+- **Accounts.** [Authentication and profile](#authentication-and-profile) · [Saved keys](#saved-keys) · [History and deletion](#history-and-deletion)
+- **Review.** [Localization and copy](#localization-and-copy) · [Accessibility and acceptance](#accessibility-and-acceptance) · [Validation limits](#validation-limits)
+
 ## Navigation and layout changes
 
 Use one named button for the knight and wordmark at every width. Keep its accessible name when the wordmark is hidden. Expose `aria-expanded` and open [navigation](design-system.md#navigation) with Enter or Space. Use a labeled navigation landmark with ordinary links.

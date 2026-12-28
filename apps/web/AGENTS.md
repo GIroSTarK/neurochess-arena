@@ -18,16 +18,17 @@ Ask the owner about unresolved product, privacy or architectural decisions that 
 
 Read only what the task needs. Check dated updates before applying an ADR. For [ADR-0022](../../docs/decisions/0022-frontend-rewrite.md), read the scope update and [consequences](../../docs/decisions/0022-frontend-rewrite.md#consequences) along with the stack.
 
-| Question                                                   | Source                                                                    |
-| ---------------------------------------------------------- | ------------------------------------------------------------------------- |
-| How does this screen or control behave?                    | [Interaction contract](../../docs/interaction.md)                         |
-| How does it look?                                          | [Design system](../../docs/design-system.md)                              |
-| Where does this code belong, and who owns the state?       | [Browser architecture](../../docs/architecture/browser.md)                |
-| Which library do I use for this?                           | [ADR-0022](../../docs/decisions/0022-frontend-rewrite.md#stack)           |
-| How do I call the API, recover or retry?                   | [Frontend integration](../../docs/reference/frontend-integration.md)      |
-| Who may do this, and in which mode?                        | [Product specification](../../docs/product.md)                            |
-| Which URL, page rule or performance budget applies?        | [Browser reference](../../docs/reference/browser.md)                      |
-| May I add another library, and which defaults must change? | [Dependency limits](../../docs/architecture/browser.md#dependency-limits) |
+| Task                               | Start here                                                                                                                                                                                                                                                                                          |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Build a control                    | [Behavior](../../docs/interaction.md#control-behavior) · [Appearance](../../docs/design-system.md#controls-and-feedback) · [Theme](../../docs/design-system.md#theme-and-component-rules)                                                                                                           |
+| Lay out a screen                   | [Layout](../../docs/design-system.md#layout) · [Game screens](../../docs/interaction.md#game-screens) · [Account and history](../../docs/interaction.md#account-and-history)                                                                                                                        |
+| Change board or replay controls    | [Keyboard and focus](../../docs/interaction.md#board) · [Replay](../../docs/interaction.md#replay) · [Board design](../../docs/design-system.md#board)                                                                                                                                              |
+| Place code and state               | [Module map](../../docs/architecture/browser.md#module-map) · [State ownership](../../docs/architecture/browser.md#state-ownership) · [Private data](../../docs/architecture/browser.md#private-data)                                                                                               |
+| Choose or configure a library      | [Stack](../../docs/decisions/0022-frontend-rewrite.md#stack) · [Dependency limits](../../docs/architecture/browser.md#dependency-limits) · [Defaults to change](../../docs/architecture/browser.md#library-defaults-to-change)                                                                      |
+| Add a route                        | [URLs](../../docs/reference/browser.md#browser-routes) · [Route reads](../../docs/architecture/browser.md#route-tree-and-reads) · [Navigation](../../docs/interaction.md#navigation-and-layout-changes) · [Performance](../../docs/reference/browser.md#responsive-layouts-and-performance-budgets) |
+| Check permissions and call the API | [Roles](../../docs/product.md#roles) · [Modes](../../docs/product.md#game-modes) · [Client binding](../../docs/reference/frontend-integration.md#bind-one-client-to-one-observed-identity) · [Action checks](../../docs/reference/frontend-integration.md#enabling-game-actions)                    |
+| Recover a command                  | [Reconciliation and retries](../../docs/reference/frontend-integration.md#reconciliation-and-retries) · [Lost AI turn or Step](../../docs/reference/frontend-integration.md#lost-ai-turn-response) · [Room synchronization](../../docs/reference/frontend-integration.md#synchronize-the-room)      |
+| Restore AI play                    | [Re-entry](../../docs/reference/frontend-integration.md#return-refresh-or-server-restart) · [Confirmed pauses](../../docs/interaction.md#confirmed-ai-pauses) · [Restore keys](../../docs/interaction.md#credential-and-telemetry-rules)                                                            |
 
 ## Rules
 

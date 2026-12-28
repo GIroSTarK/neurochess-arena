@@ -2,6 +2,17 @@
 
 See the [development guide](../development.md) for setup and the [HTTP API](http-api.md#ai-provider-and-game-api) for discovery and game commands. All adapters follow the [model input contract](../product.md#model-input), [transport and discovery limits](../architecture/providers.md#ai-provider-boundary) and [error taxonomy](../architecture/providers.md#error-taxonomy). The [game executor](../architecture/games.md#ai-failure-policy-and-invocation-records) checks legality and applies the [failure policy](../product.md#failure-policy). See [adapter verification](#adapter-verification) for test coverage and limits.
 
+## Adding a provider
+
+Use this checklist for an approved addition to the [MVP providers](../decisions/0003-ai-provider-adapter-and-move-contract.md#context).
+
+1. Extend [`aiProviderSchema`](../../packages/contracts/src/provider.ts). Check discovery, seat configuration, credentials and invocation reports against the shared schemas. Review [client compatibility](http-api.md#compatibility-and-rollout) and the [OpenAPI diff](testing.md#openapi-verification).
+2. Update the [`ai_provider` enum](../../packages/database/src/schema/games.ts) for seats and invocations and the separate [`provider_credentials_provider_valid` check](../../packages/database/src/schema/credentials.ts) for saved keys. Generate and review a [forward migration](../development.md#migrations). Check [enum upgrades](migrations.md#forward-changes) and run the [migration tests](testing.md#postgresql-integration-tests).
+3. Implement [`AiProviderAdapter`](../../apps/api/src/providers/adapter.ts) with [bounded discovery and capability checks](../architecture/providers.md#ai-provider-boundary). Use the optional pure `resolveParameters` for required defaults. Keep credentials scoped to the request. Use [`requestProviderJson`](../../apps/api/src/providers/transport.ts) for cancellation and [authorization](../architecture/identity-and-credentials.md#saved-credential) before every catalog page and inference request.
+4. Normalize move output, usage and [errors](../architecture/providers.md#error-taxonomy). Distinguish invalid model output from provider failures. Leave retries to the game executor. Register the adapter in [`aiAdapters`](../../apps/api/src/server.ts).
+5. Document verified API behavior and capabilities here. Review [billing normalization](../../apps/api/src/providers/billing.ts) and [pricing constraints](../../packages/contracts/src/pricing.ts). Keep estimates unavailable until the [required dimensions and rates](#ai-cost-estimates) are verified.
+6. Add the provider's wire fixture to both [adapter contracts](#adapter-verification), the [provider matrix](../../apps/api/test/provider-matrix.integration.test.ts) and the [saved credential tests](../../apps/api/test/saved-credential-operations.integration.test.ts). Add the new test files to the table below.
+
 ## OpenAI adapter
 
 OpenAI uses authenticated `GET /v1/models` discovery and `POST /v1/responses` inference at the fixed HTTPS API origin. Requests carry the server's standard instructions and fair chess context, with `store: false` and `background: false`; no tools, conversation IDs, prior responses, or reasoning history are sent. Each operation uses one HTTP request. The adapter validates consumed fields and discards raw errors, request IDs, reasoning and unused metadata.
@@ -46,6 +57,8 @@ Run the shared [HTTP adapter contract](../../apps/api/test/providers/adapter-con
 | Anthropic  | [Pagination and Messages](../../apps/api/test/providers/anthropic.test.ts) | [Required defaults](../../apps/api/test/anthropic.integration.test.ts)             |
 | Google     | [GenerateContent](../../apps/api/test/providers/google.test.ts)            | [Changing capabilities](../../apps/api/test/google.integration.test.ts)            |
 | OpenRouter | [Chat Completions](../../apps/api/test/providers/openrouter.test.ts)       | [Routed models and truncation](../../apps/api/test/openrouter.integration.test.ts) |
+
+Run the adapter tests with `npm run test:unit -- apps/api/test/providers`. Run the provider's integration file against [disposable PostgreSQL](testing.md#postgresql-integration-tests), then run `npm run test:integration -- provider-matrix saved-credential-operations ai-failure-policy` for seat combinations, revocation and retry classification.
 
 These suites use mocked HTTP responses. They cannot establish live account access, availability, billing or response quality. [Live checks](testing.md#release-acceptance) require separate authorization.
 

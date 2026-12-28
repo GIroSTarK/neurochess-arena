@@ -6,6 +6,7 @@ Use the [development guide](../development.md#verification) for the required con
 | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Run focused logic or component checks        | [Local iteration](#local-iteration), [unit test environments](#unit-test-environments)                                                           |
 | Check documentation and API examples         | [Documentation checks](#documentation-checks), [OpenAPI verification](#openapi-verification)                                                     |
+| Verify a provider                            | [Adapters](providers.md#adapter-verification), [pricing](providers.md#ai-cost-estimates), [saved keys](#account-lifecycle-acceptance)            |
 | Provision disposable data or verify upgrades | [PostgreSQL integration tests](#postgresql-integration-tests), [fresh-install and migration acceptance](#fresh-install-and-migration-acceptance) |
 | Select a browser or prepare a release matrix | [Supported versions](#supported-browsers-and-version-policy), [physical browser checks](#physical-browser-release-matrix)                        |
 | Run gameplay acceptance                      | [Focused suites](#running-acceptance), [browser installation](#browser-installation), [Windows browser server](#windows-browser-server)          |
@@ -73,7 +74,7 @@ npm run infra:test:up
 npm run verify
 ```
 
-Tests require an explicit PostgreSQL URL whose database name ends in `_test` and reject connection-level `options`. They never fall back to `DATABASE_URL` or silently skip unavailable databases. Keep `TEST_DATABASE_URL` pointed only at a dedicated disposable database. Global setup applies reviewed migrations twice per instance. Fixtures clean up only their own records. Concurrent scenarios use independent pools/API instances and rollback tests fail after an actual SQL insert.
+Tests require an explicit PostgreSQL URL whose database name ends in `_test` and reject connection-level `options`. They never fall back to `DATABASE_URL` or silently skip unavailable databases. Keep `TEST_DATABASE_URL` pointed only at a dedicated disposable database. [Global setup](../../test/integration-setup.ts) applies reviewed migrations twice per instance. Fixtures clean up only their own records. Concurrent scenarios use independent pools/API instances and rollback tests fail after an actual SQL insert.
 
 The test Compose profile starts `postgres-test` on loopback port 5433 by default and two `postgres-test-shard` instances on dynamically assigned loopback ports. All three use tmpfs. Stop them with `npm run infra:test:down` to discard their data.
 
@@ -168,8 +169,7 @@ Check [Phase 6 availability](../roadmap.md#phase-6--frontend-redesign) before in
 - Run `npm run test:e2e` for the full matrix. Measure [production performance](browser.md#responsive-layouts-and-performance-budgets) separately. For a release candidate use the [ordered acceptance steps](#web-and-release-checks).
 
 For independent room verification, run `npm run test:integration -- apps/api/test/room apps/api/test/participant-slots.integration.test.ts`.
-The [provider matrix](../../apps/api/test/provider-matrix.integration.test.ts) exercises all four adapters
-with injected responses. Live provider availability requires separate release checks.
+Run the [adapter contracts and provider matrix](providers.md#adapter-verification) independently of the browser.
 
 ### Browser installation
 
@@ -266,7 +266,7 @@ Automated checks do not certify screen-reader behavior, physical devices or bran
 
 ### Account lifecycle acceptance
 
-Run a focused API suite with `npm run test:integration -- <path>`. Paths in the table are relative to `apps/api/test/` unless qualified. Run [browser acceptance](#running-acceptance) separately.
+Run `npm run test:integration -- <path>` from the repository root using a path from the table. Run [browser acceptance](#running-acceptance) separately.
 
 The browser [account harness](../../test/browser/server/account-harness.ts) supplies isolated mailbox and OAuth routes, plus independent client identities for the database-backed rate limiter. After draining email, teardown removes only tracked account IDs and associated games, sessions, recovery and OAuth records and rate limits. Never identify teardown targets by submitted reset or sign-in email addresses.
 
@@ -274,17 +274,17 @@ SMTP unit tests use a loopback server to cover rejected recipients and required 
 
 For authenticated test preconditions, `createAccount(request)` in `test/browser/fixtures/accounts.ts` creates a unique verified account, signs in the supplied request context, and completes username onboarding. It returns the email, password, and username for subsequent browser actions. Exercise registration, recovery and cross-tab identity changes through the new interface.
 
-| Contract                                                                                                                                    | Integration coverage                                                                                                                                                       |
-| ------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Verified registration, resend, password reset, session invalidation and safe callbacks                                                      | `email-auth.integration.test.ts`, `auth-password-race.integration.test.ts`, `auth.integration.test.ts`                                                                     |
-| Google/GitHub admission, callback state, disabled linking and provider-token removal                                                        | `oauth-auth.integration.test.ts`                                                                                                                                           |
-| Username uniqueness, common onboarding and safe removable avatars                                                                           | `profiles.integration.test.ts`, `packages/database/test/profiles.integration.test.ts`                                                                                      |
-| Both account AI modes, simultaneous sessions, one unfinished game across all modes, paused recovery, sign-out/expiry and private completion | `account-games.integration.test.ts`, `account-recovery.integration.test.ts`, `account-session-fences.integration.test.ts`                                                  |
-| Encrypted opt-in saving, independent seat sources, revocation, unavailable keys and secret redaction                                        | `credentials.integration.test.ts`, `saved-credential-operations.integration.test.ts`                                                                                       |
-| Private completed/aborted history, replay and canonical PGN                                                                                 | `history.integration.test.ts`                                                                                                                                              |
-| Scoped game/history deletion and atomic account deletion during in-flight work                                                              | `history-deletion.integration.test.ts`, `history-deletion-races.integration.test.ts`, `account-deletion.integration.test.ts`, `account-deletion-races.integration.test.ts` |
-| Guest restrictions, identity separation and both guest AI modes                                                                             | `account-games.integration.test.ts`, `identity.integration.test.ts`, `ai-human.integration.test.ts`, `games.integration.test.ts`                                           |
-| Fresh/repeated migrations and preservation of data within the current journal                                                               | `test/integration-setup.ts`, [database migration suites](../../packages/database/test), `migrations.integration.test.ts`                                                   |
+| Contract                                                                                                                                    | Integration coverage                                                                                                                                                                                                               |
+| ------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Verified registration, resend, password reset, session invalidation and safe callbacks                                                      | `apps/api/test/email-auth.integration.test.ts`, `apps/api/test/auth-password-race.integration.test.ts`, `apps/api/test/auth.integration.test.ts`                                                                                   |
+| Google/GitHub admission, callback state, disabled linking and provider-token removal                                                        | `apps/api/test/oauth-auth.integration.test.ts`                                                                                                                                                                                     |
+| Username uniqueness, common onboarding and safe removable avatars                                                                           | `apps/api/test/profiles.integration.test.ts`, `packages/database/test/profiles.integration.test.ts`                                                                                                                                |
+| Both account AI modes, simultaneous sessions, one unfinished game across all modes, paused recovery, sign-out/expiry and private completion | `apps/api/test/account-games.integration.test.ts`, `apps/api/test/account-recovery.integration.test.ts`, `apps/api/test/account-session-fences.integration.test.ts`                                                                |
+| Encrypted opt-in saving, independent seat sources, revocation, unavailable keys and secret redaction                                        | `apps/api/test/credentials.integration.test.ts`, `apps/api/test/saved-credential-operations.integration.test.ts`                                                                                                                   |
+| Private completed/aborted history, replay and canonical PGN                                                                                 | `apps/api/test/history.integration.test.ts`                                                                                                                                                                                        |
+| Scoped game/history deletion and atomic account deletion during in-flight work                                                              | `apps/api/test/history-deletion.integration.test.ts`, `apps/api/test/history-deletion-races.integration.test.ts`, `apps/api/test/account-deletion.integration.test.ts`, `apps/api/test/account-deletion-races.integration.test.ts` |
+| Guest restrictions, identity separation and both guest AI modes                                                                             | `apps/api/test/account-games.integration.test.ts`, `apps/api/test/identity.integration.test.ts`, `apps/api/test/ai-human.integration.test.ts`, `apps/api/test/games.integration.test.ts`                                           |
+| Fresh/repeated migrations and preservation of data within the current journal                                                               | `packages/database/test/migrations.integration.test.ts`                                                                                                                                                                            |
 
 Verify cross-device behavior with independent sessions. Expiring one session must preserve access for the other. Require explicit credential recovery before continuing AI play and fresh authorization for private history and PGN.
 
