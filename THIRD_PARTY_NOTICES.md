@@ -12,8 +12,10 @@ vendored materials.
   its example applications, Wikipedia chess-piece images, Lato fonts and build tools.
 - **chess.js:** BSD-2-Clause. **React, React DOM, i18next,
   react-i18next, Zod and their bundled JavaScript dependencies:** MIT.
-  Production web builds emit their installed copyright and license texts in
-  `THIRD-PARTY-NOTICES.md`, linked from `licensing.html`.
+  Production web builds must include the installed copyright and license texts
+  for all bundled dependencies in `THIRD-PARTY-NOTICES.md`. Link that generated
+  file from `licensing.html`. Ship these [repository notices](docs/licensing.md#public-release-files)
+  separately as `THIRD_PARTY_NOTICES.md`.
 - **Server and development dependencies:** their installed license files and
   notices remain authoritative. Exact versions are pinned in `package-lock.json`.
   Do not infer a redistribution license from whether npm labels a package as
@@ -22,13 +24,14 @@ vendored materials.
 
 ## Upstream JavaScript sources
 
-The application build archive supplies the project's own build sources. Some npm
-packages contain generated distribution files, so the lockfile alone is not an
-offer of their upstream preferred sources. The following full repository archives
-include the sources and build scripts for the currently bundled JavaScript
-dependencies. Revisions come from the exact npm releases' `gitHead` metadata.
+The [application source archive](docs/licensing.md#website-source-offer) must
+include the project's own build sources. Some npm packages contain generated
+files, so the lockfile alone cannot supply their upstream preferred sources.
+The table maps pinned JavaScript versions to source and build scripts using
+the npm releases' `gitHead` metadata. Check [web build availability](docs/roadmap.md#phase-6--frontend-redesign)
+and verify the inventory against the actual bundle before release.
 
-| Bundled package versions       | Upstream source archive                                                                                                  |
+| Pinned package versions        | Upstream source archive                                                                                                  |
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
 | react@19.3.1, react-dom@19.3.1 | [React source](https://github.com/react/react/archive/61aa00df822d0eb76d0362eb8b6fdd3527693efe.tar.gz)                   |
 | scheduler@0.28.0               | [React source](https://github.com/react/react/archive/1d34f91dfde6bba84d08b683aaba164c7194dacb.tar.gz)                   |

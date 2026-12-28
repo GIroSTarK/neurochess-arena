@@ -15,13 +15,15 @@ rights held by the project authors.
 
 ## Website source offer
 
-Check [web build availability](roadmap.md#phase-6--frontend-redesign) before distribution.
-Keep source downloads free and accessible without authentication.
+Every production web build must include the matching application source, GPL
+text, dependency and font notices, and [Stockfish distribution files](reference/browser.md#browser-analysis-service).
+Keep source downloads free and accessible without authentication. Check
+[Phase 6](roadmap.md#phase-6--frontend-redesign) for build and page availability.
 
 ### Public release files
 
-Verify each path on the web origin. Check the response content as well as its
-status to catch an accidental SPA fallback.
+Before public release, verify each required path on the web origin. Check the
+response content as well as its status to catch an accidental SPA fallback.
 
 | Path                              | Source                                                                  | Where to find it and what to check                                                                             |
 | --------------------------------- | ----------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
@@ -50,13 +52,16 @@ Distinguish [guest access expiry](product.md#navigation-and-guest-access) from
 physical deletion. [Expired solo guest retention](product.md#open-product-decisions)
 is unresolved. Do not promise automatic deletion until approved and implemented.
 
-### Rebuild a downloaded release
+### Source archive contents
 
-The archive contains the application source and configuration used for that build,
-the npm lockfile, workspace manifests and the supplied Stockfish build inputs.
-Local environments, installed dependencies, generated output, private operations
-configuration and test fixtures are excluded. The full development repository,
-including tests, is linked separately.
+Include the application source and configuration used for that build, the npm
+lockfile, workspace manifests and the supplied Stockfish build inputs in the archive.
+Include `.env.example` with development placeholders. Exclude local environment
+files, environment values, credentials, installed dependencies, generated output,
+private operations configuration and test fixtures. Link the full development
+repository, including tests, separately.
+
+### Rebuild a downloaded release
 
 To rebuild a downloaded release, extract the archive into an empty directory.
 Use Node.js 24.15 or newer within major 24, npm 11 and `tar` on PATH.
@@ -69,10 +74,8 @@ npm ci
 npm run build
 ```
 
-Environment values and credentials are excluded from the source offer.
-The archive includes `.env.example` with development placeholders; see the
-[development guide](development.md) for runtime setup. Dependency packages are
-retrieved at the exact versions/integrities in the lockfile. The pinned
+See the [development guide](development.md) for runtime setup. `npm ci` uses
+the exact versions and integrity hashes in the lockfile. The pinned
 [upstream source archives](../THIRD_PARTY_NOTICES.md#upstream-javascript-sources)
 provide the bundled JavaScript dependencies' source repositories and build scripts
 separately from their generated npm packages. A successful application rebuild

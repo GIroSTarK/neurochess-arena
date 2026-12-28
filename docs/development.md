@@ -88,11 +88,11 @@ Set both `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, and/or both `GITHUB_CLIE
 2. In [GitHub Developer Settings](https://github.com/settings/developers), create an **OAuth App**, set the homepage to `WEB_ORIGIN`, and the authorization callback to `${BETTER_AUTH_URL}/api/auth/callback/github` (locally `http://localhost:3001/api/auth/callback/github`). Use separate apps for local and production callbacks. Only `user:email` is requested. No repository access or private-profile scope is needed. See [GitHub OAuth authorization](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps).
 3. Apply migrations and restart the API with the matching credentials. Use HTTPS and same-site browser/API origins in deployment; use `localhost` consistently for local Secure cookies. Keep callbacks free of query/fragment additions in both consoles.
 
-Start sign-in at `/auth/sign-in`. See the [OAuth API](reference/http-api.md#google-and-github-oauth) for state and redirects and [release checks](reference/testing.md#release-acceptance) for live consent verification.
+When the [sign-in screen is available](roadmap.md#phase-6--frontend-redesign), start OAuth at `/auth/sign-in`. See the [OAuth API](reference/http-api.md#google-and-github-oauth) for state and redirects and [release checks](reference/testing.md#release-acceptance) for live consent verification.
 
 ## Root commands
 
-See [branch availability](roadmap.md#phase-6--frontend-redesign) before running web or browser commands.
+Check [web and test availability](roadmap.md#phase-6--frontend-redesign) before running web or browser commands.
 
 | Command                        | Purpose                                                                                                    |
 | ------------------------------ | ---------------------------------------------------------------------------------------------------------- |
@@ -159,7 +159,9 @@ npm exec vitest -- run packages/chess/test packages/contracts apps/api/src/game-
 npm run test:architecture
 ```
 
-Special-position fixtures live in `packages/chess/test`, outside the production TypeScript root and package exports. They exercise the internal adapter through the same aggregate used by public factories. Do not export a FEN constructor, import fixtures into production, or replace the normalized repetition key with the engine's built-in hash. The regression tests cover pinned en passant, restoration between repetition cycles, and the 99-to-100 half-move boundary.
+Special-position fixtures live in `packages/chess/test`, outside the production TypeScript root and package exports. They exercise the internal adapter through the same aggregate used by public factories. Do not export a FEN constructor, import fixtures into production, or replace the normalized repetition key with the engine's built-in hash. The [draw tests](../packages/chess/test/draws.test.ts) cover pinned en passant, the 99-to-100 half-move boundary, counter resets on pawn moves and captures, and checkmate priority.
+
+The [game persistence test](../apps/api/test/games.integration.test.ts) plays `g1f3 g8f6 f3g1 f6g8` from the standard position, restarts the API and repeats the cycle. The third occurrence of the initial position must end the game on ply eight. [Pause and Resume](../apps/api/test/lifecycle.integration.test.ts) must also preserve the full history.
 
 ## Verification
 

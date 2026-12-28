@@ -4,13 +4,13 @@ These rules add to the [repository instructions](../../AGENTS.md). Read them bef
 
 ## Where the work stands
 
-[Phase 6](../../docs/roadmap.md#phase-6--frontend-redesign) replaces the interface on the `frontend-redesign` branch. When asked to continue Phase 6 implementation without a specific task, take the first unchecked item.
+Check [Phase 6](../../docs/roadmap.md#phase-6--frontend-redesign) for web and test availability, delivery order and acceptance criteria. When asked to continue Phase 6 without a specific task, start with the first unchecked item.
 
 The user has approved the [Quiet design system](../../docs/design-system.md#quiet) and the [browser architecture](../../docs/architecture/browser.md). Follow both during implementation. Prototypes stay outside `src/`.
 
-All of `src/` is written again, including the logic without React. So are the Stockfish integration, license pages and legal pages beside it. The packaging takes the engine sources, notices and manifests from [`vendor/stockfish`](../../vendor/stockfish/REBUILD.md) at the repository root. Keep those files, because the [server profiles](../../docs/architecture/analysis.md#engine-and-analysis-profile) and the license depend on them.
+Write all of `src/` (including non-React logic), the Stockfish integration, license and legal pages, and tests from scratch using the approved documents. Do not consult the previous frontend, its unit tests, E2E scenarios, browser performance tests or page helpers on any branch or in Git history. Do not carry over their structure, copy, selectors, layout measurements or test cases.
 
-Design the interface and its tests from scratch using the approved documents. Do not consult the previous frontend, its unit tests, E2E scenarios, browser performance tests or page helpers, including on `master` or in Git history. Do not carry over their structure, copy, selectors, layout measurements or test cases.
+Keep the engine sources, notices and manifests in [`vendor/stockfish`](../../vendor/stockfish/REBUILD.md). The [server profiles](../../docs/architecture/analysis.md#engine-and-analysis-profile) and [web distribution requirements](../../docs/licensing.md#website-source-offer) depend on them. Follow the [engine packaging rules](../../docs/reference/browser.md#browser-analysis-service) when building the web app.
 
 Ask the owner about unresolved product, privacy or architectural decisions that affect the task. Record the answer in the document that owns it. Choose implementation details within the approved constraints.
 

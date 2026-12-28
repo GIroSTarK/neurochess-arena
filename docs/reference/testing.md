@@ -20,7 +20,7 @@ Start with a single test, file or directory. For example:
 npm run test:unit -- packages/client/test/rooms.test.ts -t "without scheduling reconnect"
 npm run test:watch -- packages/client
 npm run test:changed
-npm run test:changed -- origin/master
+npm run test:changed -- origin/HEAD
 npm exec -- vitest related --run packages/client/src/rooms.ts
 ```
 
@@ -218,8 +218,8 @@ port bound to loopback and use the same pinned Playwright version on both ends. 
 `--unsafe` flag lets trusted local tests pass browser launch options. Use it only
 for this disposable loopback server with trusted clients. Do not expose it to a shared
 network or mount host credentials or the Docker socket into its container. The
-loopback tunnel preserves localhost HTTPS origins and Secure cookie behavior. Downloads
-are read through streams so assertions also work with a remote browser. This uses
+loopback tunnel preserves localhost HTTPS origins and Secure cookie behavior. Read
+downloads through streams so assertions also work with a remote browser. This uses
 [Playwright's supported remote-server workflow](https://playwright.dev/docs/docker#remote-connection).
 Real Safari keyboard preferences and OS behavior remain part of the physical release matrix.
 
@@ -313,7 +313,7 @@ npm run verify
 
 #### Web and release checks
 
-Check [branch availability](../roadmap.md#phase-6--frontend-redesign). If the web build or required scenarios are missing, run the steps that are available, record the outstanding checks under [Phase 6 acceptance](../roadmap.md#phase-6-acceptance) and proceed to cleanup. A release candidate must pass every step.
+Check [web and test availability](../roadmap.md#phase-6--frontend-redesign). If the web build or required scenarios are missing, run the steps that are available, record the outstanding checks under [Phase 6 acceptance](../roadmap.md#phase-6-acceptance) and proceed to cleanup. A release candidate must pass every step.
 
 1. Install the [browser engines and dependencies](#browser-installation). On Windows, connect to the [Linux browser server](#windows-browser-server) for E2E. Run `npm run test:e2e` once for all five projects. Disconnect the remote browser after the run.
 2. For a release candidate, run `npm run test:performance` separately with the [Chromium lab profile](browser.md#responsive-layouts-and-performance-budgets). Record collection counts, project results and failures. After a fix, rerun the complete affected suite.

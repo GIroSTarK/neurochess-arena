@@ -10,12 +10,12 @@ Rules below always apply. Before a material change, read the sources and section
 
 - `docs/product.md`: game behavior, permissions, and MVP scope.
 - `docs/architecture.md`: component boundaries and data map, linking to detailed subsystem contracts in `docs/architecture/`.
-- `apps/web/AGENTS.md`: frontend rules and the state of the redesign. Read it before any work under `apps/web`; it is not always loaded automatically.
+- `apps/web/AGENTS.md`: frontend implementation rules and workflow. Read it before any work under `apps/web`. It is not always loaded automatically.
 - `docs/interaction.md`: UI behavior, recovery, keyboard play, copy, and accessibility in any visual design.
 - `docs/design-system.md`: visual design, theme roles, and layout.
 - `docs/development.md`: setup, environment, migrations, and contributor workflow; API, provider, browser, and testing details live in `docs/reference/`.
 - `docs/reference/runtime.md` and `docs/credential-rotation.md`: runtime limits, security, and offline credential maintenance.
-- `docs/roadmap.md`: delivery order and milestone status, when planning work or assessing progress.
+- `docs/roadmap.md`: delivery order, milestone status and [web and test availability](docs/roadmap.md#phase-6--frontend-redesign).
 - `docs/decisions/README.md`: find and read the accepted ADRs relevant to the affected area.
 
 Use `docs/README.md` to find the canonical guide for a task.

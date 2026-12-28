@@ -1,10 +1,13 @@
 # Stockfish 19 lite single-threaded distribution
 
 This directory supplies the exact corresponding source and network for the unmodified
-`stockfish@19.0.2` lite single-threaded JS/WASM pair. The Vite plugin verifies hashes
-and the module's memory declaration before emitting or serving these assets. It
-copies only the selected pair from npm; this package version has no install script.
-The application loads the self-hosted worker on demand.
+`stockfish@19.0.2` lite single-threaded JS/WASM pair. This package version has
+no install script.
+
+Web builds must copy only this pair from npm. Before serving or distributing it,
+verify both SHA-256 hashes and the WASM memory declaration against the
+[manifest](manifest.json). Self-host the worker and load it on demand.
+For web build availability, see Phase 6 in the repository's `docs/roadmap.md`.
 
 `manifest.json` records the npm integrity, source revision, build inputs, hashes,
 options and limits. `stockfish-source.tar.gz` is the unmodified archive of release

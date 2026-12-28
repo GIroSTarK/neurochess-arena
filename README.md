@@ -2,7 +2,7 @@
 
 Neurochess Arena is a web application for watching and comparing large language models while they play chess. AI versus AI is the flagship experience, supported by AI versus human and private online human versus human games.
 
-See [Phase 6](docs/roadmap.md#phase-6--frontend-redesign) for web and test availability on this branch. The quick start below runs the API independently.
+See [Phase 6](docs/roadmap.md#phase-6--frontend-redesign) for web and test availability in this checkout. The quick start below runs the API independently.
 
 ## Prerequisites
 

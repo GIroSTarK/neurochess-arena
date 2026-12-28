@@ -97,7 +97,9 @@ Follow the [legal page review](../licensing.md#legal-page-review) for copy and t
 
 ### Browser analysis service
 
-Ship the verified [lite single-threaded JS/WASM pair](../architecture/analysis.md#engine-and-analysis-profile) from the package under `<base>/engines/<profileId>/`. Its `index.html` links the manifest, exact source archive, embedded network, notices and [rebuild instructions](../../vendor/stockfish/REBUILD.md). The manifest and `build-package-lock.json` pin Emscripten and Terser. Retain [matching sources](../licensing.md#website-source-offer) for every distributed version and preserve [read access to saved samples](../architecture/analysis.md#private-persistence-and-replacement) when changing profiles.
+Copy only the [lite single-threaded JS/WASM pair](../architecture/analysis.md#engine-and-analysis-profile) from npm. Before serving or emitting the engine, verify both SHA-256 hashes and the WASM memory declaration against the [profile manifest](../../vendor/stockfish/manifest.json). Reject mismatches.
+
+Ship the pair under `<base>/engines/<profileId>/` with the [engine index](../../vendor/stockfish/index.html) and every file it links, including the manifest, exact source archive, embedded network, license, notices and [rebuild inputs and instructions](../../vendor/stockfish/REBUILD.md). Retain [matching sources](../licensing.md#website-source-offer) for every distributed version and preserve [read access to saved samples](../architecture/analysis.md#private-persistence-and-replacement) when changing profiles.
 
 - Unit-test the protocol, scheduler, lifetimes and distribution files. Check that ordinary entry never fetches the engine.
 - Test the real engine in an isolated production build, including a non-root asset base, failed JS/WASM loads, explicit Retry and verified no-move checkmate. A WASM rejection may surface only through the initialization timeout.
@@ -107,7 +109,7 @@ Ship the verified [lite single-threaded JS/WASM pair](../architecture/analysis.m
 
 Use the [screen checklist](../interaction.md#accessibility-and-acceptance) for widths and enlarged or translated text. Check focused fields in short viewports and on-screen keyboards on [physical devices](testing.md#physical-browser-release-matrix).
 
-Run `npm run test:performance` separately from integration and E2E because they share ports and the disposable database. Playwright tests under `test/performance/` use a temporary production build with Vite preview, the real API, injected provider transports and packaged Stockfish. CI uses one worker per viewport project.
+Run `npm run test:performance` separately from integration and E2E because they share ports and the disposable database. For Playwright tests under `test/performance/`, use a temporary production build with Vite preview, the real API, injected provider transports and packaged Stockfish. CI uses one worker per viewport project.
 
 Apply these budgets to the Chromium lab profile.
 

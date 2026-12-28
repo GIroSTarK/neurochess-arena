@@ -1,17 +1,8 @@
 # Architecture
 
-**[Product](product.md) · [Subsystems](#components) · [Decisions](decisions/README.md) · [Roadmap](roadmap.md)**
+**[Product](product.md) · [Subsystems](#components) · [Data](#postgresql-and-drizzle) · [Authority](#authority-boundaries) · [Locks](#transaction-and-lock-order) · [Decisions](decisions/README.md) · [Roadmap](roadmap.md)**
 
-The application uses a static React application, one Fastify HTTP/WebSocket process, and PostgreSQL. A deterministic chess aggregate owns every accepted position and result. AI providers choose from server-supplied legal moves. Browser Stockfish analysis is private and for display only.
-
-## Architectural drivers
-
-- Server authority prevents clients and models from creating illegal or conflicting moves.
-- Four provider adapters normalize discovery, capabilities, move requests, usage, failures, and redaction.
-- Bring-your-own-key credentials require explicit storage, transport, authorization, and logging boundaries.
-- Private human rooms need authoritative realtime updates and reconnect recovery.
-- AI play requires a live controlling browser; durable leases fence absence without a background inference queue.
-- One API process owns room connections and delivers realtime events in memory.
+The design connects a static React client to one Fastify process backed by PostgreSQL. The server's deterministic chess engine decides legal moves, positions and results. See [Phase 6](roadmap.md#phase-6--frontend-redesign) for web and test availability.
 
 ## System context
 
@@ -33,11 +24,9 @@ flowchart LR
     A <--> |"Authentication flows"| O
 ```
 
-The web application never calls an AI provider directly. The API normalizes model discovery, capabilities, move requests, usage, errors, and redaction.
+Only the API calls AI providers. A [live browser controller](architecture/games.md#ai-controller-presence-and-recovery) requests each AI turn. The API has no background inference queue. It supplies legal moves and validates the model's choice. Private Stockfish evaluations stay outside gameplay decisions and model input.
 
 ## Repository shape
-
-The implementation is an npm workspaces monorepo:
 
 ```text
 apps/
@@ -57,7 +46,7 @@ vendor/
 docs/           Product, architecture, roadmap, and ADRs
 ```
 
-Packages expose intentional public entry points. The [browser import rules](architecture/browser.md#module-dependency-checks) govern access to the [typed client](reference/frontend-integration.md), shared contracts and read-only chess replay. The client depends only on the contracts and Zod. API repositories, upstream provider adapters and credential storage stay server-side.
+Use [workspace entry points](development.md#dependency-direction) and follow the [browser import rules](architecture/browser.md#module-dependency-checks). Repositories, provider adapters and saved credentials stay server-side.
 
 ## Components
 
@@ -71,8 +60,6 @@ Packages expose intentional public entry points. The [browser import rules](arch
 | Stockfish worker and analysis API            | Bounded browser computation and independent account/game/ply samples                                   | [Analysis](architecture/analysis.md)                                 |
 
 ### Fastify API
-
-Current implementation paths (relative to the repository root):
 
 | Path                                                                           | Responsibility                                                                                                               |
 | ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
@@ -90,25 +77,13 @@ Current implementation paths (relative to the repository root):
 | `apps/api/src/limits/`, `apps/api/src/monitoring/`, `apps/api/src/operations/` | Request budgets, operational health/metrics, and reconciliation CLI                                                          |
 | `packages/chess/src/`                                                          | Deterministic position, legality, and result authority used by the API                                                       |
 
-Profile and account/game lifecycle responsibilities are split across these modules; there is no `users` or `chess` directory inside the API.
+Game services receive a [credential-free principal](decisions/0013-server-derived-principals-and-account-lifecycle.md). The `guests` module handles guest tokens and cookies.
 
-Fastify route schemas validate external input and serialize explicit response shapes. Domain services do not depend on Fastify request objects.
-
-`buildApp` starts [controller expiration](architecture/games.md#ai-controller-presence-and-recovery) and [shared room cleanup](architecture/rooms.md#shared-room-write-order) together at readiness and waits for both initial passes. Each task skips ticks while its previous pass is running. Shutdown clears both timers before draining connections and waits for running passes before the database closes.
-
-`providers/model-service.ts` owns standalone discovery authorization and credential resolution; `providers/routes.ts` registers `/providers/models` independently of game routes. Composition shares guest services, adapters, credential ciphers, and monitoring instances with game execution. Turn-scoped discovery and parameter selection remain in the AI executor.
-
-The API's `identity` module defines a credential-free, server-derived `Principal` and its database validity/locking boundary. Guest token verification and cookie renewal stay in `guests`; game authorization consumes the principal rather than the guest authentication service. See [ADR-0013](decisions/0013-server-derived-principals-and-account-lifecycle.md) for the account extension and cleanup rules.
+The [model service](../apps/api/src/providers/model-service.ts) authorizes standalone discovery. The [AI executor](architecture/games.md#ai-turns) handles discovery and parameter selection during a turn. [API composition](../apps/api/src/server.ts) shares adapters, guest service, credential cipher and monitoring across both paths.
 
 ### PostgreSQL and Drizzle
 
-PostgreSQL is the durable system of record. Drizzle ORM defines the schema in TypeScript and Drizzle Kit produces reviewed SQL migrations. Use the latest stable release line; do not base the MVP on Drizzle v1 beta/RC relations APIs.
-
-The [game repository](../packages/database/src/game-repository.ts) composes identity, game-state, AI-execution, room and analysis operations on one connection. The [game service transaction types](../apps/api/src/games/transactions.ts) specify which operations each scenario can use. Helpers share the caller's transaction. Reads use read-only `REPEATABLE READ`. Writes use `READ COMMITTED` and the lock order below. Only the write boundary includes credential lookup so authorization and credential access share the same locks.
-
-`schema/ai-parameters.ts` supplies the shared participant/invocation parameter predicate while nullable rules and constraint names remain in `schema/games.ts`.
-
-The current durable records are defined in [the database schema](../packages/database/src/schema/index.ts):
+PostgreSQL holds the durable state. Use [stable Drizzle](decisions/0001-typescript-monorepo-and-data-stack.md) for the [typed schema](../packages/database/src/schema/index.ts) and Drizzle Kit for [reviewed migrations](development.md#migrations).
 
 | Records                                  | Responsibility and authority                                                                                                 |
 | ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
@@ -124,7 +99,7 @@ The current durable records are defined in [the database schema](../packages/dat
 | `room_history_access`                    | Independent account entitlement to terminal shared history, separate from ownership and seats                                |
 | `game_analysis_samples`                  | Private account/game/ply evaluations and verified analysis provenance; no chess authority                                    |
 
-Selected game relationships are shown below; account/guest ownership and access rules are defined by the linked contracts, not inferred from this diagram.
+These relationships describe storage. See [authority boundaries](#authority-boundaries) for access decisions.
 
 ```mermaid
 erDiagram
@@ -141,11 +116,11 @@ erDiagram
     games ||--o{ game_analysis_samples : private_samples
 ```
 
-Stable relational fields stay in typed columns. Bounded provider-specific parameters, usage/billing metadata, and rates may use `jsonb`; provider keys never appear in JSON metadata. The [room persistence contract](architecture/rooms.md#shared-room-persistence-and-access) defines creation-operation lifetime and game deletion behavior.
+Keep stable fields in typed columns. Reserve `jsonb` for bounded provider-specific parameters, usage, billing metadata and rates. Never store provider keys in JSON. Participants and invocations share a [parameter predicate](../packages/database/src/schema/ai-parameters.ts) with [table-specific constraints](../packages/database/src/schema/games.ts).
 
-Solo games have exactly one owner, `owner_guest_session_id` or `owner_user_id`. Human seats have at most one guest/account reference, and an identity occupies at most one seat per game; AI seats have neither. [Slot reservations](architecture/rooms.md#shared-room-persistence-and-access) enforce the [unfinished-game limit](product.md#game-lifecycle) for owners and joined participants.
+Each solo game has one guest or account owner. An identity may occupy one human seat per game. Each human seat has at most one identity and AI seats have none. [Slots](architecture/rooms.md#shared-room-persistence-and-access) enforce the [unfinished-game limit](product.md#game-lifecycle) for both owners and joined players.
 
-Account foreign keys do not cascade user deletion into games. The dedicated lifecycle removes solo games explicitly and applies the [shared-room retention policy](product.md#shared-room-retention). Only terminal human-room records may become ownerless. Full-history restoration verifies cached FEN/PGN and move projections; inconsistent data is rejected rather than silently repaired.
+[Account deletion](architecture/identity-and-credentials.md#account-deletion) explicitly removes solo games and applies [shared retention](product.md#shared-room-retention). Account foreign keys must never cascade into games. Only terminal human rooms may lose their owner.
 
 ## Authority boundaries
 
@@ -159,11 +134,11 @@ Account foreign keys do not cascade user deletion into games. The dedicated life
 | Terminal shared reads        | Remaining account retained access or original valid guest participation          | Owner/seat references cannot restore deleted account access                               |
 | Analysis                     | Authorized viewer's own sample and verified history prefix                       | Scores remain untrusted display data and never enter model context                        |
 
-The [game command contract](architecture/games.md#game-command-model) specifies conflict-check order and atomic receipts. [Identity and credential rules](architecture/identity-and-credentials.md) define exact-session fencing, account precedence, key resolution, and deletion. [Room rules](architecture/rooms.md) distinguish current membership, room ownership, and terminal retained access.
+The [game command model](architecture/games.md#game-command-model) defines restoration, conflict checks and atomic receipts. [Identity rules](architecture/identity-and-credentials.md) govern session checks and key access. [Room rules](architecture/rooms.md#shared-room-persistence-and-access) distinguish membership, ownership and retained access.
 
 ## Transaction and lock order
 
-Reads establish authorization in a consistent read-only snapshot. Writes follow one order on one database connection; callbacks and composed repository capabilities reuse the caller's transaction.
+The API authorizes reads within the [game repository's](../packages/database/src/game-repository.ts) read-only `REPEATABLE READ` snapshot. Writes use `READ COMMITTED`. All helpers share the caller's transaction and connection. Only [write transactions](../apps/api/src/games/transactions.ts) expose credential lookup so it shares the authorization locks.
 
 ```mermaid
 flowchart LR
@@ -172,39 +147,30 @@ flowchart LR
     C["Guest-bound terminal room cleanup"] --> CleanupGate["Same shared-room advisory gate"] --> GI["One guest row"] --> GG["Eligible shared game rows in UUID order"]
 ```
 
-For [history and account deletion](architecture/identity-and-credentials.md#private-history-and-account-deletion), the requester account lock serializes solo writes. Bulk deletion handles solo games separately after shared rooms, without a UUID ordering requirement across modes.
+Follow the [shared-room write protocol](architecture/rooms.md#shared-room-write-order). Never acquire the gate after an identity or game lock, or a peer identity lock after locking the requester or game.
 
-Auth/profile/credential-only writes lock the account before their dependent rows. Solo analysis follows requester account → game → sample; room analysis prepends the shared-room gate. Shared account deletion acquires the gate before the outer auth-user lock. Recheck exact session, profile where required, and applicable deadlines after lock waits and before committing; cleanup has its own stored-identity authority and cannot renew a session or call a provider.
+For [history and account deletion](architecture/identity-and-credentials.md#private-history-and-account-deletion), take the gate before the requester account lock even for solo history. Bulk deletion handles solo games separately after shared rooms. The account lock serializes solo writes without UUID ordering across modes.
 
-Never acquire the shared-room gate after an identity/game lock or acquire a peer identity lock after the requester/game. The [shared write protocol](architecture/rooms.md#shared-room-write-order) defines the lock and race requirements for admission, retained access, deletion and guest cleanup.
+Account-only writes lock the account before dependent auth, profile or credential rows. [Analysis writes](architecture/analysis.md#private-persistence-and-replacement) lock samples after the game. Recheck the exact session, required profile and deadlines after waits and before commit. Cleanup uses stored identity and cannot renew a session or call a provider.
 
-External provider calls, SMTP delivery, and socket publication stay outside these write transactions. Publish only committed changes. AI outcome writes recheck all execution fences; uncertainty never expires into automatic provider redispatch. After a database restore, [reconcile private data](architecture/identity-and-credentials.md#reconciling-restored-data) before allowing access.
+Keep provider calls, SMTP delivery and socket publication outside write transactions. Publish only committed changes. [AI outcomes](architecture/games.md#ai-turns) must pass all execution checks. Never resend [uncertain inference](reference/frontend-integration.md#lost-ai-turn-response).
 
 ## API shape
 
-HTTP routes own validated auth/profile/credential operations, provider discovery, game creation/commands/reads, private history/deletion, analysis, and room admission/administration. WebSockets at `/rooms/realtime` deliver private human-room snapshots, committed changes, and presence; AI execution and telemetry remain HTTP. Native browser sockets authenticate with cookies plus a versioned identity-expectation subscription before private delivery.
+Use [HTTP](reference/http-api.md) for all commands, AI execution and telemetry. Only private human rooms use [authenticated WebSockets](reference/http-api.md#private-room-websocket-protocol) for snapshots, committed updates and presence.
 
-Shared runtime schemas live in `packages/contracts`. Fastify validates requests and serializes explicit responses. The [HTTP and WebSocket reference](reference/http-api.md) supplies concrete routes and usage. An offline generator builds the [private OpenAPI document](reference/http-api.md#private-openapi-document) from registered HTTP schemas and the auth allowlist. The API serves no specification or documentation endpoint. WebSocket payloads use separate versioned shared runtime schemas.
+Fastify validates requests and serializes explicit responses at the boundary. Domain services stay independent of Fastify requests. The [private OpenAPI document](reference/http-api.md#private-openapi-document) covers HTTP. Versioned WebSocket schemas live alongside HTTP contracts in `packages/contracts`.
 
 ## Verification strategy
 
-- Unit tests: chess state transitions, legal move validation, result rules, provider normalization, retry classification, cost calculation, and redaction.
-- Integration tests: Fastify routes, Better Auth authorization, Drizzle repositories, migrations, credential encryption, deletion cascades, and idempotent AI turns.
-- WebSocket tests: invitation join, move broadcast, disconnect/reconnect snapshot, owner abort, and unauthorized access.
-- Provider contract tests: recorded or mocked responses for every adapter; no live paid calls in the default suite.
-- End-to-end tests: the three game modes, guest restrictions, history/replay/PGN, responsive layouts, and key lifecycle.
-
-Check these game and persistence invariants.
-
-- Guests can play against AI, replay the game and export PGN. Other guests cannot read or change the game.
-- Concurrent game creation respects the active/paused limit, completion or abortion releases the slot, and duplicate move submissions append only one move.
-- Pause and Resume preserve the full move history.
-- Repeating `g1f3 g8f6 f3g1 f6g8` twice from the initial position ends the game on the eighth half-move, including after database restoration between the cycles.
-- Internal fixtures verify the 99-to-100 half-move boundary, pawn/capture counter resets, repetition identity, and checkmate priority without exposing arbitrary-FEN creation.
-- Completed and aborted games reject new moves, and replay/PGN agree with the persisted result and termination reason.
+Follow the [contributor baseline](development.md#verification) and [testing guide](reference/testing.md) for database, transport and browser acceptance. Check [chess restoration](development.md#chess-domain-development) independently of transport. Use controlled providers in the default suite. [Live provider checks](reference/testing.md#release-acceptance) require separate authorization.
 
 ## Runtime constraints
 
 One Fastify process owns HTTP and WebSocket traffic. Stop the old owner before starting a replacement. Multiple owners would require shared event delivery or connection routing and a new architecture decision.
+
+`buildApp` starts [controller expiration](architecture/games.md#ai-controller-presence-and-recovery) and [shared room cleanup](architecture/rooms.md#shared-room-write-order) together at readiness and waits for both initial passes. Each task skips ticks while its previous pass is running. Shutdown clears both timers before draining connections and waits for running passes before the database closes.
+
+After a database restore, [reconcile private data](architecture/identity-and-credentials.md#reconciling-restored-data) before allowing access.
 
 Follow the [environment contract](development.md#environment-contract), [runtime limits and security requirements](reference/runtime.md) and [browser hosting contract](reference/browser.md#hosting-and-build-checks).
