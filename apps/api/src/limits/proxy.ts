@@ -3,6 +3,8 @@ import { isIP } from "node:net";
 import { httpErrorStatus, invalidRequestResponseSchema } from "@neurochess/contracts";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 
+import { systemErrorMessages } from "../locales/en.js";
+
 export function normalizedIp(value: string): string {
   if (isIP(value) !== 6) return value;
   const canonical = new URL(`http://[${value}]/`).hostname.slice(1, -1);
@@ -61,7 +63,7 @@ export function registerProxyBoundary(app: FastifyInstance, webOrigin: string, p
         .send(
           invalidRequestResponseSchema.parse({
             code: "INVALID_REQUEST",
-            message: "The request could not be accepted.",
+            message: systemErrorMessages.REQUEST_REJECTED,
             requestId: request.id,
           }),
         );

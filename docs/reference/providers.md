@@ -1,6 +1,6 @@
 # Provider adapters and pricing reference
 
-These adapter notes describe the implemented upstream boundaries and their verification limits. Model discovery and game commands are documented in the [HTTP API reference](http-api.md#ai-provider-and-game-api). Use the [development guide](../development.md) for setup. Every adapter follows the [model input contract](../product.md#model-input) and [shared transport and discovery limits](../architecture/providers.md#ai-provider-boundary). Adapters normalize results under the [error taxonomy](../architecture/providers.md#error-taxonomy). The [game executor](../architecture/games.md#ai-failure-policy-and-invocation-records) applies the [failure policy](../product.md#failure-policy) and checks move legality.
+See the [development guide](../development.md) for setup and the [HTTP API](http-api.md#ai-provider-and-game-api) for discovery and game commands. All adapters follow the [model input contract](../product.md#model-input), [transport and discovery limits](../architecture/providers.md#ai-provider-boundary) and [error taxonomy](../architecture/providers.md#error-taxonomy). The [game executor](../architecture/games.md#ai-failure-policy-and-invocation-records) checks legality and applies the [failure policy](../product.md#failure-policy). See [adapter verification](#adapter-verification) for test coverage and limits.
 
 ## OpenAI adapter
 
@@ -10,8 +10,6 @@ The [Models API](https://developers.openai.com/api/reference/resources/models/me
 
 The [Responses reference](https://developers.openai.com/api/reference/resources/responses/methods/create) defines text extraction, incomplete/refusal outcomes, and usage. Only assistant `output_text` content is parsed as the canonical move JSON; refusal and output truncation count as invalid model output. Malformed envelopes or headline usage map to `provider_unavailable/invalid_response`. [HTTP authentication, quota/rate-limit, and upstream errors](https://developers.openai.com/api/docs/guides/error-codes) map to the shared error categories. Missing usage/counts stay null, including a missing total; counts are never inferred or summed. Optional commentary containing a credential echo or NUL is omitted without rejecting the move.
 
-Adapter tests run `apps/api/test/providers/adapter-contract.ts` through deterministic HTTP fixtures, with provider-specific cases alongside it and PostgreSQL orchestration in `apps/api/test/openai.integration.test.ts`. Future adapters reuse that contract suite with their own wire fixtures. Live calls require separate authorization; mocked coverage does not establish current account access, availability, or model response quality.
-
 ## Anthropic adapter
 
 Anthropic uses the fixed `https://api.anthropic.com` origin with request-scoped `x-api-key` and `anthropic-version: 2023-06-01` headers. [Model discovery](https://platform.claude.com/docs/en/api/models/list) follows validated `after_id` cursors, rejecting inconsistent cursors and credential echoes. The live `max_tokens` and `capabilities.effort` fields supply output limits and supported effort values; unfamiliar IDs are retained. Missing metadata leaves controls unknown. Temperature is omitted: discovery does not advertise sampling support, and the [Messages API](https://platform.claude.com/docs/en/api/messages/create) deprecates it on newer models.
@@ -19,8 +17,6 @@ Anthropic uses the fixed `https://api.anthropic.com` origin with request-scoped 
 Messages requests contain the common system instruction and one user message with the fair chess context. Supported effort maps to `output_config.effort`; no thinking configuration, tools, prompt caching, or previous assistant content is sent. The required `max_tokens` defaults to 1,024, capped by a smaller discovered maximum. The adapter's pure parameter resolver supplies this default before invocation persistence, including for unknown models, so records match the wire request. Discovered capabilities travel only within the current turn request.
 
 Only text blocks become move JSON; thinking, signatures, request IDs, and unused metadata are discarded. [Refusal and output/context truncation](https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons) are invalid model output. Unexpected tool/continuation stops and malformed envelopes or headline usage are provider failures. Usage preserves reported `input_tokens` and `output_tokens`, with missing counts null and no synthesized total or cache-token sum. [Authentication, billing/rate-limit, timeout, and upstream errors](https://platform.claude.com/docs/en/api/errors) map to the shared error categories. Ambiguous `400 invalid_request_error` responses, including spend-limit errors without a distinct type, become `provider_unavailable/upstream`; raw error prose is never used or returned.
-
-`apps/api/test/providers/anthropic.test.ts` runs the same HTTP adapter contract with paginated fixtures; `apps/api/test/anthropic.integration.test.ts` verifies real orchestration and persistence with mocked transport. No live-provider availability or response-quality claim follows from these tests.
 
 ## Google adapter
 
@@ -32,8 +28,6 @@ The adapter expects one candidate and parses only visible text, discarding thoug
 
 [Google's GenerateContent errors](https://ai.google.dev/gemini-api/docs/generate-content/api-errors) map to normalized provider failures. Structured `API_KEY_INVALID` details distinguish invalid-key HTTP 400 responses from other invalid requests. Ambiguous `INVALID_ARGUMENT` and `FAILED_PRECONDITION` errors remain `provider_unavailable/upstream`; raw error prose never determines classification. Generation-only 404/501 failures identify unavailable models/methods.
 
-`apps/api/test/providers/google.test.ts` runs the shared HTTP adapter contract; `apps/api/test/google.integration.test.ts` covers protected routes, real PostgreSQL orchestration, persisted parameters, retry/recovery, cancellation, and redaction using mocked transport. These tests do not establish live account access or response quality.
-
 ## OpenRouter adapter
 
 OpenRouter uses the fixed `https://openrouter.ai/api/v1` origin with request-scoped Bearer authentication. [Account-filtered model discovery](https://openrouter.ai/docs/api/api-reference/models/list-models-filtered-by-user-provider-preferences-privacy-settings-and-guardrails) pages through `/models/user` using locally computed offsets, never following upstream links. Inconsistent totals, malformed metadata and credential echoes fail discovery. Routed model IDs and variant suffixes are preserved without a model allowlist. Text input/output modalities determine move support; advertised `temperature`, `max_tokens`, and `reasoning` support enables the corresponding controls. Output bounds come from `top_provider.max_completion_tokens`. [Reasoning effort choices](https://openrouter.ai/docs/guides/best-practices/reasoning-tokens#discovering-per-model-reasoning-options) come from `reasoning.supported_efforts`: absence leaves the control unavailable, explicit null permits the documented gateway efforts, and mandatory reasoning excludes `none`.
@@ -42,11 +36,22 @@ OpenRouter uses the fixed `https://openrouter.ai/api/v1` origin with request-sco
 
 [Errors](https://openrouter.ai/docs/api_reference/errors-and-debugging) are checked even under HTTP 200 and take precedence over choices. Typed model refusals and generation truncation follow the invalid-output policy; external content filters, ambiguous 403s, and request/context errors map to upstream failures. Router credential rejection maps to `provider_auth`; identified upstream authentication failures map to `provider_unavailable/upstream`, avoiding a misleading invalid-OpenRouter-key diagnosis. Typed quota and timeout errors retain their categories even when wrapped in another HTTP status. Raw error prose and nested provider payloads never determine classification or leave the adapter.
 
-`apps/api/test/providers/openrouter.test.ts` runs the shared HTTP adapter contract. `apps/api/test/openrouter.integration.test.ts` covers authorized discovery/turns, parameter persistence, retries, routed quota recovery, cancellation, late responses, and redaction through real PostgreSQL orchestration with mocked transport. These tests do not establish live provider availability, billing behavior, or response quality.
+## Adapter verification
+
+Run the shared [HTTP adapter contract](../../apps/api/test/providers/adapter-contract.ts) with each provider's wire fixtures. The [PostgreSQL integration contract](../../apps/api/test/providers/integration-contract.ts) covers authorized discovery and turns, parameter persistence, retries, quota recovery, cancellation, late responses and redaction.
+
+| Provider   | Adapter tests                                                              | Integration tests                                                                  |
+| ---------- | -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| OpenAI     | [Responses](../../apps/api/test/providers/openai.test.ts)                  | [Game execution](../../apps/api/test/openai.integration.test.ts)                   |
+| Anthropic  | [Pagination and Messages](../../apps/api/test/providers/anthropic.test.ts) | [Required defaults](../../apps/api/test/anthropic.integration.test.ts)             |
+| Google     | [GenerateContent](../../apps/api/test/providers/google.test.ts)            | [Changing capabilities](../../apps/api/test/google.integration.test.ts)            |
+| OpenRouter | [Chat Completions](../../apps/api/test/providers/openrouter.test.ts)       | [Routed models and truncation](../../apps/api/test/openrouter.integration.test.ts) |
+
+These suites use mocked HTTP responses. They cannot establish live account access, availability, billing or response quality. [Live checks](testing.md#release-acceptance) require separate authorization.
 
 ## AI cost estimates
 
-`apps/api/src/pricing/catalogue.ts` is the reviewed standard list-price coverage registry. Version `2026-10-11.1` was checked on 2026-10-11; that date records our observation, not a claim about when a provider changed its prices. Entries match exact requested and returned model IDs (Google discovery already removes the `models/` resource prefix). Undocumented aliases, suffixes, fine-tunes and routed models have no inferred price.
+The [pricing catalogue](../../apps/api/src/pricing/catalogue.ts) defines reviewed standard list-price coverage. Version `2026-10-11.1` records prices observed on 2026-10-11. Entries match exact requested and returned model IDs (Google discovery already removes the `models/` resource prefix). Undocumented aliases, suffixes, fine-tunes and routed models have no inferred price.
 
 | Provider and exact requested ID  | Required billable dimensions                                                   | USD per million tokens            | Official price source                                                      |
 | -------------------------------- | ------------------------------------------------------------------------------ | --------------------------------- | -------------------------------------------------------------------------- |

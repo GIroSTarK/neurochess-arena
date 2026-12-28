@@ -138,7 +138,7 @@ After a lost reply or `GAME_CONFLICT`, [check the slot](frontend-integration.md#
 
 Stop dispatch on session or control loss. `AI_CONTROLLER_BUSY` means another controller holds the lease. `AI_CONTROLLER_LOST` and `AI_TURN_RECOVERY_REQUIRED` require recovery. `AI_TURN_IN_PROGRESS` also blocks Resume, Step and another dispatch.
 
-On [game re-entry](../product.md#recovery-by-mode) read details, then send a versioned Pause **without `controllerId`**. This advances the revision even when already paused, revokes control and invalidates outstanding work. Reads alone cannot do this. Restore missing credentials and acquire before explicit Resume or Next move.
+On [AI re-entry](frontend-integration.md#return-refresh-or-server-restart), omit `controllerId` from the versioned [recovery Pause](../architecture/games.md#ai-controller-presence-and-recovery). Reading details alone leaves control and outstanding work intact.
 
 ### AI lifecycle walkthrough
 
@@ -213,10 +213,10 @@ Upgrade `GET /rooms/realtime` with the original HttpOnly cookies and exact `WEB_
 
 | HTTP status | Handshake rejection                                                                                     |
 | ----------- | ------------------------------------------------------------------------------------------------------- |
-| 400         | Query fields or `Sec-WebSocket-Protocol` supplied                                                       |
+| 400         | Valid Origin but query fields or `Sec-WebSocket-Protocol` supplied                                      |
 | 401         | Missing, invalid or expired session, including an invalid account cookie alongside a valid guest cookie |
 | 403         | Missing or mismatched Origin, incomplete profile or unverified account                                  |
-| 404         | Ordinary HTTP request without an upgrade                                                                |
+| 404         | Ordinary GET without an upgrade, only after the Origin, query and subprotocol checks pass               |
 | 429         | Request or connection limit reached. See `Retry-After`.                                                 |
 | 503         | Unexpected failure resolving or authorizing the session                                                 |
 
@@ -356,7 +356,7 @@ Malformed URL encoding (400) and oversized path parameters (414) return [system 
 
 Disable automatic request logs and Better Auth's console logging and telemetry. Use fixed events, process-local IDs and allowlisted diagnostic names or codes. Redact private paths, unknown auth paths, URL credentials, queries and private fields. Keep raw exceptions, passwords, tokens, cookies, email links and provider data out of logs and reports. Test redaction and errors at new boundaries.
 
-Idle pool errors emit a fixed diagnostic without terminating the API. Pool acquisition, connection and readiness queries have five-second deadlines. `GET /ready` checks the database on every request and returns 503 on failure. See [health checks](runtime.md#health-checks) and [private metrics](runtime.md#private-metrics).
+Idle pool errors emit a fixed diagnostic without terminating the API. A 503 from `GET /ready` means the database check failed. See [health checks and database deadlines](runtime.md#health-checks) and [private metrics](runtime.md#private-metrics).
 
 ## Compatibility and rollout
 

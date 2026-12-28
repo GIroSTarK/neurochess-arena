@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildApp } from "../app.js";
 import { AUTH_IP_HEADER } from "../auth/constants.js";
 import type { AccountAuth } from "../auth/service.js";
+import { systemErrorMessages } from "../locales/en.js";
 
 import { ipBudgetKey, normalizedIp } from "./proxy.js";
 
@@ -60,6 +61,7 @@ describe("verified proxy boundary", () => {
       });
       expect(response.statusCode).toBe(400);
       const error = invalidRequestResponseSchema.parse(response.json());
+      expect(error.message).toBe(systemErrorMessages.REQUEST_REJECTED);
       expect(
         matchesHttpError("GET", "/api/auth/get-session", response.statusCode, error.code),
       ).toBe(true);

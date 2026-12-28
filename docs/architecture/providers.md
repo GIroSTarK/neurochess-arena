@@ -4,37 +4,33 @@ The [architecture overview](../architecture.md) separates provider adapters from
 
 ## AI provider boundary
 
-Each provider adapter implements equivalent operations conceptually:
+Register each [`AiProviderAdapter`](../../apps/api/src/providers/adapter.ts) in [`aiAdapters`](../../apps/api/src/server.ts). Production has no fallback. An architecture check keeps the scripted test adapter out of production imports. The [provider reference](../reference/providers.md) defines each upstream API, discovery pagination, supported parameters and billing rules.
 
-```ts
-interface AiProviderAdapter {
-  readonly provider: AiProvider;
-  listModels(input: ProviderRequestAccess): Promise<ModelDiscoveryResult>;
-  requestMove(input: MoveRequest): Promise<NormalizedMoveResponse>;
-}
-```
+- `listModels` returns a `ModelDiscoveryResult` with normalized `ModelDescriptor` entries on success. Each descriptor tells the UI which controls it can enable.
+- An optional pure `resolveParameters` function applies capability checks and required wire defaults before invocation persistence. Otherwise the executor uses [`effectiveParameters`](../../apps/api/src/providers/discovery.ts). A null result blocks inference.
+- `requestMove` returns a `NormalizedMoveResponse` with a candidate UCI move and optional viewer commentary on success. Either outcome can carry nullable usage and optional billing data.
 
-`ModelDescriptor` includes capability metadata used to build a capability-aware configuration UI. The server filters unsupported parameters rather than sending speculative fields to a provider.
+Both operations report [normalized failures](#error-taxonomy). Discard raw metadata and upstream request IDs after extracting independently reported counts and bounded billing dimensions. Never synthesize missing totals.
 
 `ProviderRequestAccess` carries the resolved request-scoped key, cancellation signal, optional pre-dispatch authorization callback and optional HTTP timer. `MoveRequest` adds inference inputs and requires the selected model's normalized capabilities from the current discovery request. Keep capabilities and the timer outside the chess context. Keep the timer outside the wire payload. `ProviderOperationAccess` describes an unresolved session key or saved credential reference and signal at the credential resolver's entry point.
 
-Shared schemas distinguish supported, unsupported, and unknown move-generation capability. Null parameter capability never enables a speculative control. Adapters must not retain credentials. The reusable scripted adapter lives only in API test fixtures, with an architecture guard excluding it from production imports.
-
-`ModelDiscoveryResult` returns model descriptors on success. A successful `NormalizedMoveResponse` carries a candidate UCI move and optional viewer commentary. Both operations return a [normalized failure](#error-taxonomy) on error. Move responses carry nullable usage and optional billing data on either outcome. Adapters omit upstream request IDs. Reported counts are independently nullable and absent totals are never synthesized.
+Never retain credentials or discovered capabilities on the adapter. Null parameter capability never enables a control.
 
 `requestProviderJson` in `providers/transport.ts` checks cancellation before and after `beforeDispatch` for [credential and game authorization](identity-and-credentials.md#credential-lifecycle) on every request, including each discovery page. A rejected check propagates to the caller. A returned denial becomes a provider failure. Neither starts the HTTP timer or sends a request.
 
 The transport issues one fetch with redirects and caching disabled, measures the HTTP interval, bounds JSON to 4 MiB, decodes UTF-8 strictly and releases the response stream. It normalizes network and cancellation failures. Provider HTTP modules own URLs, authentication headers, request bodies, pagination, envelopes, error mapping and billing. They receive the HTTP status even when a non-success response has no readable JSON.
 
-Discovery accepts at most 10,000 models and, for paginated catalogs, at most 100 pages. Reject incomplete catalogs and duplicate IDs. The [provider reference](../reference/providers.md) specifies each adapter's cursor or offset rules.
+Discovery accepts at most 10,000 models and, for paginated catalogs, at most 100 pages. Reject incomplete catalogs and duplicate IDs.
 
 `providers/move-output.ts` shares pure JSON move parsing and commentary sanitization across the four adapters. Provider envelopes and finish reasons remain adapter-owned. `providers/invoke-move.ts` validates the normalized envelope and measures service duration once per invocation. For schema-valid output, NUL or key-echo commentary is omitted without rejecting the move; malformed model output remains distinct from malformed provider envelopes, and missing usage remains distinct from reported zero.
 
-Model lists come from the selected provider through the API. Discovery is uncached and scoped to the supplied request credential. Malformed, mismatched-provider, or credential-echoing descriptors become safe provider failures. A missing or explicitly unsupported selected model produces `provider_unavailable/unsupported_model` without inference. Unknown move-generation capability permits a runtime attempt with no optional parameters. For supported models, unknown or unsupported parameter fields are omitted. Values outside an advertised range or enumeration block inference and trigger the [game API's parameter error](../reference/http-api.md#ai-provider-and-game-api). Seat configuration is immutable, so invalidated settings require a new game. Invocation records contain the parameters actually supplied to inference. Discovery failures retain a safe failure attempt with no effective parameters or token usage.
+Model lists come from the selected provider through the API. Discovery is uncached and scoped to the supplied request credential. Malformed, mismatched-provider or credential-echoing descriptors become safe provider failures. A listing alone cannot guarantee a valid chess response.
 
-A model being listed does not guarantee it supports the required chess response contract; adapters must surface capability or runtime errors clearly. Registration is explicit through `aiAdapters`; production has no fixture adapter or fallback.
+- A missing or explicitly unsupported selected model produces `provider_unavailable/unsupported_model` without inference.
+- Unknown move-generation capability permits a runtime attempt with no optional parameters.
+- For supported models, omit unknown or unsupported parameter fields. Values outside an advertised range or enumeration block inference and trigger the [game API's parameter error](../reference/http-api.md#ai-provider-and-game-api). Seat configuration is immutable, so invalidated settings require a new game.
 
-The [OpenAI adapter](../reference/providers.md#openai-adapter) uses stateless Responses API requests and annotates live model discovery with conservative documented capabilities. The [Anthropic adapter](../reference/providers.md#anthropic-adapter) uses Messages and paginated discovery with advertised output/effort capabilities. The [Google adapter](../reference/providers.md#google-adapter) uses GenerateContent and paginated discovery with advertised generation methods, temperature ranges, and output limits. The [OpenRouter adapter](../reference/providers.md#openrouter-adapter) uses Chat Completions and account-filtered discovery, preserving routed identifiers and advertised capabilities while disabling fallback requests and context compression. An optional pure adapter parameter resolver supplies required wire defaults before invocation persistence; discovered capabilities are passed within the request, never retained on the adapter. These adapters discard raw usage metadata after extracting independently reported counts and separate bounded billing dimensions.
+Record the parameters actually supplied to inference. Discovery failures retain a safe failure attempt with no effective parameters or token usage.
 
 ## Error taxonomy
 
@@ -48,7 +44,7 @@ The [OpenAI adapter](../reference/providers.md#openai-adapter) uses stateless Re
 | `provider_timeout`     | Request timed out.                                                                                                                         |
 | `provider_unavailable` | Network or upstream failure, malformed envelope or headline usage, unsupported model, or cancellation.                                     |
 
-Adapters validate the envelope and headline usage before classifying the finish reason. Explicit truncation and refusal count as invalid model output regardless of text length or block boundaries. For normal completions, the shared parser limits all visible text combined to 64,000 UTF-16 code units before parsing move JSON. Exceeding this limit returns `provider_unavailable/invalid_response` and pauses play. All three outcomes retain validated usage. The 4 MiB transport limit applies first, before any envelope or usage can be trusted.
+Apply the [transport limit](#ai-provider-boundary) first. Adapters validate the envelope and headline usage before classifying the finish reason. Explicit truncation and refusal count as invalid model output regardless of text length or block boundaries. For normal completions, the shared parser limits all visible text combined to 64,000 UTF-16 code units before parsing move JSON. Exceeding this limit returns `provider_unavailable/invalid_response` and pauses play. All three outcomes retain validated usage.
 
 The [game executor](games.md#ai-failure-policy-and-invocation-records) selects a move, retry, pause or technical loss under the [product failure policy](../product.md#failure-policy). The [game HTTP contract](../reference/http-api.md#shared-game-routes) separately defines authorization errors and command conflicts.
 

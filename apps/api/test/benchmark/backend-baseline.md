@@ -8,11 +8,15 @@ In the last 20 turns the median AI turn took 1.32 s, up from 116 ms in the first
 
 Follow the [test database instructions](../../../../docs/reference/testing.md#postgresql-integration-tests) and use the same dependencies, machine and Docker resources for both revisions. Run each revision on a fresh disposable service, one process at a time, without other tests. Use the same [runner](backend.ts), [probes](backend-metrics.ts) and fixed 220-ply line on both revisions. Compare matching checkpoints and check the query counts before interpreting differences in timings.
 
+For new comparisons, record both application revisions, the runner and probe revisions, and any local changes.
+
 ```text
 npm run infra:test:up
 npm run benchmark:backend
 npm run infra:test:down
 ```
+
+The historical comparisons identify the commits that introduced the changes and measurements. The reports do not establish the exact working tree for each run. To inspect the runner and probes, read `test/performance/backend.ts` and `test/performance/backend-metrics.ts` at the commit containing each comparison. The initial baseline appears in `c6ebabe`.
 
 The runner prints the environment followed by three ply checkpoints and a separate history-clear summary. The current invocation workload measures a full read, a revision miss and an unchanged response. The v1 and v2 columns below describe the formats available during the recorded runs. Each series has 20 observations, including the first. Pairs below give median / p95. The median averages the two middle values and p95 uses the 19th sorted observation. Counts and sizes with equal median and p95 appear once. Timer histograms use Node's percentiles with their own sample counts. Rerun if studying a small difference or a tail latency change.
 
@@ -93,7 +97,7 @@ Each row summarizes individual lock acquisitions in milliseconds. Game is the ga
 
 ## AI dispatch comparison
 
-On 2026-12-16 the same runner and environment measured `c9a8d4f` and the BE-02.04 / BE-04.01 changes on separate fresh test services. The figures below cover 20 AI turns per window, in milliseconds. Wall and game-row lock hold show median / p95. Each window includes 140 lock acquisitions. CPU is the mean process time per turn.
+On 2026-12-16 the same runner and environment measured `c9a8d4f` and the BE-02.04 / BE-04.01 changes recorded in `f35b9df` on separate fresh test services. The figures below cover 20 AI turns per window, in milliseconds. Wall and game-row lock hold show median / p95. Each window includes 140 lock acquisitions. CPU is the mean process time per turn.
 
 | Completed plies |       Wall before |      Wall after | CPU before | CPU after |     Hold before |    Hold after |
 | --------------: | ----------------: | --------------: | ---------: | --------: | --------------: | ------------: |
@@ -105,7 +109,7 @@ Each turn still made one scripted discovery and one inference across nine transa
 
 ## Query and polling comparison
 
-On 2026-12-18 the runner measured `f94c50a` and the BE-05.01–03 changes on separate fresh test services. Both runs used the environment above, the same moves and 20 samples per series. The write probe times the game repository transaction from entry through commit acknowledgement, including lock waits. The room move probe uses the service directly with alternating account and guest participants.
+On 2026-12-18 the runner measured `f94c50a` and the BE-05.01–03 changes recorded in `1c7e356` on separate fresh test services. Both runs used the environment above, the same moves and 20 samples per series. The write probe times the game repository transaction from entry through commit acknowledgement, including lock waits. The room move probe uses the service directly with alternating account and guest participants.
 
 SQL counts include transaction control. At each checkpoint an AI turn went from 112 to 98 calls across nine transactions and WS reconciliation from 18 to 16 across two. Median room move calls fell from 18.5 to 18, with p95 unchanged at 20. The [HTTP regression tests](../game-polling.integration.test.ts) also check routing and name lookups.
 
@@ -126,7 +130,7 @@ At 220 plies the updated full heartbeat and invocation reads still took 184.868 
 
 ## Full telemetry and rejected controller requests
 
-The review run on 2026-12-18 repeated the same workload with fresh test services before and after moving lease checks ahead of replay. Each cell gives median / p95 wall time in milliseconds over 20 requests. The four telemetry columns come from the second run. A miss supplies a valid but different revision for the same journal. The runner checks that both full v2 paths return identical bytes.
+The review run on 2026-12-18 repeated the same workload with fresh test services before and after moving lease checks ahead of replay. Commit `1c7e356` includes the change and both sets of results. The review run has no separately recorded baseline revision. Each cell gives median / p95 wall time in milliseconds over 20 requests. The four telemetry columns come from the second run. A miss supplies a valid but different revision for the same journal. The runner checks that both full v2 paths return identical bytes.
 
 | Ply |           Full v1 | Full v2, no revision |           v2 miss |         v2 hit | Rejected heartbeat before | Rejected heartbeat after |
 | --: | ----------------: | -------------------: | ----------------: | -------------: | ------------------------: | -----------------------: |
@@ -140,7 +144,7 @@ With the wrong controller ID and no version header, the server returned `409 AI_
 
 ## Stockfish batch comparison
 
-On 2026-12-18 the room analysis workload above ran against `1c7e356` and the batched writer on fresh PostgreSQL 18.7 test services. Each checkpoint used the same history and 20 uploads of new samples per run. SQL counts cover the whole HTTP request. Times are median / p95 in milliseconds.
+On 2026-12-18 the room analysis workload above ran against `1c7e356` and the batched writer recorded in `b5019b1` on fresh PostgreSQL 18.7 test services. Each checkpoint used the same history and 20 uploads of new samples per run. SQL counts cover the whole HTTP request. Times are median / p95 in milliseconds.
 
 | Ply | Samples | SQL before → after |       Wall before |        Wall after | Room gate held before | Room gate held after |
 | --: | ------: | -----------------: | ----------------: | ----------------: | --------------------: | -------------------: |
@@ -154,7 +158,7 @@ Event loop delay p95 rose at all three checkpoints, from 1.913 to 15.155 ms, 1.7
 
 ## Shared history and WebSocket comparison
 
-On 2026-12-18 the runner measured `b5019b1` and the BE-05.05–06 changes on separate fresh PostgreSQL 18.7 services in the environment above. Both runs used the same fixtures and 20 samples per operation. Times are median / p95 in milliseconds.
+On 2026-12-18 the runner measured `b5019b1` and the BE-05.05–06 changes recorded in `f6da76d` on separate fresh PostgreSQL 18.7 services in the environment above. Both runs used the same fixtures and 20 samples per operation. Times are median / p95 in milliseconds.
 
 | Operation       | SQL before → after |       Wall before |      Wall after |
 | --------------- | -----------------: | ----------------: | --------------: |

@@ -52,7 +52,7 @@ The API applies [security headers](../../apps/api/src/security.ts) to JSON, pref
 
 ## Health checks
 
-`GET /health` reports API liveness. `GET /ready` checks PostgreSQL on every request and returns 503 when unavailable. Pool acquisition, connection and readiness queries have five-second deadlines. [Shutdown](../../apps/api/src/shutdown.ts) allows up to 210 seconds to close the server and database.
+`GET /health` reports API liveness. `GET /ready` checks PostgreSQL on every request and returns 503 when unavailable. The [database client](../../packages/database/src/client.ts) applies five-second deadlines to pool acquisition, connection and readiness queries. [Shutdown](../../apps/api/src/shutdown.ts) allows up to 210 seconds to close the server and database.
 
 ## Private metrics
 
