@@ -135,19 +135,19 @@ See [branch availability](roadmap.md#phase-6--frontend-redesign) before running 
 
 ## Dependency direction
 
-- Web modules may use workspace entry points only as allowed by the [browser module map](architecture/browser.md#module-map) and [import rules](architecture/browser.md#module-dependency-checks). ESLint checks the factory name and dependency-cruiser checks resolved dependencies.
-- Browser code in `apps/web/src`, including stories, cannot import Node built-ins or server libraries. Unit tests, Node test helpers in `apps/web/test/` and build/config files may use them. Production code cannot import tests, shared test helpers or stories.
+- Follow the [browser module map](architecture/browser.md#module-map) and [import rules](architecture/browser.md#module-dependency-checks). Keep the allowed dependencies in [dependency-cruiser](../dependency-cruiser.config.mjs) and the [browser fixtures](../scripts/web-architecture-fixtures.mjs) in sync with the map. Use `import type` for types across lazy boundaries.
+- Browser code in `apps/web/src`, including stories, cannot import Node built-ins or server libraries. Unit tests, Node test helpers in `apps/web/test/` and build/config files may use them. Production code cannot import tests, shared test helpers, stories, Vitest or Storybook.
 - `apps/api` may consume `packages/contracts`, `packages/chess`, and `packages/database`.
 - Production modules in `apps/api/src` cannot import first-party test support from workspace `test/` or `src/test/` directories, root `test/` or `test-fixtures/`, or `*.test.*` files. Colocated tests and `apps/api/src/test/` helpers are excluded from this restriction.
 - The architecture fixture runner and API tests may use test infrastructure, including database helpers.
-- `packages/client` exposes the [frontend integration API](reference/frontend-integration.md). Only the [Sandbox module](architecture/browser.md#sandbox-web-client) may import shared transport and validation primitives from `@neurochess/client/sandbox`. Production code uses Web APIs, `@neurochess/contracts` and Zod. The [Node consumer](../test-fixtures/client-node/consumer.ts) checks the public import without DOM types during `npm run typecheck`.
+- `packages/client` exposes the [frontend integration API](reference/frontend-integration.md). Only the [Sandbox adapter](architecture/browser.md#sandbox-web-client) at `apps/web/src/sandbox/adapter.ts` may import shared transport and validation primitives from `@neurochess/client/sandbox`. Production code uses Web APIs, `@neurochess/contracts` and Zod. The [Node consumer](../test-fixtures/client-node/consumer.ts) checks the public import without DOM types during `npm run typecheck`.
 - `packages/contracts` and `packages/chess` are infrastructure-independent leaves.
 - `packages/database` is server-only and does not depend on application code.
 - Product packages expose explicit entrypoints; consumers must not deep-import their source files.
 
 Use kebab-case filenames throughout `apps/web`, including React components and hooks (`move-list.tsx`, `use-theme.ts`). Keep exported React component names in PascalCase and hooks in camelCase. Colocate tests with the matching filename and a `.test.ts` suffix, and stories with a `.stories.tsx` suffix.
 
-`npm run test:architecture` scans `apps`, `packages` and `scripts`, including external dependency edges without traversing dependency implementations. Fixtures exercise workspace boundaries, rules-engine encapsulation, public package entrypoints, client isolation and restrictions on server libraries and test support. They also cover allowed imports in web build files, API tests and the fixture runner. In-memory ESLint examples check which modules can import `createClient`. Review backend feature ownership and resource lifetimes separately.
+`npm run test:architecture` scans `apps`, `packages` and `scripts`, including external dependency edges without traversing dependency implementations. Fixtures exercise workspace boundaries, public entrypoints, client isolation, server and test dependencies, and static, dynamic and type-only imports between browser modules. In-memory ESLint examples check the first import in `main.tsx`, access to `createClient` and the read-only chess imports. Review emitted chunks, backend feature ownership and resource lifetimes separately.
 
 ## Chess domain development
 

@@ -6,6 +6,8 @@ import { resolve } from "node:path";
 import { ESLint } from "eslint";
 import tseslint from "typescript-eslint";
 
+import { checkWebModules } from "./web-architecture-fixtures.mjs";
+
 const dependencyCruiserDirectory = resolve("node_modules", "dependency-cruiser");
 const { bin } = JSON.parse(
   readFileSync(resolve(dependencyCruiserDirectory, "package.json"), "utf8"),
@@ -109,37 +111,33 @@ const allowedFixtures = [
   "apps/web/src/allowed-component.stories.tsx",
   "apps/web/src/identity/allowed-dynamic-client.ts",
   "apps/web/src/board/allowed-client-presentation.ts",
-  "apps/web/src/sandbox/allowed-client-sandbox.ts",
+  "apps/web/src/sandbox/adapter.ts",
   "packages/client/src/allowed-vitest-import.test.ts",
   "apps/web/test/allowed-server-imports.ts",
   "scripts/check-architecture-fixture.mjs",
 ].map((path) => `test-fixtures/architecture/${path}`);
-const result = spawnSync(
-  process.execPath,
-  [
-    executable,
-    "--config",
-    "dependency-cruiser.config.mjs",
-    "--output-type",
-    "json",
-    ...fixtures.map((fixture) => fixture.path),
-    ...allowedFixtures,
-  ],
-  { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 },
-);
-const output = `${result.stdout ?? ""}${result.stderr ?? ""}`;
+function cruise(paths) {
+  const result = spawnSync(
+    process.execPath,
+    [executable, "--config", "dependency-cruiser.config.mjs", "--output-type", "json", ...paths],
+    { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 },
+  );
+  const output = `${result.stdout ?? ""}${result.stderr ?? ""}`;
 
-if (result.error !== undefined) {
-  throw result.error;
+  if (result.error !== undefined) {
+    throw result.error;
+  }
+
+  if (result.status === null || result.stdout.trim() === "") {
+    process.stderr.write(output);
+    throw new Error("The architecture fixture check did not produce a report.");
+  }
+
+  // The JSON reporter reports violations in its summary, not in its exit status.
+  return JSON.parse(result.stdout);
 }
 
-if (result.status === null || result.stdout.trim() === "") {
-  process.stderr.write(output);
-  throw new Error("The architecture fixture check did not produce a report.");
-}
-
-// The JSON reporter reports violations in its summary, not in its exit status.
-const report = JSON.parse(result.stdout);
+const report = cruise([...fixtures.map((fixture) => fixture.path), ...allowedFixtures]);
 if (report.summary.error === 0) {
   throw new Error("The deliberately invalid architecture fixtures were not rejected.");
 }
@@ -171,7 +169,7 @@ for (const path of allowedFixtures) {
 
 // Synthetic source paths let us check the real ESLint globs before any web screens exist.
 const eslint = new ESLint({ overrideConfig: tseslint.configs.disableTypeChecked });
-const clientImportCases = [
+const importCases = [
   ["identity", 'import { createClient } from "@neurochess/client"; void createClient;', true],
   ["ai", 'import { ApiFailure } from "@neurochess/client"; void ApiFailure;', true],
   ["rooms", 'import { RoomFailure } from "@neurochess/client"; void RoomFailure;', true],
@@ -181,17 +179,64 @@ const clientImportCases = [
   ["game", 'import * as client from "@neurochess/client"; void client;', false],
   ["account", 'export { createClient as make } from "@neurochess/client";', false],
   ["credentials", 'export * from "@neurochess/client";', false],
+  ["analysis", 'import { replayPositions as replay } from "@neurochess/chess"; void replay;', true],
+  ["analysis", 'import { createGame as create } from "@neurochess/chess"; void create;', false],
+  ["analysis", 'export { restoreGame as replay } from "@neurochess/chess";', false],
+  ["analysis", 'import * as chess from "@neurochess/chess"; void chess;', false],
+  ["analysis", 'export * from "@neurochess/chess";', false],
+  ["analysis", 'export type { ChessGame } from "@neurochess/chess";', false],
 ];
-for (const [owner, statement, allowed] of clientImportCases) {
-  const filePath = `apps/web/src/${owner}/probe.ts`;
+const compositionCases = [
+  ["main.tsx", 'import "./configure-zod";\nimport "./styles.css";', true],
+  ["main.tsx", 'import "./app";\nimport "./configure-zod";', false],
+  ["main.tsx", 'import "./app";', false],
+  ["identity/index.ts", 'export type { NeurochessClient } from "@neurochess/client";', true],
+  ["identity/index.ts", 'export { createClient as make } from "@neurochess/client";', false],
+  ["identity/index.ts", 'export * from "@neurochess/client";', false],
+  [
+    "identity/index.ts",
+    'import { createClient } from "@neurochess/client"; export const make = createClient;',
+    false,
+  ],
+  [
+    "identity/index.ts",
+    'import * as client from "@neurochess/client"; export default client.createClient;',
+    false,
+  ],
+  [
+    "identity/index.ts",
+    'import { createClient as make } from "@neurochess/client"; export { make };',
+    false,
+  ],
+  [
+    "identity/index.ts",
+    'import { createClient } from "@neurochess/client"; export default createClient;',
+    false,
+  ],
+  [
+    "identity/index.ts",
+    'import { createClient } from "@neurochess/client"; export const open = () => createClient();',
+    true,
+  ],
+];
+async function checkLint(path, statement, expected) {
+  const filePath = `apps/web/src/${path}`;
   const [result] = await eslint.lintText(statement, { filePath });
   assert.deepEqual(
     result.messages.map(({ ruleId }) => ruleId),
-    allowed ? [] : ["no-restricted-imports"],
-    `${owner}: ${statement}`,
+    expected,
+    `${path}: ${statement}`,
   );
 }
+for (const [owner, statement, allowed] of importCases) {
+  await checkLint(`${owner}/probe.ts`, statement, allowed ? [] : ["no-restricted-imports"]);
+}
+for (const [path, statement, allowed] of compositionCases) {
+  const rule = path === "main.tsx" ? "no-restricted-syntax" : "web/private-client-factory";
+  await checkLint(path, statement, allowed ? [] : [rule]);
+}
 
+const webCases = checkWebModules(cruise);
 process.stdout.write(
-  `Verified ${fixtures.length} forbidden and ${allowedFixtures.length} allowed imports, plus ${clientImportCases.length} ESLint cases.\n`,
+  `Verified ${fixtures.length} forbidden and ${allowedFixtures.length} allowed imports, plus ${webCases} browser module and ${importCases.length + compositionCases.length} ESLint cases.\n`,
 );

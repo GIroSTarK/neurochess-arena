@@ -1,4 +1,5 @@
-const webBrowserModules = { path: "(^|/)apps/web/src/", pathNot: "\\.test\\.[^/]+$" };
+const webSource = "(^|/)apps/web/src/";
+const webBrowserModules = { path: webSource, pathNot: "\\.test\\.[^/]+$" };
 const webProductionModules = {
   path: webBrowserModules.path,
   pathNot: "\\.(test|stories)\\.[^/]+$",
@@ -6,9 +7,123 @@ const webProductionModules = {
 const firstPartyTestModules =
   "(^|/)((apps/[^/]+|packages/[^/]+)/(test/|src/test/)|test/|test-fixtures/)|\\.test\\.[^/]+$";
 
+// docs/architecture/browser.md#module-map. A lazy edge can carry types at compile time.
+const webModules = {
+  app: {
+    imports: ["identity", "ui", "i18n"],
+    lazy: ["account", "credentials", "history", "game", "ai", "rooms"],
+  },
+  identity: { imports: [] },
+  account: { imports: ["identity", "ui", "i18n"] },
+  credentials: { imports: ["identity", "ui", "i18n"] },
+  history: { imports: ["identity", "ui", "i18n"] },
+  ai: { imports: ["identity", "credentials", "game", "ui", "i18n"] },
+  rooms: { imports: ["identity", "game", "ui", "i18n"] },
+  game: { imports: ["board", "ui", "i18n"], lazy: ["analysis"] },
+  board: { imports: ["ui", "i18n"] },
+  analysis: { imports: ["ui", "i18n"] },
+  ui: { imports: ["i18n"] },
+  i18n: { imports: [] },
+  sandbox: { imports: ["game", "ui", "i18n"] },
+};
+const ownerPath = webSource + "(" + Object.keys(webModules).join("|") + ")/";
+const entryPath = webSource + "main\\.tsx$";
+const descriptorPath = webSource + "sandbox/routes\\.ts$";
+const chessEntry = "(^|/)packages/chess/src/index\\.ts$";
+
+function lazyRule(owner, from, targets) {
+  return {
+    name: "web-" + owner + "-lazy",
+    severity: "error",
+    from,
+    to: {
+      path: targets,
+      dynamic: false,
+      dependencyTypesNot: ["type-only"],
+    },
+  };
+}
+
+function moduleRules([owner, { imports, lazy = [] }]) {
+  const from = { path: webSource + owner + "/" };
+  const entry = (target) => webSource + target + "/index\\.ts$";
+  return [
+    {
+      name: "web-" + owner + "-imports",
+      severity: "error",
+      from,
+      to: { path: webSource, pathNot: [from.path, ...imports.map(entry), ...lazy.map(entry)] },
+    },
+    ...(lazy.length ? [lazyRule(owner, from, lazy.map(entry))] : []),
+  ];
+}
+
 /** @type {import('dependency-cruiser').IConfiguration} */
 export default {
   forbidden: [
+    ...Object.entries(webModules).flatMap(moduleRules),
+    // Module-level checks also catch files without any outgoing dependencies.
+    ...[false, true].map((orphan) => ({
+      name: orphan ? "web-known-module-orphan" : "web-known-module",
+      severity: "error",
+      from: { path: webSource + "[^/]+/", pathNot: ownerPath, orphan },
+      to: {},
+    })),
+    {
+      name: "web-resolved-imports",
+      severity: "error",
+      from: { path: webSource },
+      to: { couldNotResolve: true },
+    },
+    {
+      name: "web-entry-imports",
+      severity: "error",
+      from: { path: entryPath },
+      to: {
+        path: webSource,
+        pathNot: [webSource + "(configure-zod\\.ts|styles\\.css|app/index\\.ts)$", descriptorPath],
+      },
+    },
+    {
+      name: "web-configure-zod-imports",
+      severity: "error",
+      from: { path: webSource + "configure-zod\\.ts$" },
+      to: { pathNot: "(^|/)node_modules/zod/" },
+    },
+    {
+      name: "web-external-public-entrypoints",
+      severity: "error",
+      from: { pathNot: [ownerPath, entryPath] },
+      to: {
+        path: webSource + "[^/]+/",
+        pathNot: webSource + "(?!app/|sandbox/)[^/]+/index\\.ts$",
+      },
+    },
+    {
+      name: "web-sandbox-descriptor-imports",
+      severity: "error",
+      from: { path: descriptorPath },
+      to: { path: webSource, pathNot: webSource + "sandbox/index\\.ts$" },
+    },
+    lazyRule("sandbox", { path: descriptorPath }, webSource + "sandbox/index\\.ts$"),
+    {
+      name: "web-chess-only-analysis",
+      severity: "error",
+      from: { path: webSource, pathNot: webSource + "analysis/" },
+      to: { path: chessEntry },
+    },
+    {
+      name: "web-chess-via-workspace",
+      severity: "error",
+      from: { path: webSource },
+      to: { path: chessEntry, dependencyTypesNot: ["aliased-workspace"] },
+    },
+    {
+      name: "web-chess-no-dynamic",
+      severity: "error",
+      from: { path: webSource },
+      to: { path: chessEntry, dynamic: true },
+    },
     {
       name: "web-production-no-node-builtins",
       comment: "Browser production modules cannot depend on Node.js infrastructure.",
@@ -30,13 +145,18 @@ export default {
       comment: "Test modules may use server infrastructure but cannot enter the production graph.",
       severity: "error",
       from: webProductionModules,
-      to: { path: firstPartyTestModules },
+      to: { path: [firstPartyTestModules, "(^|/)node_modules/(@vitest|vitest)/"] },
     },
     {
       name: "web-production-no-stories",
       severity: "error",
       from: webProductionModules,
-      to: { path: "\\.stories\\.tsx$" },
+      to: {
+        path: [
+          "\\.stories\\.tsx?$",
+          "(^|/node_modules/|^node_modules/)(@storybook/|storybook(/|$))",
+        ],
+      },
     },
     {
       name: "web-client-via-workspace",
@@ -60,10 +180,7 @@ export default {
       name: "web-no-client-transport",
       comment: "Presentation and browser analysis can use pure client helpers only.",
       severity: "error",
-      from: {
-        path: "(^|/)apps/web/src/(board|ui|analysis)/",
-        pathNot: "\\.test\\.tsx?$",
-      },
+      from: { path: webSource + "(board|ui|i18n|analysis)/" },
       to: { path: "(^|/)packages/client/src/(?!presentation\\.ts$)" },
     },
     {
@@ -137,7 +254,7 @@ export default {
       name: "client-sandbox-entrypoint-restricted",
       comment: "Public modes and transport tests use the typed client directly.",
       severity: "error",
-      from: { pathNot: "(^|/)apps/web/src/sandbox/" },
+      from: { pathNot: webSource + "sandbox/adapter\\.ts$" },
       to: { path: "(^|/)packages/client/src/sandbox\\.ts$" },
     },
     {
