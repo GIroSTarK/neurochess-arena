@@ -44,9 +44,9 @@
 
 ## Phase 6 — Frontend redesign
 
-The preparation work from `frontend-redesign-prep`, including removal of the previous interface, is on `master`. Implement the new frontend on a fresh `frontend-redesign` branch based on `master`. Work in the order below and follow the [acceptance rules](#phase-6-acceptance) for each item.
+Work in the order below and follow the [acceptance rules](#phase-6-acceptance) for each item.
 
-**Branch availability**
+**Web app and test availability**
 
 - Until the foundation is complete, use the [API quick start](../README.md#quick-start). `npm run build` builds the packages and API. Vite can start, but there is no web entry point. Preview, smoke and distribution checks require the new web build.
 - The previous E2E and performance scenarios have been removed. Both Playwright commands fail on empty suites. Add E2E cases with each screen and measure production builds against the [performance budgets](reference/browser.md#responsive-layouts-and-performance-budgets).
@@ -64,11 +64,11 @@ The preparation work from `frontend-redesign-prep`, including removal of the pre
 - [ ] Private history with deletion.
 - [ ] Finish error, unavailable, legal and license pages. Verify [public links and downloads](licensing.md#release-procedure) against the packaged artifacts.
 - [ ] Design and implement [production deployment](#production-deployment) for the completed app.
-- [ ] Complete the full browser matrix, performance budgets and [release acceptance](reference/testing.md#release-acceptance), then merge into `master`.
+- [ ] Test the full browser matrix, meet the performance budgets and pass [release acceptance](reference/testing.md#release-acceptance).
 
 ### Phase 6 acceptance
 
-Close an item when its documentation matches the code and the [contributor and screen checks](../apps/web/AGENTS.md#finishing-a-roadmap-item) pass for everything delivered so far. Record checks that require a later item as pending in the change summary or CI. Name the dependency and run those checks when it lands. A missing scenario or report is never a pass. [CI requirements](reference/testing.md#ci-workflows-and-evidence) and release criteria stay in force even when an intermediate branch build cannot pass every job.
+Close an item when its documentation matches the code and the [contributor and screen checks](../apps/web/AGENTS.md#finishing-a-roadmap-item) pass for everything delivered so far. Record checks that require a later item as pending in the change summary or CI. Name the dependency and run those checks when it lands. A missing scenario or report is never a pass. [CI requirements](reference/testing.md#ci-workflows-and-evidence) and release criteria stay in force even when an intermediate build cannot pass every job.
 
 **Foundation** requires all of the following.
 

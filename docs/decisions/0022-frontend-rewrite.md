@@ -7,7 +7,7 @@
 
 **Compatibility (2026-12-25).** The rewrite follows the [pre-release policy](../development.md#pre-release-compatibility).
 
-**Branch update (2026-12-28).** The [Phase 6 workflow](../roadmap.md#phase-6--frontend-redesign) replaces the plan to keep and maintain the previous interface on `master` until release. The rewrite scope and technology stack are unchanged.
+**Maintenance update (2026-12-28).** The original plan to maintain the previous interface until release no longer applies. The rewrite scope and technology stack are unchanged.
 
 ## Context
 
@@ -25,7 +25,7 @@ Write all of `apps/web/src` again: screens, components, styles, routes, stores, 
 
 The public workspace packages and the agreed contracts stay shared. The [licensing policy](../licensing.md) still applies to whatever replaces the removed files.
 
-Work in place in `apps/web` on the `frontend-redesign` branch. `master` keeps the previous interface until the release merge.
+Keep the frontend in `apps/web`.
 
 Design the architecture as a separate step and approve it before implementation. The [browser architecture](../architecture/browser.md) holds its requirements and will hold the result.
 
@@ -67,7 +67,6 @@ One root `pre-commit` hook runs lint-staged: ESLint with fixes and no warnings, 
 - Component tests move from jsdom to a real browser, so the jobs that run them need installed browsers.
 - Set `HUSKY=0` for `npm ci` in CI and in source builds without a Git directory to skip hook installation.
 - Every bundled package needs an entry in the [third-party notices](../../THIRD_PARTY_NOTICES.md).
-- Until the release merge, fixes to the previous interface go to `master` only. Backend changes reach the branch by merging `master`.
 
 ## Alternatives considered
 
@@ -75,4 +74,4 @@ The owner reviewed the technologies in detail before choosing them. This record 
 
 - **Restyle the existing screens.** Lowest risk, but it keeps a component structure built around the old layout.
 - **Move the previous logic without React.** It keeps code that is already tested, but ties the new architecture to its module boundaries and stores.
-- **Build `apps/web-next` beside the old app.** Both could run from one branch. The path `apps/web` appears in more than 40 files of configuration, scripts and tests, which would need a duplicate and then a rename. Old code next to new code also invites copying.
+- **Build `apps/web-next` beside the old app.** The path `apps/web` appears in more than 40 files of configuration, scripts and tests, which would need a duplicate and then a rename. Old code next to new code also invites copying.
