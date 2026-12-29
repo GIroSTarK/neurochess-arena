@@ -2,13 +2,13 @@
 
 ## Proxy trust
 
-Set `TRUSTED_PROXY_IP` to the exact address of the direct reverse proxy in production. It must replace `X-Forwarded-For` with the client address and strip `Forwarded` and `X-Real-IP`. The [API](../../apps/api/src/limits/proxy.ts) rejects missing, chained or scoped addresses from the trusted peer and ignores other peers’ assertions. Auth, HTTP and socket limits share the normalized address.
+Set `TRUSTED_PROXY_IP` to the exact address of the direct reverse proxy in production. It must replace `X-Forwarded-For` with the client address and strip `Forwarded` and `X-Real-IP`. The [API](../../apps/api/src/limits/proxy.ts) rejects missing, chained or scoped addresses from the trusted peer and ignores other peers’ assertions. Auth, HTTP and socket limits share the normalized address. This check also applies to probes and [private metrics](#private-metrics). Reserve a distinct direct loopback peer for the scraper.
 
 ## Request and socket limits
 
 [Fastify](../../apps/api/src/app.ts) limits requests to 1 MiB (1,048,576 bytes). Apply the [smaller route limits](http-api.md#request-body-limits) where specified. Request receipt times out after 30 seconds, idle connections after 210 seconds and keep-alive after five seconds.
 
-[API policy](../../apps/api/src/limits/policy.ts) uses fixed 60-second windows. IP admission includes invalid requests before parsing or authentication. Clients behind NAT share a budget. IPv4-mapped addresses normalize to IPv4 and IPv6 addresses share a `/64`. After verification use account UUID across sessions or guest UUID before reads, mutations or dispatch.
+The [process-wide limits](../../apps/api/src/limits/policy.ts) below use fixed 60-second windows starting with the first admission for each key. IP admission includes invalid requests before parsing or authentication. Clients behind NAT share a budget. IPv4-mapped addresses normalize to IPv4 and IPv6 addresses share a `/64`. After verification use account UUID across sessions or guest UUID before reads, mutations or dispatch.
 
 | Policy          | Traffic                                                       | Per IP/minute | Per verified identity/minute | In-flight requests per API |
 | --------------- | ------------------------------------------------------------- | ------------: | ---------------------------: | -------------------------: |
@@ -28,8 +28,9 @@ Set `TRUSTED_PROXY_IP` to the exact address of the direct reverse proxy in produ
 | `fallback`      | Other requests, including public probes/unknown routes        |           120 |                            — |                         32 |
 
 - Each category has separate 4,096-entry IP and identity stores. Reclaim expired entries on admission. Reject new entries at capacity without evicting live quotas. Keys contain normalized IPs or internal IDs and fixed categories. Release request slots on completion, timeout or close. Exempt loopback probes and CORS preflight.
-- [Auth endpoint budgets](../architecture/identity-and-credentials.md#account-sessions) persist in PostgreSQL. Before admission the bridge prunes counters older than the longest auth window at most once per minute, including on previously unseen addresses. Pruning failure blocks new auth work. Other limits and sockets reset on API restart. Keep one process. These limits cannot guarantee protection against distributed overload.
-- Application throttling returns `RATE_LIMITED`, `no-store` and CORS-exposed integer `Retry-After` for the remaining window or one second at capacity. No game change or provider call occurs. Follow [client cooldowns](frontend-integration.md#deadlines-and-rate-limits) and [provider failure rules](../product.md#failure-policy) separately.
+- [Auth endpoint budgets](../architecture/identity-and-credentials.md#account-sessions) persist in PostgreSQL. Their windows run from the last admission. Before admission the bridge prunes counters older than the longest auth window at most once per minute, including on previously unseen addresses. Pruning failure blocks new auth work. Other limits and sockets reset on API restart. Keep one process. These limits cannot guarantee protection against distributed overload.
+- Application throttling returns 429 with `no-store` and a CORS-exposed integer `Retry-After`. An exhausted [counter](../../apps/api/src/limits/counter.ts) reports time to its own expiry. A new key facing a full store waits for the oldest entry to expire. Both round up to whole seconds. [In-flight saturation](../../apps/api/src/limits/http.ts) reports one second.
+- Honor the [returned cooldown](frontend-integration.md#deadlines-and-rate-limits) for `RATE_LIMITED` and `AUTH_RATE_LIMITED`. Admission rejection starts no gameplay or provider work. [Provider quota](../product.md#failure-policy) has separate recovery rules.
 - Keep up to 64 endpoint cooldowns per identity lifetime or public page, across route clients. Clear on identity abort. Start on 429 even if the body stalls. Read at most 4 KiB in 200 ms for a diagnostic ID. Preserve pending command IDs. Exercise eight-tab polling, shared NAT, analysis backfill and reconnect bursts independently of controller capacity.
 
 | WebSocket boundary | Limit                                                                                                                                                                                           |
@@ -56,7 +57,9 @@ The API applies [security headers](../../apps/api/src/security.ts) to JSON, pref
 
 ## Private metrics
 
-[`GET /internal/operations`](../../apps/api/src/monitoring/http.ts) returns a [protocol 1 snapshot](../../packages/contracts/src/operations.ts) as JSON. Only direct loopback requests without `Origin`, `Forwarded`, `X-Real-IP` or `X-Forwarded-*` may read it. Other callers receive 404.
+[`GET /internal/operations`](../../apps/api/src/monitoring/http.ts) returns a [protocol 1 snapshot](../../packages/contracts/src/operations.ts) as JSON. The handler accepts only a direct peer of `127.0.0.1`, `::1` or `::ffff:127.0.0.1` without `Origin`, `Forwarded`, `X-Real-IP` or `X-Forwarded-*`. It returns 404 for other callers that reach it. [Proxy admission](#proxy-trust) and request limits can reject earlier with 400 or 429.
+
+The scraper’s normalized source address must differ from `TRUSTED_PROXY_IP`. From that trusted peer, omitting `X-Forwarded-For` gives 400 even on `/ready`. A valid forwarded address passes proxy admission but the metrics handler rejects forwarded requests. An IPv4-mapped form of the same address still counts as the proxy.
 
 Only bounded numbers and fixed categories belong in the snapshot. Exclude identities, IPs, URLs, game data, credentials and raw errors. Metrics must never affect a game result or trigger inference.
 
@@ -70,8 +73,12 @@ Only bounded numbers and fixed categories belong in the snapshot. Exclude identi
 | `databaseLock`       | One completed identity, game or shared-room lock operation in the game repository, including SQL round trips and the guest validity read. Use the [benchmark](../../apps/api/test/benchmark/backend-baseline.md) to isolate contention |
 | `roomReconciliation` | One periodic socket refresh through queuing its revision frame, including access checks and any required snapshot                                                                                                                      |
 
-Counters accumulate over the API process lifetime. Compare snapshots from the same process. Timers can overlap. Slow requests exclude AI turns and discovery. Public probes do not count as server failures.
+Compare snapshots from the same process. Counters, timing totals and bucket counts accumulate across snapshots. Timers can overlap.
+
+- Each timing increments exactly one bucket. Use the [inclusive upper bounds in milliseconds](../../packages/contracts/src/operations.ts) in order. The last bucket counts observations above the largest bound.
+- `providerCalls` counts completed normalized discovery and move operations. A two-page catalog can add one call and two `providerRequest` observations.
+- `httpSlow` counts responses taking **more than** 2,000 ms, excluding AI turns and discovery. [HTTP counters](../../apps/api/src/monitoring/http.ts) exclude health, readiness and metrics.
 
 - `controllerSweepFailures` counts sweeps with any failed game or database error once per sweep.
 - `smtpPending` counts unfinished sends and `smtpFailures` counts failed deliveries.
-- `eventLoopDelayMaxMs` includes the 10 ms sampling period and is unavailable until the first observation.
+- [Each snapshot](../../apps/api/src/monitoring/operations.ts) measures `eventLoopUtilization` since the preceding snapshot (initially since monitoring began) and resets `eventLoopDelayMaxMs`. The maximum includes the 10 ms sampling period and is null until a sample arrives. Additional scrapers shorten both measurement intervals.

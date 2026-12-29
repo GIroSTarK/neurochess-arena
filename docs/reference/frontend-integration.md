@@ -155,6 +155,15 @@ Only the human can confirm `games.lifecycle({ ...commandFor(current), action: "r
 - **Resolve.** The [endpoint](http-api.md#private-room-http-api) is read-only and requires no session or guest bootstrap. `rooms.resolve(invitation)` still sends the bound client's identity headers and runs its configured verification before the request and after success. Expect only `joinable` or `unavailable`.
 - **Join.** On explicit Join, use a verified, onboarded account or bootstrap a guest. Call `rooms.join({ invitation, commandId: crypto.randomUUID() })`. Admission consumes the invitation, assigns the opposite color and starts White. Follow [room entry](../architecture/browser.md#private-rooms) for invitation disposal.
 
+### Recover room access
+
+A successful guest bootstrap or unfinished-slot read can coexist with a [stale account cookie](http-api.md#common-http-conventions) that blocks protected room HTTP and socket upgrades.
+
+1. On a protected 401 or `access_lost`, clear the private view and retire the old scope. Recheck `auth.session()` outside it. A failed check leaves entry blocked. Offer **Retry** after any cooldown. A socket disconnect alone follows [reconnection](../architecture/rooms.md#browser-room-reconnection).
+2. Apply the [session response](http-api.md#account-sessions) before any new room request. If an account is present, follow account entry. Never sign out a replacement account to recover a guest or send an unasserted sign-out.
+3. With no account, follow [guest intent](../architecture/browser.md#identity-lifetimes). Use the original guest cookie in a fresh scope. Offer **Return to game** for a matching unfinished slot or retry the original room read on request. [Synchronize](#synchronize-the-room) unfinished play. Never bootstrap to recover a seat or resend Join automatically.
+4. If access is still denied, keep the room hidden. A missing or expired guest cookie cannot be replaced to regain the seat. Before a fresh admission, reopen or re-enter the invitation if discarded and require explicit Join.
+
 ### Synchronize the room
 
 1. Read `rooms.read(gameId)`. Start the [connection timer](../architecture/rooms.md#browser-room-reconnection) before `rooms.connect(gameId, { message, disconnected }, signal)` to include verification. Save its close function. The client sends the [subscription](http-api.md#private-room-websocket-protocol).
@@ -191,7 +200,9 @@ Validate inputs before dispatch. `kind: "api"` means the client validated the [e
 
 ### Deadlines and rate limits
 
-The client allows 10 seconds by default to receive the full body, 35 for discovery and 190 for inference. It includes pre-dispatch verification except for credential management. Post-response verification has its own deadline.
+The [transport deadline](../../packages/client/src/transport/http.ts) covers the request through full body receipt. It defaults to 10 seconds, with 35 for discovery and 190 for inference. It includes pre-dispatch verification except for credential management, whose timer starts afterwards.
+
+The transport stops its timer before post-response verification, including for a conflict snapshot. **Give the verifier its own deadline.** The [example](#bind-one-client-to-one-observed-identity) calls `auth.session()` with a separate HTTP deadline. Otherwise credential pre-checks and all post-checks can wait indefinitely until the operation or lifetime is cancelled.
 
 HTTP 429 raises `RequestRateLimitFailure` even with an unreadable body. The client reads `Retry-After` and exposes `retryAfterSeconds` (1–3600 seconds, fallback 60). Within the shared lifetime, the [transport](../../packages/client/src/transport/http.ts) rejects early repeats for the same origin, method, path and expected identity locally.
 
@@ -215,7 +226,8 @@ Use a versioned **recovery Pause** without `controllerId` on AI re-entry, contro
 | AI Start lost, withheld or blocked by an occupied slot                   | [No creation receipt](http-api.md#start-recovery). Drop setup keys. Check `games.unfinished()` under the same identity. Show reference, mode and seats for **Return to game**. An empty read leaves uncertainty. Let the user check again before a new Start. Stop on access loss.                                 |
 | Acquisition or heartbeat failure                                         | Stop dispatch and renewal. Read details. `AI_CONTROLLER_BUSY` signals competing control. `AI_CONTROLLER_LOST` requires recovery. Never take over silently.                                                                                                                                                         |
 | Unconfirmed move, Pause, Resume, resignation, Abort or invitation change | Read `games.getSnapshot(gameId)` or the room. Only the user can retry at the same version with identical ID and body. Synchronize rooms first. A duplicate conflicts. A newer revision retires the operation. Lost codes require replacement. After reload follow [mode recovery](../product.md#recovery-by-mode). |
-| Unconfirmed turn or Step                                                 | [Synchronize and pause](#lost-ai-turn-response). `AI_TURN_IN_PROGRESS` and `AI_TURN_RECOVERY_REQUIRED` block continuation. Reconcile cancellation or adapter failure before another decision.                                                                                                                      |
+| Validated `409 AI_TURN_CANCELLED` or `AI_ADAPTER_UNAVAILABLE`            | [No reservation or dispatch](http-api.md#ai-provider-and-game-api) for this request. Refresh details and check control. Resolve adapter availability if needed. Require a fresh decision and command ID.                                                                                                           |
+| Unconfirmed turn or Step                                                 | Client-side `cancelled` after possible dispatch leaves the outcome unknown. [Synchronize and pause](#lost-ai-turn-response). `AI_TURN_IN_PROGRESS` and `AI_TURN_RECOVERY_REQUIRED` block continuation.                                                                                                             |
 | Confirmed provider pause                                                 | Restore affected keys if needed. Continue only on [user action](../interaction.md#confirmed-ai-pauses) with a new command.                                                                                                                                                                                         |
 | `AI_PARAMETERS_INVALID`                                                  | Read the committed pause. No inference occurred. Changing settings requires a [new game](../interaction.md#confirmed-ai-pauses).                                                                                                                                                                                   |
 | Room operation, Create or Join                                           | Explicitly replace a lost operation. Retry creation with the same operation and color before expiry. A repeat omits the code. Retry Join with the same invitation, UUID and identity even if resolution now says unavailable. Without inputs check the unfinished slot and eligible history first.                 |

@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 
 import {
   authAccounts,
+  authRateLimits,
   authSessions,
   authUsers,
   authVerifications,
@@ -82,6 +83,34 @@ it("shares the registration limit across tabs and isolates new browser participa
   expect((await register(first)).statusCode).toBe(429);
   expect((await register(browserClientCookie())).statusCode).toBe(200);
   expect((await register(first)).statusCode).toBe(429);
+});
+
+it("removes the normalized auth rate-limit key and preserves unrelated counters", async () => {
+  const { name, value } = browserClientCookie();
+  const subnet = createHash("sha256").update(value).digest("hex").slice(0, 8);
+  const address = `2001:0db8:${subnet.slice(0, 4)}:${subnet.slice(4)}:0000:0000:0000:0000`;
+  const observed = `${address}|/get-session`;
+  const unrelated = `${address}|/sign-out`;
+  const count = (key: string) => database.db.$count(authRateLimits, eq(authRateLimits.key, key));
+  await database.db
+    .insert(authRateLimits)
+    .values({ key: unrelated, count: 1, lastRequest: Date.now() });
+  try {
+    const response = await app.inject({
+      url: "/api/auth/get-session",
+      headers: { cookie: `${name}=${value}` },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(await count(observed)).toBe(1);
+    await app.close();
+    await fixture.close();
+    expect(await count(observed)).toBe(0);
+    expect(await count(unrelated)).toBe(1);
+  } finally {
+    await database.db
+      .delete(authRateLimits)
+      .where(inArray(authRateLimits.key, [observed, unrelated]));
+  }
 });
 
 async function existingAccount() {

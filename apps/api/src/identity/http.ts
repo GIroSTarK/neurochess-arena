@@ -1,7 +1,7 @@
 import { expectedAccountSchema, gameIdentityIntentSchema } from "@neurochess/contracts";
 import type { FastifyReply, FastifyRequest } from "fastify";
 
-import { AUTH_COOKIE_PREFIX } from "../auth/constants.js";
+import { ACCOUNT_SESSION_COOKIES } from "../auth/constants.js";
 import type { AccountAuth } from "../auth/service.js";
 import { GameRequestError } from "../games/errors.js";
 import { authenticateGuestRequest } from "../guests/http.js";
@@ -21,8 +21,7 @@ export async function requestAccount(
   if (
     !account &&
     !allowStaleCookie &&
-    (Object.hasOwn(request.cookies, `__Secure-${AUTH_COOKIE_PREFIX}.session_token`) ||
-      Object.hasOwn(request.cookies, `${AUTH_COOKIE_PREFIX}.session_token`))
+    ACCOUNT_SESSION_COOKIES.some((name) => Object.hasOwn(request.cookies, name))
   ) {
     throw new GameRequestError("UNAUTHORIZED");
   }

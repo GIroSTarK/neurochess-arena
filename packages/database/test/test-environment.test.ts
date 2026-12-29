@@ -12,6 +12,9 @@ describe("integration database safety", () => {
     { name: "undefined URL", url: undefined },
     { name: "empty URL", url: "" },
     { name: "database without test suffix", url: "postgresql://localhost/neurochess" },
+    { name: "missing database prefix", url: "postgresql://localhost/_test" },
+    { name: "mixed case prefix", url: "postgresql://localhost/Arena_test" },
+    { name: "hyphen in prefix", url: "postgresql://localhost/arena-local_test" },
     { name: "non-PostgreSQL protocol", url: "https://localhost/neurochess_test" },
     {
       name: "connection-level options",

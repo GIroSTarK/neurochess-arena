@@ -92,7 +92,8 @@ The application's only storage write is `neurochess.account-intent=account` in `
 
 Use uncontrolled secret fields with imperative clearing and direct client calls for writes. Keep private values in page memory and expose only readiness and operations.
 
-- `ai` retains the controller ID and seat source closure. A raw key may live only in that closure and its current masked field. Use it only for discovery, inference or explicit saving. Follow [key lifetimes](identity-and-credentials.md#session-only-credential).
+- In setup and **Restore keys**, `ai` retains the controller ID and seat source closure. A raw seat key may live only in that closure and its current masked field. Use it only for discovery, inference or explicit saving. Saving preserves the source for its [normal lifetime](identity-and-credentials.md#session-only-credential).
+- On **Provider keys**, only the uncontrolled field in `credentials.KeySettings` holds the raw key until submission or disposal. Clear it immediately on submission, even if the outcome is uncertain. Clear it on departure, identity loss and `pagehide`. Neither flow keeps a [retry copy](../reference/frontend-integration.md#saved-credentials).
 - `account` reads passwords only at submission and clears them immediately. Submit the reset token only on user action. Destroy it on success, departure or `pagehide`.
 - `rooms` owns [invitation handles](#private-rooms). Keep only the inputs allowed by the [operation's retry rules](../reference/frontend-integration.md#reconciliation-and-retries). Clear fields and release references on replacement, disposal and `pagehide`.
 
@@ -115,7 +116,7 @@ If `sessionStorage` is unavailable, keep intent in page memory. When intent is u
 - On replacement, expiry, revocation or exit from the observed branch, synchronously invalidate the scope, hide its subtree, dispose the visit and cancel and clear its QueryClient before resolving another identity. Check the captured scope, visit, game and operation on **every** completion, including imports, timers and socket frames.
 - If a session check fails, keep entry blocked and offer **Retry** after any [cooldown](../reference/frontend-integration.md#deadlines-and-rate-limits). Only a successful [account check](../reference/http-api.md#account-sessions) can establish that no account is present.
 - When a protected resource denies access, clear affected data and keys immediately and ignore earlier successes. End game access on a private 404. Keep the session on [sign-in and reset form errors](../reference/frontend-integration.md#was-the-write-sent).
-- In `onAccessLost`, retire the scope before the caller receives the error. Recheck identity outside the retired scope. Follow the [first guest lookup exception](#first-guest-entry) and handle `PROFILE_REQUIRED` through shared onboarding.
+- In `onAccessLost`, retire the scope before the caller receives the error. Recheck identity outside the retired scope. Follow the [first guest lookup exception](#first-guest-entry) or [room access recovery](../reference/frontend-integration.md#recover-room-access) as applicable. Handle `PROFILE_REQUIRED` through shared onboarding.
 - For `PROFILE_UNAUTHORIZED`, limit that recheck to one per pending entry, even across scope changes. Recheck immediately and, if signed in, read the profile with a fresh client. If the mismatch persists, block entry until explicit **Retry**. Never replay a profile write.
 - Require [recent sign-in and separate confirmation](../product.md#private-history-and-deletion) for account deletion. Clear private state on submission except what the bound request and outcome require. Only acknowledgement confirms deletion. Observe afresh after intentional auth changes.
 
@@ -315,7 +316,7 @@ A cross-tab signal prompts `identity.verify`. Changed account or generation [ret
 
 ### 8. Completion, replay and rematch
 
-At the first terminal revision `game` ends commands. `ai` stops inference, renewal and polling and clears sources. `rooms` closes its socket and clears invitations. Preserve the authorized visit, analysis and selected panel. Direct terminal entry skips leases, sockets and credentials.
+At the first terminal revision `game` ends commands. `ai` stops inference, renewal and polling and clears sources. `rooms` closes its socket and clears connection status, presence and invitations. Preserve the authorized visit, analysis and selected panel. Direct terminal entry skips leases, sockets and credentials.
 
 Publish the complete final resource to the scoped QueryClient. Replace the live Zustand branch with its terminal key. Header and board share that record. Pin it until disposal and evict it on departure or access loss.
 

@@ -4,7 +4,7 @@ import { createEmailVerificationToken } from "better-auth/api";
 
 import type { ApiEnvironment } from "../env.js";
 
-import { AUTH_BASE_PATH, AUTH_COOKIE_PREFIX, AUTH_IP_HEADER } from "./constants.js";
+import { AUTH_BASE_PATH, AUTH_COOKIE_PREFIX, AUTH_IP_OPTIONS } from "./constants.js";
 import { authEmail, type AuthEmailSender } from "./email.js";
 import { discardedOAuthTokens, oauthPolicy, oauthProviders } from "./oauth.js";
 import { authRateLimits } from "./operations.js";
@@ -119,7 +119,7 @@ export function authOptions(environment: AuthEnvironment, sender?: AuthEmailSend
       crossSubDomainCookies: { enabled: false },
       cookiePrefix: AUTH_COOKIE_PREFIX,
       defaultCookieAttributes: { httpOnly: true, secure: true, sameSite: "lax", path: "/" },
-      ipAddress: { ipAddressHeaders: [AUTH_IP_HEADER] },
+      ipAddress: AUTH_IP_OPTIONS,
       database: { generateId: "uuid", joins: false },
     },
     // Auth diagnostics may contain credentials in prose, beyond field-name redaction.

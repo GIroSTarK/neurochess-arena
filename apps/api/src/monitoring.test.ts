@@ -81,6 +81,26 @@ describe("private operational signals", () => {
     expect(operationsSnapshotSchema.parse(recovered.json()).counters.httpServerFailures).toBe(1);
   });
 
+  it("requires a distinct direct monitoring peer when the trusted proxy is on loopback", async () => {
+    const app = await buildApp({
+      readiness: { check: async () => undefined },
+      webOrigin: "https://arena.example.com",
+      trustedProxyIp: "127.0.0.1",
+    });
+    apps.push(app);
+    const metrics = "/internal/operations";
+    for (const [url, forwardedStatus] of [
+      [metrics, 404],
+      ["/ready", 200],
+    ] as const) {
+      const peer = { url, remoteAddress: "127.0.0.1" };
+      expect((await app.inject(peer)).statusCode).toBe(400);
+      const response = await app.inject({ ...peer, headers: { "x-forwarded-for": "192.0.2.1" } });
+      expect(response.statusCode).toBe(forwardedStatus);
+    }
+    expect((await app.inject({ url: metrics, remoteAddress: "::1" })).statusCode).toBe(200);
+  });
+
   it("denies proxy and forwarded loopback access to operational data", async () => {
     const app = await buildApp({
       readiness: {

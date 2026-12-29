@@ -3,6 +3,8 @@ import { randomUUID } from "node:crypto";
 import type { RoomServerMessage, RoomView } from "@neurochess/contracts";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { AUTH_COOKIE_PREFIX } from "../src/auth/constants.js";
+
 import { ClientHarness, revision } from "./headless-client.js";
 import { command } from "./helpers.js";
 
@@ -57,6 +59,31 @@ function watch({ client, lifetime }: Page, gameId: string) {
 }
 
 describe("headless room participants over HTTP and WebSocket", () => {
+  it("recovers the original guest seat through session observation after an invalid account cookie", async () => {
+    const api = await harness.start();
+    const owner = await harness.client(api, await harness.account(api));
+    const guest = await harness.client(api);
+    const { gameId, invitation } = await harness.room(owner.client);
+    const joined = await guest.client.rooms.join({ invitation, commandId: randomUUID() });
+    const original = guest.session.cookie;
+    const stale = `${AUTH_COOKIE_PREFIX}.session_token=invalid`;
+    guest.session.cookie = `${original}; __Secure-${stale}; ${stale}`;
+    const blocked = await api.app.inject({
+      url: `/rooms/${gameId}`,
+      headers: {
+        cookie: guest.session.cookie,
+        "x-forwarded-for": "192.0.2.1",
+        "x-neurochess-identity": "guest",
+        "x-neurochess-expected-account": "guest",
+      },
+    });
+    expect(blocked.statusCode).toBe(401);
+    const returning = await harness.client(api, guest.session);
+    expect(returning.session.cookie === original).toBe(true);
+    expect(await returning.client.rooms.read(gameId)).toEqual(joined);
+    expect(await watch(returning, gameId).synced(1)).toEqual(joined);
+  });
+
   it("recovers guest admission, concurrent commands, missed publication, reconnection and API shutdown", async () => {
     const api = await harness.start({ roomRealtimeLimits: { reconciliationMs: 150 } });
     const owner = await harness.client(api, await harness.account(api));

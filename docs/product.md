@@ -126,7 +126,7 @@ Arena opens at `/`. The same [private game URL](reference/browser.md#browser-rou
 
 In-app navigation keeps the document open. Leaving play immediately stops control and clears page-owned keys, even while the destination loads. Cancelled departure requires explicit recovery. [Confirmed Start](architecture/browser.md#start-handoff) preserves the controller and keys.
 
-Production guest access has a sliding 24-hour expiry. Apply [shared-room cleanup](#shared-room-retention) when guest access ends. Retention of expired solo guest records remains [open](#open-product-decisions).
+Production guest access has a sliding 24-hour expiry. See [which requests renew the guest record and cookie](architecture/identity-and-credentials.md#guest-sessions-and-identity-precedence). Apply [shared-room cleanup](#shared-room-retention) when guest access ends. Retention of expired solo guest records remains [open](#open-product-decisions).
 
 ### Recovery by mode
 
@@ -166,7 +166,7 @@ Supply the same context fields to each model on its turn. Include current FEN, c
 
 ### Model output
 
-A model must choose one of the supplied legal moves. It may include a short explanation.
+A model must choose one of the supplied legal moves. It may include a short explanation. Follow the [strict JSON shape and validation limits](architecture/providers.md#error-taxonomy).
 
 ```json
 {
@@ -224,7 +224,7 @@ Before account gameplay, require users of every sign-in method to choose a usern
 - Trim surrounding whitespace. Require 3–24 ASCII letters, digits or underscores. Reject other characters without transliteration. Preserve display case and enforce lowercase uniqueness in the database.
 - Reserve the normalized names `admin`, `administrator`, `api`, `arena`, `auth`, `guest`, `help`, `login`, `logout`, `moderator`, `neurochess`, `root`, `security`, `support`, `system`, and `www`.
 - Apply the same rules to edits. A successful atomic change releases the old name. Failure preserves it. Ownership and seats use immutable account IDs. No cooldown or old-name redirect is required.
-- Default to initials. Accept only validated HTTPS avatars from allowed Google or GitHub provider hosts. Treat metadata as untrusted. Respect removal on later sign-ins. Defer uploads, arbitrary URLs and API-side image fetching.
+- Display the imported avatar when it passes HTTPS and linked Google or GitHub host validation. Use initials when the image is missing, invalid, removed or fails to load. Treat metadata as untrusted. Respect removal on later sign-ins. Defer uploads, arbitrary URLs and API-side image fetching.
 
 ### Private history and deletion
 
@@ -264,7 +264,7 @@ Accounts explicitly choose a saved credential for each AI seat or use a session-
 
 Revoking or clearing a saved credential prevents future authorized provider dispatches, including discovery pagination and invalid-output retries. Each selection or individual revocation targets one [saved record](reference/http-api.md#saved-credential-api). A new save under the same ID requires a fresh selection or confirmation, even with identical key text. If the API detects a missing or replaced record before dispatch during a turn, it pauses the game and requires explicit continuation. If the [browser detects the change first](architecture/browser.md#ai-game-session), the game can still be active.
 
-An already-dispatched result may complete if its account session, game revision, and controller remain authorized. Revocation cannot undo an upstream request or its charge. Missing, revoked, undecryptable, or provider-rejected credentials cause a recoverable provider-auth failure. Invalid output already received still counts under the [failure policy](#failure-policy). Stop, session revocation, and controller loss retain their existing outcome fences.
+An already-dispatched result may complete if its account session, game revision, and controller remain authorized. Revocation cannot undo an upstream request or its charge. After [credential source validation](reference/http-api.md#ai-provider-and-game-api), an unavailable saved record or provider-rejected key causes a recoverable provider-auth failure. Invalid output already received still counts under the [failure policy](#failure-policy). Stop, session revocation, and controller loss retain their existing outcome fences.
 
 ## Localization and responsive design
 

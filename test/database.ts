@@ -30,7 +30,7 @@ export function parseTestDatabaseUrl(value: unknown): string {
     return value;
   } catch {
     throw new Error(
-      "TEST_DATABASE_URL must explicitly name a disposable PostgreSQL database ending in _test (without options)",
+      "TEST_DATABASE_URL must name a disposable PostgreSQL database matching ^[a-z0-9_]+_test$ without an options parameter",
     );
   }
 }

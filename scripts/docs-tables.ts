@@ -1,3 +1,5 @@
+import type { AiProvider } from "@neurochess/contracts";
+
 import { requestPolicies } from "../apps/api/src/limits/policy.js";
 import { priceCatalogue } from "../apps/api/src/pricing/catalogue.js";
 
@@ -78,7 +80,7 @@ export function pricingReferenceErrors(lines: string[]) {
     anthropic: "Anthropic",
     google: "Google",
     openrouter: "OpenRouter",
-  };
+  } satisfies Record<AiProvider, string>;
   const errors = tableErrors(
     file,
     lines,

@@ -115,6 +115,11 @@ describe("reconciliation CLI admission", () => {
     await expectRejectedBeforeConnection();
   });
 
+  it("rejects a process-wide TLS verification bypass before connecting even outside production", async () => {
+    vi.stubEnv("NODE_TLS_REJECT_UNAUTHORIZED", "0");
+    await expectRejectedBeforeConnection();
+  });
+
   it.each([undefined, "", "false", "TRUE"])(
     "rejects isolation confirmation %s before constructing a database",
     async (value) => {

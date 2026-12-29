@@ -9,11 +9,16 @@ import {
   gameParticipants,
   games,
 } from "@neurochess/database";
-import { eq, inArray, like, or } from "drizzle-orm";
+import { getIP } from "better-auth/api";
+import { eq, inArray, or } from "drizzle-orm";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 
-import { AUTH_IP_HEADER } from "../../../apps/api/src/auth/constants.js";
+import {
+  AUTH_BASE_PATH,
+  AUTH_IP_HEADER,
+  AUTH_IP_OPTIONS,
+} from "../../../apps/api/src/auth/constants.js";
 import type { AuthEmailSender } from "../../../apps/api/src/auth/email.js";
 import { type AuthInvocation, createAccountAuth } from "../../../apps/api/src/auth/service.js";
 import type { RoomEvents } from "../../../apps/api/src/realtime/room-events.js";
@@ -24,7 +29,7 @@ export function accountHarness(database: DatabaseConnection, roomEvents?: RoomEv
   const createdUserIds = new Set<string>();
   const createdSessionIds = new Set<string>();
   const states = new Set<string>();
-  const addresses = new Set<string>();
+  const rateLimitKeys = new Set<string>();
   const anonymousClient = randomUUID();
   const clientId = z.uuid();
   const messages: { email: string; kind: string; link: string }[] = [];
@@ -137,10 +142,12 @@ export function accountHarness(database: DatabaseConnection, roomEvents?: RoomEv
         onCleanupFailure?: () => void,
       ) {
         const headers = new Headers(request.headers);
-        const address = headers.get(AUTH_IP_HEADER) ?? "2001:db8::1";
-        addresses.add(address);
-        headers.set(AUTH_IP_HEADER, address);
+        if (!headers.has(AUTH_IP_HEADER)) headers.set(AUTH_IP_HEADER, "2001:db8::1");
         const path = new URL(request.url).pathname;
+        // Match Better Auth's IPv6 subnet normalization and base-relative endpoint.
+        const ip = getIP(headers, { advanced: { ipAddress: AUTH_IP_OPTIONS } });
+        if (!ip) throw new Error("Missing browser fixture IP");
+        rateLimitKeys.add(`${ip}|${path.slice(AUTH_BASE_PATH.length)}`);
         const social = path === "/api/auth/sign-in/social";
         const body = social
           ? JSON.stringify({
@@ -288,10 +295,10 @@ export function accountHarness(database: DatabaseConnection, roomEvents?: RoomEv
           .delete(authVerifications)
           .where(inArray(authVerifications.identifier, [...states]));
       }
-      if (addresses.size) {
+      if (rateLimitKeys.size) {
         await database.db
           .delete(authRateLimits)
-          .where(or(...[...addresses].map((address) => like(authRateLimits.key, `${address}|%`))));
+          .where(inArray(authRateLimits.key, [...rateLimitKeys]));
       }
     },
   };

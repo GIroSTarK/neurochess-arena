@@ -61,7 +61,7 @@ Measure the delay from the last accepted move to the next automatic AI request. 
 
 ### Players and moves
 
-- **Players.** Show White or Black, activity, and either the human name with optional avatar or the provider and model as text. Keep seats equally prominent even with identical models. If a name is shortened, expose the complete identity through a seat-labeled control usable by keyboard, touch and pointer.
+- **Players.** Show White or Black, activity, and either the human name with optional avatar or the provider and model as text. Use only the viewer’s own [profile avatar](product.md#usernames-and-avatars). [Room data](architecture/rooms.md#shared-room-persistence-and-access) excludes opponent avatars. Keep seats equally prominent even with identical models. If a name is shortened, expose the complete identity through a seat-labeled control usable by keyboard, touch and pointer.
 - **Moves.** List move number, White SAN and Black SAN. Mark the current or selected move. Scroll long lists locally and respect readers inspecting earlier rows. Keep UCI for commands.
 - **Updates.** Keep controls, status and the move list steady as commentary, measurements or guidance arrive. Reserve space for localized feedback without duplicating controls. Errors may expand. Completion may change layout.
 
@@ -220,7 +220,7 @@ Apply [action permissions](architecture/browser.md#ai-game-session) and the rest
 
 ### Private room interaction
 
-Apply [room permissions](product.md#room-lifecycle-and-permissions) to the shared board, [replay](#replay) and confirmation controls. Keep turn, viewer color, room connection and each participant's presence visible.
+Apply [room permissions](product.md#room-lifecycle-and-permissions) to the shared board, [replay](#replay) and confirmation controls. Keep turn and viewer color visible. Show connection and seated players’ presence only while the game is unfinished. Use the game snapshot to detect completion. Room admission can still say `waiting` or `joined` after play ends.
 
 | Situation    | Feedback and actions                                                                                                                                                                                                       |
 | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -229,8 +229,8 @@ Apply [room permissions](product.md#room-lifecycle-and-permissions) to the share
 | Waiting      | Show **Waiting for opponent** for the empty color. Owner actions are [**Invite opponent**](#invitation-sharing) and confirmed **Close room**.                                                                              |
 | Joined       | Show each player's own identity, color and presence. White opens. Allow legal moves on turn and confirmed self-resignation. Only the owner sees **Close room**. Omit AI controls.                                          |
 | Reconnecting | On local connection loss, show **Reconnecting** near the board. Keep the accepted board visible, mark opponent presence as unknown and block commands until synchronized. State a cause only when confirmed. No countdown. |
-| Access lost  | Clear private views and end commands and subscriptions. Explain sign-in or session recovery. A new guest or old invitation cannot reclaim a seat.                                                                          |
-| Terminal     | Show the result and reason, including closure before Join. Omit waiting and invitation controls. Use **Guest** and **Deleted player** from the safe participant data.                                                      |
+| Access lost  | Clear private views and end commands and subscriptions. Follow [room access recovery](reference/frontend-integration.md#recover-room-access). A new guest or old invitation cannot reclaim a seat.                         |
+| Terminal     | Show the result and reason, including closure before Join. Clear connection and presence. Omit waiting and invitation controls. Use **Guest** and **Deleted player** from the safe participant data.                       |
 
 Mark a seated player offline only when the synchronized connection's latest [presence frame](reference/http-api.md#private-room-websocket-protocol) says so. An offline opponent leaves local permissions intact. Offer **Retry** near the board only after the [automatic reconnect attempts](architecture/rooms.md#browser-room-reconnection) run out.
 
@@ -259,7 +259,7 @@ When a live invitation exists, confirm Replace and Revoke separately. Explain th
 
 Use [Statistics and Events](#statistics-and-events) for measurements. Never expose credentials, raw provider payloads or server errors in the UI.
 
-- Default to **Use for this tab**. Show **Cleared when you leave the game, refresh or close this tab.** Follow [key lifetimes](architecture/identity-and-credentials.md#session-only-credential). Never imply keys stay only on the device.
+- Default to **Use for this tab**. Show **Cleared when you leave the game, refresh or close this tab.** Follow [seat key ownership](architecture/browser.md#private-data) and [key lifetimes](architecture/identity-and-credentials.md#session-only-credential). Never imply keys stay only on the device.
 - In setup and **Restore keys**, filter saved choices to the seat's provider. Accounts may select a saved key or check **Save this key to my account**, enter a label and use a separate [**Save** action](#saved-keys). Never preselect a key or consent. Guests cannot save.
 - Only Save submits the key for storage. Keep it separate from Load models, Start, Resume and Next move. In setup and Restore keys, a successful, failed or unconfirmed Save leaves the seat's source and masked tab key intact. Keep the loaded catalog, model and settings in setup.
 - On confirmed success in setup or Restore keys, show and announce **Key saved**. Uncheck **Save this key to my account** and clear the label for that seat. Keep Save unavailable until the user opts in again and enters a valid label. For an unconfirmed save, follow [reconciliation and retry](reference/frontend-integration.md#saved-credentials).
@@ -294,7 +294,7 @@ Use the same username onboarding for every method. Show initials for a missing o
 
 ### Saved keys
 
-On [Provider keys](reference/browser.md#credential-ui), list provider, user label, masked metadata and Revoke before the add form in reading and keyboard order. Keep one mounted form, entered key and explicit consent through reflow and metadata refresh. Keep the persistence explanation beside Save. Confirm revoke and clear separately and explain effects on selected keys.
+On [Provider keys](reference/browser.md#credential-ui), list provider, user label, masked metadata and Revoke before the add form in reading and keyboard order. Keep one mounted form, entered key and explicit consent through reflow and metadata refresh. Follow [standalone field ownership](architecture/browser.md#private-data) and clear the key on submission, including when the outcome is uncertain. Keep the persistence explanation beside Save. Confirm revoke and clear separately and explain effects on selected keys.
 
 - Start **Save this key to my account** unchecked. Explain persistence before submission. Enable **Save** only with consent, a provider, a key and a [valid label](../packages/contracts/src/credential.ts). Keep the key out of the label.
 - Show the masked suffix only when supplied. To distinguish identical labels with matching or missing suffixes, include the creation time and credential ID in the visible and accessible choices. If the [record generation](reference/http-api.md#saved-credential-api) changes under an ID, discard the old selection or confirmation and require a fresh choice.

@@ -27,7 +27,7 @@ The [OpenAPI 3.1 generator](../../apps/api/openapi/document.ts) uses registered 
 
 Use HTTPS for real credentials. Reserve HTTP on `localhost` for [local fixtures](../development.md#environment-contract). Send JSON POSTs with `Content-Type: application/json` and an `Origin` exactly matching `WEB_ORIGIN`, including from CLI clients. POSTs take no query fields. Reject unknown fields.
 
-Use `credentials: "include"` in browsers and preserve every Set-Cookie on login and renewal in headless clients.
+Use `credentials: "include"` in browsers and apply every `Set-Cookie` in headless clients, including session renewals and cookie expirations.
 
 Cookies establish identity. Headers check that the session still matches the user's decision. Neither header grants access or creates a session.
 
@@ -36,8 +36,17 @@ Cookies establish identity. Headers check that the session still matches the use
 | `X-Neurochess-Identity`         | `account` blocks guest fallback | `guest` cannot override a valid account |
 | `X-Neurochess-Expected-Account` | Observed account UUID           | `guest`                                 |
 
-- The web client sends both headers on protected game, room, provider and analysis operations. It also sends the observed UUID for profile, sign-out and saved keys.
-- **Required for every client.** Send the observed UUID on account deletion, saved-key writes and history deletion or clearing. Elsewhere the assertion is optional. A missing required or malformed value returns 400. Mismatches return 401 without acting on a replacement session.
+The web client sends both headers on protected game, room, provider and analysis requests. It also sends the account UUID on profile, sign-out, account deletion and saved-key requests.
+
+| Expected-account assertion | Routes                                                                                                                                        |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| Account UUID required      | Account deletion, saved-key writes, game history deletion and clearing                                                                        |
+| Checked when supplied      | Other game routes, analysis, protected room HTTP routes, provider discovery, profile, saved-key listing and sign-out                          |
+| Special rules              | [Guest bootstrap](#guest-bootstrap) accepts omission or `guest`                                                                               |
+| Ignored                    | [Session observation](#account-sessions), other auth routes except sign-out and deletion, anonymous invitation resolution, probes and metrics |
+
+On routes that check the assertion, a malformed value or missing required UUID returns 400. A mismatch returns 401. Account-only operations and sign-out cannot match `guest`. WebSocket upgrades use cookies and the [subscription expectation](#private-room-websocket-protocol).
+
 - A valid account takes precedence. With an invalid account cookie, the [public identity resolver](../../apps/api/src/identity/http.ts) permits fallback only with explicit `X-Neurochess-Identity: guest` and a valid guest session.
 - Protected [`/rooms` HTTP routes](#private-room-http-api) and [room WebSocket upgrades](#private-room-websocket-protocol) reject an invalid account cookie even with explicit guest intent. Invitation resolution is anonymous.
 - Responses use `Cache-Control: no-store` and `Referrer-Policy: no-referrer`. Keep secrets and private state in [page memory](../architecture/browser.md#private-data). Apply [rate limits](runtime.md#request-and-socket-limits) and [failure handling](#failure-handling) across routes.
@@ -59,7 +68,7 @@ These POST limits apply in addition to schema constraints and the [global reques
 
 For bootstrap, omit `X-Neurochess-Expected-Account` or send `guest`. Sending `guest` while signed in, or supplying an account UUID, returns 401. A malformed value returns 400.
 
-Never bootstrap on a read. See [first guest entry](../architecture/browser.md#first-guest-entry) and [guest precedence](../architecture/identity-and-credentials.md#guest-sessions-and-identity-precedence).
+Never bootstrap on a read. See [first guest entry](../architecture/browser.md#first-guest-entry) and [guest renewal and precedence](../architecture/identity-and-credentials.md#guest-sessions-and-identity-precedence).
 
 ## Shared game routes
 
@@ -111,7 +120,12 @@ Either reservation flag blocks Resume, Step and another AI turn. Reservations ca
 
 ## AI provider and game API
 
-Use a guest session or an onboarded account. During discovery and inference supply exactly one [credential source](../../packages/contracts/src/ai-http.ts), either an in-memory `apiKey` or the [saved pair](#saved-credential-api) `{ credentialId, credentialGeneration }` for that account and provider. Keep keys out of game configuration. An invalid source combination fails before dispatch.
+Use a guest session or an onboarded account. Discovery and AI turns (including Step) require exactly one [credential source](../../packages/contracts/src/ai-http.ts).
+
+- `apiKey` contains 1–4,096 non-space printable ASCII characters (0x21–0x7E).
+- The [saved pair](#saved-credential-api) contains both `credentialId` and `credentialGeneration` UUIDs for the selected account and provider.
+
+Missing, mixed, incomplete or malformed sources return 400 before dispatch. Keep credentials out of game configuration.
 
 | Operation                     | What to check                                                                                                                                                                                                |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -119,7 +133,9 @@ Use a guest session or an onboarded account. During discovery and inference supp
 | `POST /games`                 | Create either AI mode with the chosen seats. A [confirmed Start](#start-recovery) puts White to move at the standard position, version 0. Keep the accepted configuration and claim control immediately.     |
 | `POST /games/:gameId/ai-turn` | Supply the live controller and moving seat's credential. The server uses the saved provider, model and parameters. Inspect the snapshot even on 200. A [pause](#pause-reason) or technical loss is possible. |
 
-An unavailable saved record or a provider-rejected key gives `provider_auth` during discovery or a paused turn with telemetry. Guests cannot use saved keys. After a confirmed pause the user can [change credentials and continue](../product.md#saved-credential-use-and-revocation).
+For an otherwise authorized request, `provider_auth` covers a missing, stale, foreign or unreadable saved record or a key rejected by the provider. Discovery returns 200 with `ok: false`. A turn pauses with telemetry. The [typed client](../../packages/client/src/games.ts) rejects guest use of a saved pair locally (`local`, `UNAUTHORIZED`). A raw guest request with a well-formed pair follows the unavailable-record path. After a confirmed pause the user can [change credentials and continue](../product.md#saved-credential-use-and-revocation).
+
+The API returns `409 AI_TURN_CANCELLED` for a cancellation detected [before reservation](../../apps/api/src/games/ai-turn-reservation.ts) or `409 AI_ADAPTER_UNAVAILABLE` for a missing or mismatched adapter. A validated response with either code confirms this request started no discovery or inference and committed no pause. Follow [command recovery](frontend-integration.md#game-commands).
 
 `422 AI_PARAMETERS_INVALID` commits a pause **before inference**. Re-read the revision. Changing saved settings requires a new game. If a turn or Step response is lost, **never resend the inference**. Use [Synchronize and pause](frontend-integration.md#lost-ai-turn-response). See [execution and cancellation](../architecture/games.md#ai-turns) for outcomes and deadlines.
 
@@ -133,10 +149,19 @@ After a lost reply or `GAME_CONFLICT`, [check the slot](frontend-integration.md#
 
 `POST /games/:gameId/controller` requires the AI game's owner. Match the path ID. Neither operation carries keys or advances the game version.
 
-- **Acquire.** Send a controller UUID and `expectedVersion` to claim the initial lease before expiry or a new lease after recovery. Expect a full snapshot.
-- **Heartbeat.** Renew with that UUID and the latest accepted `knownVersion` on the [controller schedule](../architecture/games.md#ai-controller-presence-and-recovery), including during inference, human turns and ordinary Pause. Keep the snapshot only if the short reply matches game ID, version and state. A different revision returns a full snapshot. Renewal never acknowledges a pending command.
+Send a page-memory controller UUID. Acquire requires the current `expectedVersion` and returns a full snapshot. Heartbeat sends the latest accepted `knownVersion` on the [controller schedule](../architecture/games.md#ai-controller-presence-and-recovery), including during inference, human turns and ordinary Pause. A matching revision returns a short acknowledgement. Verify game ID, version and state before keeping the snapshot. A different revision returns a full snapshot. Renewal never acknowledges a command.
 
-Stop dispatch on session or control loss. `AI_CONTROLLER_BUSY` means another controller holds the lease. `AI_CONTROLLER_LOST` and `AI_TURN_RECOVERY_REQUIRED` require recovery. `AI_TURN_IN_PROGRESS` also blocks Resume, Step and another dispatch.
+| Operation    | Lease and game state                         | Result                                                                                                  |
+| ------------ | -------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| Acquire      | Active or paused, same live controller       | Renew even during pending execution                                                                     |
+| Acquire      | Active or paused, another live controller    | `AI_CONTROLLER_BUSY`                                                                                    |
+| Acquire      | Active, no live holder                       | Only the unexpired, unclaimed initial lease at version 0 can be claimed. Otherwise `AI_CONTROLLER_LOST` |
+| Acquire      | Paused, no live holder                       | Claim unless a pending or blocked Step requires `AI_TURN_RECOVERY_REQUIRED`                             |
+| Heartbeat    | Active or paused                             | Require the matching live controller, even during Step. Otherwise `AI_CONTROLLER_LOST`                  |
+| Expiry sweep | Active, or paused with outstanding execution | Record a new `controller_expired` pause revision, invalidate execution and remove the lease             |
+| Expiry sweep | Paused without outstanding execution         | Remove only the expired lease. Preserve revision and pause reason                                       |
+
+Terminal state or an outdated acquisition version gives `GAME_CONFLICT` before lease checks. Stop dispatch on session or control loss. `AI_TURN_IN_PROGRESS` and `AI_TURN_RECOVERY_REQUIRED` block Resume, Step and another dispatch.
 
 On [AI re-entry](frontend-integration.md#return-refresh-or-server-restart), omit `controllerId` from the versioned [recovery Pause](../architecture/games.md#ai-controller-presence-and-recovery). Reading details alone leaves control and outstanding work intact.
 
@@ -190,7 +215,7 @@ For `provider_error`, find the [logical turn](../architecture/games.md#ai-failur
 
 ## Private room HTTP API
 
-Use a verified, onboarded account to create a room. The opponent can use such an account or an explicitly bootstrapped guest. After a [cookie rejection](#common-http-conventions), re-establish the original identity before retrying. `PROFILE_REQUIRED` or `ROOM_ACCOUNT_UNVERIFIED` requires onboarding or verification. Clear any denied private view.
+Use a verified, onboarded account to create a room. The opponent can use such an account or an explicitly bootstrapped guest. After a [cookie rejection](#common-http-conventions), follow [room access recovery](frontend-integration.md#recover-room-access) for the original identity. `PROFILE_REQUIRED` or `ROOM_ACCOUNT_UNVERIFIED` requires onboarding or verification. Clear any denied private view.
 
 | Operation                         | Effect and recovery                                                                                                                                                                                                                                        |
 | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -234,7 +259,7 @@ Send exactly one text subscription. Substitute the authorized game UUID. Account
 Validate [protocol 1 frames](../../packages/contracts/src/room-realtime.ts) and ignore retired connections.
 
 - **`snapshot` and `update`** carry a full viewer-specific `room`. Wait for the initial snapshot before enabling actions. Accept nondecreasing `room.snapshot.version`. Permissions and anonymized player labels can change at the same revision.
-- **`presence`** follows the first snapshot. Track `online.white` and `online.black` by connection-local `sequence` starting at 1. A player remains online until their last synchronized tab leaves. Presence changes neither rights nor game state and never renews guest access.
+- **`presence`** follows the first snapshot. Track `online.white` and `online.black` by connection-local `sequence` starting at 1. A player remains online until their last synchronized tab leaves. Presence changes neither rights nor game state. Only the upgrade can [renew guest access](../architecture/identity-and-credentials.md#guest-sessions-and-identity-precedence) over this connection.
 - **`revision`** confirms the server version every 15 seconds after rechecking session and access. Reconciliation sends a fresh snapshot first if the view changed. A mismatch requires a new authenticated subscription.
 
 ```json
@@ -259,7 +284,7 @@ Validate [protocol 1 frames](../../packages/contracts/src/room-realtime.ts) and 
 
 Only an onboarded account can persist its own samples, including in shared rooms. The API rejects guest persistence. Evaluations are untrusted. Reads run no engine or provider. Writes leave canonical play and execution unchanged.
 
-- `GET /games/:gameId/analysis` returns ascending plies, 1–128 per page (default 128). Pass the returned cursor unchanged. Each page rechecks the account and game.
+- `GET /games/:gameId/analysis` accepts `limit` 1–128 (default 128) and returns zero through `limit` samples in ascending ply order. The [cursor](../../apps/api/src/analysis/service.ts) contains the game UUID, account UUID and last ply. Keep it private, pass it back unchanged and exclude it from logs. Each page rechecks the account and game.
 - `POST /games/:gameId/analysis` accepts 1–32 distinct plies per [batch](#request-body-limits). Each [sample object](../../packages/contracts/src/analysis.ts) is limited to 1 KiB of serialized JSON. The API verifies FEN and history digest against accepted history, including ply 0. No current game version is needed.
 - Use the [retained rows](../architecture/analysis.md#private-persistence-and-replacement) and server timestamps after duplicate or competing writes. Keep failed samples unsaved for explicit retry.
 - Reads may include earlier registered profiles. Only the [current profile](../architecture/analysis.md#engine-and-analysis-profile) accepts writes. On `profile_obsolete` reload for `currentProfileId` instead of repeating the upload. Check [migration compatibility](migrations.md) before changing persistence or limits.
@@ -268,7 +293,8 @@ Only an onboarded account can persist its own samples, including in shared rooms
 
 [Configure account services](../development.md#local-account-services) to enable email and individual OAuth providers. The [auth allowlist](../../apps/api/src/auth/operations.ts) excludes account linking and built-in deletion. See [session and cookie policy](../architecture/identity-and-credentials.md#account-sessions).
 
-- `GET /api/auth/get-session` returns null for an absent, forged, expired or revoked account session. A null `auth.session()` result says nothing about the presence or validity of a guest cookie. Compare `user.id` and opaque `session.generation` in memory. Renewal changes expiry without replacing the generation. A new sign-in changes it even for the same account. On change or loss [retire the old client](frontend-integration.md#bind-one-client-to-one-observed-identity). Never persist generation or use it as a credential.
+- `GET /api/auth/get-session` observes the actual cookie identity regardless of either assertion header. Compare `user.id` and opaque `session.generation` in memory. Renewal changes expiry without replacing the generation. A new sign-in changes it even for the same account. On change or loss [retire the old client](frontend-integration.md#bind-one-client-to-one-observed-identity). Never persist generation or use it as a credential.
+- An absent, forged, expired or revoked account session returns 200 with null. The response expires stale account session cookies presented on the request, leaving the guest cookie untouched. A null result says nothing about guest validity. Wait for the response before [recovering room access](frontend-integration.md#recover-room-access).
 - `POST /api/auth/sign-out` revokes the current session and clears auth cookies. Without an expected account it succeeds even with no cookie. With the displayed UUID, absence or mismatch returns 401 and leaves a replacement session intact.
 
 ### Account deletion
@@ -331,7 +357,7 @@ Follow [save reconciliation and retry](frontend-integration.md#saved-credentials
 
 ## Private game history
 
-`GET /games/history` lists terminal games for an onboarded account, excluding guest records. Results sort by terminal `updated_at` then UUID, both descending. Pass `nextCursor` unchanged to retain microsecond precision. Null ends pagination. Refresh for new results. A cursor grants no access.
+`GET /games/history` lists terminal games for an onboarded account, excluding guest records. Request `limit` 1–50 (default 20). A page can contain zero through `limit` games. Results sort by terminal `updated_at` then UUID, both descending. Pass `nextCursor` unchanged to retain microsecond precision. Null ends pagination. Refresh for new results. A cursor grants no access.
 
 Summaries expose current participant labels without account or guest IDs. AI seats have no human label. A waiting room closed before Join has an unassigned seat. [Retained access](../product.md#shared-room-retention) governs shared entries.
 

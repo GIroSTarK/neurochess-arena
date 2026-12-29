@@ -182,7 +182,7 @@ export function createHttpRequest<Payload extends HttpErrorResponse, Context = n
       if (beforeRequest) await waitForVerification(beforeRequest, abort.signal, "beforeRequest");
       if (cancelled()) throw errors.failure("cancelled");
       if (aborted()) throw errors.failure("timeout");
-      // Credential verification has its own deadlines; its transport budget starts afterwards.
+      // Credential management leaves the pre-check deadline to the verifier.
       if (options.timeoutAfterPreparation) timer = startTimeout();
       const response = await fetcher(endpoint, {
         method,
@@ -226,7 +226,7 @@ export function createHttpRequest<Payload extends HttpErrorResponse, Context = n
         throw errors.failure("malformed");
       }
       if (aborted()) throw errors.failure("timeout");
-      // The response body is complete. Post-response verification has its own transport budget.
+      // The verifier owns any deadline after the response body is complete.
       clearTimeout(timer);
       if (response.ok || response.status === requestOptions.acceptStatus) {
         if (response.ok && response.status !== (requestOptions.successStatus ?? 200)) {

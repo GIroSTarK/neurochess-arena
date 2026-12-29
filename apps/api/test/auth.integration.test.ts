@@ -145,6 +145,20 @@ function session(cookie?: string) {
 }
 
 describe("PostgreSQL Better Auth foundation", () => {
+  it("observes the actual session regardless of the caller's account assertion", async () => {
+    const account = await accountFixture();
+    for (const expected of [randomUUID(), "malformed", "guest"]) {
+      const response = await app.inject({
+        url: "/api/auth/get-session",
+        remoteAddress: ip,
+        headers: { cookie: account.cookie, "x-neurochess-expected-account": expected },
+      });
+      expect(response.statusCode).toBe(200);
+      expect(authSessionResponseSchema.parse(response.json())?.user.id).toBe(account.user.id);
+      expect(response.headers["set-cookie"]).toBeUndefined();
+    }
+  });
+
   it("acknowledges cookie-free sign-out only without an expected account", async () => {
     const signOut = (headers: Record<string, string>) =>
       app.inject({

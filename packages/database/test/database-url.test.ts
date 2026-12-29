@@ -1,9 +1,31 @@
 import { describe, expect, it } from "vitest";
 
-import { parseDatabaseUrl } from "../src/database-url.js";
+import { databaseUrlFromEnvironment, parseDatabaseUrl } from "../src/database-url.js";
 
 describe("production database configuration", () => {
   const base = "postgresql://arena:secret-canary@database.example.com:5432/arena";
+
+  it("applies both TLS guards in production and for offline maintenance in any environment", () => {
+    for (const [NODE_ENV, requireTls] of [
+      ["production", false],
+      ["test", true],
+    ] as const) {
+      const environment = { NODE_ENV, DATABASE_URL: base + "?sslmode=verify-full" };
+      expect(databaseUrlFromEnvironment(environment, { requireTls })).toBe(
+        environment.DATABASE_URL,
+      );
+      expect(() =>
+        databaseUrlFromEnvironment({ ...environment, DATABASE_URL: base }, { requireTls }),
+      ).toThrow("Invalid environment variables: DATABASE_URL");
+      expect(() =>
+        databaseUrlFromEnvironment(
+          { ...environment, NODE_TLS_REJECT_UNAUTHORIZED: "0" },
+          { requireTls },
+        ),
+      ).toThrow("Invalid environment variables: NODE_TLS_REJECT_UNAUTHORIZED");
+    }
+    expect(databaseUrlFromEnvironment({ DATABASE_URL: base })).toBe(base);
+  });
 
   it("requires certificate and hostname verification in production", () => {
     for (const suffix of [

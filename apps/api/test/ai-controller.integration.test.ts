@@ -68,6 +68,22 @@ describe("database-backed AI controllers and paused single steps", () => {
     }
     const reservation = () => api.repository.read((reader) => reader.getAiTurnReservation(gameId));
     const before = await reservation();
+    await expect(
+      service.controller(principal, {
+        gameId,
+        controllerId,
+        action: "heartbeat",
+        knownVersion: paused.version,
+      }),
+    ).resolves.toEqual({ gameId, version: paused.version, state: "paused" });
+    await expect(
+      service.controller(principal, {
+        gameId,
+        controllerId,
+        action: "acquire",
+        expectedVersion: paused.version,
+      }),
+    ).resolves.toEqual(paused);
     expect(await readActions()).toMatchObject({
       snapshot: paused,
       capabilities: {
@@ -284,6 +300,31 @@ describe("database-backed AI controllers and paused single steps", () => {
       ).toBe(0);
     },
   );
+
+  it("removes an idle expired lease without revising a manual pause", async () => {
+    const api = await harness.createApi();
+    const { principal } = await harness.guest(api);
+    const service = createTestGameService(api);
+    const { details, controllerId } = await createControlledAiGame(
+      service,
+      principal,
+      aiMatch,
+      randomUUID(),
+    );
+    const paused = await service.lifecycle(
+      principal,
+      control(details.snapshot, "pause", controllerId),
+    );
+    const lease = eq(aiControllers.gameId, paused.gameId);
+    await api.database.db
+      .update(aiControllers)
+      .set({ expiresAt: sql`clock_timestamp() - interval '1 second'` })
+      .where(lease);
+    await service.expireControllers();
+    expect(await api.database.db.$count(aiControllers, lease)).toBe(0);
+    expect(await service.snapshot(principal, paused.gameId)).toEqual(paused);
+    expect((await service.invocations(principal, paused.gameId)).pauseReason).toBe("manual");
+  });
 
   it("recovers active AI games with no lease", async () => {
     const api = await harness.createApi();

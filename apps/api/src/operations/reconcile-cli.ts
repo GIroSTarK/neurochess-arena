@@ -1,6 +1,10 @@
 import { readFile, stat } from "node:fs/promises";
 
-import { createDatabase, parseDatabaseUrl, reconcileRestoredDatabase } from "@neurochess/database";
+import {
+  createDatabase,
+  databaseUrlFromEnvironment,
+  reconcileRestoredDatabase,
+} from "@neurochess/database";
 
 import { abortSharedGame } from "../games/account-deletion.js";
 
@@ -16,7 +20,7 @@ try {
   ) {
     throw new Error();
   }
-  const databaseUrl = parseDatabaseUrl(process.env.DATABASE_URL, true);
+  const databaseUrl = databaseUrlFromEnvironment(process.env, { requireTls: true });
   const url = new URL(databaseUrl);
   if (!/^\/nc_restore_[a-f0-9]{32}$/.test(url.pathname)) {
     throw new Error();

@@ -5,7 +5,7 @@ The [maintenance CLI](../apps/api/src/credentials/rotate-cli.ts) rotates the sin
 ## Before rotation
 
 - Stop the API and other database clients. Prevent reconnection throughout verification, rotation and the configuration switch, including between commands. Verify that the database and both key versions can be recovered independently.
-- Supply `DATABASE_URL` with [verified TLS](development.md#environment-contract) in the process environment. The compiled CLI does not load the root `.env`. Keep keys outside PostgreSQL, Git, command arguments, logs and terminal output.
+- Supply `DATABASE_URL` with [verified TLS](development.md#database-tls-checks) in the process environment. Leave `NODE_TLS_REJECT_UNAUTHORIZED` unset. The CLI rejects `0` in every environment. The compiled CLI does not load the root `.env`. Keep keys outside PostgreSQL, Git, command arguments, logs and terminal output.
 - Prepare a private regular file of at most 8 KiB with no group or other permissions. The [strict JSON schema](../apps/api/src/credentials/rotation.ts) requires `confirm` set to `rotate-provider-credentials-v1` and two objects, `old` and `next`. Each contains a `keyId` and a canonical base64 `key` encoding 32 random bytes. Use distinct keys and IDs. Never reuse an ID for different material.
 
 ## Verify, rotate and switch

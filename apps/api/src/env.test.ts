@@ -86,6 +86,8 @@ describe("parseApiEnvironment", () => {
       "https://example.com?token=secret",
       "https://example.com#secret",
       "https://*.example.com",
+      "https://WEB.example.org",
+      "https://web.example.org:443",
       "ftp://example.com",
       "http://example.com",
     ]) {

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { buildApp } from "../app.js";
 
+import { AUTH_COOKIE_PREFIX } from "./constants.js";
 import type { AccountAuth } from "./service.js";
 
 const apps: Awaited<ReturnType<typeof buildApp>>[] = [];
@@ -189,6 +190,25 @@ describe("auth HTTP bridge", () => {
     expect(response.headers["referrer-policy"]).toBe("no-referrer");
   });
 
+  it("expires only presented stale session cookies and preserves library expirations", async () => {
+    const name = `__Secure-${AUTH_COOKIE_PREFIX}.session_token`;
+    const url = "/api/auth/get-session";
+    const headers = { cookie: `${name}=invalid; unrelated=fixture` };
+    const app = await createApp(async () => Response.json(null));
+    expect((await app.inject({ url })).cookies).toHaveLength(0);
+    const cleared = await app.inject({ url, headers });
+    expect(cleared.cookies).toMatchObject([
+      { name, value: "", path: "/", maxAge: 0, secure: true, httpOnly: true, sameSite: "Lax" },
+    ]);
+    const expiration = `${name}=; Path=/; Max-Age=0; Secure; HttpOnly`;
+    const expired = await createApp(async () =>
+      Response.json(null, { headers: { "set-cookie": expiration } }),
+    );
+    const response = await expired.inject({ url, headers });
+    expect(response.cookies).toHaveLength(1);
+    expect(response.headers["set-cookie"]).toContain(expiration);
+  });
+
   it("preserves failure status and retry headers while replacing raw library errors", async () => {
     const app = await createApp(
       async () =>
@@ -197,8 +217,12 @@ describe("auth HTTP bridge", () => {
           headers: { "X-Retry-After": "60" },
         }),
     );
-    const response = await app.inject({ url: "/api/auth/get-session" });
+    const response = await app.inject({
+      url: "/api/auth/get-session",
+      headers: { cookie: `__Secure-${AUTH_COOKIE_PREFIX}.session_token=fixture` },
+    });
     expect(response.statusCode).toBe(429);
+    expect(response.headers["set-cookie"]).toBeUndefined();
     expect(response.headers["retry-after"]).toBe("60");
     expect(response.json()).toMatchObject({
       code: "AUTH_RATE_LIMITED",

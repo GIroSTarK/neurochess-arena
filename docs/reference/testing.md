@@ -77,7 +77,7 @@ npm run infra:test:up
 npm run verify
 ```
 
-Tests require an explicit PostgreSQL URL whose database name ends in `_test` and reject connection-level `options`. They never fall back to `DATABASE_URL` or silently skip unavailable databases. Keep `TEST_DATABASE_URL` pointed only at a dedicated disposable database. [Global setup](../../test/integration-setup.ts) applies reviewed migrations twice per instance. Fixtures clean up only their own records. Concurrent scenarios use independent pools/API instances and rollback tests fail after an actual SQL insert.
+Tests require an explicit PostgreSQL URL. The [database guard](../../test/database.ts) accepts names matching `^[a-z0-9_]+_test$`, for example `arena_local_test`. Use at least one lowercase ASCII letter, digit or underscore before `_test`. The URL must omit the `options` parameter. They never fall back to `DATABASE_URL` or silently skip unavailable databases. Keep `TEST_DATABASE_URL` pointed only at a dedicated disposable database. [Global setup](../../test/integration-setup.ts) applies reviewed migrations twice per instance. Fixtures clean up only their own records. Concurrent scenarios use independent pools/API instances and rollback tests fail after an actual SQL insert.
 
 The test Compose profile starts `postgres-test` on loopback port 5433 by default and two `postgres-test-shard` instances on dynamically assigned loopback ports. All three use tmpfs. Stop them with `npm run infra:test:down` to discard their data.
 
@@ -234,7 +234,7 @@ scenarios in `test/e2e/` and production measurements in `test/performance/`.
 For interactive use with the web app, run `node --conditions=development --import tsx test/browser/server/main.ts`
 and open `https://localhost:5174/`. Stop this server before running Playwright.
 
-Playwright global setup forks the actual Fastify guest/game services and Vite app at `https://localhost:3101` and `https://localhost:5174` and waits for IPC readiness. These ports must be free; the suite refuses to reuse existing servers. The test entrypoint validates `TEST_DATABASE_URL` with the same `_test`/no-options guard as integration tests before opening a connection or applying reviewed migrations. It never falls back to `DATABASE_URL`. Games use the real API and legal moves from the standard position. Use the [injected providers](../../test/browser/server/setup-providers.ts) with synthetic keys. Keep authorization, accepted moves and committed results under the real API.
+Playwright global setup forks the actual Fastify guest/game services and Vite app at `https://localhost:3101` and `https://localhost:5174` and waits for IPC readiness. Both ports must be free because the suite refuses to reuse existing servers. The test entrypoint validates `TEST_DATABASE_URL` with the [integration database guard](#postgresql-integration-tests) before opening a connection or applying reviewed migrations. It never falls back to `DATABASE_URL`. Games use the real API and legal moves from the standard position. Use the [injected providers](../../test/browser/server/setup-providers.ts) with synthetic keys. Keep authorization, accepted moves and committed results under the real API.
 
 Import `test` and `expect` from the [shared Playwright fixture](../../test/browser/fixtures/test.ts).
 It sets a fresh UUID in the test-only `neurochess_test_client` cookie before the first request.
@@ -274,7 +274,7 @@ Automated checks do not certify screen-reader behavior, physical devices or bran
 
 Run `npm run test:integration -- <path>` from the repository root using a path from the table. Run [browser acceptance](#running-acceptance) separately.
 
-The browser [account harness](../../test/browser/server/account-harness.ts) supplies isolated mailbox and OAuth routes, and derives the rate-limit identity from the test-client cookie. Contexts without a valid UUID share a fallback identity and can exhaust the three registrations per minute together. After draining email, teardown removes only tracked account IDs and associated games, sessions, recovery and OAuth records and rate limits. Never identify teardown targets by submitted reset or sign-in email addresses.
+The browser [account harness](../../test/browser/server/account-harness.ts) supplies isolated mailbox and OAuth routes, and derives the rate-limit identity from the test-client cookie. Contexts without a valid UUID share a fallback identity and can exhaust the three registrations per minute together. After draining email, teardown removes only tracked account IDs and associated games, sessions, recovery and OAuth records. It removes rate-limit keys by Better Auth’s normalized address and endpoint, preserving unrelated counters. Never identify teardown targets by submitted reset or sign-in email addresses.
 
 SMTP unit tests use a loopback server to cover rejected recipients and required STARTTLS. OAuth integration tests exercise real API and database flows with an injected provider transport, including PKCE, state replay and provider binding. The browser test server uses a process-local encryption key and injected adapters. Verify real consent and delivery during [release acceptance](#release-acceptance).
 

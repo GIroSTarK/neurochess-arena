@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 
 import { defineConfig } from "drizzle-kit";
 
-import { parseDatabaseUrl } from "./src/database-url.js";
+import { databaseUrlFromEnvironment } from "./src/database-url.js";
 
 try {
   loadEnvFile(fileURLToPath(new URL("../../.env", import.meta.url)));
@@ -15,7 +15,7 @@ try {
 
 export default defineConfig({
   dbCredentials: {
-    url: parseDatabaseUrl(process.env.DATABASE_URL),
+    url: databaseUrlFromEnvironment(process.env),
   },
   dialect: "postgresql",
   out: "./drizzle",

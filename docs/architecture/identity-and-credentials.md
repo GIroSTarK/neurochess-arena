@@ -46,9 +46,9 @@ Compare `user.id` and `session.generation` across [session reads](../reference/h
 
 A separate account resolver verifies the signed cookie against PostgreSQL on every call and returns an internal principal with user and session IDs, never its token. It neither refreshes sessions nor falls back to a guest. Game ownership uses the immutable user ID; validity requires that exact session to still belong to the user and remain unexpired. Another valid session cannot preserve a revoked device's authority.
 
-Use [configured origins and the server secret](../development.md#environment-contract). Account cookies are host-only, Secure, HttpOnly and SameSite=Lax for top-level OAuth callbacks. Disable cookie session caching. Sessions last seven days and renew after one day through session lookup. Fastify preserves every Set-Cookie header, requires the exact web Origin for auth POSTs and retains Better Auth's CSRF and origin checks.
+Use [configured origins and the server secret](../development.md#environment-contract). Account cookies are host-only, Secure, HttpOnly and SameSite=Lax for top-level OAuth callbacks. Disable cookie session caching. Sessions last seven days and renew after one day through session lookup. Fastify preserves every Set-Cookie header and [expires stale account session cookies](../reference/http-api.md#account-sessions) on a successful null session read. It requires the exact web Origin for auth POSTs and retains Better Auth's CSRF and origin checks.
 
-Apply database-backed limits per verified client IP and endpoint, in addition to the [process-wide limits](../reference/runtime.md#request-and-socket-limits) and [proxy rules](../reference/runtime.md#proxy-trust).
+Apply database-backed limits per verified client IP and endpoint in addition to the [process-wide limits](../reference/runtime.md#request-and-socket-limits) and [proxy rules](../reference/runtime.md#proxy-trust). Each admission updates the last-request time. The count resets after a full window without an admission. Rejections do not extend the wait.
 
 | Endpoint                                                              | Requests per window                        |
 | --------------------------------------------------------------------- | ------------------------------------------ |
@@ -62,9 +62,21 @@ Auth responses are uncached and use a no-referrer policy. Errors use localized a
 
 ### Guest sessions and identity precedence
 
-Guests explicitly bootstrap an opaque 256-bit token in a host-only Secure, HttpOnly, SameSite=Strict cookie before creating a game. Only its SHA-256 digest is stored with an internal guest UUID. Bootstrap reuses valid identities; other endpoints reject missing or expired identities rather than creating replacements. Valid activity renews the [configured inactivity expiry](../development.md#environment-contract) without rotating the token. Exact-Origin POST enforcement and credentialed CORS complement the cookie policy. See [ADR-0006](../decisions/0006-guest-owned-game-commands.md).
+Guests explicitly bootstrap an opaque 256-bit token in a host-only Secure, HttpOnly, SameSite=Strict cookie before creating a game. Only its SHA-256 digest is stored with an internal guest UUID. Bootstrap reuses valid identities. Other endpoints reject missing or expired guest identities. Exact-Origin POST enforcement and credentialed CORS complement the cookie policy. See [ADR-0006](../decisions/0006-guest-owned-game-commands.md).
 
-`guests/http.ts` handles guest cookie authentication/renewal and returns only the guest principal to game services. Both identity kinds require database validity for reads. Commands lock the identity before the game and recheck validity after both lock waits. AI reservation, dispatch/retry, and outcome checks use the same command preparation. The absence sweeper derives the guest/account owner from persisted metadata; server cleanup takes that identity lock but may discard an attempt or pause an abandoned AI game after every session expires. It cannot renew a session or dispatch inference.
+[Renewal](../../apps/api/src/guests/service.ts) extends the [inactivity deadline](../development.md#environment-contract) without rotating the token. The database expiry and browser cookie `Max-Age` run separately.
+
+| Activity                                                              | Database expiry                                          | Guest cookie                                                    |
+| --------------------------------------------------------------------- | -------------------------------------------------------- | --------------------------------------------------------------- |
+| Explicit bootstrap                                                    | Renew a valid guest or create a new one                  | Set full lifetime                                               |
+| [HTTP guest authentication](../../apps/api/src/guests/http.ts)        | Renew on authentication, before principal rate admission | Refresh after rate admission, even if the operation later fails |
+| [Room socket upgrade](../../apps/api/src/realtime/routes.ts) as guest | Renew on authentication                                  | Unchanged                                                       |
+| Socket subscription, delivery checks, presence and heartbeats         | No renewal. Protected delivery checks expiry             | Unchanged                                                       |
+| Account observation or anonymous invitation resolution                | Unchanged                                                | Unchanged                                                       |
+
+An open socket cannot keep the browser cookie alive. A reconnect requires the original cookie and a still-valid database record.
+
+Both identity kinds require database validity for reads. Commands lock the identity before the game and recheck validity after both lock waits. AI reservation, dispatch/retry, and outcome checks use the same command preparation. The absence sweeper derives the guest or account owner from persisted metadata and locks that identity. It may discard an attempt or pause an abandoned AI game after every session expires. It cannot renew a session or dispatch inference.
 
 In [all game modes](../product.md#game-modes), a valid account takes precedence. Never combine its authority with a guest cookie. HTTP identity assertions and the [socket expectation](rooms.md#room-transport-and-browser-entry) only reject mismatches. Follow the [guest fallback rules by route](../reference/http-api.md#common-http-conventions) for stale account cookies.
 
@@ -137,9 +149,9 @@ Use [identity change handling](#browser-identity-changes) across tabs. Polling, 
 
 Keep the restore isolated throughout reconciliation and verification. Reconstruct changes since the backup from authoritative records. Keep access closed if evidence is incomplete or a mailbox, sign-in method or identity binding remains unresolved. Never match accounts by email alone.
 
-The [offline CLI](../../apps/api/src/operations/reconcile-cli.ts) takes one private JSON manifest of at most 1 MiB. Supply `DATABASE_URL` with [verified TLS](../development.md#environment-contract) and `RECOVERY_ISOLATED=true` in the process environment. The database name must be `nc_restore_` followed by 32 lowercase hex digits. The [transaction](../../packages/database/src/recovery-repository.ts) checks once for other connected clients. The operator must prevent new connections.
+The [offline CLI](../../apps/api/src/operations/reconcile-cli.ts) takes one private JSON manifest of at most 1 MiB. Supply `DATABASE_URL` with [verified TLS](../development.md#database-tls-checks) and `RECOVERY_ISOLATED=true` in the process environment. The database name must be `nc_restore_` followed by 32 lowercase hex digits. The [transaction](../../packages/database/src/recovery-repository.ts) checks once for other connected clients. The operator must prevent new connections.
 
-Use manifest v2. Each list accepts up to 10,000 entries. All IDs are UUIDs. Only `guests` and `invitations` may be omitted. Each defaults to an empty list. Never include passwords, hashes, keys, tokens or links.
+Use manifest v2. Each list accepts up to 10,000 entries. Deduplicate UUIDs in `invalidatePasswords` and exclude anyone in `accounts`. Account removal runs first. The number of updated password bindings must equal the list length or the transaction rolls back. All IDs are UUIDs. Only `guests` and `invitations` may be omitted. Each defaults to an empty list. Never include passwords, hashes, keys, tokens or links.
 
 | Field                 | Required value or list entries             | Effect in the main transaction                                                                                                                                                                                           |
 | --------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -154,6 +166,24 @@ Use manifest v2. Each list accepts up to 10,000 entries. All IDs are UUIDs. Only
 
 [Signed email verification links](../../apps/api/src/auth/verification.ts) can survive deletion of the verification records. A valid signature, unexpired token and matching account UUID and email can still authorize verification.
 
-[Shared-room cleanup](rooms.md#shared-room-write-order) runs **after commit**. On failure or lost acknowledgement, keep the database isolated and check committed changes and remaining cleanup before retrying. Even a successful run cannot prove the manifest was complete.
+Build from the repository root with `npm run build`. The CLI reads the process environment directly. Leave `NODE_TLS_REJECT_UNAUTHORIZED` unset. Set `manifest` to the path of the private file.
+
+```sh
+node apps/api/dist/operations/reconcile-cli.js "$manifest"
+```
+
+Require exit zero and a `restore_reconciliation` event with `status: "success"`. One [bounded shared-room cleanup pass](rooms.md#shared-room-write-order) runs **after commit**. On failure or lost acknowledgement, check committed changes before retrying. Even on success, verify the manifest against authoritative records and independently count remaining eligible rooms after the CLI disconnects.
+
+```sql
+SELECT count(DISTINCT g.id) AS pending_rooms
+FROM games g
+JOIN game_participants p ON p.game_id = g.id
+JOIN guest_sessions s ON s.id = p.guest_session_id
+WHERE g.mode = 'human_vs_human' AND g.state IN ('completed', 'aborted')
+  AND s.expires_at <= clock_timestamp()
+  AND NOT EXISTS (SELECT 1 FROM room_history_access a WHERE a.game_id = g.id);
+```
+
+If rooms remain, keep traffic blocked while the isolated API runs further cleanup passes. Recheck for zero and investigate persistent failures. Never replay a deletion manifest solely to drain the backlog.
 
 Before [production deployment](../roadmap.md#production-deployment), define and rehearse how to handle still-valid verification links and reconcile privacy changes outside the manifest, including avatar removal. Verify the resulting access and retention against authoritative records before reopening.

@@ -5,7 +5,7 @@ import { z } from "zod";
 import { clientIp } from "../limits/proxy.js";
 import { authErrorMessages } from "../locales/en.js";
 
-import { AUTH_BASE_PATH, AUTH_IP_HEADER } from "./constants.js";
+import { ACCOUNT_SESSION_COOKIES, AUTH_BASE_PATH, AUTH_IP_HEADER } from "./constants.js";
 import { oauthAuthorizationEndpoints } from "./oauth.js";
 import { type AuthOperation, authOperations, authRoutes } from "./operations.js";
 import type { AccountAuth } from "./service.js";
@@ -184,6 +184,18 @@ export async function registerAuthRoutes(
           return await reply.code(response.status).send(result);
         }
         const projected = operation.response.parse(payload);
+        if (operation === authOperations.session && response.status === 200 && projected === null) {
+          // Better Auth can return null for an invalid signature without expiring the
+          // cookie. Its presence alone blocks the guest's next room request and upgrade.
+          for (const name of ACCOUNT_SESSION_COOKIES) {
+            if (
+              Object.hasOwn(request.cookies, name) &&
+              !cookies.some((c) => c.startsWith(`${name}=`))
+            ) {
+              reply.clearCookie(name, { path: "/", secure: true, httpOnly: true, sameSite: "lax" });
+            }
+          }
+        }
         if (operation === authOperations.verify) {
           return await reply
             .code(303)

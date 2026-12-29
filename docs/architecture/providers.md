@@ -22,7 +22,7 @@ The transport issues one fetch with redirects and caching disabled, measures the
 
 Discovery accepts at most 10,000 models and, for paginated catalogs, at most 100 pages. Reject incomplete catalogs and duplicate IDs.
 
-`providers/move-output.ts` shares pure JSON move parsing and commentary sanitization across the four adapters. Provider envelopes and finish reasons remain adapter-owned. `providers/invoke-move.ts` validates the normalized envelope and measures service duration once per invocation. For schema-valid output, NUL or key-echo commentary is omitted without rejecting the move; malformed model output remains distinct from malformed provider envelopes, and missing usage remains distinct from reported zero.
+The four adapters share [move parsing and sanitization](../../apps/api/src/providers/move-output.ts). Provider envelopes and finish reasons remain adapter-owned. [Move invocation](../../apps/api/src/providers/invoke-move.ts) validates the normalized envelope and measures service duration once per invocation. Missing usage remains distinct from reported zero.
 
 Model lists come from the selected provider through the API. Discovery is uncached and scoped to the supplied request credential. Malformed, mismatched-provider or credential-echoing descriptors become safe provider failures. A listing alone cannot guarantee a valid chess response.
 
@@ -44,7 +44,12 @@ Record the parameters actually supplied to inference. Discovery failures retain 
 | `provider_timeout`     | Request timed out.                                                                                                                         |
 | `provider_unavailable` | Network or upstream failure, malformed envelope or headline usage, unsupported model, or cancellation.                                     |
 
-Apply the [transport limit](#ai-provider-boundary) first. Adapters validate the envelope and headline usage before classifying the finish reason. Explicit truncation and refusal count as invalid model output regardless of text length or block boundaries. For normal completions, the shared parser limits all visible text combined to 64,000 UTF-16 code units before parsing move JSON. Exceeding this limit returns `provider_unavailable/invalid_response` and pauses play. All three outcomes retain validated usage.
+Apply these checks in order, retaining validated usage even on a failed move.
+
+1. Enforce the [4 MiB transport limit](#ai-provider-boundary). Validate the provider envelope and headline usage, then classify the finish reason. Explicit truncation and refusal count as invalid model output regardless of visible text length or block boundaries.
+2. For normal completions, limit all visible text combined to 64,000 UTF-16 code units before JSON parsing. Overflow returns `provider_unavailable/invalid_response` and pauses play.
+3. Parse one [strict JSON object](../../packages/contracts/src/provider.ts) with required UCI `move` and optional string `commentary` of at most 2,000 Unicode code points. Omitted or empty commentary passes. Null, excessive commentary, extra fields or other malformed output give `model_invalid/malformed_output` and count against the logical turn’s retry budget, even with a legal move.
+4. Drop otherwise valid commentary containing a NUL or the supplied key without rejecting the move. The game executor checks move legality.
 
 The [game executor](games.md#ai-failure-policy-and-invocation-records) selects a move, retry, pause or technical loss under the [product failure policy](../product.md#failure-policy). The [game HTTP contract](../reference/http-api.md#shared-game-routes) separately defines authorization errors and command conflicts.
 

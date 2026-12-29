@@ -1,6 +1,6 @@
 import { readFile, stat } from "node:fs/promises";
 
-import { createDatabase, parseDatabaseUrl } from "@neurochess/database";
+import { createDatabase, databaseUrlFromEnvironment } from "@neurochess/database";
 
 import { maintainCredentials } from "./rotation.js";
 
@@ -22,7 +22,7 @@ try {
     throw new Error();
   }
   const manifest: unknown = JSON.parse(await readFile(file, "utf8"));
-  database = createDatabase(parseDatabaseUrl(process.env.DATABASE_URL, true));
+  database = createDatabase(databaseUrlFromEnvironment(process.env, { requireTls: true }));
   count = await maintainCredentials(database, manifest, mode);
 } catch {
   process.exitCode = 1;

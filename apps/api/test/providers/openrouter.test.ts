@@ -553,6 +553,13 @@ describe("OpenRouter router and upstream failures", () => {
       error: { code: "model_invalid", reason: "refusal" },
     },
     {
+      name: "HTTP 403 content_filter error envelope",
+      status: 403,
+      code: 403,
+      metadata: { error_type: "content_filter" },
+      error: upstream,
+    },
+    {
       name: "HTTP 200 content policy",
       status: 200,
       code: 403,

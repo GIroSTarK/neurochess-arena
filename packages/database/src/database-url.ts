@@ -33,3 +33,14 @@ export function parseDatabaseUrl(value: unknown, production = false): string {
 
   return result.data;
 }
+
+export function databaseUrlFromEnvironment(
+  environment: NodeJS.ProcessEnv,
+  { requireTls = false } = {},
+): string {
+  const verifiedTls = requireTls || environment.NODE_ENV === "production";
+  if (verifiedTls && environment.NODE_TLS_REJECT_UNAUTHORIZED === "0") {
+    throw new Error("Invalid environment variables: NODE_TLS_REJECT_UNAUTHORIZED");
+  }
+  return parseDatabaseUrl(environment.DATABASE_URL, verifiedTls);
+}

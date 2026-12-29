@@ -87,108 +87,112 @@ export function normalizeBilling(
     }
     return { status: "reported", provider, pricingMatch, dimensions };
   };
-  if (provider === "openai") {
-    const parsed = openAiUsage.safeParse(rawUsage);
-    if (!parsed.success) return invalid;
-    const usage = parsed.data;
-    const reasoning = usage.output_tokens_details?.reasoning_tokens ?? null;
-    if (reasoning !== null && usage.output_tokens != null && reasoning > usage.output_tokens) {
-      return invalid;
-    }
-    return reported(
-      {
-        inputTokens: difference(usage.input_tokens, usage.input_tokens_details?.cached_tokens),
-        cachedInputTokens: usage.input_tokens_details?.cached_tokens ?? null,
-        outputTokens: usage.output_tokens ?? null,
-        reasoningTokens: reasoning,
-      },
-      response.model !== modelId
-        ? "model_unknown"
-        : response.service_tier !== "default"
-          ? "tier_unknown"
-          : "standard",
-    );
-  }
-  if (provider === "anthropic") {
-    const parsed = anthropicUsage.safeParse(rawUsage);
-    if (!parsed.success) return invalid;
-    const usage = parsed.data;
-    const writes = usage.cache_creation_input_tokens;
-    // A reported aggregate zero proves both TTLs are zero; an absent aggregate
-    // or an unlabelled positive write count cannot establish either TTL.
-    const short = usage.cache_creation?.ephemeral_5m_input_tokens ?? (writes === 0 ? 0 : null);
-    const long = usage.cache_creation?.ephemeral_1h_input_tokens ?? (writes === 0 ? 0 : null);
-    if (
-      writes != null &&
-      short != null &&
-      long != null &&
-      BigInt(short) + BigInt(long) !== BigInt(writes)
-    ) {
-      return invalid;
-    }
-    const unsupported =
-      Object.values(usage.server_tool_use ?? {}).some((value) => value !== 0) ||
-      (usage.inference_geo != null && usage.inference_geo !== "global") ||
-      (usage.speed != null && usage.speed !== "standard");
-    return reported(
-      {
-        inputTokens: usage.input_tokens ?? null,
-        cachedInputTokens: usage.cache_read_input_tokens ?? null,
-        cacheWriteTokens: writes ?? null,
-        cacheWrite5mTokens: short,
-        cacheWrite1hTokens: long,
-        outputTokens: usage.output_tokens ?? null,
-      },
-      response.model !== modelId
-        ? "model_unknown"
-        : unsupported
-          ? "unsupported_dimensions"
-          : usage.service_tier !== "standard"
+  switch (provider) {
+    case "openai": {
+      const parsed = openAiUsage.safeParse(rawUsage);
+      if (!parsed.success) return invalid;
+      const usage = parsed.data;
+      const reasoning = usage.output_tokens_details?.reasoning_tokens ?? null;
+      if (reasoning !== null && usage.output_tokens != null && reasoning > usage.output_tokens) {
+        return invalid;
+      }
+      return reported(
+        {
+          inputTokens: difference(usage.input_tokens, usage.input_tokens_details?.cached_tokens),
+          cachedInputTokens: usage.input_tokens_details?.cached_tokens ?? null,
+          outputTokens: usage.output_tokens ?? null,
+          reasoningTokens: reasoning,
+        },
+        response.model !== modelId
+          ? "model_unknown"
+          : response.service_tier !== "default"
             ? "tier_unknown"
             : "standard",
-    );
+      );
+    }
+    case "anthropic": {
+      const parsed = anthropicUsage.safeParse(rawUsage);
+      if (!parsed.success) return invalid;
+      const usage = parsed.data;
+      const writes = usage.cache_creation_input_tokens;
+      // A reported aggregate zero proves both TTLs are zero; an absent aggregate
+      // or an unlabelled positive write count cannot establish either TTL.
+      const short = usage.cache_creation?.ephemeral_5m_input_tokens ?? (writes === 0 ? 0 : null);
+      const long = usage.cache_creation?.ephemeral_1h_input_tokens ?? (writes === 0 ? 0 : null);
+      if (
+        writes != null &&
+        short != null &&
+        long != null &&
+        BigInt(short) + BigInt(long) !== BigInt(writes)
+      ) {
+        return invalid;
+      }
+      const unsupported =
+        Object.values(usage.server_tool_use ?? {}).some((value) => value !== 0) ||
+        (usage.inference_geo != null && usage.inference_geo !== "global") ||
+        (usage.speed != null && usage.speed !== "standard");
+      return reported(
+        {
+          inputTokens: usage.input_tokens ?? null,
+          cachedInputTokens: usage.cache_read_input_tokens ?? null,
+          cacheWriteTokens: writes ?? null,
+          cacheWrite5mTokens: short,
+          cacheWrite1hTokens: long,
+          outputTokens: usage.output_tokens ?? null,
+        },
+        response.model !== modelId
+          ? "model_unknown"
+          : unsupported
+            ? "unsupported_dimensions"
+            : usage.service_tier !== "standard"
+              ? "tier_unknown"
+              : "standard",
+      );
+    }
+    case "google": {
+      const parsed = googleUsage.safeParse(rawUsage);
+      if (!parsed.success) return invalid;
+      const usage = parsed.data;
+      const unsupported =
+        (usage.toolUsePromptTokenCount != null && usage.toolUsePromptTokenCount !== 0) ||
+        [
+          usage.promptTokensDetails,
+          usage.cacheTokensDetails,
+          usage.candidatesTokensDetails,
+          usage.toolUsePromptTokensDetails,
+        ].some((details) => details?.some((entry) => entry.modality !== "TEXT"));
+      return reported(
+        {
+          inputTokens: difference(usage.promptTokenCount, usage.cachedContentTokenCount),
+          cachedInputTokens: usage.cachedContentTokenCount ?? null,
+          outputTokens: usage.candidatesTokenCount ?? null,
+          reasoningTokens: usage.thoughtsTokenCount ?? null,
+        },
+        response.modelVersion !== modelId
+          ? "model_unknown"
+          : unsupported
+            ? "unsupported_dimensions"
+            : usage.serviceTier != null && !["standard", "unspecified"].includes(usage.serviceTier)
+              ? "tier_unknown"
+              : "standard",
+      );
+    }
+    case "openrouter": {
+      const parsed = routerUsage.safeParse(rawUsage);
+      if (!parsed.success) return invalid;
+      const usage = parsed.data;
+      return reported(
+        {
+          // The router's cache-write inclusion varies by upstream. Keep the reported
+          // breakdown, but do not manufacture a disjoint ordinary-input count.
+          inputTokens: null,
+          cachedInputTokens: usage.prompt_tokens_details?.cached_tokens ?? null,
+          cacheWriteTokens: usage.prompt_tokens_details?.cache_write_tokens ?? null,
+          outputTokens: usage.completion_tokens ?? null,
+          reasoningTokens: usage.completion_tokens_details?.reasoning_tokens ?? null,
+        },
+        "routing_unknown",
+      );
+    }
   }
-  if (provider === "google") {
-    const parsed = googleUsage.safeParse(rawUsage);
-    if (!parsed.success) return invalid;
-    const usage = parsed.data;
-    const unsupported =
-      (usage.toolUsePromptTokenCount != null && usage.toolUsePromptTokenCount !== 0) ||
-      [
-        usage.promptTokensDetails,
-        usage.cacheTokensDetails,
-        usage.candidatesTokensDetails,
-        usage.toolUsePromptTokensDetails,
-      ].some((details) => details?.some((entry) => entry.modality !== "TEXT"));
-    return reported(
-      {
-        inputTokens: difference(usage.promptTokenCount, usage.cachedContentTokenCount),
-        cachedInputTokens: usage.cachedContentTokenCount ?? null,
-        outputTokens: usage.candidatesTokenCount ?? null,
-        reasoningTokens: usage.thoughtsTokenCount ?? null,
-      },
-      response.modelVersion !== modelId
-        ? "model_unknown"
-        : unsupported
-          ? "unsupported_dimensions"
-          : usage.serviceTier != null && !["standard", "unspecified"].includes(usage.serviceTier)
-            ? "tier_unknown"
-            : "standard",
-    );
-  }
-  const parsed = routerUsage.safeParse(rawUsage);
-  if (!parsed.success) return invalid;
-  const usage = parsed.data;
-  return reported(
-    {
-      // The router's cache-write inclusion varies by upstream. Keep the reported
-      // breakdown, but do not manufacture a disjoint ordinary-input count.
-      inputTokens: null,
-      cachedInputTokens: usage.prompt_tokens_details?.cached_tokens ?? null,
-      cacheWriteTokens: usage.prompt_tokens_details?.cache_write_tokens ?? null,
-      outputTokens: usage.completion_tokens ?? null,
-      reasoningTokens: usage.completion_tokens_details?.reasoning_tokens ?? null,
-    },
-    "routing_unknown",
-  );
 }

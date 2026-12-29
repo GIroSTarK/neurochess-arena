@@ -119,6 +119,14 @@ describe("normalized provider contracts", () => {
     }
   });
 
+  it("limits commentary by Unicode code point", () => {
+    const commentary = "♟".repeat(1999) + "🌙";
+    expect(aiMoveOutputSchema.safeParse({ move: "e2e4", commentary }).success).toBe(true);
+    expect(
+      aiMoveOutputSchema.safeParse({ move: "e2e4", commentary: commentary + "x" }).success,
+    ).toBe(false);
+  });
+
   it("keeps absent usage, partial reports and reported zero distinct without synthesizing totals", () => {
     const response = {
       ok: true,

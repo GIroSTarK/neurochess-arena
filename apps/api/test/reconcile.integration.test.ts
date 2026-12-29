@@ -123,6 +123,7 @@ it("reconciles deletions and superseded passwords while preserving the surviving
       for (const invalidId of [
         randomUUID(),
         peer.principal.userId,
+        owner.principal.userId,
         waitingOwner.principal.userId,
       ]) {
         await expect(
