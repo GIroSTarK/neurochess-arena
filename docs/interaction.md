@@ -47,9 +47,10 @@ Show White before Black. Keep each seat's provider, credential, model discovery 
 - Keep seat forms mounted across layout changes. When a seat becomes human, cancel its discovery and clear only that seat’s AI fields, credential selection or tab key, and model list. Dropping a local selection never revokes a saved key. Switching back requires fresh selection and discovery.
 - If a completed seat collapses, mask its key, show color and model, and allow reopening. Expand automatically when its validation blocks Start.
 - Give each key field its [lifetime hint](#credential-and-telemetry-rules). Show guest saving guidance once.
+- When the provider changes, clear that seat’s tab key from the field and memory, clear its saved key selection and uncheck **Save this key to my account**. Require a fresh entry or selection even when switching back. Leave the other seat and all saved keys intact.
 - After a provider, key or source change, [discard the affected catalog and dependent choices](architecture/browser.md#1-start-with-two-keys). Require **Load models** again before Start. Discovery never selects a model automatically. For a rematch, validate the draft choice against the fresh catalog.
 - Use the catalog's [move-generation capability](architecture/providers.md#ai-provider-boundary). List selectable models first, including those with unknown capability. Show unsupported models last as unavailable and prevent selection. Preserve catalog order within each group, including in search results. For unknown capability, warn that move generation may fail and omit all optional parameters.
-- On model change, keep compatible settings. Identify each unsupported or out-of-range choice and require removal or correction before Start. Omit unset fields and leave defaults to the provider or adapter, including [Anthropic's required output limit](reference/providers.md#anthropic-adapter).
+- On model change, keep compatible [parameters](product.md#model-parameters). Identify each unsupported or out-of-range choice and require removal or correction before Start. Omit unset fields and leave defaults to the provider or adapter, including [Anthropic's required output limit](reference/providers.md#anthropic-adapter).
 
 ### Delay between moves
 

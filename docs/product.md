@@ -160,6 +160,10 @@ All modes use automatic draws without claims or offers. Check for these outcomes
 
 Draws end play with `completed`, `1/2-1/2` and the specific reason. Pause, recovery and replay preserve history and counters. Arena applies the earlier claim thresholds automatically. [FIDE article 9](https://handbook.fide.com/chapter/e012023) distinguishes claims at three repetitions or 50 moves from automatic draws at five repetitions or 75 moves.
 
+### Model parameters
+
+The MVP keeps the shared capability descriptor with independent ranges and option lists. In both AI modes, [setup](interaction.md#ai-setup) offers an optional parameter only when [model discovery](architecture/providers.md#ai-provider-boundary) supplies its range or allowed values. Omit parameters whose availability depends on another setting until after the MVP.
+
 ### Model input
 
 Supply the same context fields to each model on its turn. Include current FEN, complete PGN, side to move, legal moves and the standard response instruction. Exclude Stockfish output, opponent commentary and the opponent's provider and model identity.
@@ -288,4 +292,3 @@ Verify all eight criteria for the same candidate during [release acceptance](ref
 ## Open product decisions
 
 - Physical retention and automatic purging of expired solo guest records
-- Whether to extend the shared capability descriptor to express conditional parameter dependencies. Current discovery, capability annotations, and conservative parameter filtering follow the [provider boundary](architecture/providers.md#ai-provider-boundary); a universal fixed provider/model matrix is not required.
