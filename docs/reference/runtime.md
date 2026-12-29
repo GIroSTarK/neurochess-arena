@@ -46,10 +46,47 @@ Only rate and capacity rejections return 429 on [upgrade](http-api.md#private-ro
 
 The API applies [security headers](../../apps/api/src/security.ts) to JSON, preflight and early errors. Keep API responses private with `no-store`. Revalidate HTML and ordinary files, reserve immutable caching for hashed assets and avoid caching error responses.
 
-- **CSP baseline.** Default to deny. Load scripts, styles, fonts and workers from the web origin. Permit `wasm-unsafe-eval` for Stockfish. Avoid inline scripts, JavaScript `unsafe-eval` and blob workers. Allow the configured API origin and its WSS equivalent for connections. Restrict remote images to the [validated avatar hosts](../../packages/contracts/src/profile.ts). Review the [final policy](../architecture/browser.md#production-csp) with the completed frontend.
+- **CSP.** Enforce the [response policies](#content-security-policy) in production and production previews.
 - **Both origins.** Require HTTPS, host-only HSTS, `nosniff`, `no-referrer` and `Cross-Origin-Opener-Policy: same-origin`. Deny framing, changes to the document base, camera, microphone, geolocation, payment and USB. Use full-page OAuth. Limit cross-origin resource access to the same origin for web assets and the same site for API responses. The single-threaded engine requires neither SharedArrayBuffer nor COEP.
 - **Privacy.** Follow [diagnostic redaction](http-api.md#diagnostics). Keep automatic request logging off. Never include private URLs, headers, bodies or credentials in logs or CSP reports.
-- **Verification.** Check [browser startup settings](../architecture/browser.md#composition) and normal worker activity for CSP violations. Verify that inline scripts, external images outside the allowlist and unexpected connections are blocked. Check referrers and logs for invitation and callback data.
+- **Verification.** Run the [browser CSP checks](../architecture/browser.md#production-csp). Check referrers and logs for invitation and callback data.
+
+### Content Security Policy
+
+Use [two frontend policies](../decisions/0023-content-security-policy.md) and send one enforcing `Content-Security-Policy` header per response. [Vite preview](../../apps/web/build/csp.ts) applies them locally. Generate the same values for the release host from trusted deployment settings. Never take a policy source from a request header.
+
+**All frontend HTML**
+
+Use the same header for the SPA entry point, direct links, fallbacks, legal pages, licensing and the Stockfish engine index. Static pages must still work without JavaScript, authentication or API access. This example uses `https://api.arena.example` for the API.
+
+```text
+default-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'; object-src 'none'; script-src 'self'; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: https://avatars.githubusercontent.com https://googleusercontent.com https://*.googleusercontent.com; media-src 'self'; connect-src 'self' https://api.arena.example wss://api.arena.example/rooms/realtime; worker-src 'self'
+```
+
+| Rule                                        | What it permits and why                                                                                                                                                                                                                                             |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `default-src`                               | [Unspecified resource types](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/default-src) default to denied. This blocks embedded frames and web app manifests. The Stockfish build manifest is a separate build input. |
+| `base-uri`, `frame-ancestors`, `object-src` | Prevent base URL overrides, framing Arena on other pages and embedded objects. Configure the asset base at build time.                                                                                                                                              |
+| `script-src`, `script-src-attr`             | Load scripts from the web origin. Block inline scripts, HTML event handlers, dynamic JavaScript compilation and WebAssembly in the document.                                                                                                                        |
+| `style-src`                                 | Allow local stylesheets, style attributes and generated style blocks for UI libraries. Keep untrusted text out of CSS.                                                                                                                                              |
+| `font-src`, `img-src`                       | Allow local files and embedded `data:` fonts and images so Vite can inline small assets. These two directives alone allow `data:`. Only images may use the remote avatar hosts below.                                                                               |
+| `media-src`                                 | Allow local audio and video files. Remote media and embedded data URLs remain blocked.                                                                                                                                                                              |
+| `connect-src`                               | Allow local resource fetches, the configured API and its [explicit WebSocket endpoint](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/connect-src). Provider calls stay on the API server.                             |
+| `form-action`                               | Block native form submission. Use the typed client for requests and validated top-level navigation for [OAuth](http-api.md#google-and-github-oauth).                                                                                                                |
+| `worker-src`                                | Allow [workers](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/worker-src) from the web origin across engine upgrades. Use only trusted build assets as worker entry points. Do not allow blob workers.                |
+
+- Use the validated [API origin](../development.md#environment-contract) and the [room path](http-api.md#private-room-websocket-protocol). Preserve non-default ports. Only local HTTP previews on `localhost` may use HTTP and WS. Missing or invalid API configuration leaves only the web origin in `connect-src`.
+- Keep [provider-specific avatar validation](../../packages/contracts/src/profile.ts) and the initials fallback. The Google wildcard covers more subdomain levels than the validator permits. Embedded images are for bundled assets. Continue to reject user-supplied avatar URLs.
+
+**Stockfish worker JavaScript response**
+
+```text
+default-src 'none'; script-src 'wasm-unsafe-eval'; worker-src 'none'; connect-src <absolute-wasm-url>
+```
+
+Use [stockfishPolicy](../../apps/web/build/csp.ts) with the web origin and asset base. It derives the worker path and replaces `<absolute-wasm-url>` with the matching URL from the [engine manifest](../../vendor/stockfish/manifest.json). Match only the worker JS file. Serve the [verified pair](browser.md#browser-analysis-service) without redirects. The worker can fetch and compile its WASM file. It cannot load additional scripts, start another worker or contact the API.
+
+Keep the API's [existing policy](../../apps/api/src/security.ts) separate. Do not enable remote CSP reporting or include code samples in diagnostics.
 
 ## Health checks
 

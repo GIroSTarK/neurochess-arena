@@ -141,7 +141,7 @@ Follow [ADR-0008](decisions/0008-tailwind-css-presentation.md) and [ADR-0021](de
 - Define shared variants with Class Variance Authority. Compose components on pages. Add `cva` and `cn` to Prettier's `tailwindFunctions`.
 - Add shadcn/ui primitives individually. Map colors and sizes to the theme. Register custom names with `tailwind-merge` to avoid dropping a `text-*` size as a conflicting color.
 - Preserve opacity where contrast matters. Clip decoration on a separate non-interactive layer to protect content, focus and pointer targets.
-- Apply [library defaults](architecture/browser.md#library-defaults-to-change) for production style restrictions.
+- Follow the [production CSP](architecture/browser.md#production-csp) when integrating components that generate styles.
 
 ## Storybook
 

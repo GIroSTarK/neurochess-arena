@@ -263,7 +263,7 @@ For task-specific runs, pass `--output=<absolute temporary directory>/playwright
 
 ### CI workflows and evidence
 
-CI runs on pull requests and pushes to `master`. The workflow still requires the web jobs during the [redesign](../roadmap.md#phase-6--frontend-redesign). A local `verify` result covers only the contribution baseline. The `checks` job runs Compose and migration checks, `npm run verify:static`, unit and architecture tests, the build and `npm run smoke`. The `integration` matrix runs three independent PostgreSQL shards. The `e2e` matrix splits `chromium-desktop` and `chromium-mobile` into two shards each, while the independent `performance` matrix runs each project once without sharding. The final `verify` check runs even when a dependency fails, is cancelled, or is skipped, and passes only when `checks` and every job in all three matrices succeed.
+CI runs on Ubuntu 24.04 for pull requests and pushes to `master`. The workflow still requires the web jobs during the [redesign](../roadmap.md#phase-6--frontend-redesign). A local `verify` result covers only the contribution baseline. The `checks` job runs Compose and migration checks, `npm run verify:static`, unit and architecture tests, the build and `npm run smoke`. The `integration` matrix runs three independent PostgreSQL shards. The `e2e` matrix splits `chromium-desktop` and `chromium-mobile` into two shards each, while the independent `performance` matrix runs each project once without sharding. The final `verify` check runs even when a dependency fails, is cancelled, or is skipped, and passes only when all jobs succeed.
 
 The separate Cross-browser E2E workflow runs `firefox-desktop` in three shards and both WebKit projects in four. To keep their runner minutes off ordinary changes, it runs weekly, on manual dispatch, and on pull requests that change `package-lock.json`, `playwright.config.ts` or either browser workflow, so dependency and Playwright updates exercise every engine on the pull request. Other Firefox/WebKit regressions can surface up to a week later; dispatch it for changes to focus, scrolling, clipboard, cookies, sockets or workers, and before a release. The run is advisory: it reports separately from `verify` and does not block merging, so check its result before merging a dependency or Playwright update.
 
@@ -328,7 +328,7 @@ Check [web and test availability](../roadmap.md#phase-6--frontend-redesign). If 
 
 1. Install the [browser engines and dependencies](#browser-installation). On Windows, connect to the [Linux browser server](#windows-browser-server) for E2E. Run `npm run test:e2e` once for all five projects. Disconnect the remote browser after the run.
 2. For a release candidate, run `npm run test:performance` separately with the [Chromium lab profile](browser.md#responsive-layouts-and-performance-budgets). Record collection counts, project results and failures. After a fix, rerun the complete affected suite.
-3. With the web build from `verify`, run [`npm run smoke`](browser.md#hosting-and-build-checks). Leave `npm start` stopped. Smoke manages its own API and preview.
+3. Build the web app as described in [web and test availability](../roadmap.md#phase-6--frontend-redesign), then run [`npm run smoke`](browser.md#hosting-and-build-checks). Leave `npm start` stopped. Smoke manages its own API and preview.
 
 The local suites use injected email, OAuth and inference transports. See [CI workflows](#ci-workflows-and-evidence) for runner isolation and [release acceptance](#release-acceptance) for live checks.
 

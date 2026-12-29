@@ -86,7 +86,7 @@ Preserve these interfaces when restoring the web build or update their consumers
 
 Serve the same SPA HTML for [document paths](#browser-routes) and unknown routes without redirects. Preserve asset types and the separate API origin. Never proxy game document paths to the API. Overlapping private API paths return JSON authorization or not-found responses even for HTML requests.
 
-- **Local preview.** Stop development and preview servers. With a web build and [migrated local database](testing.md#fresh-install-and-migration-acceptance), [`npm run smoke`](testing.md#web-and-release-checks) starts the API and Vite preview. Check Arena, account, auth, History, unknown paths and assets. Missing assets return 404 for non-HTML requests. Preview can return HTML when Accept permits HTML or `*/*`.
+- **Local preview.** Stop development and preview servers. With a web build and [migrated local database](testing.md#fresh-install-and-migration-acceptance), [`npm run smoke`](testing.md#web-and-release-checks) starts the API and Vite preview. Use the same `VITE_API_BASE_URL` for build and preview so the [preview CSP](runtime.md#content-security-policy) matches the client. Check Arena, account, auth, History, unknown paths and assets. Missing assets return 404 for non-HTML requests. Preview can return HTML when Accept permits HTML or `*/*`.
 - **Production.** Verify fallback, MIME types and cache behavior. Missing assets must return 404 regardless of Accept.
 
 ### Static legal pages

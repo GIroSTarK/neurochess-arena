@@ -28,6 +28,7 @@ Use an ADR for a decision that spans subsystems or would be costly to reverse. F
 | [0020](0020-restored-password-invalidation.md)                  | Accepted | Invalidate superseded passwords during recovery                                                                                  |
 | [0021](0021-frontend-rewrite.md)                                | Accepted | Frontend rewrite with TanStack Router, Query and Form, Zustand and shadcn/ui                                                     |
 | [0022](0022-saved-credential-generations.md)                    | Accepted | Bind saved credential selections to a record generation                                                                          |
+| [0023](0023-content-security-policy.md)                         | Accepted | One content security policy for all frontend HTML and a separate policy for the Stockfish worker script                          |
 
 ## Status values
 

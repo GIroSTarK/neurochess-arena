@@ -358,25 +358,22 @@ In production check startup for CSP violations and simulate a missing route chun
 
 Check each runtime addition before adopting it and measure the production output afterwards.
 
-- Test runtime scripts and styles against the [CSP baseline](#production-csp). Flag any features that need a different policy or a workaround.
+- Test runtime scripts and styles against the [production CSP](#production-csp). Review any required permission change before adoption.
 - Split charts from the rest of analysis and fetch the engine only for authorized computation. Review the [initial JavaScript and CSS sizes](../reference/browser.md#responsive-layouts-and-performance-budgets) when adding dependencies.
 - The license must allow distribution with a GPL-3.0-only application under the [licensing policy](../licensing.md). Add each bundled package, font or artwork to the [third-party notices](../../THIRD_PARTY_NOTICES.md) with its source archive.
 - Self-host runtime dependencies, fonts, artwork and engine assets. Provider avatars follow the [existing image policy](../reference/runtime.md#browser-and-response-security).
 
 ### Production CSP
 
-Use the [browser security baseline](../reference/runtime.md#browser-and-response-security) during development. Avoid inline scripts and style blocks. The final release policy remains open.
+[ADR-0023](../decisions/0023-content-security-policy.md) defines [one CSP for all frontend HTML and one for the Stockfish worker script](../reference/runtime.md#content-security-policy). Keep scripts in external files and avoid dynamic JavaScript compilation. The app and its libraries may use style attributes and generate `<style>` elements. Use the semantic theme for visual roles. Never interpolate untrusted values such as model names or commentary into CSS.
 
-Before release, compare these options using the components the app actually ships.
+Verify the production build with enforced response headers. Development servers and Storybook have different loading requirements.
 
-| Approach                                                                                                                                               | Benefit                                                  | Cost                                                                        |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------- | --------------------------------------------------------------------------- |
-| Keep the baseline policy                                                                                                                               | Limits style injection and works with static HTML        | Some components need the adjustments below                                  |
-| Allow [hashes for fixed style blocks](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/style-src)           | Permits specific CSS without changing HTML delivery      | Every change to the CSS requires a matching hash                            |
-| Use [per-response nonces](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CSP#nonces)                                                         | Supports dynamic styles in libraries that accept a nonce | Requires generating matching headers and HTML for each response             |
-| Allow inline [style elements](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/style-src-elem) more broadly | Reduces the need for library overrides                   | Allows more injected CSS, including styles the application did not generate |
-
-Evaluate script permissions separately. Test the candidate policy with the UI, Stockfish worker, authentication and room connections before release. Record the choice and its trade-offs.
+- Assert that direct entry, SPA fallbacks, static pages and the engine index return the same single CSP header. Check that only the worker JS receives the worker policy. Test the static pages separately with JavaScript disabled, no session and no API requests.
+- Collect CSP violations before the first application script runs. Require successful startup and zero unexpected violations. Record only directive names, never raw event data.
+- Exercise local and embedded fonts and images, local media and same-origin fetches. Check the controls, authentication, avatar fallback, authenticated room socket and a real [engine search](../reference/browser.md#browser-analysis-service) as each ships.
+- Start the worker from the packaged URL. Verify its independent restrictions at root and non-root asset bases. Changing the engine profile must update the worker path and WASM URL without changing the HTML policy.
+- Verify that a style attribute and a dynamically inserted stylesheet both affect computed styles in the app. In separate negative tests, check that inline scripts, external stylesheets from other origins, unapproved images and connections, and worker access to the API are blocked. Check the blocked operation as well as the directive. Repeat with the completed app on the release host.
 
 ### Library defaults to change
 
@@ -393,11 +390,3 @@ Confirm these settings in the production build. Keep using [semantic theme roles
 | TanStack Router | `lazyRouteComponent` can write `tanstack_router_reload:…` to sessionStorage and reload on a missing chunk                                   | Do not use this helper directly or through generated code. Use [dynamic imports and explicit reload](#navigation-and-errors)                                             |
 | Zod             | Constructing an object schema can probe `new Function` and trigger a [CSP violation](../reference/runtime.md#browser-and-response-security) | Import `./configure-zod` first to set `jitless: true` before any schema or contract imports                                                                              |
 | Motion          | Ignores the reduced-motion preference                                                                                                       | Set [MotionConfig](https://motion.dev/docs/react-accessibility) to `reducedMotion="user"`. Use `motion-safe:` and finish active motion immediately on preference changes |
-
-The following adjustments support the CSP baseline. Revisit them when choosing the release policy.
-
-| Library          | Default                                                                    | Option under the CSP baseline                                                                                                              |
-| ---------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| Base UI          | Inserts a `<style>` in scroll areas and aligned select popups              | Wrap the app in [CSPProvider](https://base-ui.com/react/utils/csp-provider) with `disableStyleElements` and style these parts in the theme |
-| shadcn/ui Charts | Inserts a `<style>` when the configuration gives a series a color or theme | Leave both out and take series colors from the theme                                                                                       |
-| Motion           | `AnimatePresence` inserts a `<style>` in `popLayout` mode                  | Use a presence mode that avoids runtime style elements                                                                                     |

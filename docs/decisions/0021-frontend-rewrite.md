@@ -9,6 +9,8 @@
 
 **Maintenance update (2026-12-28).** The original plan to maintain the previous interface until release no longer applies. The rewrite scope and technology stack are unchanged.
 
+**Security update (2026-12-29).** [ADR-0023](0023-content-security-policy.md) defines the production content security policies for the static frontend and Stockfish. The app now permits inline CSS alongside self-hosted stylesheets.
+
 ## Context
 
 The backend, the typed client and the [integration guide](../reference/frontend-integration.md) are ready for a new interface. The owner wants a new visual design, called Quiet, and a frontend written from scratch. [Phase 6](../roadmap.md#phase-6--frontend-redesign) tracks the work.
@@ -56,7 +58,7 @@ Keep npm workspaces, TypeScript, React and Vite. All game HTTP and WebSocket tra
 
 Fix exact versions in the manifests and the root lockfile when each dependency is added.
 
-One root `pre-commit` hook runs lint-staged: ESLint with fixes and no warnings, then Prettier for staged TypeScript, and Prettier alone for CSS, JSON and Markdown. Generated files stay excluded. Check the hook with a partially staged file on Windows. There is no `pre-push` hook or Commitlint. The hook does not replace the [verification baseline](../development.md#verification) or CI.
+One root `pre-commit` hook runs lint-staged: ESLint with fixes and no warnings, then Prettier for staged TypeScript, and Prettier alone for CSS, JSON and Markdown. Generated files stay excluded. There is no `pre-push` hook or Commitlint. The hook does not replace the [verification baseline](../development.md#verification) or CI.
 
 ## Consequences
 
