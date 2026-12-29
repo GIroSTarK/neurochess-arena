@@ -24,7 +24,7 @@ When code and documentation disagree, determine the intended behavior before edi
 
 ## External documentation
 
-Use Context7 first when external library or framework documentation is needed. Prefer documentation matching the installed version. If coverage is missing, consult official documentation directly.
+Use Context7 first when external library or framework documentation is needed. Prefer documentation matching the installed version when available. If coverage is missing, you may consult official documentation directly.
 
 ## Technical baseline
 
