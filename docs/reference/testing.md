@@ -248,13 +248,18 @@ Check that workers terminate when their owner leaves the game.
 
 Clean up each test's own guest data. The server tracks every guest it creates, including guests without games and additional browser contexts. Global teardown sends an IPC shutdown command and requires both cleanup acknowledgement and a zero process exit, including after failed tests. Cleanup attempts every server, scoped database deletion, and pool closure even if an earlier step fails. A shutdown timeout forces termination and fails the run; successful cleanup never depends on Windows signal support. Manual server runs retain `SIGINT`/`SIGTERM` shutdown handlers. `npm test` also checks this lifecycle against real child processes and the disposable database, so ports 3101 and 5174 must be free for integration tests too.
 
-[Playwright](../../playwright.config.ts) captures screenshots on failure by default. Disable automatic failure capture for any scenario that can display raw credentials, reset tokens or invitation links or codes, even with synthetic data. Exclude sensitive content from failure context and logs too. When visual evidence is needed, mask or omit sensitive regions before capture. The optional `captureIllustration` helper saves screenshots only when `E2E_SCREENSHOTS=1`. Keep layout, accessibility and interaction assertions independent of screenshot capture.
+Both Playwright configurations capture screenshots on failure by default. Disable automatic failure capture for any scenario that can display raw credentials, reset tokens or invitation links or codes, even with synthetic data. Exclude sensitive content from failure context and logs too. When visual evidence is needed, mask or omit sensitive regions before capture. The optional `captureIllustration` helper saves screenshots only when `E2E_SCREENSHOTS=1`. Keep layout, accessibility and interaction assertions independent of screenshot capture.
 
 Before enabling sensitive scenarios, force failures while distinctive synthetic values are visible. Verify that none appear in local artifacts or [CI uploads](#ci-workflows-and-evidence), including PNGs. Traces, HARs, and videos stay disabled to keep authentication and guest cookie headers out of recordings.
 
-Failure screenshots and failure context default to `neurochess-playwright-results` in the OS temporary directory, outside the repository. For task-specific runs, pass `--output=<absolute temporary directory>/playwright` after `npm run test:e2e --` and redirect logs there. Retain evidence externally only when needed to continue across sessions and remove temporary output when finished.
+Each suite saves failure screenshots and failure context in its own directory under the OS temporary directory by default.
 
-The duration reporter writes `durations.json` in the same output directory. It records the run status/start/duration and each attempt's project, source location, static test title, repeat/retry index, status and duration in milliseconds. Its field allowlist excludes errors, console output, steps, attachments and configuration metadata. Keep credentials and runtime values out of test titles. Collection-only runs do not replace duration evidence.
+- [E2E](../../playwright.config.ts) uses `neurochess-playwright-results` and runs the list and duration reporters.
+- [Performance](../../playwright.performance.config.ts) uses `neurochess-performance-results` and runs only the list reporter. The [measurement reports](browser.md#performance-measurements) also go in the configured output directory.
+
+Only the E2E duration reporter writes `durations.json` in the output directory. It records the run status/start/duration and each attempt's project, source location, static test title, repeat/retry index, status and duration in milliseconds. Its field allowlist excludes errors, console output, steps, attachments and configuration metadata. Keep credentials and runtime values out of test titles. Collection-only runs do not replace duration evidence.
+
+For task-specific runs, pass `--output=<absolute temporary directory>/playwright` after `npm run test:e2e --` or `npm run test:performance --` and redirect logs there. Retain evidence externally only when needed to continue across sessions and remove temporary output when finished.
 
 ### CI workflows and evidence
 

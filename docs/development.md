@@ -144,6 +144,7 @@ Check [web and test availability](roadmap.md#phase-6--frontend-redesign) before 
 
 - Follow the [browser module map](architecture/browser.md#module-map) and [import rules](architecture/browser.md#module-dependency-checks). Keep the allowed dependencies in [dependency-cruiser](../dependency-cruiser.config.mjs) and the [browser fixtures](../scripts/web-architecture-fixtures.mjs) in sync with the map. Use `import type` for types across lazy boundaries.
 - Browser code in `apps/web/src`, including stories, cannot import Node built-ins or server libraries. Unit tests, Node test helpers in `apps/web/test/` and build/config files may use them. Production code cannot import tests, shared test helpers, stories, Vitest or Storybook.
+- Code under `apps/*/src` and `packages/` cannot import `stockfish`. Follow the [worker packaging rules](reference/browser.md#browser-analysis-service) to copy the verified JS/WASM pair into the web build.
 - `apps/api` may consume `packages/contracts`, `packages/chess`, and `packages/database`.
 - Production modules in `apps/api/src` cannot import first-party test support from workspace `test/` or `src/test/` directories, root `test/` or `test-fixtures/`, or `*.test.*` files. Colocated tests and `apps/api/src/test/` helpers are excluded from this restriction.
 - The architecture fixture runner and API tests may use test infrastructure, including database helpers.

@@ -6,7 +6,8 @@ The [maintenance CLI](../apps/api/src/credentials/rotate-cli.ts) rotates the sin
 
 - Stop the API and other database clients. Prevent reconnection throughout verification, rotation and the configuration switch, including between commands. Verify that the database and both key versions can be recovered independently.
 - Supply `DATABASE_URL` with [verified TLS](development.md#database-tls-checks) in the process environment. Leave `NODE_TLS_REJECT_UNAUTHORIZED` unset. The CLI rejects `0` in every environment. The compiled CLI does not load the root `.env`. Keep keys outside PostgreSQL, Git, command arguments, logs and terminal output.
-- Prepare a private regular file of at most 8 KiB with no group or other permissions. The [strict JSON schema](../apps/api/src/credentials/rotation.ts) requires `confirm` set to `rotate-provider-credentials-v1` and two objects, `old` and `next`. Each contains a `keyId` and a canonical base64 `key` encoding 32 random bytes. Use distinct keys and IDs. Never reuse an ID for different material.
+- Prepare a private regular file of at most 8 KiB with no group or other permissions. The [strict JSON schema](../apps/api/src/credentials/rotation.ts) requires `confirm` set to `rotate-provider-credentials-v1` and two objects, `old` and `next`.
+- Both objects must meet the [environment contract for credential keys](development.md#environment-contract). Each `keyId` must contain 1–64 ASCII letters, digits, underscores or hyphens. Each `key` must encode 32 random bytes as 44 characters of canonical base64. Use distinct keys and IDs. Never reuse an ID for different material.
 
 ## Verify, rotate and switch
 
@@ -24,6 +25,8 @@ Run each mode separately. Require exit zero, a `credential_maintenance` success 
 4. Set `CREDENTIAL_ENCRYPTION_KEY_ID` and `CREDENTIAL_ENCRYPTION_KEY` together to the verified new pair. Confirm the selected pair and database before allowing writes.
 
 Each transaction checks `pg_stat_activity` once and refuses to proceed if another client is connected to this database. It then takes an [`ACCESS EXCLUSIVE` lock](https://www.postgresql.org/docs/18/explicit-locking.html#LOCKING-TABLES) on `provider_credentials` until the transaction ends. New database connections remain possible.
+
+The CLI reports failures without the underlying cause. Check for timeouts when diagnosing a failure. Each transaction sets `lock_timeout` to 5 seconds and both `statement_timeout` and `idle_in_transaction_session_timeout` to 30 seconds. The statement limit applies to each SQL statement individually.
 
 Allow time and space for the entire table, scanned in batches of 250. Keep each key pair recoverable for as long as any retained data depends on it.
 

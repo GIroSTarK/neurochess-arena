@@ -125,7 +125,7 @@ Apply these budgets to the Chromium lab profile.
 | Open 200-ply private replay / select a position through two frames    | 2 seconds / 200 ms                                                                             |
 | Worker lifetime and scheduling                                        | Check [profile limits](../architecture/analysis.md#engine-and-analysis-profile) and suspension |
 
-- **Reference measurement.** Windows 11, Intel Core Ultra 5 225F (10 logical CPUs), 32 GiB RAM, Playwright 1.63.0 and Chromium 153.
+- **Historical reference environment.** Windows 11, Intel Core Ultra 5 225F (10 logical CPUs), 32 GiB RAM, Playwright 1.63.0 and Chromium 153. First documented on 2026-10-12 in `517efd9`. The measurement date and tested revision are unknown.
 - **Current runs.** Use the [pinned browsers](testing.md#supported-browsers-and-version-policy). Measure 1440×1080 desktop and 390×844 Pixel 7 touch emulation on localhost without CPU or network throttling.
 - **Regressions.** Size measurements are deterministic. Timing and CPU limits include CI headroom. Check artifacts and environment changes and repeat measurements before revising budgets.
 

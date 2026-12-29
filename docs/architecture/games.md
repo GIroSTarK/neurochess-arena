@@ -23,6 +23,8 @@ Game creation, [room creation and admission](rooms.md#shared-room-persistence-an
 
 For reads and commands, [restore the position](../../apps/api/src/games/restoration.ts) from the standard start using the complete ordered UCI history and lifecycle metadata. FEN alone loses repetition history. Check the stored FEN, PGN, result, termination reason and per-move projections against the replay. [Reject inconsistencies](../decisions/0006-guest-owned-game-commands.md#restoration-and-snapshots) without repairing the data.
 
+When [`restoreGame`](../../packages/chess/src/game.ts) rejects a move during replay, its `INVALID_HISTORY` error includes the one-based `ply` of that move. The API discards this detail when it raises `GameIntegrityError`.
+
 Details include private configuration and [viewer capabilities](../reference/http-api.md#game-capabilities) computed from the restored position, participants and any pending AI reservation in the same transaction. Plain snapshots skip the reservation lookup. Capabilities reflect command permissions and supply common room actions. They grant no authority.
 
 ### Deterministic domain and core contracts

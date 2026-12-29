@@ -380,7 +380,7 @@ Use [OpenAPI](#private-openapi-document) for the allowed responses to each opera
 
 ### Diagnostics
 
-Malformed URL encoding (400) and oversized path parameters (414) return [system errors](../../packages/contracts/src/system.ts) with `REQUEST_REJECTED` and no raw URL. Corrupt stored history or projections fail safely with 500 and leave data unchanged. Invalid history diagnostics can identify the one-based ply.
+Malformed URL encoding (400) and oversized path parameters (414) return [system errors](../../packages/contracts/src/system.ts) with `REQUEST_REJECTED` and no raw URL. If [game restoration](../architecture/games.md#snapshot-reads-and-restoration) detects corrupt history or projections, the API returns `500 INTERNAL_SERVER_ERROR` and leaves the data unchanged. Neither the response nor the logs identify the failing ply.
 
 Disable automatic request logs and Better Auth's console logging and telemetry. Use fixed events, process-local IDs and allowlisted diagnostic names or codes. Redact private paths, unknown auth paths, URL credentials, queries and private fields. Keep raw exceptions, passwords, tokens, cookies, email links and provider data out of logs and reports. Test redaction and errors at new boundaries.
 
