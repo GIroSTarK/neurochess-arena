@@ -62,7 +62,10 @@ export async function registerProviderRoutes(
         return await options.models(principal, request.body.provider, {
           ...("apiKey" in request.body
             ? { apiKey: request.body.apiKey }
-            : { credentialId: request.body.credentialId }),
+            : {
+                credentialId: request.body.credentialId,
+                credentialGeneration: request.body.credentialGeneration,
+              }),
           signal: scope.signal,
         });
       } finally {

@@ -251,7 +251,10 @@ export async function registerGameRoutes(
           {
             ...("apiKey" in request.body
               ? { apiKey: request.body.apiKey }
-              : { credentialId: request.body.credentialId }),
+              : {
+                  credentialId: request.body.credentialId,
+                  credentialGeneration: request.body.credentialGeneration,
+                }),
             signal: scope.signal,
           },
         );

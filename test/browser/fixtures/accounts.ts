@@ -38,7 +38,9 @@ export async function createAccount(
       return Boolean(link);
     })
     .toBe(true);
-  expect((await request.get(link)).ok()).toBe(true);
+  const verification = await request.get(link, { maxRedirects: 0 });
+  expect(verification.status()).toBe(303);
+  expect(verification.headers().location === WEB_ORIGIN + "/?auth=email-verified").toBe(true);
   expect(
     (
       await request.post(API_ORIGIN + "/api/auth/sign-in/email", {

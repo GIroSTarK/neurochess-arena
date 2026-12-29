@@ -256,6 +256,22 @@ describe("protected discovery and AI HTTP operations", () => {
     }
   });
 
+  it("rejects an ordinary Pause from a different controller without changing the game", async () => {
+    const api = await harness.createApi();
+    const guest = await harness.guest(api);
+    const { snapshot } = await createControlledGame(api, guest);
+    const url = "/games/" + snapshot.gameId;
+    const response = await post(
+      api,
+      guest,
+      url + "/lifecycle",
+      control(snapshot, "pause", randomUUID()),
+    );
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toMatchObject({ code: "AI_CONTROLLER_LOST" });
+    expect((await get(api, guest, url)).json()).toEqual(snapshot);
+  });
+
   it("recovers a lost 422 after a provider pause on the same ply, including across restart", async () => {
     const adapter = createScriptedAdapter({
       provider: "openai",
@@ -288,6 +304,10 @@ describe("protected discovery and AI HTTP operations", () => {
     expect(second.statusCode).toBe(422);
     expect(second.json()).toMatchObject({ code: "AI_PARAMETERS_INVALID" });
     expect(adapter.moveCalls).toBe(0);
+    const current = gameSnapshotSchema.parse((await get(api, guest, url)).json());
+    const redundant = await post(api, guest, url + "/lifecycle", control(current, "pause", gameId));
+    expect(redundant.statusCode).toBe(409);
+    expect(redundant.json()).toMatchObject({ code: "INVALID_GAME_STATE" });
     await harness.close(api);
 
     const restarted = await harness.createApi();

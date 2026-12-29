@@ -4,6 +4,8 @@
 
 **Date:** 2026-10-01
 
+**Scope update (2026-12-29).** [ADR-0023](0023-saved-credential-generations.md) extends saved references with a required generation before the first lookup. The dispatch checks and rules for already-dispatched outcomes still apply.
+
 ## Context
 
 [ADR-0014](0014-encrypted-provider-credentials.md) establishes encrypted storage but leaves provider use and in-flight revocation unresolved. The [product policy](../product.md#saved-credential-use-and-revocation) now permits an already-dispatched result to complete while all other authority remains valid. This extends ADRs 0004, 0010, 0011 and 0014 without changing their storage, retry, or controller rules.

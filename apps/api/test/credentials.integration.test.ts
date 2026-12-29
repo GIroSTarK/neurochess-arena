@@ -52,7 +52,9 @@ describe("encrypted account credential management", () => {
       expect(control.statusCode).toBe(201);
       const shared = await harness.postAsAccount(api, caller, "/credentials", callerInput);
       expect(shared.statusCode, shared.body).toBe(201);
-      expect(credentialMetadataSchema.parse(shared.json())).toMatchObject({
+      const callerMetadata = credentialMetadataSchema.parse(shared.json());
+      expect(callerMetadata.credentialGeneration).not.toEqual(ownerMetadata.credentialGeneration);
+      expect(callerMetadata).toMatchObject({
         credentialId: ownerInput.credentialId,
         provider: "google",
         label: "Caller",
@@ -102,7 +104,12 @@ describe("encrypted account credential management", () => {
       }
 
       const deleteInput =
-        deletion === "revoke" ? { credentialId: callerInput.credentialId } : { confirm: true };
+        deletion === "revoke"
+          ? {
+              credentialId: callerInput.credentialId,
+              credentialGeneration: callerMetadata.credentialGeneration,
+            }
+          : { confirm: true };
       expect(
         (await harness.postAsAccount(api, caller, `/credentials/${deletion}`, deleteInput))
           .statusCode,
@@ -113,13 +120,14 @@ describe("encrypted account credential management", () => {
         ),
       ).toEqual({ credentials: [ownerMetadata] });
       // The caller's outcome is identical whether the foreign record exists or has been revoked.
-      expect(
-        (await harness.postAsAccount(api, caller, "/credentials", callerInput)).statusCode,
-      ).toBe(201);
+      const replacement = await harness.postAsAccount(api, caller, "/credentials", callerInput);
+      expect(replacement.statusCode).toBe(201);
       expect(
         (
           await harness.postAsAccount(api, caller, "/credentials/revoke", {
             credentialId: callerInput.credentialId,
+            credentialGeneration: credentialMetadataSchema.parse(replacement.json())
+              .credentialGeneration,
           })
         ).statusCode,
       ).toBe(200);
@@ -127,6 +135,7 @@ describe("encrypted account credential management", () => {
         (
           await harness.postAsAccount(api, owner, "/credentials/revoke", {
             credentialId: ownerInput.credentialId,
+            credentialGeneration: ownerMetadata.credentialGeneration,
           })
         ).statusCode,
       ).toBe(200);
@@ -210,11 +219,13 @@ describe("encrypted account credential management", () => {
       headers: { cookie: account.cookie },
     });
     expect(list.statusCode).toBe(200);
-    expect(credentialListResponseSchema.parse(list.json()).credentials).toHaveLength(1);
+    const { credentials } = credentialListResponseSchema.parse(list.json());
+    expect(credentials).toHaveLength(1);
     expect(
       (
         await harness.postAsAccount(disabled, account, "/credentials/revoke", {
           credentialId: body.credentialId,
+          credentialGeneration: credentials[0]!.credentialGeneration,
         })
       ).statusCode,
     ).toBe(200);
@@ -373,14 +384,16 @@ describe("encrypted account credential management", () => {
     const b = await harness.account(api);
     const guest = await harness.guest(api);
     const body = input();
-    expect((await harness.postAsAccount(api, a, "/credentials", body)).statusCode).toBe(201);
+    const saved = await harness.postAsAccount(api, a, "/credentials", body);
+    expect(saved.statusCode).toBe(201);
+    const { credentialId, credentialGeneration } = credentialMetadataSchema.parse(saved.json());
     for (const cookie of ["", guest.cookie, "__Secure-neurochess.session_token=forged-canary"]) {
       expect((await api.app.inject({ url: "/credentials", headers: { cookie } })).statusCode).toBe(
         401,
       );
       for (const [url, payload] of [
         ["/credentials", input()],
-        ["/credentials/revoke", { credentialId: body.credentialId }],
+        ["/credentials/revoke", { credentialId, credentialGeneration }],
         ["/credentials/clear", { confirm: true }],
       ] as const) {
         expect((await harness.postAsAccount(api, { ...a, cookie }, url, payload)).statusCode).toBe(
@@ -394,7 +407,8 @@ describe("encrypted account credential management", () => {
     expect(
       (
         await harness.postAsAccount(api, b, "/credentials/revoke", {
-          credentialId: body.credentialId,
+          credentialId,
+          credentialGeneration,
         })
       ).statusCode,
     ).toBe(200);
@@ -461,6 +475,7 @@ describe("encrypted account credential management", () => {
         (
           await harness.postAsAccount(api, account, "/credentials/revoke", {
             credentialId: body.credentialId,
+            credentialGeneration: list.credentials[0]!.credentialGeneration,
           })
         ).json(),
       ).toEqual({ status: "deleted" });

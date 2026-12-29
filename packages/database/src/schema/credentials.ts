@@ -16,6 +16,7 @@ export const providerCredentials = pgTable(
   "provider_credentials",
   {
     id: uuid("id").notNull(),
+    generation: uuid("generation").defaultRandom().notNull(),
     userId: uuid("user_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),

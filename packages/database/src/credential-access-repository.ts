@@ -1,6 +1,7 @@
 import { and, eq } from "drizzle-orm";
 
 import type { SelectExecutor } from "./client.js";
+import type { CredentialReference } from "./credential-repository.js";
 import { providerCredentials } from "./schema/credentials.js";
 
 export type StoredCredentialEnvelope = Pick<
@@ -11,14 +12,14 @@ export type StoredCredentialEnvelope = Pick<
 export interface CredentialReader {
   getProviderCredential(
     userId: string,
-    credentialId: string,
     provider: string,
+    reference: CredentialReference,
   ): Promise<StoredCredentialEnvelope | undefined>;
 }
 
 export function credentialReaderFor(db: SelectExecutor): CredentialReader {
   return {
-    async getProviderCredential(userId, credentialId, provider) {
+    async getProviderCredential(userId, provider, reference) {
       const [record] = await db
         .select({
           version: providerCredentials.version,
@@ -31,7 +32,8 @@ export function credentialReaderFor(db: SelectExecutor): CredentialReader {
         .where(
           and(
             eq(providerCredentials.userId, userId),
-            eq(providerCredentials.id, credentialId),
+            eq(providerCredentials.id, reference.credentialId),
+            eq(providerCredentials.generation, reference.credentialGeneration),
             eq(providerCredentials.provider, provider),
           ),
         );

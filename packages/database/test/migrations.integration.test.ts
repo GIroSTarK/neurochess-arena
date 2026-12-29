@@ -84,6 +84,13 @@ it.each(journal.entries.slice(0, -1))(
           and column_name in ('pricing_unavailable_reason', 'cost_unavailable_reason')`);
         expect(defaults.rows).toEqual([{ column_default: null }, { column_default: null }]);
       }
+      const hasCredentials = entries.some((entry) => entry.tag === "0001_provider_credentials");
+      if (hasCredentials) {
+        await db.execute(sql`insert into provider_credentials
+          (id, user_id, provider, label, version, key_id, nonce, auth_tag, ciphertext)
+          select gen_random_uuid(), ${id}, 'openai', 'Fixture', 1, 'fixture', repeat('a',24),
+            repeat('b',32), '00' from generate_series(1, 2)`);
+      }
       const roomId = entries.some(({ tag }) => tag === "0004_private_rooms") ? randomUUID() : null;
       if (roomId) {
         await db.execute(sql`insert into games(id, owner_user_id, mode, state, result, termination_reason, fen, pgn)
@@ -126,9 +133,22 @@ it.each(journal.entries.slice(0, -1))(
       const upgraded = await applied(connection);
       expect(upgraded.slice(0, before.length)).toEqual(before);
       expect(upgraded).toHaveLength(journal.entries.length);
+      const generations = async () =>
+        (
+          await db.execute<{ generation: string }>(
+            sql`select generation from provider_credentials where user_id = ${id} order by id`,
+          )
+        ).rows.map((row) => row.generation);
+      const saved = await generations();
+      if (hasCredentials) {
+        expect(saved).toHaveLength(2);
+        expect(saved).not.toContain(null);
+        expect(new Set(saved).size).toBe(2);
+      }
       expect(await read()).toEqual(records);
       await runMigrations(connection);
       expect(await applied(connection)).toEqual(upgraded);
+      expect(await generations()).toEqual(saved);
       expect(await read()).toEqual(records);
       if (hasAttempts) {
         expect(

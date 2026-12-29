@@ -17,7 +17,7 @@ export type ProviderOperationAccess = ProviderCredentialSource & { readonly sign
 export const credentialFailure = { ok: false, error: { code: "provider_auth" } } as const;
 
 type ScopedAccess = ProviderOperationAccess & {
-  readonly generation?: StoredCredentialEnvelope | null;
+  readonly pinnedEnvelope?: StoredCredentialEnvelope | null;
 };
 
 interface ProviderAuthorization<Authority> {
@@ -33,8 +33,8 @@ export async function pinTurnCredential(
 ): Promise<ScopedAccess> {
   if ("apiKey" in source || principal.kind !== "account") return source;
   // Pin even absence under the reservation lock. A late save must not authorize this command.
-  const envelope = await tx.getProviderCredential(principal.userId, source.credentialId, provider);
-  return { ...source, generation: envelope ?? null };
+  const envelope = await tx.getProviderCredential(principal.userId, provider, source);
+  return { ...source, pinnedEnvelope: envelope ?? null };
 }
 
 export function createProviderCredentialAccess<Authority extends IdentityTransaction>(
@@ -52,7 +52,7 @@ export function createProviderCredentialAccess<Authority extends IdentityTransac
       await authorization.lock(tx);
       const envelope =
         "credentialId" in source && principal.kind === "account" && cipher
-          ? await tx.getProviderCredential(principal.userId, source.credentialId, provider)
+          ? await tx.getProviderCredential(principal.userId, provider, source)
           : undefined;
       // Session and controller deadlines can pass while waiting for the credential.
       await authorization.checkValidity(tx);
@@ -74,7 +74,7 @@ export function createProviderCredentialAccess<Authority extends IdentityTransac
         principal.kind !== "account" ||
         !cipher ||
         !envelope ||
-        (source.generation !== undefined && !isDeepStrictEqual(envelope, source.generation))
+        (source.pinnedEnvelope !== undefined && !isDeepStrictEqual(envelope, source.pinnedEnvelope))
       ) {
         return null;
       }

@@ -6,8 +6,9 @@ import { ACCOUNT, GAME_ID, testClient } from "./fixtures.js";
 import { jsonResponse, requestBody } from "./http-fixtures.js";
 
 const signal = () => new AbortController().signal;
+const reference = { credentialId: GAME_ID, credentialGeneration: ACCOUNT };
 const metadata = {
-  credentialId: GAME_ID,
+  ...reference,
   provider: "openai",
   label: "Arena",
   maskedSuffix: "1234",
@@ -30,7 +31,7 @@ describe("credential HTTP boundary", () => {
   it("rejects invalid credential identifiers locally", async () => {
     const fetch = vi.fn<typeof globalThis.fetch>();
     const api = testClient({ expectedIdentity: ACCOUNT, fetch }).credentials;
-    await expect(api.revoke("invalid", signal())).rejects.toThrow(
+    await expect(api.revoke({ ...reference, credentialId: "invalid" }, signal())).rejects.toThrow(
       expect.objectContaining({ kind: "local", code: "CREDENTIAL_INVALID_REQUEST" }),
     );
     expect(fetch).not.toHaveBeenCalled();
@@ -57,10 +58,10 @@ describe("credential HTTP boundary", () => {
       .fn<typeof globalThis.fetch>()
       .mockImplementation(async () => jsonResponse({ status: "deleted" }));
     const api = testClient({ expectedIdentity: ACCOUNT, fetch }).credentials;
-    await api.revoke(GAME_ID, signal());
+    await api.revoke(reference, signal());
     await api.clear(signal());
     expect(fetch.mock.calls.map(([, init]) => JSON.parse(requestBody(init)) as unknown)).toEqual([
-      { credentialId: GAME_ID },
+      reference,
       { confirm: true },
     ]);
     for (const [, init] of fetch.mock.calls) {

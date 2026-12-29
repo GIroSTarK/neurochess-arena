@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { sessionApiKeySchema } from "./ai-http.js";
+import { savedCredentialReferenceSchema, sessionApiKeySchema } from "./ai-http.js";
 import { aiProviderSchema } from "./provider.js";
 
 const labelSchema = z
@@ -20,6 +20,7 @@ export const credentialSaveRequestSchema = z
   .refine((value) => !value.apiKey || !value.label.includes(value.apiKey), { path: ["label"] });
 export const credentialMetadataSchema = z.strictObject({
   credentialId: z.uuid(),
+  credentialGeneration: z.uuid(),
   provider: aiProviderSchema,
   label: labelSchema,
   maskedSuffix: z
@@ -31,7 +32,7 @@ export const credentialMetadataSchema = z.strictObject({
 export const credentialListResponseSchema = z.strictObject({
   credentials: z.array(credentialMetadataSchema).max(100),
 });
-export const credentialRevokeRequestSchema = z.strictObject({ credentialId: z.uuid() });
+export const credentialRevokeRequestSchema = savedCredentialReferenceSchema;
 export const credentialClearRequestSchema = z.strictObject({ confirm: z.literal(true) });
 export const credentialDeletedResponseSchema = z.strictObject({ status: z.literal("deleted") });
 export const credentialErrorCodeSchema = z.enum([

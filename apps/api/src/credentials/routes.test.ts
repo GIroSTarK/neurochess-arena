@@ -42,7 +42,7 @@ it("contains repository and crypto exceptions and masks unknown credential paths
           apiKey: "input-key-canary",
         },
       ],
-      ["/credentials/revoke", { credentialId: randomUUID() }],
+      ["/credentials/revoke", { credentialId: randomUUID(), credentialGeneration: randomUUID() }],
       ["/credentials/clear", { confirm: true }],
     ] as const) {
       const response = await app.inject({ method: "POST", url, headers, payload });

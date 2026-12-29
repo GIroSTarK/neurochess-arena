@@ -80,11 +80,13 @@ If the ID is absent, require explicit confirmation to retry with the original UU
 
 On `CREDENTIAL_CONFLICT`, refresh the list too. If the ID exists, show the current masked record and flag any differences. Do not retry against an occupied ID. A duplicate ID never overwrites a record.
 
-Confirm `credentials.revoke(credentialId)` or `credentials.clear()`. [Revocation](http-api.md#saved-credential-api) blocks future dispatches but cannot undo a charge.
+When the user selects a key or confirms an individual revocation, capture `{ credentialId, credentialGeneration }` from that record’s masked metadata. Use that pair unchanged for discovery, turns and `credentials.revoke({ credentialId, credentialGeneration })`. Never fill in a newer generation by ID. A replacement requires a fresh choice.
+
+Confirm `credentials.clear()` separately. [Revocation](http-api.md#saved-credential-api) blocks future dispatches but cannot undo a charge.
 
 ## AI versus AI
 
-1. Choose [one source per seat](../interaction.md#credential-and-telemetry-rules). Use `{ apiKey }` in memory or explicitly select `{ credentialId }` from `credentials.list()`. Never match automatically by provider.
+1. Choose [one source per seat](../interaction.md#credential-and-telemetry-rules). Use `{ apiKey }` in memory or explicitly select `{ credentialId, credentialGeneration }` from `credentials.list()`. Never match automatically by provider.
 2. Call `providers.discover({ provider, ...source })` per seat. Check `ok` even on HTTP 200. A catalog can be empty. Use only returned model IDs and [supported parameters](../architecture/providers.md#ai-provider-boundary).
 3. On Start, call `games.create({ mode: "ai_vs_ai", seats: { white, black } })` without keys. Only a validated 201 authorizes [handoff](../architecture/browser.md#start-handoff). Retain the created game before claiming control so a failed claim cannot be mistaken for failed creation.
 
@@ -226,7 +228,7 @@ Use a versioned **recovery Pause** without `controllerId` on AI re-entry, contro
 | Guest bootstrap and model discovery                    | Serialize bootstrap. Recheck access before explicit retry. Repeat discovery with an explicitly selected source. Neither authorizes a game or a turn.                                          |
 | Registration, verification, password reset and sign-in | Check session after sign-in or OAuth. Offer explicit resend, sign-in or a new reset flow. Never replay a callback, token or password automatically.                                           |
 | Profile, sign-out and account deletion                 | Re-read profile or session. Resolve username conflicts explicitly. A missing session cannot confirm [account deletion](http-api.md#account-deletion).                                         |
-| Credential save, revoke or clear                       | [Reconcile the original save](#saved-credentials) before explicit retry. Check the record before repeating revocation because IDs can be reused. Reconfirm the current scope before clearing. |
+| Credential save, revoke or clear                       | [Reconcile the original save](#saved-credentials) before explicit retry. Refresh and repeat revocation only for the confirmed ID and generation. Reconfirm the current scope before clearing. |
 | History deletion or clear                              | Refresh first. Individual deletion can repeat explicitly. Each clear can include newly finished games and needs fresh confirmation.                                                           |
 | Analysis upload                                        | Re-read retained samples. Explicitly retry unsaved samples. `AnalysisProfileObsolete` requires reloading the current profile. Never resume play or repeat inference.                          |
 

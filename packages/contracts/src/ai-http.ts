@@ -10,20 +10,22 @@ export const sessionApiKeySchema = z
   .max(4096)
   .regex(/^[\x21-\x7e]+(?![\s\S])/);
 const sessionCredentialSchema = z.strictObject({ apiKey: sessionApiKeySchema });
-const savedCredentialSchema = z.strictObject({
-  credentialId: z.uuid().transform((value) => value.toLowerCase()),
+const referenceId = z.uuid().transform((value) => value.toLowerCase());
+export const savedCredentialReferenceSchema = z.strictObject({
+  credentialId: referenceId,
+  credentialGeneration: referenceId,
 });
 export const providerCredentialSourceSchema = z.union([
   sessionCredentialSchema,
-  savedCredentialSchema,
+  savedCredentialReferenceSchema,
 ]);
 export const modelDiscoveryRequestSchema = z.union([
   sessionCredentialSchema.extend({ provider: aiProviderSchema }),
-  savedCredentialSchema.extend({ provider: aiProviderSchema }),
+  savedCredentialReferenceSchema.extend({ provider: aiProviderSchema }),
 ]);
 export const aiTurnRequestSchema = z.union([
   aiControlledTurnCommandSchema.extend(sessionCredentialSchema.shape),
-  aiControlledTurnCommandSchema.extend(savedCredentialSchema.shape),
+  aiControlledTurnCommandSchema.extend(savedCredentialReferenceSchema.shape),
 ]);
 export const aiRequestErrorCodeSchema = z.enum([
   "AI_TURN_IN_PROGRESS",
@@ -40,6 +42,7 @@ export const aiErrorResponseSchema = z.union([
 ]);
 
 export type ModelDiscoveryRequest = z.infer<typeof modelDiscoveryRequestSchema>;
+export type SavedCredentialReference = z.infer<typeof savedCredentialReferenceSchema>;
 export type ProviderCredentialSource = z.infer<typeof providerCredentialSourceSchema>;
 export type AiTurnRequest = z.infer<typeof aiTurnRequestSchema>;
 export type AiRequestErrorCode = z.infer<typeof aiRequestErrorCodeSchema>;

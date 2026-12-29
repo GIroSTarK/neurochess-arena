@@ -27,6 +27,7 @@ Use an ADR for a decision that spans subsystems or would be costly to reverse. F
 | [0020](0020-project-license-and-source-distribution.md)         | Accepted | GPL-3.0-only and matching web sources                                                                                            |
 | [0021](0021-restored-password-invalidation.md)                  | Accepted | Invalidate superseded passwords during recovery                                                                                  |
 | [0022](0022-frontend-rewrite.md)                                | Accepted | Frontend rewrite with TanStack Router, Query and Form, Zustand and shadcn/ui                                                     |
+| [0023](0023-saved-credential-generations.md)                    | Accepted | Bind saved credential selections to a record generation                                                                          |
 
 ## Status values
 

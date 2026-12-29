@@ -4,6 +4,8 @@
 
 **Date:** 2026-10-01
 
+**Scope update (2026-12-29).** [ADR-0023](0023-saved-credential-generations.md) adds a per-record generation to saved metadata and individual revocation. The encrypted envelope format stays unchanged.
+
 **Operational follow-up (2026-10-27):** The [offline rotation runbook](../credential-rotation.md) provides the writer-stop, atomic re-encryption, verification and reversal procedure. The runtime continues to accept one configured key; automatic rotation and a multi-key service remain outside this decision.
 
 **Scope update (2026-12-13):** [ADR-0015](0015-saved-credential-dispatch-and-revocation.md) resolves the dispatch and revocation question below. An already-dispatched result may still complete under the [current authorization rules](../product.md#saved-credential-use-and-revocation).

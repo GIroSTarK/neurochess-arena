@@ -186,7 +186,7 @@ npm run db:check
 npm run db:migrate
 ```
 
-For Better Auth changes, first run `npm run auth:generate`. It uses the generation-only config without connecting to a database. The generator includes the Arena-specific `account_provider_subject_unique` index and formats `packages/database/src/schema/auth.ts`. Review the diff before generating SQL. Do not run the auth library's migrate command.
+For Better Auth changes, first run `npm run auth:generate`. Its npm pre-script builds `@neurochess/contracts` before the generator loads the schema configuration. Generation needs no database connection. The generator includes the Arena-specific `account_provider_subject_unique` index and formats `packages/database/src/schema/auth.ts`. Review the diff before generating SQL. Do not run the auth library's migrate command.
 
 Review upgrades to [Better Auth](../apps/api/package.json), its [Drizzle adapter](../packages/database/package.json) and the [auth generator](../package.json) together. Check the OAuth policy plugin's provider methods and server-controlled state against the versions in the [lockfile](../package-lock.json).
 

@@ -88,17 +88,17 @@ describe("standalone provider routes", () => {
 
   it("passes saved references without adding a plaintext key", async () => {
     const api = await standalone();
-    const credentialId = randomUUID();
-    expect((await api.post({ payload: { provider: "google", credentialId } })).statusCode).toBe(
+    const reference = { credentialId: randomUUID(), credentialGeneration: randomUUID() };
+    expect((await api.post({ payload: { provider: "google", ...reference } })).statusCode).toBe(
       200,
     );
     const [identity, provider, access] = api.dispatch.mock.calls[0]!;
     expect(identity).toEqual(principal);
     expect(provider).toBe("google");
-    expect(access).toHaveProperty("credentialId", credentialId);
+    expect(access).toMatchObject(reference);
     expect(access).not.toHaveProperty("apiKey");
     expect(access.signal).toBeInstanceOf(AbortSignal);
-    expect(api.body()).toEqual({ provider: "google", credentialId });
+    expect(api.body()).toEqual({ provider: "google", ...reference });
   });
 
   it.each([
@@ -106,6 +106,7 @@ describe("standalone provider routes", () => {
     { provider: "openai" },
     { provider: "openai", apiKey: "" },
     { provider: "openai", apiKey, credentialId: randomUUID() },
+    { provider: "openai", credentialId: randomUUID() },
     { provider: "openai", credentialId: "invalid" },
     { provider: "openai", apiKey, extra: true },
   ])("rejects an invalid body before identity or provider work: %j", async (payload) => {

@@ -35,7 +35,11 @@ it("rechecks the session in the same transaction as standalone credential lookup
   );
 
   await expect(
-    discover(principal, "openai", { credentialId, signal: new AbortController().signal }),
+    discover(principal, "openai", {
+      credentialId,
+      credentialGeneration: randomUUID(),
+      signal: new AbortController().signal,
+    }),
   ).rejects.toMatchObject({ code: "UNAUTHORIZED" });
   expect(calls).toEqual(["lock", "session", "credential", "session"]);
 });

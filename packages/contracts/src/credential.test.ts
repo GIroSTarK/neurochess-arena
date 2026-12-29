@@ -1,6 +1,10 @@
 import { expect, it } from "vitest";
 
-import { credentialMetadataSchema, credentialSaveRequestSchema } from "./credential.js";
+import {
+  credentialMetadataSchema,
+  credentialRevokeRequestSchema,
+  credentialSaveRequestSchema,
+} from "./credential.js";
 
 const input = {
   credentialId: "b52fef4e-6a8f-4d47-9d9c-0cde5717efcc",
@@ -15,6 +19,7 @@ it("requires explicit saving, bounded fields and no caller-supplied owner or cip
   for (const changes of [
     { save: undefined },
     { save: false },
+    { credentialGeneration: input.credentialId },
     { userId: input.credentialId },
     { ciphertext: "secret" },
     { provider: "unknown" },
@@ -35,14 +40,21 @@ it("requires explicit saving, bounded fields and no caller-supplied owner or cip
 it("metadata cannot carry plaintext, encryption material, owner or arbitrary suffixes", () => {
   const metadata = {
     credentialId: input.credentialId,
+    credentialGeneration: "0c848b22-6ea1-430e-9162-9015fea81c1e",
     provider: "openai",
     label: "Personal",
     maskedSuffix: "1234",
     createdAt: "2026-10-01T00:00:00.000Z",
   };
   expect(credentialMetadataSchema.parse(metadata)).toEqual(metadata);
+  const { credentialId, credentialGeneration } = metadata;
+  expect(
+    credentialRevokeRequestSchema.safeParse({ credentialId, credentialGeneration }).success,
+  ).toBe(true);
+  expect(credentialRevokeRequestSchema.safeParse({ credentialId }).success).toBe(false);
   for (const changes of [
     { apiKey: input.apiKey },
+    { credentialGeneration: undefined },
     { userId: input.credentialId },
     { ciphertext: "secret" },
     { nonce: "secret" },

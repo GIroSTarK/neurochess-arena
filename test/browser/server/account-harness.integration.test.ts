@@ -13,7 +13,7 @@ import { afterEach, beforeEach, expect, it } from "vitest";
 import { buildApp } from "../../../apps/api/src/app.js";
 import { AccountGameHarness } from "../../../apps/api/test/account-game-helpers.js";
 import { integrationDatabase } from "../../database.js";
-import { WEB_ORIGIN } from "../environment.js";
+import { browserClientCookie, TEST_CLIENT_COOKIE, WEB_ORIGIN } from "../environment.js";
 
 import { accountHarness } from "./account-harness.js";
 
@@ -58,7 +58,7 @@ it("keeps real invitation limits per browser client even when contexts share loo
     app.inject({
       method: "POST",
       url: "/rooms/invitations/resolve",
-      headers: { cookie: `neurochess_test_client=${client}`, origin: WEB_ORIGIN },
+      headers: { cookie: `${TEST_CLIENT_COOKIE}=${client}`, origin: WEB_ORIGIN },
     });
   const first = randomUUID();
   for (let i = 0; i < 30; i++) expect((await resolve(first)).statusCode).toBe(200);
@@ -67,6 +67,21 @@ it("keeps real invitation limits per browser client even when contexts share loo
   expect((await resolve(first)).statusCode).toBe(429);
   for (let i = 0; i < 30; i++) expect((await resolve("")).statusCode).toBe(200);
   expect((await resolve("malformed")).statusCode).toBe(429);
+});
+
+it("shares the registration limit across tabs and isolates new browser participants", async () => {
+  const register = ({ name, value }: ReturnType<typeof browserClientCookie>) =>
+    app.inject({
+      method: "POST",
+      url: "/api/auth/sign-up/email",
+      headers: { cookie: `${name}=${value}`, origin: WEB_ORIGIN },
+      payload: { email: `${randomUUID()}@example.com`, password: "registration-fixture" },
+    });
+  const first = browserClientCookie();
+  for (let i = 0; i < 3; i++) expect((await register(first)).statusCode).toBe(200);
+  expect((await register(first)).statusCode).toBe(429);
+  expect((await register(browserClientCookie())).statusCode).toBe(200);
+  expect((await register(first)).statusCode).toBe(429);
 });
 
 async function existingAccount() {

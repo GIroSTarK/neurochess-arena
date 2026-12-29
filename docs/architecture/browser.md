@@ -220,7 +220,7 @@ Track the next automatic AI turn's due time independently of the timer callback.
 
 `credentials` refreshes masked metadata after writes, on focus, `pageshow`, cross-tab signals and every 15 seconds while needed. Keep the previous display during checks. Revoke and clear invalidate older reads and removed selections.
 
-If a selected saved record disappears or changes, drop that selection and stop scheduling AI turns, even if the other seat is moving. Identify each affected seat. Metadata alone cannot confirm a server pause. While active, offer Pause to [restore keys](../interaction.md#credential-and-telemetry-rules) or confirmed Stop. Honor any [already dispatched result](../product.md#saved-credential-use-and-revocation) that remains authorized.
+Keep the [selected ID and generation](../reference/frontend-integration.md#saved-credentials) together across refreshes. If a selected saved record disappears or changes, drop that selection and stop scheduling AI turns, even if the other seat is moving. Identify each affected seat. Metadata alone cannot confirm a server pause. While active, offer Pause to [restore keys](../interaction.md#credential-and-telemetry-rules) or confirmed Stop. Honor any [already dispatched result](../product.md#saved-credential-use-and-revocation) that remains authorized.
 
 Keep [recovery fields mounted](https://base-ui.com/react/components/dialog) for the paused revision under the same credential owner. Revalidate source and provider on continuation. Follow [dialog and consent rules](../interaction.md#credential-and-telemetry-rules) and [save reconciliation](../reference/frontend-integration.md#saved-credentials).
 

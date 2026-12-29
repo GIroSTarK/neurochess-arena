@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 
+import { credentialMetadataSchema } from "@neurochess/contracts";
 import {
   authAccounts,
   authSessions,
@@ -79,17 +80,15 @@ describe("account deletion", () => {
     const { snapshot: active } = await harness.createGame(api, owner.cookie);
     const second = await owner.anotherSession();
     const credentialId = randomUUID();
-    expect(
-      (
-        await harness.postAsAccount(api, owner, "/credentials", {
-          credentialId,
-          provider: "openai",
-          label: "Deleted",
-          apiKey: "fixture-deletion-secret",
-          save: true,
-        })
-      ).statusCode,
-    ).toBe(201);
+    const saved = await harness.postAsAccount(api, owner, "/credentials", {
+      credentialId,
+      provider: "openai",
+      label: "Deleted",
+      apiKey: "fixture-deletion-secret",
+      save: true,
+    });
+    expect(saved.statusCode).toBe(201);
+    const { credentialGeneration } = credentialMetadataSchema.parse(saved.json());
     await api.database.db.insert(authVerifications).values({
       identifier: `reset-password:${randomUUID()}`,
       value: owner.principal.userId,
@@ -147,8 +146,13 @@ describe("account deletion", () => {
         (await harness.deleteAccount(api, { cookie, principal: owner.principal })).statusCode,
       ).toBe(401);
       expect(
-        (await harness.post(api, cookie, "/providers/models", { provider: "openai", credentialId }))
-          .statusCode,
+        (
+          await harness.post(api, cookie, "/providers/models", {
+            provider: "openai",
+            credentialId,
+            credentialGeneration,
+          })
+        ).statusCode,
       ).toBe(401);
     }
     expect(await accountRecords(api, other.principal.userId)).toEqual(preserved);

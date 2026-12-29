@@ -56,7 +56,7 @@ export function createCredentialService(
     async revoke(principal: AccountPrincipal, input: unknown) {
       const parsed = credentialRevokeRequestSchema.safeParse(input);
       if (!parsed.success) throw new CredentialRequestError("CREDENTIAL_INVALID_REQUEST");
-      if (!(await repository.revoke(principal, parsed.data.credentialId))) {
+      if (!(await repository.revoke(principal, parsed.data))) {
         throw new CredentialRequestError("CREDENTIAL_UNAUTHORIZED");
       }
       return { status: "deleted" as const };

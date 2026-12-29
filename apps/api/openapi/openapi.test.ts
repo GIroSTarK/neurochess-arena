@@ -121,10 +121,13 @@ it("keeps the AI input credential union exclusive, with pre-transform UUID valid
   const validate = ajv.compile(turn.requestBody!.content["application/json"].schema);
   const id = initialGame.gameId;
   const base = { gameId: id, commandId: id, controllerId: id, expectedVersion: 0 };
-  expect(validate({ ...base, credentialId: id })).toBe(true);
+  const reference = { credentialId: id, credentialGeneration: id };
+  expect(validate({ ...base, ...reference })).toBe(true);
+  expect(validate({ ...base, credentialId: id })).toBe(false);
+  expect(validate({ ...base, ...reference, credentialGeneration: "invalid" })).toBe(false);
   expect(validate({ ...base, apiKey: "fixture" })).toBe(true);
-  expect(validate({ ...base, apiKey: "fixture", credentialId: id })).toBe(false);
-  expect(validate({ ...base, credentialId: "invalid" })).toBe(false);
+  expect(validate({ ...base, apiKey: "fixture", ...reference })).toBe(false);
+  expect(validate({ ...base, ...reference, credentialId: "invalid" })).toBe(false);
   expect(validate(base)).toBe(false);
 });
 

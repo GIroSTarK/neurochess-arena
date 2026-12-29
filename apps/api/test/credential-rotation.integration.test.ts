@@ -82,6 +82,7 @@ it("rotates every batch and owner-scoped ID, verifies readback and preserves met
     const previous = before[index]!;
     expect(row).toMatchObject({
       id: previous.id,
+      generation: previous.generation,
       userId: previous.userId,
       provider: previous.provider,
       label: previous.label,

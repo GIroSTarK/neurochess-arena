@@ -8,6 +8,7 @@ import {
   credentialRevokeRequestSchema,
   type CredentialSaveRequest,
   credentialSaveRequestSchema,
+  type SavedCredentialReference,
 } from "@neurochess/contracts";
 import type { z } from "zod";
 
@@ -80,12 +81,12 @@ export function createCredentialApi(
       }
       return row;
     },
-    revoke: (credentialId: string, signal: AbortSignal) =>
+    revoke: (reference: SavedCredentialReference, signal: AbortSignal) =>
       request(
         "/credentials/revoke",
         credentialDeletedResponseSchema,
         signal,
-        input(credentialRevokeRequestSchema, { credentialId }),
+        input(credentialRevokeRequestSchema, reference),
       ),
     clear: (signal: AbortSignal) =>
       request(

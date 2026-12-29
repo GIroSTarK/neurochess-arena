@@ -211,8 +211,17 @@ describe("standalone client", () => {
       () => client.profiles.get(),
       () => client.auth.deleteAccount(),
       () => client.analysis.read(gameId),
-      () => client.providers.discover({ provider: "openai", credentialId: account }),
-      () => client.games.turn({ ...command, controllerId }, { credentialId: account }),
+      () =>
+        client.providers.discover({
+          provider: "openai",
+          credentialId: account,
+          credentialGeneration: gameId,
+        }),
+      () =>
+        client.games.turn(
+          { ...command, controllerId },
+          { credentialId: account, credentialGeneration: gameId },
+        ),
     ]) {
       await expect(operation()).rejects.toMatchObject({ kind: "local" });
     }
@@ -237,7 +246,7 @@ describe("standalone client", () => {
     await client.profiles.onboard({ username: "Player" });
     expect(verify).toHaveBeenCalledTimes(2);
     reply({ status: "deleted" });
-    await client.credentials.revoke(controllerId);
+    await client.credentials.revoke({ credentialId: controllerId, credentialGeneration: gameId });
     reply({ status: "deleted" });
     await client.history.clear();
     reply({ success: true });
@@ -457,6 +466,7 @@ describe("standalone client", () => {
     reply(
       {
         credentialId: account,
+        credentialGeneration: gameId,
         label: "Key",
         provider: "openai",
         createdAt: "2026-09-01T00:00:00Z",

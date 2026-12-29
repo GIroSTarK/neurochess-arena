@@ -35,7 +35,7 @@ export function createHumanCommands(
       const prepared = await prepareGameCommand(tx, principal, command);
       const { stored, commandId } = prepared;
       const isMove = "move" in command;
-      const { accepted, pauseReason, resumeControllerId } = isMove
+      const { accepted, pauseReason, controllerId } = isMove
         ? playHumanMove(principal, prepared, command)
         : await applyLifecycle(tx, principal, prepared, command);
       if (!accepted.ok) {
@@ -53,10 +53,10 @@ export function createHumanCommands(
         accepted.value,
         pauseReason,
       );
-      if (resumeControllerId) {
+      if (controllerId) {
         await requireAiWriteAuthority(tx, principal, {
           gameId: stored.id,
-          controllerId: resumeControllerId,
+          controllerId,
         });
       } else {
         await requireActivePrincipal(tx, principal);

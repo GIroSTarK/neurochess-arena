@@ -113,7 +113,10 @@ describe("current browser HTTP and WebSocket contracts", () => {
       ["/games/history/clear", { confirm: true }],
       [`/games/${gameId}/delete`, { gameId, confirm: true }],
       ["/credentials", { ...credential, credentialId: randomUUID() }],
-      ["/credentials/revoke", { credentialId: credential.credentialId }],
+      [
+        "/credentials/revoke",
+        { credentialId: saved.credentialId, credentialGeneration: saved.credentialGeneration },
+      ],
       ["/credentials/clear", { confirm: true }],
     ] as const) {
       const credentials = url.startsWith("/credentials");
@@ -206,6 +209,7 @@ describe("current browser HTTP and WebSocket contracts", () => {
     );
     expect(saved).toEqual({
       credentialId,
+      credentialGeneration: anyString,
       label: "Fixture",
       provider: "openai",
       maskedSuffix: "1234",

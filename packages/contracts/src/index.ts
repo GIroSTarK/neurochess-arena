@@ -147,6 +147,7 @@ export {
   sessionApiKeySchema,
   providerCredentialSourceSchema,
   type ProviderCredentialSource,
+  type SavedCredentialReference,
   modelDiscoveryRequestSchema,
   aiTurnRequestSchema,
   aiRequestErrorCodeSchema,

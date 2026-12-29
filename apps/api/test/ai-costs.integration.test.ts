@@ -149,7 +149,11 @@ describe("durable private invocation estimates", () => {
       turnCommand(snapshot, snapshot.gameId),
       failure === "catalog"
         ? access()
-        : { credentialId: snapshot.gameId, signal: new AbortController().signal },
+        : {
+            credentialId: snapshot.gameId,
+            credentialGeneration: snapshot.gameId,
+            signal: new AbortController().signal,
+          },
     );
     const attempt = (await service.invocations(principal, snapshot.gameId)).turns[0]?.attempts[0];
     expect(attempt).toMatchObject({

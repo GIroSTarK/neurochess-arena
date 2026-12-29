@@ -13,7 +13,7 @@ import type { LifecycleTransaction } from "./transactions.js";
 export interface HumanCommandResult {
   readonly accepted: DomainResult<ChessSnapshot>;
   readonly pauseReason?: PauseReason;
-  readonly resumeControllerId?: string | undefined;
+  readonly controllerId?: string | undefined;
 }
 
 export async function applyLifecycle(
@@ -38,12 +38,18 @@ export async function applyLifecycle(
   authorizeGameControl(principal, stored);
   if (command.action === "resume") {
     await requireController(tx, stored.id, command.controllerId);
-    return { accepted: game.resume(), resumeControllerId: command.controllerId };
+    return { accepted: game.resume(), controllerId: command.controllerId };
   }
   if (command.action !== "pause") return { accepted: game[command.action]() };
 
-  let pauseReason: PauseReason = "manual";
-  if (!command.controllerId) {
+  let pauseReason: PauseReason;
+  if (command.controllerId) {
+    await requireController(tx, stored.id, command.controllerId);
+    if (stored.state === "paused" && !hasReservation) {
+      throw new GameRequestError("INVALID_GAME_STATE");
+    }
+    pauseReason = "manual";
+  } else {
     // Re-entry fences even an already paused game. Keep its cause unless we interrupted a step.
     pauseReason = hasReservation
       ? "execution_interrupted"
@@ -55,5 +61,6 @@ export async function applyLifecycle(
   return {
     accepted: stored.state === "paused" ? { ok: true, value: game.snapshot() } : game.pause(),
     pauseReason,
+    controllerId: command.controllerId,
   };
 }

@@ -11,14 +11,21 @@ interface CredentialIdentity {
 type CredentialExecutor = Pick<DatabaseConnection["db"], "select" | "insert" | "delete" | "$count">;
 const metadata = {
   credentialId: providerCredentials.id,
+  credentialGeneration: providerCredentials.generation,
   provider: providerCredentials.provider,
   label: providerCredentials.label,
   maskedSuffix: providerCredentials.maskedSuffix,
   createdAt: providerCredentials.createdAt,
 };
-export type NewCredential = Omit<typeof providerCredentials.$inferInsert, "userId" | "createdAt">;
-export interface StoredCredentialMetadata {
-  credentialId: string;
+export type NewCredential = Omit<
+  typeof providerCredentials.$inferInsert,
+  "userId" | "createdAt" | "generation"
+>;
+export interface CredentialReference {
+  readonly credentialId: string;
+  readonly credentialGeneration: string;
+}
+export interface StoredCredentialMetadata extends CredentialReference {
   provider: string;
   label: string;
   maskedSuffix: string | null;
@@ -30,7 +37,7 @@ export interface CredentialRepository {
     value: NewCredential,
   ): Promise<StoredCredentialMetadata | "conflict" | "limit" | undefined>;
   list(identity: CredentialIdentity): Promise<StoredCredentialMetadata[] | undefined>;
-  revoke(identity: CredentialIdentity, credentialId: string): Promise<true | undefined>;
+  revoke(identity: CredentialIdentity, reference: CredentialReference): Promise<true | undefined>;
   clear(identity: CredentialIdentity): Promise<true | undefined>;
 }
 class CredentialSessionExpiredError extends Error {}
@@ -108,14 +115,15 @@ export function createCredentialRepository(database: DatabaseConnection): Creden
           .orderBy(desc(providerCredentials.createdAt), desc(providerCredentials.id))
           .limit(100),
       ),
-    revoke: (identity, credentialId) =>
+    revoke: (identity, reference) =>
       authorized(identity, async (tx) => {
         await tx
           .delete(providerCredentials)
           .where(
             and(
               eq(providerCredentials.userId, identity.userId),
-              eq(providerCredentials.id, credentialId),
+              eq(providerCredentials.id, reference.credentialId),
+              eq(providerCredentials.generation, reference.credentialGeneration),
             ),
           );
         return true as const;

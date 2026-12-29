@@ -84,12 +84,12 @@ Match body and path game IDs. Use the accepted [game version](#compatibility-and
 - `POST /games/:gameId/moves` accepts only a legal UCI move for the viewer's active human seat. Distinguish malformed UCI (400), a fresh move while paused or terminal (409) and an illegal move (422).
 - `POST /games/:gameId/lifecycle` changes state without adding a move. The [shared schema](../../packages/contracts/src/game.ts) covers several modes. Apply these additional restrictions.
 
-| Action   | Authorization and effects                                                                                                |
-| -------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `pause`  | Send the [AI controller](#arena-controller-api) for ordinary Pause. Omit it for recovery. Rooms reject Pause and Resume. |
-| `resume` | AI games require live control and no pending or blocked Step. Resume itself performs no inference.                       |
-| `abort`  | Owner only, including a waiting room or after AI control loss. Omit `controllerId`.                                      |
-| `resign` | Supply the viewer's own `losingColor` without `controllerId`. Allowed off-turn. Rooms require joined play.               |
+| Action   | Authorization and effects                                                                                                                                              |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pause`  | Supply the live [controller](#arena-controller-api) to pause active play or interrupt a pending Step. Omit `controllerId` for recovery. Rooms reject Pause and Resume. |
+| `resume` | AI games require live control and no pending or blocked Step. Resume itself performs no inference.                                                                     |
+| `abort`  | Owner only, including a waiting room or after AI control loss. Omit `controllerId`.                                                                                    |
+| `resign` | Supply the viewer's own `losingColor` without `controllerId`. Allowed off-turn. Rooms require joined play.                                                             |
 
 ### Game capabilities
 
@@ -111,7 +111,7 @@ Either reservation flag blocks Resume, Step and another AI turn. Reservations ca
 
 ## AI provider and game API
 
-Use a guest session or an onboarded account. During discovery and inference supply exactly one [credential source](../../packages/contracts/src/ai-http.ts), either an in-memory `apiKey` or an explicitly selected `credentialId` for that account and provider. Keep keys out of game configuration. An invalid source combination fails before dispatch.
+Use a guest session or an onboarded account. During discovery and inference supply exactly one [credential source](../../packages/contracts/src/ai-http.ts), either an in-memory `apiKey` or the [saved pair](#saved-credential-api) `{ credentialId, credentialGeneration }` for that account and provider. Keep keys out of game configuration. An invalid source combination fails before dispatch.
 
 | Operation                     | What to check                                                                                                                                                                                                |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -119,7 +119,7 @@ Use a guest session or an onboarded account. During discovery and inference supp
 | `POST /games`                 | Create either AI mode with the chosen seats. A [confirmed Start](#start-recovery) puts White to move at the standard position, version 0. Keep the accepted configuration and claim control immediately.     |
 | `POST /games/:gameId/ai-turn` | Supply the live controller and moving seat's credential. The server uses the saved provider, model and parameters. Inspect the snapshot even on 200. A [pause](#pause-reason) or technical loss is possible. |
 
-Missing, foreign, revoked, unreadable or rejected credentials give `provider_auth` during discovery or a paused turn with telemetry. Guests cannot use saved keys. After a confirmed pause the user can [change credentials and continue](../product.md#saved-credential-use-and-revocation).
+An unavailable saved record or a provider-rejected key gives `provider_auth` during discovery or a paused turn with telemetry. Guests cannot use saved keys. After a confirmed pause the user can [change credentials and continue](../product.md#saved-credential-use-and-revocation).
 
 `422 AI_PARAMETERS_INVALID` commits a pause **before inference**. Re-read the revision. Changing saved settings requires a new game. If a turn or Step response is lost, **never resend the inference**. Use [Synchronize and pause](frontend-integration.md#lost-ai-turn-response). See [execution and cancellation](../architecture/games.md#ai-turns) for outcomes and deadlines.
 
@@ -144,7 +144,7 @@ On [AI re-entry](frontend-integration.md#return-refresh-or-server-restart), omit
 
 Use the [validated example bodies](../examples/ai-lifecycle.json) by name. The file contains alternatives. Use your own IDs and the latest accepted version. Generate a fresh UUID per controller lifetime and per new command.
 
-1. **Choose identity.** An onboarded account can select a matching [saved key](#saved-credential-api). Guests use `bootstrapGuest` on explicit action, wait for the [cookie](#guest-bootstrap) and substitute `apiKey` for `credentialId` in discovery and turn bodies.
+1. **Choose identity.** An onboarded account can select a matching [saved key](#saved-credential-api). Guests use `bootstrapGuest` on explicit action, wait for the [cookie](#guest-bootstrap) and replace both saved reference fields with `apiKey` in discovery and turn bodies.
 2. **Set up.** Call `discoverModels` per AI seat. Models with `moveGeneration: "unsupported"` are [unavailable for selection](../interaction.md#ai-setup). Send `createAiGame` with the selected IDs. The required `parameters` object can be empty.
 3. **Play.** At revision 0 send `acquireController` and schedule `heartbeat`. Send `activeTurn` for `configuration.seats[snapshot.turn]`. A successful first move produces active revision 1.
 4. **Pause.** Send `pause` with the current controller. Revision 2 is paused at ply 1. Keep renewing the lease. Choose **one** branch.
@@ -320,12 +320,14 @@ These routes require an account but work before onboarding. Use the [expected UU
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `POST /credentials`        | Require explicit opt-in and a fresh ID. An existing ID in this account conflicts without overwriting. Keys and labels can repeat under distinct IDs. A label cannot contain the key. Saving never tests a provider. |
 | `GET /credentials`         | List up to 100 records, the account limit, newest first with ID as tiebreaker. Only masked metadata is available.                                                                                                   |
-| `POST /credentials/revoke` | Remove one record. Missing and foreign IDs give the same successful no-op.                                                                                                                                          |
+| `POST /credentials/revoke` | Send `{ credentialId, credentialGeneration }` from the confirmed record. Missing, foreign and stale references give the same successful no-op.                                                                      |
 | `POST /credentials/clear`  | Remove the account's current records after confirmation.                                                                                                                                                            |
 
-The [credential metadata](../architecture/identity-and-credentials.md#saved-credential) includes a suffix only for keys longer than eight characters whose final four match `[A-Za-z0-9_-]{4}`. No reveal endpoint or plaintext fingerprint exists. Without the [encryption pair](../development.md#environment-contract) saving is unavailable. List, revoke and clear still work.
+Save and list return a server-generated `credentialGeneration` UUID in the [masked metadata](../architecture/identity-and-credentials.md#saved-credential). Each save gets a new generation, including after an ID is freed. Discovery, AI turns (including Step) and individual revocation require both UUIDs. Supplying only an ID returns 400. A stale pair cannot use or remove a replacement.
 
-Follow [save reconciliation and retry](frontend-integration.md#saved-credentials) after a lost response. Revocation frees the ID, so recheck before repeating removal. A new record never replaces a reserved turn's credential. Revocation affects future Arena dispatches only. It cannot cancel upstream charges, revoke the provider key or erase backups. See [revocation](../product.md#saved-credential-use-and-revocation) and [offline rotation](../credential-rotation.md).
+Metadata includes a suffix only for keys longer than eight characters whose final four match `[A-Za-z0-9_-]{4}`. No reveal endpoint or plaintext fingerprint exists. Without the [encryption pair](../development.md#environment-contract) saving is unavailable. List, revoke and clear still work.
+
+Follow [save reconciliation and retry](frontend-integration.md#saved-credentials) after a lost response. Revocation affects future Arena dispatches only. It cannot cancel upstream charges, revoke the provider key or erase backups. See [revocation](../product.md#saved-credential-use-and-revocation) and [offline rotation](../credential-rotation.md).
 
 ## Private game history
 

@@ -51,6 +51,7 @@
     "infra:test:up": "docker compose --profile test up -d --wait postgres-test postgres-test-shard",
     "infra:test:down": "docker compose --profile test down postgres-test-shard postgres-test",
     "db:generate": "npm run db:generate --workspace @neurochess/database --",
+    "preauth:generate": "npm run build --workspace @neurochess/contracts",
     "auth:generate": "auth generate --config apps/api/auth-schema.config.ts --adapter drizzle --dialect pg --output packages/database/src/schema/auth.ts --yes && eslint --fix packages/database/src/schema/auth.ts && prettier --write packages/database/src/schema/auth.ts",
     "db:check": "npm run db:check --workspace @neurochess/database",
     "db:migrate": "npm run db:migrate --workspace @neurochess/database",

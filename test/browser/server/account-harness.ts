@@ -17,7 +17,7 @@ import { AUTH_IP_HEADER } from "../../../apps/api/src/auth/constants.js";
 import type { AuthEmailSender } from "../../../apps/api/src/auth/email.js";
 import { type AuthInvocation, createAccountAuth } from "../../../apps/api/src/auth/service.js";
 import type { RoomEvents } from "../../../apps/api/src/realtime/room-events.js";
-import { API_ORIGIN, WEB_ORIGIN } from "../environment.js";
+import { API_ORIGIN, TEST_CLIENT_COOKIE, WEB_ORIGIN } from "../environment.js";
 
 // Only the disposable browser-test entrypoint installs these transports and routes.
 export function accountHarness(database: DatabaseConnection, roomEvents?: RoomEvents) {
@@ -206,7 +206,7 @@ export function accountHarness(database: DatabaseConnection, roomEvents?: RoomEv
       // The test server sees all engines as loopback. Establish the browser identity
       // before both the HTTP IP budget and the downstream auth/socket checks.
       const client =
-        clientId.safeParse(request.cookies.neurochess_test_client).data ?? anonymousClient;
+        clientId.safeParse(request.cookies[TEST_CLIENT_COOKIE]).data ?? anonymousClient;
       const address =
         "2001:db8:" +
         (createHash("sha256").update(client).digest("hex").slice(0, 24).match(/.{4}/g)?.join(":") ??

@@ -32,6 +32,7 @@ The [Drizzle migrator](../../packages/database/src/migrations.ts) applies pendin
 | [Private rooms](../../packages/database/drizzle/0004_private_rooms.sql)                     | Invitations, admission receipts, creation retries and per-account history access       |
 | [Private analysis](../../packages/database/drizzle/0005_private_analysis.sql)               | Account-specific evaluation samples linked to games                                    |
 | [Room operation index](../../packages/database/drizzle/0006_room_creation_game_index.sql)   | Partial index on non-null game IDs for clearing creation results on game deletion      |
+| [Credential generation](../../packages/database/drizzle/0007_credential_generation.sql)     | Assign a stable generation UUID to each existing and future saved credential           |
 
 ## Forward changes
 

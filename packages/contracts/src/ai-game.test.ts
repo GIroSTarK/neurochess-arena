@@ -89,6 +89,7 @@ describe("AI game configuration", () => {
     for (const field of [
       "apiKey",
       "credentialId",
+      "credentialGeneration",
       "ownerId",
       "guestSessionId",
       "fen",

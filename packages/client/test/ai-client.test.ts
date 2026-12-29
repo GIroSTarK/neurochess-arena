@@ -36,19 +36,22 @@ describe("AI HTTP client", () => {
   );
 
   it("sends only the selected saved reference for discovery and inference", async () => {
-    const credentialId = "61111111-1111-4111-8111-111111111111";
+    const reference = {
+      credentialId: "61111111-1111-4111-8111-111111111111",
+      credentialGeneration: OTHER_GAME_ID,
+    };
     const fetch = vi
       .fn<typeof globalThis.fetch>()
       .mockResolvedValueOnce(jsonResponse({ ok: true, models: [] }))
       .mockResolvedValueOnce(jsonResponse(afterE4));
     const api = testClient({ expectedIdentity: ACCOUNT, fetch });
-    await api.providers.discover({ provider: "openai", credentialId }, signal());
-    await api.games.turn(command, { credentialId }, signal());
+    await api.providers.discover({ provider: "openai", ...reference }, signal());
+    await api.games.turn(command, reference, signal());
     expect(JSON.parse(requestBody(fetch.mock.calls[0]?.[1]))).toEqual({
       provider: "openai",
-      credentialId,
+      ...reference,
     });
-    expect(JSON.parse(requestBody(fetch.mock.calls[1]?.[1]))).toEqual({ ...command, credentialId });
+    expect(JSON.parse(requestBody(fetch.mock.calls[1]?.[1]))).toEqual({ ...command, ...reference });
   });
   it("skips guest bootstrap for account intent and fences an obsolete response", async () => {
     const lifetime = new AbortController();

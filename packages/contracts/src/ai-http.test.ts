@@ -16,26 +16,33 @@ const durableCommand = {
 const command = { ...durableCommand, controllerId: "4096aa18-cec3-4fb5-bbb0-fb8ac82970ff" };
 const credentialId = "4096AA18-CEC3-4FB5-BBB0-FB8AC82970FF";
 
+const credentialGeneration = "AC9FF192-68D2-41D2-A299-753967F44CB2";
+const reference = { credentialId, credentialGeneration };
+
 describe("exclusive HTTP credential contracts", () => {
   it("accepts a saved reference or session key, never both or neither", () => {
     for (const [schema, base] of [
       [modelDiscoveryRequestSchema, { provider: "openai" }],
       [aiTurnRequestSchema, command],
     ] as const) {
-      expect(schema.parse({ ...base, credentialId })).toEqual({
+      expect(schema.parse({ ...base, ...reference })).toEqual({
         ...base,
         credentialId: credentialId.toLowerCase(),
+        credentialGeneration: credentialGeneration.toLowerCase(),
       });
       const sessionRequest = { ...base, apiKey: "fixture" };
       expect(schema.parse(sessionRequest)).toEqual(sessionRequest);
       for (const source of [
         {},
-        { credentialId, apiKey: "fixture" },
-        { credentialId, apiKey: "" },
-        { credentialId: "invalid" },
-        { credentialId: null },
-        { credentialId, userId: command.gameId },
-        { credentialId, save: true },
+        { credentialId },
+        { credentialGeneration },
+        { credentialId, credentialGeneration: "invalid" },
+        { ...reference, apiKey: "fixture" },
+        { ...reference, apiKey: "" },
+        { credentialId: "invalid", credentialGeneration },
+        { credentialId: null, credentialGeneration },
+        { ...reference, userId: command.gameId },
+        { ...reference, save: true },
       ]) {
         expect(schema.safeParse({ ...base, ...source }).success).toBe(false);
       }
@@ -81,7 +88,7 @@ describe("exclusive HTTP credential contracts", () => {
       [aiControlledTurnCommandSchema, command],
     ] as const) {
       expect(schema.parse(base)).toEqual(base);
-      for (const source of [{ credentialId }, { apiKey: "key-sentinel" }]) {
+      for (const source of [reference, { credentialGeneration }, { apiKey: "key-sentinel" }]) {
         expect(schema.safeParse({ ...base, ...source }).success).toBe(false);
       }
     }

@@ -236,8 +236,11 @@ and open `https://localhost:5174/`. Stop this server before running Playwright.
 
 Playwright global setup forks the actual Fastify guest/game services and Vite app at `https://localhost:3101` and `https://localhost:5174` and waits for IPC readiness. These ports must be free; the suite refuses to reuse existing servers. The test entrypoint validates `TEST_DATABASE_URL` with the same `_test`/no-options guard as integration tests before opening a connection or applying reviewed migrations. It never falls back to `DATABASE_URL`. Games use the real API and legal moves from the standard position. Use the [injected providers](../../test/browser/server/setup-providers.ts) with synthetic keys. Keep authorization, accepted moves and committed results under the real API.
 
-Use independent browser contexts for separate participants. Preserve the selected
-device settings, isolate test identities and close all contexts after each test.
+Import `test` and `expect` from the [shared Playwright fixture](../../test/browser/fixtures/test.ts).
+It sets a fresh UUID in the test-only `neurochess_test_client` cookie before the first request.
+The default `page`, `context` and `request` share one cookie jar. Use `context.newPage()` for
+another tab and `await newParticipant()` for an independent browser context. The fixture
+preserves project device settings and closes its contexts after the test.
 Check all pages for unexpected HTTP failures, console errors, crashes and unhandled
 rejections. Scope expected failures to the affected action and page. Never forward
 private browser diagnostics to logs or retain raw keys, tokens or invitation codes.
@@ -271,11 +274,11 @@ Automated checks do not certify screen-reader behavior, physical devices or bran
 
 Run `npm run test:integration -- <path>` from the repository root using a path from the table. Run [browser acceptance](#running-acceptance) separately.
 
-The browser [account harness](../../test/browser/server/account-harness.ts) supplies isolated mailbox and OAuth routes, plus independent client identities for the database-backed rate limiter. After draining email, teardown removes only tracked account IDs and associated games, sessions, recovery and OAuth records and rate limits. Never identify teardown targets by submitted reset or sign-in email addresses.
+The browser [account harness](../../test/browser/server/account-harness.ts) supplies isolated mailbox and OAuth routes, and derives the rate-limit identity from the test-client cookie. Contexts without a valid UUID share a fallback identity and can exhaust the three registrations per minute together. After draining email, teardown removes only tracked account IDs and associated games, sessions, recovery and OAuth records and rate limits. Never identify teardown targets by submitted reset or sign-in email addresses.
 
 SMTP unit tests use a loopback server to cover rejected recipients and required STARTTLS. OAuth integration tests exercise real API and database flows with an injected provider transport, including PKCE, state replay and provider binding. The browser test server uses a process-local encryption key and injected adapters. Verify real consent and delivery during [release acceptance](#release-acceptance).
 
-For authenticated test preconditions, `createAccount(request)` in `test/browser/fixtures/accounts.ts` creates a unique verified account, signs in the supplied request context, and completes username onboarding. It returns the email, password, and username for subsequent browser actions. Exercise registration, recovery and cross-tab identity changes through the new interface.
+For authenticated test preconditions, `createAccount(request)` in `test/browser/fixtures/accounts.ts` creates a unique verified account, signs in the supplied request context, and completes username onboarding. Pass the fixture’s `request` for the default participant or `participant.request` for an additional context. It returns the email, password, and username for subsequent browser actions. Exercise registration, recovery and cross-tab identity changes through the new interface.
 
 | Contract                                                                                                                                    | Integration coverage                                                                                                                                                                                                               |
 | ------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

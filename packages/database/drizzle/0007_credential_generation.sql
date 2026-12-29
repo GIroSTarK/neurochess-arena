@@ -1,0 +1,1 @@
+ALTER TABLE "provider_credentials" ADD COLUMN "generation" uuid DEFAULT gen_random_uuid() NOT NULL;

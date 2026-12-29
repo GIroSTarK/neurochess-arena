@@ -21,6 +21,50 @@ afterEach(async () => {
 });
 
 describe("headless identity and credential boundaries", () => {
+  it("blocks stale discovery, turns and revocation when a saved ID is reused", async () => {
+    const adapter = createScriptedAdapter({
+      provider: "openai",
+      models: [{ ok: true, models: turnCatalog("openai") }],
+      moves: [output("e2e4")],
+    });
+    const api = await harness.start({ aiAdapters: { openai: adapter } });
+    const account = await harness.account(api);
+    const { client } = await harness.client(api, account);
+    const { client: other } = await harness.client(api, await account.anotherSession());
+    const input = {
+      credentialId: randomUUID(),
+      provider: "openai",
+      save: true,
+      label: "Test",
+      apiKey: "first-1234",
+    } as const;
+    const { credentialId, credentialGeneration } = await client.credentials.save(input);
+    const selected = { credentialId, credentialGeneration };
+    const { snapshot, controllerId } = await startGame(client, aiMatch);
+    await other.credentials.revoke(selected);
+    const replacement = await other.credentials.save({ ...input, apiKey: "second-1234" });
+    expect(replacement.credentialGeneration).not.toBe(credentialGeneration);
+    await client.credentials.revoke(selected);
+    expect((await client.credentials.list()).credentials).toEqual([replacement]);
+    expect(await client.providers.discover({ ...selected, provider: "openai" })).toEqual({
+      ok: false,
+      error: { code: "provider_auth" },
+    });
+    const paused = await client.games.turn(turnCommand(snapshot, controllerId), selected);
+    expect(paused).toMatchObject({ state: "paused", moves: [] });
+    expect(await client.games.invocations(snapshot.gameId)).toMatchObject({
+      pauseReason: "provider_error",
+      turns: [{ invalidOutputCount: 0, attempts: [{ error: { code: "provider_auth" } }] }],
+    });
+    expect(adapter.discoveryCalls).toBe(0);
+    expect(adapter.moveCalls).toBe(0);
+    const step = await client.games.turn(
+      { ...turnCommand(paused, controllerId), step: true },
+      { credentialId, credentialGeneration: replacement.credentialGeneration },
+    );
+    expect(step).toMatchObject({ state: "paused", moves: [{ uci: "e2e4" }] });
+  });
+
   it("isolates account history, analysis, invocation data and credentials, including guest admission", async () => {
     const adapter = createScriptedAdapter({
       provider: "openai",
@@ -31,7 +75,7 @@ describe("headless identity and credential boundaries", () => {
     const owner = await harness.client(api, await harness.account(api));
     const { client: other } = await harness.client(api, await harness.account(api));
     const guest = await harness.client(api);
-    const { credentialId } = await owner.client.credentials.save({
+    const { credentialId, credentialGeneration } = await owner.client.credentials.save({
       provider: "openai",
       credentialId: randomUUID(),
       save: true,
@@ -42,6 +86,7 @@ describe("headless identity and credential boundaries", () => {
     const { gameId } = snapshot;
     const moved = await owner.client.games.turn(turnCommand(snapshot, controllerId), {
       credentialId,
+      credentialGeneration,
     });
     expect(moved.moves).toMatchObject([{ uci: "e2e4" }]);
     const stopped = await owner.client.games.lifecycle(control(moved, "abort"));
@@ -66,7 +111,7 @@ describe("headless identity and credential boundaries", () => {
     }
     expect((await other.history.list({ limit: 20 })).games).toEqual([]);
     expect((await other.credentials.list()).credentials).toEqual([]);
-    const source = { provider: "openai", credentialId } as const;
+    const source = { provider: "openai", credentialId, credentialGeneration } as const;
     expect(await other.providers.discover(source)).toEqual({
       ok: false,
       error: { code: "provider_auth" },
