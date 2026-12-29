@@ -4,7 +4,7 @@ The [architecture overview](../architecture.md) separates analysis from chess an
 
 ## Stockfish worker
 
-The [accepted analysis decision](../decisions/0019-browser-analysis-and-private-samples.md) selects browser computation and independent account samples. See [Phase 6](../roadmap.md#phase-6--frontend-redesign) for web build availability. Analysis covers all three game modes, including live human rooms, plus private replay. It never acquires an AI controller, requests credentials, dispatches inference, or changes chess state.
+The [accepted analysis decision](../decisions/0018-browser-analysis-and-private-samples.md) selects browser computation and independent account samples. See [Phase 6](../roadmap.md#phase-6--frontend-redesign) for web build availability. Analysis covers all three game modes, including live human rooms, plus private replay. It never acquires an AI controller, requests credentials, dispatches inference, or changes chess state.
 
 ### Engine and analysis profile
 

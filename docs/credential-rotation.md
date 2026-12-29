@@ -1,6 +1,6 @@
 # Offline rotation of saved credential keys
 
-The [maintenance CLI](../apps/api/src/credentials/rotate-cli.ts) rotates the single AES-GCM key described in [ADR-0014](decisions/0014-encrypted-provider-credentials.md). This changes how the API encrypts saved credentials. Users’ upstream provider keys stay the same.
+The [maintenance CLI](../apps/api/src/credentials/rotate-cli.ts) rotates the single AES-GCM key described in [ADR-0013](decisions/0013-encrypted-provider-credentials.md). This changes how the API encrypts saved credentials. Users’ upstream provider keys stay the same.
 
 ## Before rotation
 

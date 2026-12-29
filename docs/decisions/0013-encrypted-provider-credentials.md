@@ -1,14 +1,14 @@
-# ADR-0014: Versioned authenticated provider-credential envelopes
+# ADR-0013: Versioned authenticated provider-credential envelopes
 
 **Status:** Accepted
 
 **Date:** 2026-10-01
 
-**Scope update (2026-12-29).** [ADR-0023](0023-saved-credential-generations.md) adds a per-record generation to saved metadata and individual revocation. The encrypted envelope format stays unchanged.
+**Scope update (2026-12-29).** [ADR-0022](0022-saved-credential-generations.md) adds a per-record generation to saved metadata and individual revocation. The encrypted envelope format stays unchanged.
 
 **Operational follow-up (2026-10-27):** The [offline rotation runbook](../credential-rotation.md) provides the writer-stop, atomic re-encryption, verification and reversal procedure. The runtime continues to accept one configured key; automatic rotation and a multi-key service remain outside this decision.
 
-**Scope update (2026-12-13):** [ADR-0015](0015-saved-credential-dispatch-and-revocation.md) resolves the dispatch and revocation question below. An already-dispatched result may still complete under the [current authorization rules](../product.md#saved-credential-use-and-revocation).
+**Scope update (2026-12-13):** [ADR-0014](0014-saved-credential-dispatch-and-revocation.md) resolves the dispatch and revocation question below. An already-dispatched result may still complete under the [current authorization rules](../product.md#saved-credential-use-and-revocation).
 
 ## Context
 
@@ -29,7 +29,7 @@ Database read access alone does not reveal plaintext, and copying an envelope to
 
 Key loss makes existing envelopes unrecoverable. Users can still list/delete records and explicitly save replacements. This version supports one configured key, not automatic multi-key rotation. Before production, establish separate key backup/recovery and a reviewed [writer-stop re-encryption procedure](../credential-rotation.md) described in development. Never reuse an ID for different key material. Retain old keys as needed to restore older backups; deletion of live rows makes no backup-erasure claim.
 
-Saved credentials confer no game/controller authority. Provider operations remain session-only until the separate integration. The [open decision](0015-saved-credential-dispatch-and-revocation.md#context) about completion of already-dispatched work after revocation must be resolved before that integration ships.
+Saved credentials confer no game/controller authority. Provider operations remain session-only until the separate integration. The [open decision](0014-saved-credential-dispatch-and-revocation.md#context) about completion of already-dispatched work after revocation must be resolved before that integration ships.
 
 ## Alternatives considered
 

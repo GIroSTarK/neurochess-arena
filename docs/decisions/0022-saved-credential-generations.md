@@ -1,4 +1,4 @@
-# ADR-0023: Bind saved credential selections to a record generation
+# ADR-0022: Bind saved credential selections to a record generation
 
 **Status:** Accepted
 
@@ -6,7 +6,7 @@
 
 ## Context
 
-[ADR-0015](0015-saved-credential-dispatch-and-revocation.md) protects an operation once it resolves a saved key. Another session can revoke and reuse the same account-scoped ID between selection and that first lookup. The replacement could then receive a request or be removed by a delayed revocation.
+[ADR-0014](0014-saved-credential-dispatch-and-revocation.md) protects an operation once it resolves a saved key. Another session can revoke and reuse the same account-scoped ID between selection and that first lookup. The replacement could then receive a request or be removed by a delayed revocation.
 
 ## Decision
 

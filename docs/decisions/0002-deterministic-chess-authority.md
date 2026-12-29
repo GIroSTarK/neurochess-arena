@@ -3,7 +3,7 @@
 **Status:** Accepted  
 **Date:** 2026-08-15
 
-**Scope update (2026-12-13):** [ADR-0019](0019-browser-analysis-and-private-samples.md) defines browser Stockfish analysis and private samples. The deterministic engine retains sole authority over play and results.
+**Scope update (2026-12-13):** [ADR-0018](0018-browser-analysis-and-private-samples.md) defines browser Stockfish analysis and private samples. The deterministic engine retains sole authority over play and results.
 
 ## Context
 

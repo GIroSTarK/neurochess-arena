@@ -100,7 +100,7 @@ Show scores and graphs only. Exclude principal variations, best-move hints and c
 
 Each account automatically retains its own [verified samples](architecture/analysis.md#private-persistence-and-replacement) for accessible games. Room participants may see different scores and never receive each other's samples. Removing a participant’s retained room access deletes only their samples. Physical account or game deletion removes the associated samples, subject to the [limits of deletion](#private-history-and-deletion).
 
-Guest analysis stays in page memory. Reloading may recompute samples. Signing in never transfers them. See [ADR-0019](decisions/0019-browser-analysis-and-private-samples.md) and the [worker contract](architecture/analysis.md#stockfish-worker).
+Guest analysis stays in page memory. Reloading may recompute samples. Signing in never transfers them. See [ADR-0018](decisions/0018-browser-analysis-and-private-samples.md) and the [worker contract](architecture/analysis.md#stockfish-worker).
 
 ## Game lifecycle
 

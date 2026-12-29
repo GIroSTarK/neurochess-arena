@@ -1,9 +1,9 @@
-# ADR-0018: Private room lifecycle and shared retention
+# ADR-0017: Private room lifecycle and shared retention
 
 **Status:** Accepted  
 **Date:** 2026-10-09
 
-**Scope update (2026-12-13):** [ADR-0019](0019-browser-analysis-and-private-samples.md) extends retained access to each participant's private analysis. Removing an account's access deletes its samples in the same transaction and preserves the other participant's entitlement.
+**Scope update (2026-12-13):** [ADR-0018](0018-browser-analysis-and-private-samples.md) extends retained access to each participant's private analysis. Removing an account's access deletes its samples in the same transaction and preserves the other participant's entitlement.
 
 **Follow-up (2026-12-25).** See [guest expiry](../product.md#navigation-and-guest-access) for the current policy. [Solo guest cleanup](../product.md#open-product-decisions) remains open.
 
@@ -46,7 +46,7 @@ The [transport contract](../architecture/rooms.md#room-transport-and-browser-ent
 
 ### Relationship to accepted decisions
 
-This record extends [ADR-0013](0013-server-derived-principals-and-account-lifecycle.md) to non-owner slot reservations and participant retention. It adds a shared-room exception to [ADR-0016](0016-atomic-account-deletion.md)'s owned-game physical deletion and prepends the room gate to deletion's lock order. It scopes the recovery wording in [ADR-0007](0007-lifecycle-recovery-and-private-replay.md) and [ADR-0017](0017-data-router-and-canonical-game-paths.md) to AI games while retaining their command, privacy, canonical-path, and browser-lifetime contracts. Their other decisions remain in force; their historical records remain unchanged.
+This record extends [ADR-0012](0012-server-derived-principals-and-account-lifecycle.md) to non-owner slot reservations and participant retention. It adds a shared-room exception to [ADR-0015](0015-atomic-account-deletion.md)'s owned-game physical deletion and prepends the room gate to deletion's lock order. It scopes the recovery wording in [ADR-0007](0007-lifecycle-recovery-and-private-replay.md) and [ADR-0016](0016-data-router-and-canonical-game-paths.md) to AI games while retaining their command, privacy, canonical-path, and browser-lifetime contracts. Their other decisions remain in force; their historical records remain unchanged.
 
 ## Consequences
 

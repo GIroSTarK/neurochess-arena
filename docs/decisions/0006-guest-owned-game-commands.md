@@ -3,7 +3,7 @@
 **Status:** Accepted  
 **Date:** 2026-09-02
 
-**Scope update (2026-12-13):** [ADR-0013](0013-server-derived-principals-and-account-lifecycle.md) adds account authority and [ADR-0018](0018-private-room-lifecycle-and-shared-retention.md) extends slots and retention to shared games. See the [current guest policy](../product.md#navigation-and-guest-access).
+**Scope update (2026-12-13):** [ADR-0012](0012-server-derived-principals-and-account-lifecycle.md) adds account authority and [ADR-0017](0017-private-room-lifecycle-and-shared-retention.md) extends slots and retention to shared games. See the [current guest policy](../product.md#navigation-and-guest-access).
 
 ## Context
 

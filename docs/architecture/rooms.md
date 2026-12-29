@@ -6,7 +6,7 @@ The [architecture overview](../architecture.md) defines the shared components. T
 
 The Fastify process owns active WebSocket connections. PostgreSQL stores canonical room and game state, allowing a client to reconnect after a connection loss or process restart.
 
-The [single socket owner](../architecture.md#runtime-constraints) implements the private [room lifecycle](../product.md#room-lifecycle-and-permissions) and [retention rules](../product.md#shared-room-retention) under [ADR-0018](../decisions/0018-private-room-lifecycle-and-shared-retention.md).
+The [single socket owner](../architecture.md#runtime-constraints) implements the private [room lifecycle](../product.md#room-lifecycle-and-permissions) and [retention rules](../product.md#shared-room-retention) under [ADR-0017](../decisions/0017-private-room-lifecycle-and-shared-retention.md).
 
 ### Shared-room persistence and access
 

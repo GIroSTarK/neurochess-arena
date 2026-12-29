@@ -1,4 +1,4 @@
-# ADR-0022: Frontend rewrite and technology stack
+# ADR-0021: Frontend rewrite and technology stack
 
 **Status:** Accepted  
 **Date:** 2026-12-23
@@ -60,7 +60,7 @@ One root `pre-commit` hook runs lint-staged: ESLint with fixes and no warnings, 
 
 ## Consequences
 
-- TanStack Router replaces the router chosen in [ADR-0017](0017-data-router-and-canonical-game-paths.md). Its canonical paths, history behavior and lifetime boundaries stay in force.
+- TanStack Router replaces the router chosen in [ADR-0016](0016-data-router-and-canonical-game-paths.md). Its canonical paths, history behavior and lifetime boundaries stay in force.
 - Leases, recovery, uncertain commands and room reconnection are written again. A mistake there can repeat a paid provider request or lose a move, so their tests carry the most weight.
 - Several chosen libraries have defaults that conflict with the production policy or the product rules. The [list of defaults to change](../architecture/browser.md#library-defaults-to-change) names them.
 - The stack adds libraries to a bundle that is close to its budget. Measure the build with each addition, split code by route and load charts only with the screens that show them.

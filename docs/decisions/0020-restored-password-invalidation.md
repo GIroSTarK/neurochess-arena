@@ -1,4 +1,4 @@
-# ADR-0021: Invalidate superseded passwords during isolated recovery
+# ADR-0020: Invalidate superseded passwords during isolated recovery
 
 **Status:** Accepted
 

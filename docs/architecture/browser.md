@@ -9,7 +9,7 @@
 
 ## Authority and visits
 
-Build the static React/Vite client in `apps/web` under [ADR-0022](../decisions/0022-frontend-rewrite.md). The [server](../architecture.md#authority-boundaries) decides identity, access, seats, room state, legal moves, positions and results.
+Build the static React/Vite client in `apps/web` under [ADR-0021](../decisions/0021-frontend-rewrite.md). The [server](../architecture.md#authority-boundaries) decides identity, access, seats, room state, legal moves, positions and results.
 
 A **visit** runs from accepting a destination until departure. Confirmed Start in Arena changes the address within the same visit, keeping the board mounted. Returning later to the same game creates a new visit.
 

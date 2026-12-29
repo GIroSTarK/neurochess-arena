@@ -3,7 +3,7 @@
 **Status:** Accepted  
 **Date:** 2026-09-20
 
-**Scope update (2026-12-13):** [ADR-0015](0015-saved-credential-dispatch-and-revocation.md) adds saved-credential checks alongside the controller lease. Already-dispatched outcomes still require a live controller after credential revocation.
+**Scope update (2026-12-13):** [ADR-0014](0014-saved-credential-dispatch-and-revocation.md) adds saved-credential checks alongside the controller lease. Already-dispatched outcomes still require a live controller after credential revocation.
 
 **Scope clarification (2026-12-25).** The [delay between moves](../interaction.md#delay-between-moves) applies only to automatic AI versus AI play. [AI versus human](../product.md#ai-versus-human) has no artificial delay.
 

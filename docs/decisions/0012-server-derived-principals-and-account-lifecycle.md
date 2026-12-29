@@ -1,10 +1,10 @@
-# ADR-0013: Server-derived principals and separate account ownership
+# ADR-0012: Server-derived principals and separate account ownership
 
 **Status:** Accepted
 
 **Date:** 2026-09-30
 
-**Scope update (2026-10-27):** [ADR-0018](0018-private-room-lifecycle-and-shared-retention.md) resolves the room-participant slot and shared-retention prerequisites below and adds the shared-room gate before identity locks for affected writes. The principal and guest/account separation decisions remain binding; [current room write ordering](../architecture/rooms.md#shared-room-write-order) defines the extended lock protocol.
+**Scope update (2026-10-27):** [ADR-0017](0017-private-room-lifecycle-and-shared-retention.md) resolves the room-participant slot and shared-retention prerequisites below and adds the shared-room gate before identity locks for affected writes. The principal and guest/account separation decisions remain binding; [current room write ordering](../architecture/rooms.md#shared-room-write-order) defines the extended lock protocol.
 
 ## Context
 

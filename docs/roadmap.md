@@ -51,7 +51,7 @@ Work in the order below and follow the [acceptance rules](#phase-6-acceptance) f
 - Until the foundation is complete, use the [API quick start](../README.md#quick-start). `npm run build` builds the packages and API. Vite can start, but there is no web entry point. Preview, smoke and distribution checks require the new web build.
 - The previous E2E and performance scenarios have been removed. Both Playwright commands fail on empty suites. Add E2E cases with each screen and measure production builds against the [performance budgets](reference/browser.md#responsive-layouts-and-performance-budgets).
 
-- [x] Choose the scope and the [technology stack](decisions/0022-frontend-rewrite.md).
+- [x] Choose the scope and the [technology stack](decisions/0021-frontend-rewrite.md).
 - [x] Choose the look of [Quiet](design-system.md#quiet) from mockups of a live AI versus AI game, check it on AI setup and record the palette, sizes, motion and piece set.
 - [x] Approve the [browser architecture](architecture/browser.md#authority-and-visits), including module boundaries, routes, state ownership and session lifetimes.
 - [x] Remove the previous frontend, including its Stockfish packaging, license pages and legal pages outside `src/`, with the tests and dependencies that served only it.
@@ -72,7 +72,7 @@ Close an item when its documentation matches the code and the [contributor and s
 
 **Foundation** requires all of the following.
 
-- Install the [stack and commit hook](decisions/0022-frontend-rewrite.md#stack). Build the theme and shared components. Review their [Storybook states](design-system.md#storybook) and run their [component tests](architecture/browser.md#localization-and-tests) in Vitest Browser Mode.
+- Install the [stack and commit hook](decisions/0021-frontend-rewrite.md#stack). Build the theme and shared components. Review their [Storybook states](design-system.md#storybook) and run their [component tests](architecture/browser.md#localization-and-tests) in Vitest Browser Mode.
 - During foundation, run the [shell and router](architecture/browser.md#browser-routing) with session observation only on a valid `/` route. Keep the shared root free of API calls. Defer profile, unfinished game and saved key reads until the [screens that need them](architecture/browser.md#route-tree-and-reads) ship.
 - Test direct entry, navigation, Back and localized startup errors end to end. Expect one initial `auth.session()` call on entry to `/` and [normal session checks](architecture/browser.md#identity-lifetimes) while there. For every other unfinished destination and every [invalid URL](reference/browser.md#browser-routes), stop observation and show **Page unavailable** with working navigation, no API calls and no redirects.
 - Restore production web output to `npm run build`. Check that it packages the [source, license, notices and engine materials](licensing.md#website-source-offer). Pass [smoke](reference/browser.md#hosting-and-build-checks). The later pages item covers final copy and public verification of links and downloads.

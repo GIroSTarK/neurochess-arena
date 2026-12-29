@@ -1,4 +1,4 @@
-# ADR-0019: Browser analysis and private samples
+# ADR-0018: Browser analysis and private samples
 
 **Status:** Accepted  
 **Date:** 2026-10-10
@@ -19,7 +19,7 @@ The [analysis architecture](../architecture/analysis.md#stockfish-worker) owns t
 
 ### Distribution and licensing
 
-**Follow-up (2026-10-15):** [ADR-0020](0020-project-license-and-source-distribution.md)
+**Follow-up (2026-10-15):** [ADR-0019](0019-project-license-and-source-distribution.md)
 resolves the license selection and distribution policy described as open below.
 The original decision context is retained; public source/notice availability is
 verified at deployment under the [licensing policy](../licensing.md).
@@ -45,4 +45,4 @@ Room participants may see different, explicitly client-computed scores. Per-acco
 | Every profile/sample retained, or last writer wins | Grows storage without bound or lets stale tabs overwrite newer analysis; one ranked sample per account/game/ply is sufficient                  |
 | Principal variations and suggested moves           | Expands the requested evaluation into coaching; omit from both transport and UI                                                                |
 
-This extends [ADR-0002](0002-deterministic-chess-authority.md), [ADR-0007](0007-lifecycle-recovery-and-private-replay.md), and [ADR-0018](0018-private-room-lifecycle-and-shared-retention.md) without changing their authority, replay, or retention guarantees. Track implementation separately in the [roadmap](../roadmap.md#phase-5--analysis-polish-and-release-hardening).
+This extends [ADR-0002](0002-deterministic-chess-authority.md), [ADR-0007](0007-lifecycle-recovery-and-private-replay.md), and [ADR-0017](0017-private-room-lifecycle-and-shared-retention.md) without changing their authority, replay, or retention guarantees. Track implementation separately in the [roadmap](../roadmap.md#phase-5--analysis-polish-and-release-hardening).

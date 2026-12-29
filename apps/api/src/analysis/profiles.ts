@@ -10,7 +10,7 @@ export interface AnalysisProfile {
 export const currentAnalysisProfile: AnalysisProfile = Object.freeze({
   id: "sf19-lite-single-v1",
   rank: 1,
-  manifestSha256: "2729496b929e3e5069d26b15018cf21ccdf1e4c7673a51dd70caae6d3d4dec87",
+  manifestSha256: "24c5a8c7e773bb379c2cffda462252d350568ae34d34d1660ef4fff013c35571",
   maxDepth: 18,
   maxDurationMs: 3000,
 });

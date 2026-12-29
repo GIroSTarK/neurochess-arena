@@ -3,9 +3,9 @@
 **Status:** Accepted  
 **Date:** 2026-09-03
 
-**Scope update (2026-10-27):** [ADR-0017](0017-data-router-and-canonical-game-paths.md) replaces the query-string game addresses below with canonical paths. [ADR-0018](0018-private-room-lifecycle-and-shared-retention.md) limits paused recovery to AI games and adds participant retention for human rooms. The original decision remains below; use the linked records and [current navigation policy](../product.md#navigation-and-guest-access) for those extensions.
+**Scope update (2026-10-27):** [ADR-0016](0016-data-router-and-canonical-game-paths.md) replaces the query-string game addresses below with canonical paths. [ADR-0017](0017-private-room-lifecycle-and-shared-retention.md) limits paused recovery to AI games and adds participant retention for human rooms. The original decision remains below; use the linked records and [current navigation policy](../product.md#navigation-and-guest-access) for those extensions.
 
-**Scope update (2026-12-13):** [ADR-0019](0019-browser-analysis-and-private-samples.md) adds private analysis to replay without changing accepted history, game revisions or PGN.
+**Scope update (2026-12-13):** [ADR-0018](0018-browser-analysis-and-private-samples.md) adds private analysis to replay without changing accepted history, game revisions or PGN.
 
 **Scope clarification (2026-12-29).** The [operation-specific recovery rules](../reference/frontend-integration.md#game-commands) supersede the automatic conflict and retry wording below. A committed return to an unfinished AI game permits one initial recovery Pause. Count at most **three Pause dispatches total** per recovery sequence, including the first and any verbatim retries. Only explicit recovery may advance to a newer unfinished revision after a confirmed `GAME_CONFLICT`. Never resend an [unconfirmed AI turn or Step](../reference/frontend-integration.md#lost-ai-turn-response), even with the same ID. After recovery, continue only on explicit Resume or an eligible Next move under [ADR-0011](0011-ai-controller-presence-and-step.md). Human rooms synchronize without Pause or Resume.
 

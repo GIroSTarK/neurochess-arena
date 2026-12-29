@@ -8,7 +8,7 @@ This guide owns visual roles and layout. Follow the [interaction contract](inter
 
 Give the board priority. Use one continuous surface, generous space and thin rules. Reserve filled surfaces for controls, choices and feedback. Keep decoration away from squares and text.
 
-[ADR-0022](decisions/0022-frontend-rewrite.md) specifies one semantic theme, Manrope Variable with tabular figures for changing numbers, Lucide action icons and shadcn/ui on Base UI for general controls. The project owns the game components, chess pieces and brand.
+[ADR-0021](decisions/0021-frontend-rewrite.md) specifies one semantic theme, Manrope Variable with tabular figures for changing numbers, Lucide action icons and shadcn/ui on Base UI for general controls. The project owns the game components, chess pieces and brand.
 
 ## Fixed constraints
 
@@ -135,7 +135,7 @@ Use `motion-safe:` for CSS and follow the same preference in Motion for React. R
 
 ## Theme and component rules
 
-Follow [ADR-0008](decisions/0008-tailwind-css-presentation.md) and [ADR-0022](decisions/0022-frontend-rewrite.md#stack).
+Follow [ADR-0008](decisions/0008-tailwind-css-presentation.md) and [ADR-0021](decisions/0021-frontend-rewrite.md#stack).
 
 - Use semantic theme roles. Keep the default Tailwind palette, type scale and breakpoints disabled. Define new colors, sizes and breakpoints in `styles.css`, the only stylesheet. Limit `@utility` to visual primitives markup cannot express. Do not add component classes.
 - Define shared variants with Class Variance Authority. Compose components on pages. Add `cva` and `cn` to Prettier's `tailwindFunctions`.

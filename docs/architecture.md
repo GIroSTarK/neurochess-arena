@@ -77,7 +77,7 @@ Use [workspace entry points](development.md#dependency-direction) and follow the
 | `apps/api/src/limits/`, `apps/api/src/monitoring/`, `apps/api/src/operations/` | Request budgets, operational health/metrics, and reconciliation CLI                                                          |
 | `packages/chess/src/`                                                          | Deterministic position, legality, and result authority used by the API                                                       |
 
-Game services receive a [credential-free principal](decisions/0013-server-derived-principals-and-account-lifecycle.md). The `guests` module handles guest tokens and cookies.
+Game services receive a [credential-free principal](decisions/0012-server-derived-principals-and-account-lifecycle.md). The `guests` module handles guest tokens and cookies.
 
 The [model service](../apps/api/src/providers/model-service.ts) authorizes standalone discovery. The [AI executor](architecture/games.md#ai-turns) handles discovery and parameter selection during a turn. [API composition](../apps/api/src/server.ts) shares adapters, guest service, credential cipher and monitoring across both paths.
 

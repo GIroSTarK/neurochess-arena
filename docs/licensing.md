@@ -4,7 +4,7 @@ Copyright (C) 2026 Illya Katynskyi.
 
 Neurochess Arena's original code, configuration and documentation are licensed
 under the GNU General Public License, **version 3 only** (`GPL-3.0-only`), as
-selected in [ADR-0020](decisions/0020-project-license-and-source-distribution.md).
+selected in [ADR-0019](decisions/0019-project-license-and-source-distribution.md).
 The complete terms are in [LICENSE](../LICENSE). You may redistribute and modify
 the program under those terms. It is supplied without any warranty, including
 merchantability or fitness for a particular purpose.
@@ -67,7 +67,7 @@ To rebuild a downloaded release, extract the archive into an empty directory.
 Use Node.js 24.15 or newer within major 24, npm 11 and `tar` on PATH.
 Set `VITE_API_BASE_URL`
 to the intended API origin **before** running the build. In an extracted archive
-without Git, set `HUSKY=0` in the build environment to skip [Git hooks](decisions/0022-frontend-rewrite.md#consequences).
+without Git, set `HUSKY=0` in the build environment to skip [Git hooks](decisions/0021-frontend-rewrite.md#consequences).
 
 ```text
 npm ci

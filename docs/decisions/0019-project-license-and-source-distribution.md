@@ -1,11 +1,11 @@
-# ADR-0020: Project license and source distribution
+# ADR-0019: Project license and source distribution
 
 **Status:** Accepted
 
 **Date:** 2026-10-15
 
 **Scope update (2026-12-24):** The font inventory below describes the previous
-interface. [ADR-0022](0022-frontend-rewrite.md#stack) selects Manrope Variable as
+interface. [ADR-0021](0021-frontend-rewrite.md#stack) selects Manrope Variable as
 the only self-hosted font family for Quiet. The [distribution requirements](../licensing.md#website-source-offer)
 still apply to each build.
 
@@ -13,7 +13,7 @@ still apply to each build.
 
 The owner intends to publish Neurochess Arena's source on GitHub and operate a
 public website. The repository previously had no selected license, and
-[ADR-0019](0019-browser-analysis-and-private-samples.md#distribution-and-licensing)
+[ADR-0018](0018-browser-analysis-and-private-samples.md#distribution-and-licensing)
 left public engine distribution gated on that decision and a compatibility review.
 The browser downloads Stockfish.js JS/WASM under GPLv3. A worker boundary alone
 does not determine whether an integration is a separate or combined work.
@@ -41,7 +41,7 @@ materials. Provide a visible source/license link and anonymous downloads. The
 [licensing policy](../licensing.md) owns release, rebuild and source-retention
 instructions. Public URL verification remains a deployment acceptance check.
 
-This resolves ADR-0019's open license selection without changing its engine,
+This resolves ADR-0018's open license selection without changing its engine,
 privacy or analysis contracts. Future container/binary publication requires a
 review of those artifacts; it is outside the current GitHub-plus-website scope.
 
