@@ -44,17 +44,20 @@ describe("room transport resource boundaries", () => {
                 ...reader,
                 async hasAccountSession(userId, sessionId) {
                   const valid = await reader.hasAccountSession(userId, sessionId);
+
                   if (checking && ++sessionReads === 2) {
                     checking = false;
                     entered.resolve();
                     await release.promise;
                   }
+
                   return valid;
                 },
               }),
             ),
         }),
       });
+
       if (kind === "retained_access") {
         expect(
           (
@@ -67,11 +70,14 @@ describe("room transport resource boundaries", () => {
           ).statusCode,
         ).toBe(200);
       }
+
       const client = await connect(api, owner.cookie);
       checking = true;
       client.subscribe(room.snapshot.gameId, owner.principal.userId);
+
       try {
         await entered.promise;
+
         if (kind === "session") {
           await api.database.db
             .delete(authSessions)
@@ -98,6 +104,7 @@ describe("room transport resource boundaries", () => {
       } finally {
         release.resolve();
       }
+
       expect(await client.next()).toEqual({ protocol: 1, type: "access_lost" });
       expect(client.messages).toHaveLength(1);
     },
@@ -168,11 +175,13 @@ describe("room transport resource boundaries", () => {
               ...reader,
               async hasAccountSession(userId, sessionId) {
                 const valid = await reader.hasAccountSession(userId, sessionId);
+
                 if (hold) {
                   hold = false;
                   entered.resolve();
                   await release.promise;
                 }
+
                 return valid;
               },
             }),
@@ -188,6 +197,7 @@ describe("room transport resource boundaries", () => {
     socket.on("message", (frame) => messages.push(frame));
     socket.on("error", () => undefined);
     const closed = new Promise<void>((resolve) => socket.once("close", () => resolve()));
+
     try {
       await entered.promise;
       await closed;
@@ -261,11 +271,13 @@ describe("room transport resource boundaries", () => {
               ...reader,
               async getMoves(id) {
                 const moves = await reader.getMoves(id);
+
                 if (hold) {
                   hold = false;
                   entered.resolve();
                   await release.promise;
                 }
+
                 return moves;
               },
             }),
@@ -285,6 +297,7 @@ describe("room transport resource boundaries", () => {
     const client = await connect(api, owner.cookie);
     hold = true;
     client.subscribe(room.snapshot.gameId, owner.principal.userId);
+
     try {
       await entered.promise;
       expect(
@@ -298,6 +311,7 @@ describe("room transport resource boundaries", () => {
     } finally {
       release.resolve();
     }
+
     expect(await client.next()).toEqual({ protocol: 1, type: "access_lost" });
     expect(client.messages).toHaveLength(1);
   });
@@ -307,6 +321,7 @@ async function address(api: TestApi) {
   if (!api.app.server.listening) await api.app.listen({ host: "127.0.0.1", port: 0 });
   const bound = api.app.server.address();
   if (!bound || typeof bound === "string") throw new Error("Missing socket address");
+
   return `ws://127.0.0.1:${bound.port}/rooms/realtime`;
 }
 
@@ -329,6 +344,7 @@ async function connect(api: TestApi, cookie: string, origin = WEB_ORIGIN) {
     socket.once("error", reject);
   });
   let consumed = 0;
+
   return {
     socket,
     messages,
@@ -353,6 +369,7 @@ async function connect(api: TestApi, cookie: string, origin = WEB_ORIGIN) {
           };
         });
       }
+
       return messages[consumed++]!;
     },
   };
@@ -363,6 +380,7 @@ async function rejectedUpgrade(api: TestApi, cookie: string, origin?: string, su
     headers: { cookie, ...(origin === undefined ? {} : { origin }) },
   });
   sockets.add(socket);
+
   return new Promise<number>((resolve, reject) => {
     socket.once("unexpected-response", (_request, response) => {
       response.resume();
@@ -419,6 +437,7 @@ describe("private room realtime delivery", () => {
         (await harness.post(api, opponent.cookie, `/games/${input.gameId}/moves`, input))
           .statusCode,
       ).toBe(200);
+
       for (const client of [ownerSocket, opponentSocket]) {
         expect(await client.next()).toMatchObject({
           type: "update",
@@ -428,6 +447,7 @@ describe("private room realtime delivery", () => {
           },
         });
       }
+
       expect(
         (await harness.post(api, opponent.cookie, `/games/${input.gameId}/moves`, input))
           .statusCode,
@@ -442,6 +462,7 @@ describe("private room realtime delivery", () => {
           })
         ).statusCode,
       ).toBe(200);
+
       for (const client of [ownerSocket, opponentSocket]) {
         expect(await client.next()).toMatchObject({
           type: "update",
@@ -459,9 +480,11 @@ describe("private room realtime delivery", () => {
   it("rejects absent/foreign Origin, missing authority, incomplete profiles and secret-bearing URLs", async () => {
     const api = await harness.createAuthenticatedApi();
     const owner = await harness.account(api);
+
     for (const origin of [undefined, "null", WEB_ORIGIN + ".evil", "https://localhost:5173"]) {
       expect(await rejectedUpgrade(api, owner.cookie, origin)).toBe(403);
     }
+
     expect(await rejectedUpgrade(api, "", WEB_ORIGIN)).toBe(401);
     const incomplete = await harness.account(api, false);
     expect(await rejectedUpgrade(api, incomplete.cookie, WEB_ORIGIN)).toBe(403);
@@ -471,6 +494,7 @@ describe("private room realtime delivery", () => {
   it("denies outsiders and identity mismatches without disclosing private state", async () => {
     const { api, owner, room } = await harness.room();
     const outsider = await harness.account(api);
+
     for (const [cookie, identity] of [
       [outsider.cookie, outsider.principal.userId],
       [owner.cookie, outsider.principal.userId],
@@ -549,11 +573,13 @@ describe("private room realtime delivery", () => {
               ...reader,
               async getMoves(id) {
                 const moves = await reader.getMoves(id);
+
                 if (hold) {
                   hold = false;
                   entered.resolve();
                   await release.promise;
                 }
+
                 return moves;
               },
             }),
@@ -565,6 +591,7 @@ describe("private room realtime delivery", () => {
     const client = await connect(api, owner.cookie);
     hold = true;
     client.subscribe(room.snapshot.gameId, owner.principal.userId);
+
     try {
       await entered.promise;
       expect(
@@ -581,6 +608,7 @@ describe("private room realtime delivery", () => {
     } finally {
       release.resolve();
     }
+
     expect(await client.next()).toMatchObject({
       type: "snapshot",
       room: { snapshot: { version: 1, moves: [] } },
@@ -606,6 +634,7 @@ describe("private room realtime delivery", () => {
               async appendMove(input) {
                 await tx.appendMove(input);
                 if (fail) throw new Error("Injected rollback");
+
                 if (block) {
                   block = false;
                   entered.resolve();
@@ -635,6 +664,7 @@ describe("private room realtime delivery", () => {
     fail = false;
     block = true;
     const committing = harness.post(api, owner.cookie, `/games/${command.gameId}/moves`, command);
+
     try {
       await entered.promise;
       expect((await harness.view(api, owner.cookie, command.gameId)).snapshot.version).toBe(1);
@@ -642,6 +672,7 @@ describe("private room realtime delivery", () => {
     } finally {
       release.resolve();
     }
+
     expect((await committing).statusCode).toBe(200);
     expect(await client.next()).toMatchObject({
       type: "update",
@@ -663,6 +694,7 @@ describe("private room realtime delivery", () => {
         opponent.principal.kind === "account" ? opponent.principal.userId : "guest",
       );
       await client.next();
+
       if (opponent.principal.kind === "guest") {
         await api.database.db
           .update(guestSessions)
@@ -683,6 +715,7 @@ describe("private room realtime delivery", () => {
         ).toBe(200);
         if ("anotherSession" in opponent) await opponent.anotherSession();
       }
+
       expect(
         (
           await harness.post(api, owner.cookie, `/games/${room.snapshot.gameId}/moves`, {
@@ -712,11 +745,13 @@ describe("private room realtime delivery", () => {
               ...reader,
               async getMoves(id) {
                 const moves = await reader.getMoves(id);
+
                 if (hold) {
                   hold = false;
                   entered.resolve();
                   await release.promise;
                 }
+
                 return moves;
               },
             }),
@@ -726,6 +761,7 @@ describe("private room realtime delivery", () => {
     const client = await connect(api, owner.cookie);
     hold = true;
     client.subscribe(room.snapshot.gameId, owner.principal.userId);
+
     try {
       await entered.promise;
       await api.database.db
@@ -734,6 +770,7 @@ describe("private room realtime delivery", () => {
     } finally {
       release.resolve();
     }
+
     expect(await client.next()).toEqual({ protocol: 1, type: "access_lost" });
     expect(client.messages).toHaveLength(1);
   });
@@ -789,10 +826,12 @@ describe("private room realtime delivery", () => {
     const opponent = await harness.account(api);
     await harness.join(api, opponent.cookie, invitation, randomUUID());
     const clients = await Promise.all([connect(api, owner.cookie), connect(api, opponent.cookie)]);
+
     for (const [index, client] of clients.entries()) {
       client.subscribe(room.snapshot.gameId, (index ? opponent : owner).principal.userId);
       await client.next();
     }
+
     expect((await harness.deleteAccount(api, owner)).statusCode).toBe(200);
     expect(await clients[0].next()).toEqual({ protocol: 1, type: "access_lost" });
     expect(await clients[1].next()).toMatchObject({
@@ -843,6 +882,7 @@ describe("private room realtime delivery", () => {
     const unsubscribe = api.roomEvents.subscribe(() => {
       throw new Error("Injected publisher failure");
     });
+
     try {
       expect(
         (
@@ -857,6 +897,7 @@ describe("private room realtime delivery", () => {
     } finally {
       unsubscribe();
     }
+
     expect(await client.next()).toMatchObject({
       type: "update",
       room: { snapshot: { version: 2 } },

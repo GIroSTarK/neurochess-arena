@@ -29,6 +29,7 @@ export function createOAuthTransport() {
     const failure = failures.get(request.url);
     if (failure instanceof Error) throw failure;
     if (failure) return failure.clone();
+
     if (
       [
         "https://oauth2.googleapis.com/token",
@@ -37,12 +38,14 @@ export function createOAuthTransport() {
     ) {
       const body = new URLSearchParams(await request.text());
       const grant = grants.get(body.get("code") ?? "");
+
       if (!grant) {
         return Response.json(
           { error: "invalid_grant", error_description: "provider-secret-canary" },
           { status: 400 },
         );
       }
+
       grants.delete(body.get("code")!);
       expect(request.url).toBe(
         grant.provider === "google"
@@ -70,6 +73,7 @@ export function createOAuthTransport() {
         Buffer.from(JSON.stringify(claims)).toString("base64url"),
         "fixture-signature",
       ].join(".");
+
       return Response.json({
         access_token: `${grant.provider}-access-token-canary`,
         refresh_token: `${grant.provider}-refresh-token-canary`,
@@ -79,15 +83,19 @@ export function createOAuthTransport() {
         scope: grant.url.searchParams.get("scope"),
       });
     }
+
     if (
       request.url === "https://api.github.com/user" ||
       request.url === "https://api.github.com/user/emails"
     ) {
       expect(request.headers.get("authorization")).toBe("Bearer github-access-token-canary");
+
       return Response.json(request.url.endsWith("/emails") ? emails : profiles.github);
     }
+
     throw new Error("Unexpected OAuth transport destination");
   });
+
   return {
     fetch,
     profiles,

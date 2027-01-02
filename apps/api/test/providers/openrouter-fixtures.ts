@@ -30,6 +30,7 @@ export function openRouterModel(id = "anthropic/claude-sonnet-4") {
     pricing: { prompt: "0.000003", completion: "0.000015" },
   };
 }
+
 export function openRouterCatalog(
   ids = ["anthropic/claude-sonnet-4"],
   total = ids.length,
@@ -41,6 +42,7 @@ export function openRouterCatalog(
     links: { next },
   };
 }
+
 export function openRouterResponse(
   text: string | string[] = '{"move":"e7e5"}',
   usage?: TokenUsage | null,
@@ -48,6 +50,7 @@ export function openRouterResponse(
 ) {
   const content =
     typeof text === "string" ? text : text.map((part) => ({ type: "text", text: part }));
+
   return {
     id: "gen-fixture",
     object: "chat.completion",
@@ -78,6 +81,7 @@ export function openRouterResponse(
         }),
   };
 }
+
 export function openRouterError(status: number, code = status, metadata?: object) {
   return Response.json(
     { error: { code, message: PROVIDER_KEY, ...(metadata === undefined ? {} : { metadata }) } },
@@ -117,6 +121,7 @@ export const openRouterFixture: AdapterContractFixture = {
         return Response.json(openRouterResponse('{"commentary":"no move"}'));
       case "refusal": {
         const response = openRouterResponse();
+
         return Response.json({
           ...response,
           choices: [
@@ -129,6 +134,7 @@ export const openRouterFixture: AdapterContractFixture = {
       }
       case "truncated_output": {
         const response = openRouterResponse();
+
         return Response.json({
           ...response,
           choices: [{ ...response.choices[0], finish_reason: "length" }],
@@ -160,6 +166,7 @@ export const openRouterFixture: AdapterContractFixture = {
       max_tokens?: number;
       reasoning?: { effort: string };
     };
+
     return {
       modelId: body.model,
       instructions: body.messages[0]!.content,

@@ -32,6 +32,7 @@ export async function registerAnalysisRoutes(
   const routes = app.withTypeProvider<ZodTypeProvider>();
   app.addHook("onRequest", async (request, reply) => {
     reply.header("Cache-Control", "no-store");
+
     if (request.method === "POST" && request.headers.origin !== options.webOrigin) {
       throw new GameRequestError("FORBIDDEN");
     }
@@ -46,6 +47,7 @@ export async function registerAnalysisRoutes(
         }),
       );
     }
+
     return handleGameError(error, request, reply);
   });
   routes.get(

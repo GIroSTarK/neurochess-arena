@@ -16,6 +16,7 @@ function parameters(location: "query" | "path" | "header", schema: unknown) {
   if (schema === undefined) return [];
   const { properties, required } = input(schema);
   if (!properties) throw new Error(`Expected an object for ${location} parameters`);
+
   return Object.entries(properties).map(([name, field]) => ({
     name,
     in: location,
@@ -39,6 +40,7 @@ export function request(key: RouteKey, { schema, auth }: Route, access: Access) 
   if (post || auth) {
     header("Origin", z.url(), "Must exactly match the configured WEB_ORIGIN when present.", post);
   }
+
   if (access === "player" || access === "accountPlayer") {
     header(
       "X-Neurochess-Identity",
@@ -46,9 +48,11 @@ export function request(key: RouteKey, { schema, auth }: Route, access: Access) 
       "Identity intent. Account intent blocks guest fallback.",
     );
   }
+
   const expected = "X-Neurochess-Expected-Account";
   const assertion = "Assert the observed account UUID. Cookies alone establish authority.";
   const registered = params.find((p) => p.name.toLowerCase() === expected.toLowerCase());
+
   if (registered) {
     registered.name = expected;
     registered.description = assertion;
@@ -69,6 +73,7 @@ export function request(key: RouteKey, { schema, auth }: Route, access: Access) 
         : "Assert the observed account UUID or guest identity. A mismatch rejects the request.",
     );
   }
+
   if (key === "GET /games/:gameId/invocations") {
     header(
       invocationRevisionHeader,
@@ -80,6 +85,7 @@ export function request(key: RouteKey, { schema, auth }: Route, access: Access) 
   if (!post) return { parameters: params };
   const body = input(schema.body);
   if (schema.body === profileUpdateRequestSchema) body.minProperties = 1;
+
   return {
     parameters: params,
     requestBody: { required: true, content: { "application/json": { schema: body } } },

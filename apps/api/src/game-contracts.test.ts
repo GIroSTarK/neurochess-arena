@@ -23,6 +23,7 @@ function toTransport(snapshot: domain.ChessSnapshot): contracts.GameSnapshot {
 function unwrap<T>(result: domain.DomainResult<T>): T {
   expect(result.ok).toBe(true);
   if (!result.ok) throw new Error(result.error.code);
+
   return result.value;
 }
 
@@ -73,6 +74,7 @@ describe("chess/transport compatibility", () => {
       unwrap(game.resume()),
       unwrap(game.abort()),
     ];
+
     for (const ending of ["resignHuman", "recordTechnicalLoss"] as const) {
       for (const color of domain.CHESS_COLORS) {
         const other = domain.createGame();
@@ -80,6 +82,7 @@ describe("chess/transport compatibility", () => {
         snapshots.push(unwrap(other[ending](color)));
       }
     }
+
     for (const moves of [
       ["f2f3", "e7e5", "g2g4", "d8h4"],
       ["g1f3", "g8f6", "f3g1", "f6g8", "g1f3", "g8f6", "f3g1", "f6g8"],
@@ -88,9 +91,11 @@ describe("chess/transport compatibility", () => {
       unwrap(other.start());
       for (const move of moves) snapshots.push(unwrap(other.playMove(move)));
     }
+
     expect([...new Set(snapshots.map((snapshot) => snapshot.state))].sort()).toEqual(
       [...domain.GAME_STATES].sort(),
     );
+
     for (const snapshot of snapshots) {
       const transport = toTransport(snapshot);
       expect(contracts.gameSnapshotSchema.parse(JSON.parse(JSON.stringify(transport)))).toEqual(

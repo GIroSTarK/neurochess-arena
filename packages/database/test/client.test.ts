@@ -18,6 +18,7 @@ async function probeReadiness(onConnect: (socket: Socket) => void) {
   if (!address || typeof address === "string") throw new Error("Missing test address");
   const database = createDatabase(`postgresql://fixture:fixture@127.0.0.1:${address.port}/fixture`);
   const deadline = new AbortController();
+
   try {
     return await Promise.race([
       database.check().then(

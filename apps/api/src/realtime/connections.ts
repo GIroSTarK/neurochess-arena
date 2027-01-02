@@ -74,15 +74,19 @@ export function createRoomConnections(
     reserve(transport: Duplex, ip: string) {
       if (closed || connections.size >= limits.maxConnections) {
         observe(operations, (sink) => sink.increment("roomRejected"));
+
         return false;
       }
+
       if (
         [...connections.values()].filter((connection) => connection.ip === ip).length >=
         limits.maxConnectionsPerIp
       ) {
         observe(operations, (sink) => sink.increment("roomRejected"));
+
         return false;
       }
+
       const timer = setTimeout(() => {
         observe(operations, (sink) => sink.increment("roomTimeouts"));
         release(transport);
@@ -92,6 +96,7 @@ export function createRoomConnections(
       connections.set(transport, { transport, timer, ip });
       observe(operations, (sink) => sink.gauge("roomConnections", connections.size));
       transport.once("close", () => release(transport));
+
       return true;
     },
     release,
@@ -102,21 +107,27 @@ export function createRoomConnections(
         principal.kind === "account"
           ? `account:${principal.userId}`
           : `guest:${principal.guestSessionId}`;
+
       if (
         [...connections.values()].filter((entry) => entry.identity === identity).length >=
         limits.maxConnectionsPerIdentity
       ) {
         return false;
       }
+
       connection.identity = identity;
+
       return true;
     },
     accept(transport: Duplex, socket: WebSocket, principal: Principal) {
       const connection = connections.get(transport);
+
       if (!connection || closed) {
         socket.terminate();
+
         return;
       }
+
       clearTimeout(connection.timer);
       observe(operations, (sink) => sink.increment("roomAccepted"));
       let stopped = false;
@@ -126,12 +137,15 @@ export function createRoomConnections(
       function controlFrame() {
         if (stopped) return false;
         const now = Date.now();
+
         if (now - controlWindow >= limits.controlWindowMs) {
           controlWindow = now;
           controlFrames = 0;
         }
+
         if (++controlFrames <= limits.maxControlFramesPerWindow) return true;
         close(1008);
+
         return false;
       }
       socket.on("ping", (data) => {
@@ -183,10 +197,13 @@ export function createRoomConnections(
       function send(message: RoomServerMessage) {
         if (stopped || socket.readyState !== socket.OPEN) return false;
         const data = JSON.stringify(roomServerMessageSchema.parse(message));
+
         if (socket.bufferedAmount + Buffer.byteLength(data) > limits.maxBufferedBytes) {
           close(1013);
+
           return false;
         }
+
         socket.send(data, (error) => {
           if (error) {
             observe(operations, (sink) => sink.increment("roomFailures"));
@@ -194,6 +211,7 @@ export function createRoomConnections(
             socket.terminate();
           }
         });
+
         return true;
       }
 
@@ -208,15 +226,19 @@ export function createRoomConnections(
       connection.timer.unref();
       socket.on("message", (data, binary) => {
         if (stopped) return;
+
         try {
           if (binary || !Buffer.isBuffer(data) || gameId) throw new Error("Invalid subscription");
           const parsed = roomClientMessageSchema.safeParse(JSON.parse(data.toString()));
           if (!parsed.success) throw new Error("Invalid subscription");
           const expected = principal.kind === "account" ? principal.userId : "guest";
+
           if (parsed.data.expectedIdentity !== expected) {
             close(1008, { protocol: 1, type: "access_lost" });
+
             return;
           }
+
           gameId = parsed.data.gameId.toLowerCase();
           synchronization = createRoomSynchronization({
             operations,
@@ -248,6 +270,7 @@ export function createRoomConnections(
     close() {
       closed = true;
       unsubscribe();
+
       for (const transport of connections.keys()) {
         release(transport);
         transport.destroy();

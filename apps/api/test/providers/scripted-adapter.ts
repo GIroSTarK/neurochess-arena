@@ -26,6 +26,7 @@ export function createScriptedAdapter(script: {
 
   async function run<Input, Output>(step: Step<Input, Output> | undefined, input: Input) {
     if (step === undefined) throw new Error("Scripted adapter exhausted");
+
     return typeof step === "function"
       ? (step as (input: Input) => Output | Promise<Output>)(input)
       : step;

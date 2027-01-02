@@ -34,6 +34,7 @@ export async function pinTurnCredential(
   if ("apiKey" in source || principal.kind !== "account") return source;
   // Pin even absence under the reservation lock. A late save must not authorize this command.
   const envelope = await tx.getProviderCredential(principal.userId, provider, source);
+
   return { ...source, pinnedEnvelope: envelope ?? null };
 }
 
@@ -56,20 +57,24 @@ export function createProviderCredentialAccess<Authority extends IdentityTransac
           : undefined;
       // Session and controller deadlines can pass while waiting for the credential.
       await authorization.checkValidity(tx);
+
       return envelope;
     };
     const access = await repository.write(async (tx) => {
       const envelope = await authorize(tx);
+
       if ("apiKey" in source) {
         return {
           apiKey: source.apiKey,
           signal: source.signal,
           beforeDispatch: async () => {
             await repository.write(authorize);
+
             return null;
           },
         };
       }
+
       if (
         principal.kind !== "account" ||
         !cipher ||
@@ -78,7 +83,9 @@ export function createProviderCredentialAccess<Authority extends IdentityTransac
       ) {
         return null;
       }
+
       let apiKey: string;
+
       try {
         apiKey = cipher.decrypt(
           { userId: principal.userId, credentialId: source.credentialId, provider },
@@ -87,6 +94,7 @@ export function createProviderCredentialAccess<Authority extends IdentityTransac
       } catch {
         return null;
       }
+
       return {
         apiKey,
         signal: source.signal,
@@ -98,6 +106,7 @@ export function createProviderCredentialAccess<Authority extends IdentityTransac
       };
     });
     if (!access) return null;
+
     try {
       return await operation(access);
     } finally {

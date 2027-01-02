@@ -72,8 +72,10 @@ describe("AI versus human HTTP authority", () => {
         losingColor: aiColor,
       });
       expect(aiResign.statusCode).toBe(403);
+
       for (const uci of ["f2f3", "e7e5", "g2g4", "d8h4"]) {
         const path = `/games/${snapshot.gameId}`;
+
         if (snapshot.turn === human) {
           const move = command(snapshot, uci);
           expect((await post(api, stranger, path + "/moves", move)).statusCode).toBe(404);
@@ -106,8 +108,10 @@ describe("AI versus human HTTP authority", () => {
           expect(result.statusCode).toBe(200);
           snapshot = gameSnapshotSchema.parse(result.json());
         }
+
         expect(snapshot.moves.at(-1)?.uci).toBe(uci);
       }
+
       expect(snapshot).toMatchObject({
         state: "completed",
         result: "0-1",
@@ -133,6 +137,7 @@ describe("AI versus human HTTP authority", () => {
       let { snapshot } = gameDetailsSchema.parse(
         (await post(api, guest, "/games", configuration)).json(),
       );
+
       if (human === "white") {
         snapshot = gameSnapshotSchema.parse(
           (
@@ -140,6 +145,7 @@ describe("AI versus human HTTP authority", () => {
           ).json(),
         );
       }
+
       const base = () => ({
         gameId: snapshot.gameId,
         expectedVersion: snapshot.version,

@@ -11,6 +11,7 @@ export class RoomSocketHarness extends RoomApiHarness {
     if (!api.app.server.listening) await api.app.listen({ host: "127.0.0.1", port: 0 });
     const bound = api.app.server.address();
     if (!bound || typeof bound === "string") throw new Error("Missing socket address");
+
     return `ws://127.0.0.1:${bound.port}/rooms/realtime`;
   }
 
@@ -36,6 +37,7 @@ export class RoomSocketHarness extends RoomApiHarness {
       socket.once("open", resolve);
       socket.once("error", reject);
     });
+
     return {
       socket,
       rawFrames,
@@ -47,6 +49,7 @@ export class RoomSocketHarness extends RoomApiHarness {
       async next<T extends RoomServerMessage["type"]>(type: T) {
         const find = () =>
           messages.filter((message) => message.type === type)[consumed.get(type) ?? 0];
+
         if (!find()) {
           await new Promise<void>((resolve, reject) => {
             const notify = () => {
@@ -62,8 +65,10 @@ export class RoomSocketHarness extends RoomApiHarness {
             listeners.add(notify);
           });
         }
+
         const message = find();
         consumed.set(type, (consumed.get(type) ?? 0) + 1);
+
         return message as Extract<RoomServerMessage, { type: T }>;
       },
     };
@@ -74,6 +79,7 @@ export class RoomSocketHarness extends RoomApiHarness {
       headers: { cookie, origin: WEB_ORIGIN },
     });
     this.sockets.add(socket);
+
     return new Promise<number>((resolve, reject) => {
       socket.once("unexpected-response", (_request, response) => {
         response.resume();

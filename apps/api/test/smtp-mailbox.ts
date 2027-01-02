@@ -14,14 +14,17 @@ export async function createSmtpMailbox(reject = false, beforeAccept?: () => Pro
     socket.on("data", (chunk) => {
       buffer += chunk.toString();
       let end: number;
+
       while ((end = buffer.indexOf("\r\n")) >= 0) {
         const line = buffer.slice(0, end);
         buffer = buffer.slice(end + 2);
+
         if (data) {
           if (line !== ".") data.push(line);
           else {
             messages.push(data.join("\r\n"));
             data = undefined;
+
             if (beforeAccept) void beforeAccept().then(() => socket.write("250 queued\r\n"));
             else socket.write("250 queued\r\n");
           }
@@ -39,6 +42,7 @@ export async function createSmtpMailbox(reject = false, beforeAccept?: () => Pro
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const address = server.address();
   if (!address || typeof address === "string") throw new Error("No SMTP test port");
+
   return {
     port: address.port,
     messages,

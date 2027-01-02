@@ -28,6 +28,7 @@ describe("Anthropic model discovery", () => {
       "https://api.anthropic.com/v1/models?limit=1000",
       "https://api.anthropic.com/v1/models?limit=1000&after_id=claude-sonnet-4-6",
     ]);
+
     for (const request of http.requests) {
       expect(request.method).toBe("GET");
       expect(request.headers.get("x-api-key")).toBe(PROVIDER_KEY);

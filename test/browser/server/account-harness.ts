@@ -42,11 +42,13 @@ export function accountHarness(database: DatabaseConnection, roomEvents?: RoomEv
       if (!link) throw new Error("Missing test email link");
       const url = new URL(link);
       const kind = url.pathname === "/auth/reset-password" ? "reset" : "verification";
+
       if (kind === "reset") {
         const token = new URLSearchParams(url.hash.slice(1)).get("token");
         if (!token) throw new Error("Missing test reset token");
         states.add(`reset-password:${token}`);
       }
+
       messages.push({
         email: message.to,
         kind,
@@ -71,6 +73,7 @@ export function accountHarness(database: DatabaseConnection, roomEvents?: RoomEv
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (input, init) => {
     const request = new Request(input, init);
+
     if (
       [
         "https://oauth2.googleapis.com/token",
@@ -81,6 +84,7 @@ export function accountHarness(database: DatabaseConnection, roomEvents?: RoomEv
       const code = body.get("code") ?? "";
       const grant = grants.get(code);
       grants.delete(code);
+
       if (
         body.get("redirect_uri") !== grant?.url.searchParams.get("redirect_uri") ||
         createHash("sha256")
@@ -89,6 +93,7 @@ export function accountHarness(database: DatabaseConnection, roomEvents?: RoomEv
       ) {
         return Response.json({ error: "invalid_grant" }, { status: 400 });
       }
+
       const accessToken = randomUUID();
       accessTokens.set(accessToken, grant.email);
       const claims = {
@@ -106,6 +111,7 @@ export function accountHarness(database: DatabaseConnection, roomEvents?: RoomEv
         Buffer.from(JSON.stringify(claims)).toString("base64url"),
         "fixture-signature",
       ].join(".");
+
       return Response.json({
         access_token: accessToken,
         token_type: "Bearer",
@@ -113,6 +119,7 @@ export function accountHarness(database: DatabaseConnection, roomEvents?: RoomEv
         ...(grant.provider === "google" ? { id_token: idToken } : {}),
       });
     }
+
     if (
       ["https://api.github.com/user", "https://api.github.com/user/emails"].includes(request.url)
     ) {
@@ -120,6 +127,7 @@ export function accountHarness(database: DatabaseConnection, roomEvents?: RoomEv
         request.headers.get("authorization")?.replace(/^Bearer /, "") ?? "",
       );
       if (!email) return Response.json({}, { status: 401 });
+
       return Response.json(
         request.url.endsWith("/emails")
           ? [{ email, primary: true, verified: true }]
@@ -131,8 +139,10 @@ export function accountHarness(database: DatabaseConnection, roomEvents?: RoomEv
             },
       );
     }
+
     throw new Error("Unexpected browser fixture transport");
   };
+
   return {
     auth: {
       ...auth,
@@ -160,6 +170,7 @@ export function accountHarness(database: DatabaseConnection, roomEvents?: RoomEv
           onFailure,
           onCleanupFailure,
         );
+
         if (path === "/api/auth/sign-up/email" && response.ok) {
           const { user } = z
             .object({ user: z.object({ id: z.uuid() }) })
@@ -172,12 +183,14 @@ export function accountHarness(database: DatabaseConnection, roomEvents?: RoomEv
             .where(eq(authUsers.id, user.id));
           if (created) createdUserIds.add(created.id);
         }
+
         if (social && response.ok) {
           const { url } = z.object({ url: z.url() }).parse(await response.clone().json());
           const state = new URL(url).searchParams.get("state");
           // Better Auth's key for database-backed OAuth state; its helper is not exported.
           if (state) states.add(`auth-state:${state}`);
         }
+
         const location = response.headers.get("location");
         const callbackSession =
           path.startsWith("/api/auth/callback/") &&
@@ -194,6 +207,7 @@ export function accountHarness(database: DatabaseConnection, roomEvents?: RoomEv
               )
             : null;
         if (session) createdSessionIds.add(session.sessionId);
+
         // Better Auth selects this server-controlled destination only for isRegister.
         // Restore the canonical callback before the normal API bridge sees it.
         if (
@@ -204,8 +218,10 @@ export function accountHarness(database: DatabaseConnection, roomEvents?: RoomEv
           createdUserIds.add(session.userId);
           const projected = new Headers(response.headers);
           projected.set("location", `${WEB_ORIGIN}/?auth=signed-in`);
+
           return new Response(response.body, { status: response.status, headers: projected });
         }
+
         return response;
       },
     },
@@ -226,6 +242,7 @@ export function accountHarness(database: DatabaseConnection, roomEvents?: RoomEv
           .object({ email: z.email(), kind: z.enum(["verification", "reset"]) })
           .parse(request.body);
         reply.header("cache-control", "no-store");
+
         return {
           link:
             messages.findLast((message) => message.email === email && message.kind === kind)
@@ -252,23 +269,28 @@ export function accountHarness(database: DatabaseConnection, roomEvents?: RoomEv
             ? "https://accounts.google.com"
             : "https://github.com/login/oauth",
         );
+
         if (input.cancel) callback.searchParams.set("error", "access_denied");
         else {
           const code = randomUUID();
           grants.set(code, { url, provider: input.provider, email: input.email });
           callback.searchParams.set("code", code);
         }
+
         reply.header("cache-control", "no-store");
+
         return { url: callback.href };
       });
     },
     async close() {
       globalThis.fetch = originalFetch;
+
       if (createdSessionIds.size) {
         await database.db
           .delete(authSessions)
           .where(inArray(authSessions.id, [...createdSessionIds]));
       }
+
       if (createdUserIds.size) {
         const ids = [...createdUserIds];
         await database.db.transaction(async (tx) => {
@@ -290,11 +312,13 @@ export function accountHarness(database: DatabaseConnection, roomEvents?: RoomEv
           await tx.delete(authUsers).where(inArray(authUsers.id, ids));
         });
       }
+
       if (states.size) {
         await database.db
           .delete(authVerifications)
           .where(inArray(authVerifications.identifier, [...states]));
       }
+
       if (rateLimitKeys.size) {
         await database.db
           .delete(authRateLimits)

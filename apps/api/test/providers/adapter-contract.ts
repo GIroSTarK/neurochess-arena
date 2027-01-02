@@ -62,6 +62,7 @@ function positionAfterE4() {
   const game = createGame();
   game.start();
   game.playMove("e2e4");
+
   return game.snapshot();
 }
 
@@ -72,6 +73,7 @@ export function contractInput(
 ): MoveRequest {
   position ??= positionAfterE4();
   const { fen, pgn, turn, legalMoves } = position;
+
   return {
     apiKey: PROVIDER_KEY,
     signal: new AbortController().signal,
@@ -185,6 +187,7 @@ export function runAdapterContract(fixture: AdapterContractFixture) {
         // Padding keeps the move valid so a missing aggregate limit would accept it.
         const text = '{"move":"e7e5"}'.padEnd(size);
         const content = shape === "single" ? text : [text.slice(0, 32_000), text.slice(32_000)];
+
         return fixture.completion(content, fixture.reportedUsage, finish);
       }
 
@@ -324,6 +327,7 @@ export function runAdapterContract(fixture: AdapterContractFixture) {
       const http = mockHttp([
         (request) => {
           request.signal.addEventListener("abort", interrupt, { once: true });
+
           return new Response(body);
         },
       ]);
@@ -420,6 +424,7 @@ export function runAdapterContract(fixture: AdapterContractFixture) {
         name: "oversized body",
         body: async () => {
           const envelope = await fixture.completion('{"move":"e7e5"}').text();
+
           // Valid JSON ensures the size limit, rather than JSON parsing, rejects this body.
           return envelope.padEnd(4 * 1024 * 1024 + 1, " ");
         },
@@ -431,6 +436,7 @@ export function runAdapterContract(fixture: AdapterContractFixture) {
           const bytes = new TextEncoder().encode(envelope);
           // Replacement decoding would yield a valid move with commentary and pass JSON parsing.
           bytes[bytes.indexOf(0x23)] = 0xff;
+
           return bytes;
         },
       },
@@ -519,6 +525,7 @@ export function runAdapterContract(fixture: AdapterContractFixture) {
             controller.abort(
               outcome === "timeout" ? new DOMException(PROVIDER_KEY, "TimeoutError") : PROVIDER_KEY,
             );
+
             return null;
           });
           const pending = fixture.createAdapter(http.transport)[operation]({
@@ -527,6 +534,7 @@ export function runAdapterContract(fixture: AdapterContractFixture) {
             beforeDispatch,
             requestTimer,
           });
+
           if (outcome === "rejected") {
             await expect(pending).rejects.toBe(conflict);
           } else {
@@ -538,6 +546,7 @@ export function runAdapterContract(fixture: AdapterContractFixture) {
                   : { code: "provider_unavailable", reason: "cancelled" };
             await expect(pending).resolves.toMatchObject({ ok: false, error });
           }
+
           expect(beforeDispatch).toHaveBeenCalledTimes(1);
           expect(http.transport).not.toHaveBeenCalled();
           expect(requestTimer.durationMs()).toBeNull();
@@ -558,6 +567,7 @@ export function runAdapterContract(fixture: AdapterContractFixture) {
         expect(result.ok).toBe(true);
         expect(beforeDispatch).toHaveBeenCalledTimes(steps.length);
         expect(http.requests).toHaveLength(steps.length);
+
         for (const request of http.requests) {
           expect(request).toMatchObject({
             credentials: "omit",

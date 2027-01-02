@@ -36,6 +36,7 @@ function watch({ client, lifetime }: Page, gameId: string) {
       disconnected = true;
     },
   });
+
   return {
     frames,
     close,
@@ -48,6 +49,7 @@ function watch({ client, lifetime }: Page, gameId: string) {
     async synced(version: number) {
       await expect.poll(() => view?.snapshot.version, { timeout: 3000 }).toBe(version);
       expect(frames[0]).toBe("snapshot");
+
       return view!;
     },
     async lost() {

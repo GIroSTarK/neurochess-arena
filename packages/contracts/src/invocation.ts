@@ -85,12 +85,15 @@ export const modelInvocationSchema = z
     ) {
       return false;
     }
+
     if (attempt.outcome === "accepted") return attempt.error === null;
     if (attempt.commentary !== null) return false;
     if (attempt.outcome === "model_invalid") return attempt.error?.code === "model_invalid";
+
     if (attempt.outcome === "provider_error") {
       return attempt.error !== null && attempt.error.code !== "model_invalid";
     }
+
     return true;
   });
 

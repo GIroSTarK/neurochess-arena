@@ -21,6 +21,7 @@ export function providerRequestScope(
     timeoutMs,
   );
   timer.unref();
+
   return {
     signal: controller.signal,
     dispose() {

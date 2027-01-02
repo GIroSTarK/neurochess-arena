@@ -46,6 +46,7 @@ describe("headless AI vs AI", () => {
       const pending = games.turn(turnCommand(snapshot, controllerId), keys.white);
       await Promise.race([gate.entered, pending]);
       let previous: typeof original;
+
       try {
         previous = await games.pollInvocations(gameId, original);
         expect(previous).toMatchObject({
@@ -53,6 +54,7 @@ describe("headless AI vs AI", () => {
           turns: [{ attempts: [{ outcome: "in_flight" }] }],
         });
         expect(await games.pollInvocations(gameId, previous)).toBe(previous);
+
         if (outcome === "discarded") {
           await games.lifecycle(control(snapshot, "pause", controllerId));
           previous = await games.pollInvocations(gameId, previous);
@@ -66,10 +68,12 @@ describe("headless AI vs AI", () => {
           ...output("e2e4"),
           usage: { inputTokens: 10, outputTokens: 5, totalTokens: 15 },
         });
+
         if (outcome === "discarded") {
           await expect(pending).rejects.toMatchObject({ code: "GAME_CONFLICT" });
         } else await pending;
       }
+
       const final = await games.pollInvocations(gameId, previous);
       expect(final).toMatchObject({
         version: 1,
@@ -97,6 +101,7 @@ describe("headless AI vs AI", () => {
       provider: "anthropic",
       moves: ["e7e5", "b8c6"].map((move) => (input) => {
         if (input.apiKey !== keys.black.apiKey) throw new Error("Wrong seat source");
+
         return output(move);
       }),
     });
@@ -112,11 +117,13 @@ describe("headless AI vs AI", () => {
       ...aiMatch,
       seats: { ...aiMatch.seats, white: { ...aiMatch.seats.white, modelId } },
     };
+
     for (const color of ["white", "black"] as const) {
       const seat = configuration.seats[color];
       const models = await client.providers.discover({ provider: seat.provider, ...keys[color] });
       expect(models.ok && models.models.some((m) => m.id === seat.modelId)).toBe(true);
     }
+
     const { snapshot, controllerId } = await startGame(client, configuration);
     const { gameId } = snapshot;
     expect(snapshot).toMatchObject({
@@ -133,17 +140,20 @@ describe("headless AI vs AI", () => {
         .select({ expiresAt: aiControllers.expiresAt })
         .from(aiControllers)
         .where(eq(aiControllers.gameId, gameId));
+
       return lease!.expiresAt.getTime();
     };
     const claimedUntil = await deadline();
     const play = (current: GameSnapshot, step = false) =>
       games.turn({ ...turnCommand(current, controllerId), step }, keys[current.turn]);
     let current: GameSnapshot = snapshot;
+
     for (const move of ["e2e4", "e7e5"]) {
       expect(await games.heartbeat(current, controllerId)).toBe(current);
       current = await play(current);
       expect(current.moves.at(-1)?.uci).toBe(move);
     }
+
     expect(await deadline()).toBeGreaterThan(claimedUntil);
     expect(white.requests.filter((r) => r.method === "POST")).toHaveLength(2);
     expect(black.moveCalls).toBe(1);
@@ -272,11 +282,13 @@ describe("headless AI vs AI", () => {
     const pending = first.client.games.turn(command, keys.white);
     await Promise.race([gate.entered, pending]);
     const draining = harness.close(api);
+
     try {
       await expect.poll(() => api.app.server.listening).toBe(false);
     } finally {
       gate.resolve(output("e2e4"));
     }
+
     await expect(pending).rejects.toMatchObject({
       kind: "network",
     });
@@ -286,6 +298,7 @@ describe("headless AI vs AI", () => {
 
     // Advance only the test lease while no API can sweep it.
     const offline = integrationDatabase();
+
     try {
       await offline.db
         .update(aiControllers)

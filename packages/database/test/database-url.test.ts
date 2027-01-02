@@ -24,6 +24,7 @@ describe("production database configuration", () => {
         ),
       ).toThrow("Invalid environment variables: NODE_TLS_REJECT_UNAUTHORIZED");
     }
+
     expect(databaseUrlFromEnvironment({ DATABASE_URL: base })).toBe(base);
   });
 
@@ -61,6 +62,7 @@ describe("production database configuration", () => {
     ]) {
       expect(parseDatabaseUrl(base + suffix, true)).toBe(base + suffix);
     }
+
     expect(parseDatabaseUrl("postgresql://localhost/arena")).toBe("postgresql://localhost/arena");
   });
 });

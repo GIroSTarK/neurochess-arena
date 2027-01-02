@@ -36,6 +36,7 @@ export async function deleteBrowserGuests(database: DatabaseConnection, ids: str
       )
       .orderBy(games.id)
       .for("update");
+
     if (owned.length) {
       await tx.delete(games).where(
         inArray(
@@ -44,6 +45,7 @@ export async function deleteBrowserGuests(database: DatabaseConnection, ids: str
         ),
       );
     }
+
     await tx.delete(guestSessions).where(inArray(guestSessions.id, ids));
   });
 }

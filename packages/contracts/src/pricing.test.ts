@@ -19,6 +19,7 @@ const price = {
 describe("cost transport integrity", () => {
   it("rejects insufficient/contradictory provider-specific rate bases and noncanonical decimals", () => {
     expect(pricingSnapshotSchema.safeParse(price).success).toBe(true);
+
     for (const invalid of [
       { ...price, provider: "anthropic" },
       { ...price, provider: "google" },

@@ -19,6 +19,7 @@ export function authorizeGameRead(
   ) {
     throw new GameRequestError("NOT_FOUND");
   }
+
   const allowed =
     ownsGame(principal, game) ||
     (game.mode === "human_vs_human" && participants.some((seat) => occupiesSeat(principal, seat)));
@@ -33,6 +34,7 @@ export function authorizeHumanSeat(
 ): void {
   authorizeGameRead(principal, game, participants);
   const seat = participants.find((participant) => participant.color === turn);
+
   if (!seat || !controlsHumanSeat(principal, seat)) {
     throw new GameRequestError("FORBIDDEN");
   }
@@ -54,9 +56,11 @@ export function ownerOf(
   if (game.ownerGuestSessionId && !game.ownerUserId) {
     return { kind: "guest", guestSessionId: game.ownerGuestSessionId };
   }
+
   if (game.ownerUserId && !game.ownerGuestSessionId) {
     return { kind: "account", userId: game.ownerUserId };
   }
+
   throw new GameIntegrityError();
 }
 

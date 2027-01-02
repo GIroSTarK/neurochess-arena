@@ -33,6 +33,7 @@ function classifyAiResponse(
   operations?: Operations,
 ): ClassifiedAiResponse {
   let response = received;
+
   if (response.ok && !executionGame.snapshot().legalMoves.includes(response.output.move)) {
     response = {
       ...response,
@@ -41,10 +42,13 @@ function classifyAiResponse(
     };
     observe(operations, (sink) => sink.increment("modelInvalid"));
   }
+
   if (response.ok && signal.aborted) {
     response = { ...response, ok: false, error: cancellationFailure(signal) };
   }
+
   if (response.ok) return { kind: "legal", response };
+
   return {
     kind: response.error.code === "model_invalid" ? "invalid" : "providerFailure",
     response,
@@ -59,6 +63,7 @@ export function invocationResult(
   const error = response.ok ? null : response.error;
   const billingUsage = readBilling(response.billing);
   const cost = calculateCost(storedPricing(attempt), billingUsage);
+
   return {
     outcome: discarded
       ? "discarded"
@@ -102,6 +107,7 @@ export async function commitAiAttempt(
     signal,
     options.operations,
   );
+
   if (
     !(await tx.finishModelInvocation(
       attempt.id,
@@ -111,18 +117,22 @@ export async function commitAiAttempt(
   ) {
     throw new GameIntegrityError();
   }
+
   const invalidOutputCount =
     classified.kind === "invalid" ? await tx.incrementAiInvalidCount(attempt.turnId) : 0;
   const decision = decideAiOutcome(classified, invalidOutputCount, signal.aborted);
   if (decision.kind === "retry") return decision;
+
   if (decision.kind === "technicalLoss") {
     const lost = executionGame.recordTechnicalLoss(reserved.selected.color);
     if (!lost.ok) throw new GameIntegrityError();
+
     return {
       kind: decision.kind,
       snapshot: await persistCommand(tx, stored, command.commandId, "technical_loss", lost.value),
     };
   }
+
   let accepted =
     decision.kind === "move" ? executionGame.playMove(decision.move) : executionGame.pause();
   if (!accepted.ok) throw new GameIntegrityError();
@@ -142,8 +152,10 @@ export async function commitAiAttempt(
         ? "step"
         : undefined,
   );
+
   if (decision.kind === "move") {
     await tx.linkAiTurnMove(attempt.turnId, persistedSnapshot.moves.length + 1);
   }
+
   return { kind: decision.kind, snapshot };
 }

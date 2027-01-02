@@ -50,6 +50,7 @@ export function createControllerService(
       if (!stored || !isAiGameMode(stored.mode)) return;
       const lease = await tx.getAiController(stored.id);
       if (lease?.expired === false) return;
+
       if (
         stored.state === "active" ||
         (stored.state === "paused" && (await tx.getAiTurnReservation(stored.id)))
@@ -60,6 +61,7 @@ export function createControllerService(
         if (!paused.ok) throw new GameIntegrityError();
         await persistCommand(tx, stored, randomUUID(), "pause", paused.value, "controller_expired");
       }
+
       await tx.clearAiController(stored.id);
     });
   }
@@ -69,28 +71,34 @@ export function createControllerService(
       const parsed = aiControllerRequestSchema.safeParse(input);
       if (!parsed.success) throw new GameRequestError("INVALID_REQUEST");
       const command = parsed.data;
+
       return repository.write(async (tx) => {
         if (!(await lockPrincipal(tx, principal))) {
           throw new GameRequestError("UNAUTHORIZED");
         }
+
         const stored = await tx.lockGame(command.gameId);
         await requireActivePrincipal(tx, principal);
         if (!stored) throw new GameRequestError("NOT_FOUND");
         const authorized = await readAuthorizedGame(tx, principal, stored);
         authorizeGameControl(principal, stored);
         if (!isAiGameMode(stored.mode)) throw new GameRequestError("FORBIDDEN");
+
         if (
           (stored.state !== "active" && stored.state !== "paused") ||
           (command.action === "acquire" && command.expectedVersion !== stored.version)
         ) {
           throw new GameConflictError((await restorePosition(tx, authorized)).snapshot);
         }
+
         const controllerId = command.controllerId.toLowerCase();
         let previousExpiry: string | undefined;
+
         if (command.action === "heartbeat") {
           previousExpiry = await requireController(tx, stored.id, controllerId);
         } else {
           const lease = await tx.getAiController(stored.id);
+
           if (
             lease &&
             !lease.expired &&
@@ -99,40 +107,50 @@ export function createControllerService(
           ) {
             throw new AiTurnError("AI_CONTROLLER_BUSY");
           }
+
           const initial = stored.version === 0 && lease?.controllerId === null && !lease.expired;
           const current = lease?.controllerId === controllerId && !lease.expired;
+
           if (stored.state === "active" && !initial && !current) {
             throw new AiTurnError("AI_CONTROLLER_LOST");
           }
+
           // Reclaiming a paused expired lease must first invalidate any uncertain step.
           if (!current && (await tx.getAiTurnReservation(stored.id))) {
             throw new AiTurnError("AI_TURN_RECOVERY_REQUIRED");
           }
+
           if (initial || current) previousExpiry = lease.expiresAt;
         }
+
         // Reject competing controllers before replay, then start the new lease after replay.
         const response =
           command.action === "heartbeat" && command.knownVersion === stored.version
             ? { gameId: stored.id, version: stored.version, state: stored.state }
             : (await restorePosition(tx, authorized)).snapshot;
+
         if (command.action === "acquire") {
           await tx.setAiController(stored.id, controllerId, leaseMs);
         } else if (!(await tx.renewAiController(stored.id, controllerId, leaseMs))) {
           throw new AiTurnError("AI_CONTROLLER_LOST");
         }
+
         await requireAiWriteAuthority(tx, principal, {
           gameId: stored.id,
           controllerId,
           previousExpiry,
         });
+
         return response;
       });
     },
     async expireControllers(): Promise<void> {
       let succeeded = false;
+
       try {
         const candidates = await repository.expiredAiControllers(after);
         after = undefined;
+
         for (const candidate of candidates) {
           try {
             await expireController(candidate);
@@ -142,6 +160,7 @@ export function createControllerService(
             if (!(error instanceof GameIntegrityError)) throw error;
           }
         }
+
         succeeded = after === undefined;
       } finally {
         if (!succeeded) {

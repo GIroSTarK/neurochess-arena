@@ -84,15 +84,19 @@ function extractMove(raw: unknown, input: MoveRequest): NormalizedMoveResponse {
     default:
       return failure(invalidResponse, usage);
   }
+
   if (choice.message.refusal != null) {
     return failure({ code: "model_invalid", reason: "refusal" }, usage);
   }
+
   if (choice.message.tool_calls?.length) {
     return failure({ code: "model_invalid", reason: "malformed_output" }, usage);
   }
+
   const content = choice.message.content;
   if (content == null) return failure(invalidResponse, usage);
   const text = typeof content === "string" ? [content] : content.map((part) => part.text);
+
   return {
     ...parseMoveOutput(text, input.apiKey),
     usage,
@@ -107,6 +111,7 @@ export function createOpenRouterAdapter(transport: typeof fetch = fetch): AiProv
       const models: ModelDescriptor[] = [];
       const ids = new Set<string>();
       let total: number | undefined;
+
       for (let page = 0; page < 100; page += 1) {
         // Compute offsets locally: upstream pagination links never receive the credential.
         const response = await openRouterRequest(transport, input, { offset: models.length });
@@ -114,13 +119,17 @@ export function createOpenRouterAdapter(transport: typeof fetch = fetch): AiProv
         const parsed = modelsSchema.safeParse(response.value);
         if (!parsed.success) return { ok: false, error: invalidResponse };
         const catalog = parsed.data;
+
         if (total !== undefined && catalog.total_count !== total) {
           return { ok: false, error: invalidResponse };
         }
+
         total = catalog.total_count;
+
         for (const model of catalog.data) {
           const name = model.name ?? model.id;
           const capabilities = openRouterCapabilities(model);
+
           if (
             ids.has(model.id) ||
             (input.apiKey.length > 0 &&
@@ -130,25 +139,32 @@ export function createOpenRouterAdapter(transport: typeof fetch = fetch): AiProv
           ) {
             return { ok: false, error: invalidResponse };
           }
+
           ids.add(model.id);
           models.push({ provider: "openrouter", id: model.id, name, capabilities });
         }
+
         if (models.length > 10_000 || (total !== undefined && models.length > total)) {
           return { ok: false, error: invalidResponse };
         }
+
         const more =
           total === undefined
             ? catalog.links?.next != null || catalog.data.length === 1000
             : models.length < total;
+
         if (!more) {
           if (catalog.links?.next != null) return { ok: false, error: invalidResponse };
           const result = modelDiscoveryResultSchema.safeParse({ ok: true, models });
+
           return result.success ? result.data : { ok: false, error: invalidResponse };
         }
+
         if (catalog.data.length === 0 || models.length === 10_000) {
           return { ok: false, error: invalidResponse };
         }
       }
+
       return { ok: false, error: invalidResponse };
     },
     async requestMove(input) {
@@ -162,6 +178,7 @@ export function createOpenRouterAdapter(transport: typeof fetch = fetch): AiProv
         usage,
         ...(billing === undefined ? {} : { billing }),
       });
+
       if (
         !openRouterModelIdSchema.safeParse(input.modelId).success ||
         (input.apiKey.length > 0 && input.modelId.includes(input.apiKey)) ||
@@ -169,10 +186,13 @@ export function createOpenRouterAdapter(transport: typeof fetch = fetch): AiProv
       ) {
         return failure(invalidResponse);
       }
+
       const { capabilities } = input;
+
       if (capabilities.moveGeneration === "unsupported") {
         return failure({ code: "provider_unavailable", reason: "unsupported_model" });
       }
+
       const parameters = effectiveParameters(input.parameters, capabilities);
       if (parameters === null) return failure({ code: "provider_unavailable", reason: "upstream" });
       const { fen, pgn, color, turn, legalMoves } = input.context;
@@ -196,6 +216,7 @@ export function createOpenRouterAdapter(transport: typeof fetch = fetch): AiProv
             : { reasoning: { effort: parameters.reasoningEffort } }),
         },
       });
+
       return response.ok
         ? extractMove(response.value, input)
         : failure(response.error, response.usage, response.billing);

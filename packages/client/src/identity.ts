@@ -23,12 +23,14 @@ export async function waitForVerification(
   const interrupted = Promise.withResolvers<void>();
   const stop = () => interrupted.resolve();
   signal.addEventListener("abort", stop, { once: true });
+
   try {
     await Promise.race([verify(signal), interrupted.promise]);
   } catch (error) {
     checkCancellation();
     // The verifier's status, request ID and private payload belong to a different operation.
     const seconds = error instanceof RequestRateLimitFailure ? error.retryAfterSeconds : 0;
+
     throw new IdentityVerificationFailure(
       phase,
       Number.isInteger(seconds) && seconds >= 1 && seconds <= 3600 ? seconds : undefined,
@@ -36,6 +38,7 @@ export async function waitForVerification(
   } finally {
     signal.removeEventListener("abort", stop);
   }
+
   checkCancellation();
 }
 

@@ -50,6 +50,7 @@ describe("authentication email environment", () => {
     ["SMTP_SECURITY", "none"],
   ])("rejects invalid %s without disclosing values", (key, value) => {
     expect(() => parseApiEnvironment({ ...base, ...smtp, [key]: value })).toThrow(key);
+
     try {
       parseApiEnvironment({ ...base, ...smtp, [key]: value });
     } catch (error) {

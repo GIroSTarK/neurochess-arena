@@ -58,8 +58,10 @@ function bytes(response: LightMyRequestResponse) {
   if (response.statusCode !== 200) {
     const failure = aiErrorResponseSchema.safeParse(response.json());
     console.error("Unexpected HTTP response", response.statusCode, failure.data?.code);
+
     throw new Error("Unexpected HTTP response");
   }
+
   return response.rawPayload.byteLength;
 }
 
@@ -74,10 +76,12 @@ async function reconciliation(api: TestApi, principal: AccountPrincipal, snapsho
     synchronized: () => undefined,
     send(frame) {
       const data = JSON.stringify(roomServerMessageSchema.parse(frame));
+
       if (frame.type === "revision") {
         assert.equal(frame.version, snapshot.version);
         delivered.resolve(Buffer.byteLength(data));
       }
+
       return true;
     },
     close: () => delivered.reject(new Error("Room synchronization failed")),
@@ -85,10 +89,13 @@ async function reconciliation(api: TestApi, principal: AccountPrincipal, snapsho
   const refresh = () => {
     delivered = Promise.withResolvers<number>();
     sync.refresh(true);
+
     return delivered.promise;
   };
+
   try {
     await refresh();
+
     return await measure("WS reconcile", refresh);
   } finally {
     sync.stop();
@@ -99,11 +106,13 @@ async function contendedAnalysis(gameId: string, upload: () => Promise<LightMyRe
   // Keep blocker, wait probes and per-trial fixture cleanup out of API SQL counts.
   const observer = integrationDatabase();
   const waits: number[] = [];
+
   try {
     const result = await measure(
       "room analysis",
       async () => {
         let pending: Promise<LightMyRequestResponse> | undefined;
+
         try {
           await observer.db.transaction(async (tx) => {
             await lockSharedRooms(tx);
@@ -111,30 +120,38 @@ async function contendedAnalysis(gameId: string, upload: () => Promise<LightMyRe
             // Confirm a real waiter before release. A fixed sleep before dispatch
             // can elapse during authentication and leave the lock uncontended.
             const deadline = performance.now() + 5000;
+
             do {
               const { rows } = await tx.execute<{ ms: number }>(sql`
                 select (extract(epoch from clock_timestamp() - waitstart) * 1000)::float8 as ms
                 from pg_locks where locktype = 'advisory' and not granted
                   and pg_backend_pid() = any(pg_blocking_pids(pid))`);
               const wait = rows[0]?.ms;
+
               if (wait !== undefined && wait >= 5) {
                 waits.push(wait);
+
                 return;
               }
             } while (performance.now() < deadline);
+
             throw new Error("Missing advisory lock wait");
           });
         } catch (error) {
           await pending;
+
           throw error;
         }
+
         assert(pending);
+
         return bytes(await pending);
       },
       async () => {
         await observer.db.delete(gameAnalysisSamples).where(eq(gameAnalysisSamples.gameId, gameId));
       },
     );
+
     return { ...result, waitMs: summary(waits) };
   } finally {
     await observer.close();
@@ -146,11 +163,13 @@ async function run(harness: RoomApiHarness) {
     provider: "openai",
     models: moves.map(() => async ({ beforeDispatch }) => {
       assert.equal(await beforeDispatch?.(), null);
+
       return { ok: true, models: turnCatalog("openai") };
     }),
     moves: moves.map((move) => async ({ beforeDispatch, context }) => {
       assert.equal(await beforeDispatch?.(), null);
       assert(context.legalMoves.includes(move));
+
       return output(move);
     }),
   });
@@ -185,12 +204,15 @@ async function run(harness: RoomApiHarness) {
       },
     });
     const size = bytes(response);
+
     if (knownVersion === ai.version) {
       assert.deepEqual(response.json(), { gameId, version: ai.version, state: ai.state });
     } else {
       assert.deepEqual(response.json(), ai);
     }
+
     lastHeartbeat = performance.now();
+
     return size;
   };
   const maintainControl = async () => {
@@ -205,6 +227,7 @@ async function run(harness: RoomApiHarness) {
     ai = gameSnapshotSchema.parse(response.json());
     assert.equal(ai.state, "active");
     assert.equal(ai.moves.length, adapter.moveCalls);
+
     return size;
   };
   const telemetry = (headers: Record<string, string> = {}) =>
@@ -219,12 +242,15 @@ async function run(harness: RoomApiHarness) {
       postgres: rows[0]?.server_version,
     }),
   );
+
   for (const ply of [20, 100, 220]) {
     console.error("Preparing checkpoint at ply", ply);
+
     while (ai.moves.length < ply - repetitions) {
       await maintainControl();
       await turn();
     }
+
     await heartbeat();
     const turns = await measure("AI turn", turn, maintainControl);
     assert.equal(ai.moves.length, ply);
@@ -236,6 +262,7 @@ async function run(harness: RoomApiHarness) {
         lifecycle: { state: "active", result: "*", terminationReason: null },
       });
       assert(restored.ok);
+
       return restored.value;
     };
     assert.equal(restore().snapshot().fen, ai.fen);
@@ -243,6 +270,7 @@ async function run(harness: RoomApiHarness) {
       "restore",
       async () => {
         restore();
+
         return 0;
       },
       maintainControl,
@@ -260,6 +288,7 @@ async function run(harness: RoomApiHarness) {
         });
         assert.equal(response.statusCode, 409);
         assert.equal(aiErrorResponseSchema.parse(response.json()).code, "AI_CONTROLLER_LOST");
+
         return response.rawPayload.byteLength;
       },
       maintainControl,
@@ -276,6 +305,7 @@ async function run(harness: RoomApiHarness) {
           const response = await telemetry(headers);
           assert.equal(response.headers[invocationRevisionHeader], revision);
           assert(response.rawPayload.equals(full.rawPayload));
+
           return bytes(response);
         },
         maintainControl,
@@ -294,6 +324,7 @@ async function run(harness: RoomApiHarness) {
           pauseReason: null,
           unchanged: true,
         });
+
         return bytes(response);
       },
       maintainControl,
@@ -302,12 +333,15 @@ async function run(harness: RoomApiHarness) {
     const roomMove = async () => {
       const player = room.turn === "white" ? owner : opponent;
       room = await games.move(player.principal, command(room, moves[room.moves.length]!));
+
       return 0;
     };
+
     while (room.moves.length < ply - repetitions) {
       await maintainControl();
       await roomMove();
     }
+
     const roomMoves = await measure("room move", roomMove, maintainControl);
     assert.equal(room.fen, ai.fen);
     await heartbeat();
@@ -343,6 +377,7 @@ async function run(harness: RoomApiHarness) {
 
 async function historyClear() {
   const harness = new RoomHistoryHarness(measuredDatabase);
+
   try {
     const api = await harness.createAuthenticatedApi({ repository: measuredRepository });
     const { db } = api.database;
@@ -351,6 +386,7 @@ async function historyClear() {
     const games = createTestGameService(api);
     const access: (typeof roomHistoryAccess.$inferInsert)[] = [];
     const samples: (typeof gameAnalysisSamples.$inferInsert)[] = [];
+
     for (let i = 0; i < 200; i++) {
       const { snapshot } = await harness.seedRoom(api, principal.userId, "white", {
         state: "aborted",
@@ -361,6 +397,7 @@ async function historyClear() {
       access.push(row);
       samples.push({ ...row, ...sample, centipawns: score.value });
     }
+
     const peerId = opponent.principal.userId;
     await db.insert(gameAnalysisSamples).values(samples.map((s) => ({ ...s, userId: peerId })));
     const metrics = await measure(
@@ -368,6 +405,7 @@ async function historyClear() {
       async () => {
         const result = await games.clearHistory(principal, { confirm: true });
         assert.equal(result.status, "deleted");
+
         return Buffer.byteLength(JSON.stringify(result));
       },
       async () => {
@@ -375,10 +413,12 @@ async function historyClear() {
         await db.insert(gameAnalysisSamples).values(samples);
       },
     );
+
     for (const table of [gameAnalysisSamples, roomHistoryAccess]) {
       assert.equal(await db.$count(table, eq(table.userId, principal.userId)), 0);
       assert.equal(await db.$count(table, eq(table.userId, peerId)), access.length);
     }
+
     console.log(JSON.stringify({ rooms: access.length, metrics: [metrics] }));
   } finally {
     await harness.dispose();
@@ -387,16 +427,20 @@ async function historyClear() {
 
 async function main() {
   const url = new URL(testDatabaseUrl());
+
   if (!["127.0.0.1", "localhost", "[::1]"].includes(url.hostname) || url.search) {
     throw new Error("A local test database without URL options is required");
   }
+
   await setup();
   const harness = new RoomApiHarness(measuredDatabase);
+
   try {
     await run(harness);
   } finally {
     await harness.dispose();
   }
+
   await historyClear();
 }
 

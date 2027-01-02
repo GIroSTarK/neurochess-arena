@@ -161,6 +161,7 @@ export const anthropicFixture: AdapterContractFixture = {
       max_tokens: number;
       output_config?: { effort: string };
     };
+
     return {
       modelId: body.model,
       instructions: body.system,

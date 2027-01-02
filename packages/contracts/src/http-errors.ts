@@ -73,9 +73,11 @@ function matchesHttpErrorStatus(code: HttpErrorResponse["code"], status: number)
   // The auth bridge preserves library status codes for these two fallback categories.
   if (code === "AUTH_INVALID_TOKEN") return status === 400 || status === 401;
   if (code === "AUTH_UNAVAILABLE") return status >= 500 && status <= 599;
+
   if (code === "AUTH_INVALID_REQUEST") {
     return status >= 400 && status <= 499 && ![401, 403, 404, 429].includes(status);
   }
+
   return Object.hasOwn(httpErrorStatus, code) && httpErrorStatus[code as HttpErrorCode] === status;
 }
 
@@ -193,6 +195,7 @@ export function matchesHttpError(
   if (code === "RATE_LIMITED" || code === "INVALID_REQUEST") return true;
   const path = pathname.replace(/^\/(games|rooms)\/[0-9a-f-]{36}(?=\/|$)/i, "/$1/:gameId");
   const route = `${method} ${path}`;
+
   return (
     Object.hasOwn(httpRouteErrors, route) &&
     httpRouteErrors[route as keyof typeof httpRouteErrors].some((candidate) => candidate === code)

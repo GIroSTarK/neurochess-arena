@@ -46,6 +46,7 @@ export async function maintainCredentials(
     const source = mode === "verify-new" || mode === "rollback" ? next : old;
     const target = mode === "rollback" ? old : next;
     const write = mode === "rotate" || mode === "rollback";
+
     return await database.db.transaction(async (tx) => {
       await tx.execute(sql`set local lock_timeout = '5s'`);
       await tx.execute(sql`set local statement_timeout = '30s'`);
@@ -63,6 +64,7 @@ export async function maintainCredentials(
       async function scan(visit: (row: Row) => Promise<void>): Promise<number> {
         let last: Row | undefined;
         let count = 0;
+
         for (;;) {
           const batch: Row[] = await tx
             .select()
@@ -99,6 +101,7 @@ export async function maintainCredentials(
           )
           .returning();
         const saved = updated[0];
+
         if (
           !saved ||
           updated.length !== 1 ||
@@ -107,12 +110,14 @@ export async function maintainCredentials(
           throw new Error();
         }
       });
+
       if (write) {
         const verified = await scan(async (row) => {
           target.decrypt(context(row), envelope(row));
         });
         if (verified !== count) throw new Error();
       }
+
       return count;
     });
   } catch {

@@ -44,6 +44,7 @@ async function readProfile(db: SelectExecutor, identity: ProfileIdentity) {
     .select({ provider: account.providerId })
     .from(account)
     .where(eq(account.userId, identity.userId));
+
   return { ...record, providers: providers.map((row) => row.provider) };
 }
 
@@ -80,18 +81,22 @@ export function createProfileRepository(database: DatabaseConnection): ProfileRe
             .insert(profiles)
             .values({ userId: identity.userId, ...values })
             .onConflictDoUpdate({ target: profiles.userId, set: values });
+
           if (changes.removeAvatar) {
             await tx.update(user).set({ image: null }).where(eq(user.id, identity.userId));
           }
+
           const result = await readProfile(tx, identity);
           // A competing username claim can hold the unique-index write past expiry.
           // Throw inside the transaction so an unauthorized result never commits changes.
           if (!result) throw new ProfileSessionExpiredError();
+
           return result;
         });
       } catch (error) {
         if (error instanceof ProfileSessionExpiredError) return undefined;
         const cause = error instanceof Error ? error.cause : undefined;
+
         if (
           cause &&
           typeof cause === "object" &&
@@ -102,6 +107,7 @@ export function createProfileRepository(database: DatabaseConnection): ProfileRe
         ) {
           throw new UsernameTakenError();
         }
+
         throw error;
       }
     },

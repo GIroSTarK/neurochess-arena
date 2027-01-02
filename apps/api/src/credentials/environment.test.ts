@@ -42,6 +42,7 @@ it("fails closed on incomplete or malformed encryption settings without echoing 
     },
   ]) {
     expect(() => parseApiEnvironment({ ...base, ...settings })).toThrow(/CREDENTIAL_ENCRYPTION/);
+
     try {
       parseApiEnvironment({ ...base, ...settings });
     } catch (error) {

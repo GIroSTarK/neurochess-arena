@@ -68,6 +68,7 @@ describe("public game HTTP client", () => {
       "/games/unfinished",
       "/games/unfinished",
     ]);
+
     for (const [, init] of fetch.mock.calls) {
       expect(init).toMatchObject({
         method: "GET",
@@ -80,6 +81,7 @@ describe("public game HTTP client", () => {
       expect(new Headers(init?.headers).get("x-neurochess-expected-account")).toBe(ACCOUNT);
       expect(init?.body).toBeUndefined();
     }
+
     expect(verify).toHaveBeenCalledTimes(6);
   });
 

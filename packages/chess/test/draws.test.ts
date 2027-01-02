@@ -160,12 +160,14 @@ describe("automatic repetition draws", () => {
 
   it("does not count queries, pause/resume, or rejected moves as occurrences", () => {
     const game = activeGame();
+
     for (let index = 0; index < 5; index += 1) {
       game.snapshot();
       game.playMove("e2e5");
       unwrap(game.pause());
       unwrap(game.resume());
     }
+
     play(game, KNIGHT_CYCLE);
     expect(game.snapshot().state).toBe("active");
     play(game, KNIGHT_CYCLE);

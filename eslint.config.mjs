@@ -8,6 +8,7 @@ const privateClientFactory = {
     function report(node) {
       context.report({ node, message: "Keep createClient private to identity." });
     }
+
     return {
       'ExportAllDeclaration[source.value="@neurochess/client"]': report,
       'ExportNamedDeclaration[source.value="@neurochess/client"]'(node) {
@@ -23,13 +24,17 @@ const privateClientFactory = {
           ) {
             continue;
           }
+
           const [binding] = context.sourceCode.getDeclaredVariables(specifier);
+
           for (const { identifier } of binding.references) {
             let parent = identifier.parent;
+
             if (parent.type === "MemberExpression") {
               if ((parent.property.name ?? parent.property.value) !== "createClient") continue;
               parent = parent.parent;
             }
+
             if (
               parent.type === "ExportSpecifier" ||
               parent.type === "ExportDefaultDeclaration" ||

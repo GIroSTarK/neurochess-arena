@@ -80,6 +80,7 @@ it.each([
         : await (async () => {
             const api = await harness.createAuthenticatedApi();
             const owner = await harness.account(api);
+
             return { api, owner, snapshot: await terminalGame(harness, api, owner) };
           })();
     const { api, owner, snapshot } = fixture;
@@ -173,9 +174,11 @@ it.each(["account", "game", "gate"] as const)(
           .where(eq(authUsers.id, owner.principal.userId))
           .for("update");
       }
+
       if (lock === "game") {
         await tx.select().from(games).where(eq(games.id, snapshot.gameId)).for("update");
       }
+
       if (lock === "gate") await tx.execute(sql`select pg_advisory_xact_lock(1848788328, 4)`);
       const pid = (await tx.execute<{ pid: number }>(sql`select pg_backend_pid() as pid`)).rows[0]!
         .pid;
@@ -266,6 +269,7 @@ it("allows an in-flight consistent read but denies new reads after deletion comm
             const game = await tx.getGame(id);
             entered.resolve();
             await release.promise;
+
             return game;
           },
         }),
@@ -273,6 +277,7 @@ it("allows an in-flight consistent read but denies new reads after deletion comm
   });
   const reading = reader.read(owner.principal, snapshot.gameId, {});
   await entered.promise;
+
   try {
     expect(
       (
@@ -285,6 +290,7 @@ it("allows an in-flight consistent read but denies new reads after deletion comm
   } finally {
     release.resolve();
   }
+
   expect((await reading).samples).toEqual(saved.samples);
   await expect(analysis.read(owner.principal, snapshot.gameId, {})).rejects.toMatchObject({
     code: "NOT_FOUND",

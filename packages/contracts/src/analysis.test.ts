@@ -27,6 +27,7 @@ it("preserves exact signed centipawns and separate mate values including zero", 
   ]) {
     expect(analysisScoreSchema.parse(score)).toEqual(score);
   }
+
   for (const score of [
     { kind: "cp", value: Infinity },
     { kind: "cp", value: NaN },

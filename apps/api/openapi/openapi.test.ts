@@ -19,6 +19,7 @@ const ajv = new Ajv2020({ strict: false, validateFormats: false });
 function accepts(path: string, status: number | "5XX") {
   const [verb, url] = path.split(" ") as ["get" | "post", string];
   const schema = paths[url]![verb]!.responses[status]!.content!["application/json"]!.schema!;
+
   return ajv.compile({ components, ...schema });
 }
 
@@ -27,9 +28,11 @@ it("describes exactly the production HTTP operations with stable, distinct IDs",
   expected.delete("GET /rooms/realtime");
   const actual = new Set<string>();
   const ids = new Set<string>();
+
   for (const [name, schema] of Object.entries(components.schemas)) {
     expect(ajv.validateSchema(schema), name).toBe(true);
   }
+
   for (const [path, methods] of Object.entries(paths)) {
     for (const [method, operation] of Object.entries(methods)) {
       actual.add(`${method.toUpperCase()} ${path.replace("{gameId}", ":gameId")}`);
@@ -38,6 +41,7 @@ it("describes exactly the production HTTP operations with stable, distinct IDs",
       expect(operation.responses[429]!.headers!["Retry-After"]).toMatchObject({
         schema: { type: "integer" },
       });
+
       if (method === "post") {
         expect(operation.parameters).toContainEqual(
           expect.objectContaining({ name: "Origin", required: true }),
@@ -49,6 +53,7 @@ it("describes exactly the production HTTP operations with stable, distinct IDs",
       }
     }
   }
+
   expect(actual).toEqual(expected);
   expect(ids.size).toBe(actual.size);
   expect(paths["/games/{gameId}/ai-turn"]!.post!.operationId).toBe("requestAiTurn");
@@ -63,6 +68,7 @@ it("distinguishes cookie authority from optional and required identity assertion
   expect(paths["/rooms"]!.post!.security).toEqual([{ account: [] }]);
   expect(paths["/rooms/join"]!.post!.security).toEqual([{ account: [] }, { guest: [] }]);
   expect(paths["/rooms/invitations/resolve"]!.post!.security).toEqual([]);
+
   for (const path of [
     "/credentials",
     "/credentials/revoke",
@@ -75,6 +81,7 @@ it("distinguishes cookie authority from optional and required identity assertion
       paths[path]!.post!.parameters.find((p) => p.name === "X-Neurochess-Expected-Account"),
     ).toMatchObject({ required: true, schema: { format: "uuid" } });
   }
+
   expect(paths["/games"]!.post!.parameters).toContainEqual(
     expect.objectContaining({
       name: "X-Neurochess-Identity",
@@ -100,6 +107,7 @@ it("expands auth callbacks and exposes only the projected session and sign-in pa
     expect(callback.responses[303]!.headers!.Location).toMatchObject({ required: true });
     expect(callback.responses[200]).toBeUndefined();
   }
+
   expect(paths["/api/auth/verify-email"]!.get!.responses[303]!.content).toBeUndefined();
   const session = accepts("get /api/auth/get-session", 200);
   const account = {
@@ -192,6 +200,7 @@ it("distinguishes a newly created AI game from a recoverable game", () => {
   expect(created({ snapshot: initialGame, configuration })).toBe(true);
   expect(created({ snapshot: initialGame, configuration: room })).toBe(false);
   expect(created({ snapshot: { ...initialGame, inCheck: true }, configuration })).toBe(false);
+
   for (const game of [
     { snapshot: pausedGame, configuration: room },
     { snapshot: { ...initialGame, version: 1 }, configuration: room },
@@ -201,6 +210,7 @@ it("distinguishes a newly created AI game from a recoverable game", () => {
     expect(created(game)).toBe(false);
     expect(unfinished({ game })).toBe(true);
   }
+
   for (const snapshot of [
     { ...pausedGame, state: "configuring" },
     { ...pausedGame, state: "aborted", terminationReason: "aborted" },
@@ -221,6 +231,7 @@ it("describes full and unchanged reports as JSON with a revision header", () => 
   const validate = accepts(invocations, 200);
   expect(validate(quotaTelemetry)).toBe(true);
   expect(validate(unchanged)).toBe(true);
+
   for (const payload of [unchanged, quotaTelemetry]) {
     expect(validate({ ...payload, pauseReason: null })).toBe(true);
     expect(validate({ ...payload, pauseReason: "unknown" })).toBe(false);
@@ -228,17 +239,20 @@ it("describes full and unchanged reports as JSON with a revision header", () => 
     Reflect.deleteProperty(missing, "pauseReason");
     expect(validate(missing)).toBe(false);
   }
+
   const missingTiming = structuredClone(quotaTelemetry);
   Object.assign(missingTiming.turns[0]!.attempts[0]!, { timing: null });
   expect(validate(missingTiming)).toBe(false);
   const unknownCost = structuredClone(quotaTelemetry);
   unknownCost.turns[0]!.attempts[0]!.cost.reason = "invented";
   expect(validate(unknownCost)).toBe(false);
+
   for (const field of ["timing", "billing", "cost"]) {
     const incomplete = structuredClone(quotaTelemetry);
     Reflect.deleteProperty(incomplete.turns[0]!.attempts[0]!, field);
     expect(validate(incomplete), field).toBe(false);
   }
+
   const report = paths["/games/{gameId}/invocations"]!.get!;
   expect(Object.keys(report.responses[200]!.content!)).toEqual(["application/json"]);
   expect(report.responses[200]!.headers![invocationRevisionHeader]).toMatchObject({

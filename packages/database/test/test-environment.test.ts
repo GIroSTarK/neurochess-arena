@@ -23,6 +23,7 @@ describe("integration database safety", () => {
     { name: "secret canary", url: "canary-secret" },
   ])("rejects unsafe test database configuration: $name", ({ url }) => {
     expect(() => parseTestDatabaseUrl(url)).toThrow("TEST_DATABASE_URL");
+
     try {
       parseTestDatabaseUrl(url);
     } catch (error) {

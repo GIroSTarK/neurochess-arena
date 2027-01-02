@@ -74,5 +74,6 @@ async function createApp(check: () => Promise<void>) {
     webOrigin: "http://localhost:5173",
   });
   apps.push(app);
+
   return app;
 }

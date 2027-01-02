@@ -21,6 +21,7 @@ describe("account-owned game HTTP authority", () => {
     const api = await harness.createAuthenticatedApi();
     const account = await harness.account(api);
     const guest = await harness.guest(api);
+
     for (const expected of ["guest", randomUUID(), "invalid"]) {
       for (const url of ["/games", "/providers/models", "/guest-session"]) {
         const response = await api.app.inject({
@@ -41,6 +42,7 @@ describe("account-owned game HTTP authority", () => {
         expect(response.statusCode).toBe(expected === "invalid" ? 400 : 401);
       }
     }
+
     const absent = await api.app.inject({
       url: "/games/unfinished",
       headers: { cookie: guest.cookie, "x-neurochess-expected-account": account.principal.userId },
@@ -103,6 +105,7 @@ describe("account-owned game HTTP authority", () => {
       headers: { cookie: combined, "x-neurochess-identity": "guest" },
     });
     expect(guestIntent.json()).toEqual({ game: accountGame });
+
     for (const suffix of ["", "/details", "/invocations", "/replay", "/pgn"]) {
       const denied = await api.app.inject({
         url: `/games/${guestGame.snapshot.gameId}${suffix}`,
@@ -110,6 +113,7 @@ describe("account-owned game HTTP authority", () => {
       });
       expect(denied.statusCode).toBe(404);
     }
+
     const seats = await api.database.db
       .select()
       .from(gameParticipants)
@@ -133,6 +137,7 @@ describe("account-owned game HTTP authority", () => {
     await api.database.db
       .delete(authSessions)
       .where(eq(authSessions.userId, account.principal.userId));
+
     for (const headers of [
       { cookie: `${account.cookie}; ${guest.cookie}` },
       { cookie: guest.cookie, "x-neurochess-identity": "account" },
@@ -147,6 +152,7 @@ describe("account-owned game HTTP authority", () => {
       expect(response.statusCode, response.body).toBe(401);
       expect(response.headers["set-cookie"]).toBeUndefined();
     }
+
     const explicitGuest = await api.app.inject({
       method: "POST",
       url: "/games",
@@ -166,6 +172,7 @@ describe("account-owned game HTTP authority", () => {
     const owner = await harness.account(api);
     const other = await harness.account(api);
     const { snapshot } = await harness.createGame(api, owner.cookie);
+
     for (const suffix of ["", "/details", "/invocations", "/replay", "/pgn"]) {
       const denied = await api.app.inject({
         url: `/games/${snapshot.gameId}${suffix}`,
@@ -174,6 +181,7 @@ describe("account-owned game HTTP authority", () => {
       expect(denied.statusCode).toBe(404);
       expect(denied.body).not.toContain(snapshot.fen);
     }
+
     for (const [suffix, payload] of [
       ["moves", command(snapshot, "e2e4")],
       ["lifecycle", control(snapshot, "abort")],
@@ -197,6 +205,7 @@ describe("account-owned game HTTP authority", () => {
       expect(denied.statusCode, denied.body).toBe(404);
       expect(denied.body).not.toContain("currentSnapshot");
     }
+
     expect(
       (
         await harness.post(
@@ -248,6 +257,7 @@ describe("account-owned game HTTP authority", () => {
     expect(response.json()).toMatchObject({ ok: true });
     expect(response.body).not.toContain(apiKey);
     expect(response.body).not.toContain(account.principal.sessionId);
+
     for (const headers of [
       { origin: "https://untrusted.example" },
       { origin: WEB_ORIGIN, "x-neurochess-identity": "unknown" },
@@ -260,6 +270,7 @@ describe("account-owned game HTTP authority", () => {
       });
       expect(rejected.statusCode).toBe(headers.origin === WEB_ORIGIN ? 400 : 403);
     }
+
     for (const identity of [
       { userId: account.principal.userId },
       { sessionId: account.principal.sessionId },
@@ -269,6 +280,7 @@ describe("account-owned game HTTP authority", () => {
         (await harness.post(api, account.cookie, "/games", { ...aiMatch, ...identity })).statusCode,
       ).toBe(400);
     }
+
     for (const secret of [
       apiKey,
       account.cookie,

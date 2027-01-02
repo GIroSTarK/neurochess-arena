@@ -20,10 +20,12 @@ const control = vi.hoisted(() => ({
 vi.mock("../src/auth/options.js", async (importOriginal) => {
   const original = await importOriginal<typeof authOptionsModule>();
   const { hashPassword, verifyPassword } = await import("better-auth/crypto");
+
   return {
     ...original,
     authOptions(...args: Parameters<typeof original.authOptions>) {
       const options = original.authOptions(...args);
+
       return {
         ...options,
         emailAndPassword: {
@@ -33,6 +35,7 @@ vi.mock("../src/auth/options.js", async (importOriginal) => {
             async verify(input: Parameters<typeof verifyPassword>[0]) {
               const valid = await verifyPassword(input);
               await control.pause?.();
+
               return valid;
             },
           },
@@ -75,6 +78,7 @@ it("fences a sign-in already verifying the old password when another instance re
       headers: { origin: environment.WEB_ORIGIN },
       payload,
     });
+
   try {
     expect(
       (await post(app, "sign-up/email", { email, password: "old-password-canary" })).statusCode,
@@ -103,6 +107,7 @@ it("fences a sign-in already verifying the old password when another instance re
     const reset = post(other, "reset-password", { token, newPassword: "new-password-canary" }).then(
       (response) => {
         resetFinished = true;
+
         return response;
       },
     );
@@ -144,9 +149,11 @@ it("fences a sign-in already verifying the old password when another instance re
     control.pause = undefined;
     await Promise.allSettled(pending);
     await Promise.all([app.close(), other.close()]);
+
     if (userId) {
       await database.db.delete(authVerifications).where(eq(authVerifications.value, userId));
     }
+
     await database.db.delete(authUsers).where(eq(authUsers.email, email));
     await database.db.delete(authRateLimits).where(like(authRateLimits.key, `${ip}|%`));
     await Promise.all([database.close(), otherDatabase.close()]);

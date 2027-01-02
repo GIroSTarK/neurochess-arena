@@ -64,6 +64,7 @@ export async function createControlledAiGame(
     expectedVersion: details.snapshot.version,
     action: "acquire",
   });
+
   return { details, controllerId };
 }
 
@@ -114,9 +115,11 @@ export function gatedAdapter(
       async (input) => {
         inspect?.(input);
         entered.resolve();
+
         return response.promise;
       },
     ],
   });
+
   return { adapter, entered: entered.promise, resolve: response.resolve, reject: response.reject };
 }

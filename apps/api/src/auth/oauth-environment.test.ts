@@ -22,6 +22,7 @@ describe("OAuth environment", () => {
         [id]: "fixture-id",
         [secret]: "secret-canary",
       });
+
       for (const pair of [
         { [id]: "fixture-id" },
         { [secret]: "secret-canary" },
@@ -30,6 +31,7 @@ describe("OAuth environment", () => {
         { [id]: "fixture-id", [secret]: "" },
       ]) {
         expect(() => parseApiEnvironment({ ...base, ...pair })).toThrow(`${provider}_CLIENT_`);
+
         try {
           parseApiEnvironment({ ...base, ...pair });
         } catch (error) {

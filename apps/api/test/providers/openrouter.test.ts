@@ -28,14 +28,17 @@ describe("OpenRouter discovery", () => {
     const http = mockHttp([
       () => {
         now += 8;
+
         return Response.json(openRouterCatalog([openRouterFixture.modelId], 2));
       },
       () => {
         now += 12;
+
         throw new TypeError("network");
       },
     ]);
     const clock = vi.spyOn(performance, "now").mockImplementation(() => now);
+
     try {
       const operations = createOperations();
       const requestTimer = new ProviderRequestTimer(operations);
@@ -44,6 +47,7 @@ describe("OpenRouter discovery", () => {
         requestTimer,
         async beforeDispatch() {
           now += 250;
+
           return null;
         },
       });
@@ -71,6 +75,7 @@ describe("OpenRouter discovery", () => {
       "https://openrouter.ai/api/v1/models/user?offset=0&limit=1000",
       "https://openrouter.ai/api/v1/models/user?offset=1&limit=1000",
     ]);
+
     for (const request of http.requests) {
       expect(request.method).toBe("GET");
       expect(request.headers.get("authorization")).toBe(`Bearer ${PROVIDER_KEY}`);

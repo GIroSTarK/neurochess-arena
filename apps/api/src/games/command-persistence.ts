@@ -17,6 +17,7 @@ export async function requirePauseReason(
 ): Promise<PauseReason> {
   const reason = pauseReasonSchema.safeParse(await reader.getPauseReason(game.id, game.version));
   if (!reason.success) throw new GameIntegrityError();
+
   return reason.data;
 }
 
@@ -39,25 +40,31 @@ export async function persistCommand(
     kind,
     pauseReason,
   });
+
   if (kind === "move") {
     const move = snapshot.moves.at(-1);
     if (!move) throw new GameIntegrityError();
     await tx.appendMove({ ...move, gameId: stored.id, commandId, version: snapshot.version });
   }
+
   if (!(await tx.updatePosition(stored.id, stored.version, positionOf(snapshot)))) {
     throw new GameIntegrityError();
   }
+
   if (isAiGameMode(stored.mode)) {
     await tx.invalidateAiExecution(stored.id);
+
     if (snapshot.state === "completed" || snapshot.state === "aborted") {
       await tx.clearAiController(stored.id);
     }
   }
+
   if (
     stored.mode === "human_vs_human" &&
     (snapshot.state === "completed" || snapshot.state === "aborted")
   ) {
     await tx.setRoomInvitation(stored.id, null);
   }
+
   return snapshot;
 }

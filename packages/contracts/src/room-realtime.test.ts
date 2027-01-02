@@ -15,6 +15,7 @@ describe("private room realtime contracts", () => {
       online: { white: true, black: false },
     };
     const revision = { protocol: 1, type: "revision", gameId, version: 0 };
+
     for (const message of [presence, revision]) {
       expect(contracts.roomServerMessageSchema.parse(message)).toEqual(message);
       expect(
@@ -24,16 +25,19 @@ describe("private room realtime contracts", () => {
         contracts.roomServerMessageSchema.safeParse({ ...message, gameId: "invalid" }).success,
       ).toBe(false);
     }
+
     for (const sequence of [-1, 0, 1.5, Number.MAX_SAFE_INTEGER + 1]) {
       expect(contracts.roomServerMessageSchema.safeParse({ ...presence, sequence }).success).toBe(
         false,
       );
     }
+
     for (const version of [-1, 1.5, Number.MAX_SAFE_INTEGER + 1]) {
       expect(contracts.roomServerMessageSchema.safeParse({ ...revision, version }).success).toBe(
         false,
       );
     }
+
     expect(
       contracts.roomServerMessageSchema.safeParse({
         ...presence,
@@ -47,6 +51,7 @@ describe("private room realtime contracts", () => {
     const schema = contracts.roomClientMessageSchema;
     expect(schema.parse(subscribe)).toEqual(subscribe);
     expect(schema.safeParse({ ...subscribe, expectedIdentity: gameId }).success).toBe(true);
+
     for (const patch of [
       { protocol: 2 },
       { protocol: "1" },
@@ -65,6 +70,7 @@ describe("private room realtime contracts", () => {
   it("permits only bounded safe error/access-loss codes, never reflected private fields", () => {
     expect(contracts.roomServerMessageSchema).toBeDefined();
     const schema = contracts.roomServerMessageSchema;
+
     for (const message of [
       { protocol: 1, type: "error", code: "INVALID_MESSAGE" },
       { protocol: 1, type: "error", code: "UNAVAILABLE" },
@@ -74,6 +80,7 @@ describe("private room realtime contracts", () => {
       expect(schema.safeParse({ ...message, cookie: "secret" }).success).toBe(false);
       expect(schema.safeParse({ ...message, message: "untrusted reflection" }).success).toBe(false);
     }
+
     expect(schema.safeParse({ protocol: 2, type: "access_lost" }).success).toBe(false);
     expect(schema.safeParse({ protocol: 1, type: "update", room: {} }).success).toBe(false);
   });

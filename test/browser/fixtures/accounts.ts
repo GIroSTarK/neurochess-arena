@@ -9,6 +9,7 @@ export async function accountWriteHeaders(request: APIRequestContext) {
   const response = await request.get(API_ORIGIN + "/api/auth/get-session");
   const session = authSessionResponseSchema.parse(await response.json());
   if (!session) throw new Error("Expected a signed-in account");
+
   return { origin: WEB_ORIGIN, "x-neurochess-expected-account": session.user.id };
 }
 
@@ -35,6 +36,7 @@ export async function createAccount(
       });
       const body = (await response.json()) as { link: string | null };
       link = body.link ?? "";
+
       return Boolean(link);
     })
     .toBe(true);
@@ -50,6 +52,7 @@ export async function createAccount(
     ).ok(),
   ).toBe(true);
   const username = "Player_" + randomUUID().slice(0, 8);
+
   if (completeProfile) {
     expect(
       (
@@ -57,5 +60,6 @@ export async function createAccount(
       ).ok(),
     ).toBe(true);
   }
+
   return { email, password, username };
 }

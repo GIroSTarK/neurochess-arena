@@ -4,6 +4,7 @@ import { integrationDatabase } from "./database.js";
 
 export default async function setup(): Promise<void> {
   const database = integrationDatabase();
+
   try {
     await database.check();
     await runMigrations(database);

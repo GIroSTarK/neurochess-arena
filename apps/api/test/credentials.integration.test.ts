@@ -78,6 +78,7 @@ describe("encrypted account credential management", () => {
         keyId: "integration-fixture",
         key: Buffer.alloc(32, 7).toString("base64"),
       });
+
       for (const record of records) {
         const { version, keyId, nonce, authTag, ciphertext } = record;
         const envelope = { version, keyId, nonce, authTag, ciphertext };
@@ -168,6 +169,7 @@ describe("encrypted account credential management", () => {
     expect(() =>
       cipher.decrypt({ credentialId: id, userId: other.principal.userId, provider }, envelope),
     ).toThrow("CREDENTIAL_UNAVAILABLE");
+
     for (const changes of [
       { provider: "evil" },
       { userId: randomUUID() },
@@ -184,6 +186,7 @@ describe("encrypted account credential management", () => {
           .values({ ...stored!, id: randomUUID(), ...changes }),
       ).rejects.toThrow();
     }
+
     await api.database.db.delete(authUsers).where(eq(authUsers.id, account.principal.userId));
     expect(
       await api.database.db.$count(
@@ -293,6 +296,7 @@ describe("encrypted account credential management", () => {
           const result = await tx.execute<{ count: number }>(
             sql`select count(*)::int as count from pg_stat_activity where ${pid} = any(pg_blocking_pids(pid))`,
           );
+
           return result.rows[0]!.count;
         })
         .toBeGreaterThan(0);
@@ -358,6 +362,7 @@ describe("encrypted account credential management", () => {
     expect(list.headers["referrer-policy"]).toBe("no-referrer");
     expect(credentialListResponseSchema.parse(list.json())).toEqual({ credentials: [metadata] });
     expect(saved.body + list.body).not.toContain("canary");
+
     for (const url of [
       `/credentials/${body.credentialId}`,
       `/credentials/${body.credentialId}/reveal`,
@@ -366,6 +371,7 @@ describe("encrypted account credential management", () => {
         404,
       );
     }
+
     for (const apiKey of ["a", "1234", "12345678", "fixture-key-<x/>"]) {
       const response = await harness.postAsAccount(
         api,
@@ -387,10 +393,12 @@ describe("encrypted account credential management", () => {
     const saved = await harness.postAsAccount(api, a, "/credentials", body);
     expect(saved.statusCode).toBe(201);
     const { credentialId, credentialGeneration } = credentialMetadataSchema.parse(saved.json());
+
     for (const cookie of ["", guest.cookie, "__Secure-neurochess.session_token=forged-canary"]) {
       expect((await api.app.inject({ url: "/credentials", headers: { cookie } })).statusCode).toBe(
         401,
       );
+
       for (const [url, payload] of [
         ["/credentials", input()],
         ["/credentials/revoke", { credentialId, credentialGeneration }],
@@ -401,6 +409,7 @@ describe("encrypted account credential management", () => {
         );
       }
     }
+
     expect(
       (await api.app.inject({ url: "/credentials", headers: { cookie: b.cookie } })).json(),
     ).toEqual({ credentials: [] });
@@ -415,6 +424,7 @@ describe("encrypted account credential management", () => {
     expect(
       (await harness.postAsAccount(api, b, "/credentials/clear", { confirm: true })).statusCode,
     ).toBe(200);
+
     for (const method of ["GET", "POST"] as const) {
       const response = await api.app.inject({
         method,
@@ -428,6 +438,7 @@ describe("encrypted account credential management", () => {
       });
       expect(response.statusCode).toBe(401);
     }
+
     expect(
       credentialListResponseSchema.parse(
         (await api.app.inject({ url: "/credentials", headers: { cookie: a.cookie } })).json(),
@@ -470,6 +481,7 @@ describe("encrypted account credential management", () => {
       201,
     );
     expect((await harness.postAsAccount(api, other, "/credentials", input())).statusCode).toBe(201);
+
     for (let i = 0; i < 2; i++) {
       expect(
         (
@@ -480,11 +492,13 @@ describe("encrypted account credential management", () => {
         ).json(),
       ).toEqual({ status: "deleted" });
     }
+
     for (let i = 0; i < 2; i++) {
       expect(
         (await harness.postAsAccount(api, account, "/credentials/clear", { confirm: true })).json(),
       ).toEqual({ status: "deleted" });
     }
+
     expect(
       (await api.app.inject({ url: "/credentials", headers: { cookie: account.cookie } })).json(),
     ).toEqual({ credentials: [] });
@@ -500,6 +514,7 @@ describe("encrypted account credential management", () => {
     const otherApi = await harness.createAuthenticatedApi();
     const account = await harness.account(api);
     const second = await account.anotherSession();
+
     for (const saveFirst of [true, false]) {
       const body = input();
       const save = () => harness.postAsAccount(otherApi, second, "/credentials", body);
@@ -513,6 +528,7 @@ describe("encrypted account credential management", () => {
           .from(authUsers)
           .where(eq(authUsers.id, account.principal.userId))
           .for("update");
+
         for (const operation of saveFirst ? [save, clear] : [clear, save]) {
           operations.push(operation());
           await expect
@@ -525,6 +541,7 @@ describe("encrypted account credential management", () => {
                   select activity.pid from pg_stat_activity activity
                     join blocked on blocked.pid = any(pg_blocking_pids(activity.pid))
                 ) select count(*)::int as count from blocked`);
+
               return waiting.rows[0]!.count;
             })
             .toBe(operations.length);
@@ -553,6 +570,7 @@ describe("encrypted account credential management", () => {
       },
     });
     const account = await harness.account(api);
+
     for (const url of ["/credentials", "/credentials/revoke", "/credentials/clear"]) {
       for (const origin of [undefined, "https://evil.example"]) {
         const response = await api.app.inject({
@@ -564,6 +582,7 @@ describe("encrypted account credential management", () => {
         expect(response.statusCode).toBe(403);
       }
     }
+
     for (const changes of [
       { save: false },
       { save: undefined },
@@ -576,6 +595,7 @@ describe("encrypted account credential management", () => {
       expect(response.statusCode).toBe(400);
       expect(response.body).not.toContain("canary");
     }
+
     expect((await harness.postAsAccount(api, account, "/credentials/clear", {})).statusCode).toBe(
       400,
     );

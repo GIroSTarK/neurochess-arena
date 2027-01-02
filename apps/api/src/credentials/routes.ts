@@ -32,6 +32,7 @@ export async function registerCredentialRoutes(
   const routes = app.withTypeProvider<ZodTypeProvider>();
   app.addHook("onRequest", async (request, reply) => {
     reply.header("Cache-Control", "no-store").header("Referrer-Policy", "no-referrer");
+
     if (request.method === "POST" && request.headers.origin !== options.webOrigin) {
       throw new CredentialRequestError("CREDENTIAL_FORBIDDEN");
     }
@@ -50,6 +51,7 @@ export async function registerCredentialRoutes(
           ? "CREDENTIAL_INVALID_REQUEST"
           : "CREDENTIAL_UNAVAILABLE";
     if (code === "CREDENTIAL_UNAVAILABLE") request.log.error("credential_request_failed");
+
     return reply.code(httpErrorStatus[code]).send(
       credentialErrorResponseSchema.parse({
         code,
@@ -66,10 +68,13 @@ export async function registerCredentialRoutes(
     const value = await options.auth.resolve(
       new Headers(request.headers.cookie ? { cookie: request.headers.cookie } : {}),
     );
+
     if (!value || (expected.data !== undefined && expected.data !== value.userId)) {
       throw new CredentialRequestError("CREDENTIAL_UNAUTHORIZED");
     }
+
     enforcePrincipalLimit(request, value);
+
     return value;
   }
   const errors = {
@@ -103,6 +108,7 @@ export async function registerCredentialRoutes(
     async (request, reply) =>
       reply.code(201).send(await options.credentials.save(await principal(request), request.body)),
   );
+
   for (const [path, body, action] of [
     ["/credentials/revoke", credentialRevokeRequestSchema, "revoke"],
     ["/credentials/clear", credentialClearRequestSchema, "clear"],

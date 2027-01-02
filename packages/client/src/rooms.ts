@@ -38,6 +38,7 @@ export function createRoomApi(baseUrl: string, options: TransportOptions) {
       isFailure: (error): error is RoomFailure => error instanceof RoomFailure,
       fromResponse(error, _, metadata) {
         if (error.code === "UNAUTHORIZED" || error.code === "PROFILE_REQUIRED") identity.lost?.();
+
         return new RoomFailure("api", error.code, {
           metadata,
           currentSnapshot:
@@ -57,6 +58,7 @@ export function createRoomApi(baseUrl: string, options: TransportOptions) {
   return {
     async operation(this: void, signal: AbortSignal) {
       requireAccount();
+
       return request("/rooms/creation-operation", roomCreationOperationSchema, signal, {});
     },
     async create(this: void, input: z.infer<typeof createRoomRequestSchema>, signal: AbortSignal) {
@@ -64,6 +66,7 @@ export function createRoomApi(baseUrl: string, options: TransportOptions) {
       const body = validated(createRoomRequestSchema, input);
       const issued = await request("/rooms", roomIssuedResponseSchema, signal, body);
       roomData(() => roomViewFor(issued.room));
+
       if (
         !issued.room.viewer.isOwner ||
         issued.room.ownerColor !== body.ownerColor ||
@@ -71,6 +74,7 @@ export function createRoomApi(baseUrl: string, options: TransportOptions) {
       ) {
         throw new RoomFailure("malformed");
       }
+
       return issued;
     },
     async resolve(this: void, invitation: string, signal: AbortSignal) {
@@ -90,6 +94,7 @@ export function createRoomApi(baseUrl: string, options: TransportOptions) {
       );
       roomData(() => roomViewFor(room));
       if (room.state !== "joined" || room.viewer.isOwner) throw new RoomFailure("malformed");
+
       return room;
     },
   };

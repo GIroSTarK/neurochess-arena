@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } fr
 
 const { close, createDatabase, readFile, reconcileRestoredDatabase, stat } = vi.hoisted(() => {
   const close = vi.fn();
+
   return {
     close,
     createDatabase: vi.fn(() => ({ close })),

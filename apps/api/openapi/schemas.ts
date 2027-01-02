@@ -4,6 +4,7 @@ import { z } from "zod";
 
 function contract(value: unknown) {
   if (!(value instanceof z.ZodType)) throw new Error("Expected a Zod route schema");
+
   return value;
 }
 
@@ -11,6 +12,7 @@ function clean(schema: z.core.JSONSchema.BaseSchema) {
   // Embedded schemas share the OpenAPI document's base URI for component references.
   delete schema.$id;
   delete schema.$schema;
+
   return schema as OpenAPI.SchemaObject;
 }
 
@@ -29,13 +31,17 @@ export function responseSchemas() {
     const id = name?.replace(/Schema$/, "") ?? inlineName;
     if (!id) throw new Error("Unnamed response schema");
     registry.add(schema, { id });
+
     return { $ref: uri(id) };
   }
+
   function components() {
     const { schemas } = z.toJSONSchema(registry, { io: "output", uri });
+
     return Object.fromEntries(
       Object.entries(schemas).map(([name, schema]) => [name, clean(schema)]),
     );
   }
+
   return { reference, components };
 }

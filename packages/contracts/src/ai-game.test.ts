@@ -23,6 +23,7 @@ describe("AI turn command boundary", () => {
     expect(aiControlledTurnCommandSchema.parse(command)).toEqual(command);
     const step = { ...command, step: true };
     expect(aiControlledTurnCommandSchema.parse(step)).toEqual(step);
+
     for (const invalid of [
       {},
       { ...command, controllerId: undefined },
@@ -54,6 +55,7 @@ describe("AI game configuration", () => {
     for (const provider of aiProviderSchema.options) {
       const white = { ...ai, provider, parameters: { temperature: 0, maxOutputTokens: 500 } };
       const black = { ...ai, provider, parameters: { reasoningEffort: "fixture-effort" } };
+
       for (const input of [
         { mode: "ai_vs_ai", seats: { white, black } },
         { mode: "ai_vs_human", seats: { white: human, black } },
@@ -62,6 +64,7 @@ describe("AI game configuration", () => {
         expect(aiGameConfigurationSchema.parse(JSON.parse(JSON.stringify(input)))).toEqual(input);
       }
     }
+
     const parsed = aiGameConfigurationSchema.parse(configuration);
     expect(parsed.seats.white).not.toBe(parsed.seats.black);
   });

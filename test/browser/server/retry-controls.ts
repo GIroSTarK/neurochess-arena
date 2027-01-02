@@ -11,13 +11,16 @@ export function retryControls() {
   // The test client has its own IP from accountHarness. Keep game IDs out of provider inputs.
   const turn = new AsyncLocalStorage<string>();
   const gates = new EventEmitter();
+
   return {
     installRetryControls: (app: FastifyInstance) => {
       app.addHook("preHandler", (request, _reply, done) => {
         if (request.routeOptions.url !== "/games/:gameId/ai-turn") {
           done();
+
           return;
         }
+
         const { gameId } = game.parse(request.params);
         turn.run(`${request.ip}/${gameId}`, done);
       });
@@ -26,6 +29,7 @@ export function retryControls() {
         if (!parsed.success) return reply.code(400).send();
         const { gameId, retry } = parsed.data;
         const released = gates.emit(`${request.ip}/${gameId}/${retry}`);
+
         return reply.code(released ? 204 : 409).send();
       });
     },

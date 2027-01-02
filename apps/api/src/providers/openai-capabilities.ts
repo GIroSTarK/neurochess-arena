@@ -9,6 +9,7 @@ export function openAiCapabilities(modelId: string): ModelCapabilities {
     parameters: { temperature: null, reasoningEffort: null, maxOutputTokens: null },
   };
   let maxOutputTokens: number | undefined;
+
   if (/^gpt-4\.1(?:-mini|-nano)?(?:-2025-04-14)?$/.test(modelId)) {
     maxOutputTokens = 32_768;
     capabilities.parameters.temperature = { min: 0, max: 2 };
@@ -37,9 +38,11 @@ export function openAiCapabilities(modelId: string): ModelCapabilities {
   ) {
     capabilities.moveGeneration = "unsupported";
   }
+
   if (maxOutputTokens !== undefined) {
     capabilities.moveGeneration = "supported";
     capabilities.parameters.maxOutputTokens = { min: 16, max: maxOutputTokens };
   }
+
   return capabilities;
 }

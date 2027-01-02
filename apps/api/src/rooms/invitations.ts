@@ -2,6 +2,7 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 
 export function issueInvitation() {
   const invitation = randomBytes(32).toString("base64url");
+
   return { invitation, digest: invitationDigest(invitation) };
 }
 

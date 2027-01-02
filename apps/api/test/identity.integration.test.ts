@@ -75,6 +75,7 @@ describe("server-derived game identity", () => {
         },
       },
     ];
+
     for (const extra of [
       { principal: { kind: "guest", guestSessionId: owner.id } },
       { guestSessionId: owner.id },
@@ -92,6 +93,7 @@ describe("server-derived game identity", () => {
         expect(response.json()).not.toHaveProperty("currentSnapshot");
       }
     }
+
     expect(
       (
         await api.app.inject({
@@ -115,6 +117,7 @@ describe("server-derived game identity", () => {
             ...tx,
             lockGuest: (id) => {
               locking.resolve();
+
               return tx.lockGuest(id);
             },
           }),

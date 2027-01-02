@@ -50,12 +50,14 @@ export function createAnalysisApi(
       fromResponse(error, _, metadata) {
         if (error.code === "profile_obsolete") return new AnalysisProfileObsolete(metadata);
         if (error.code === "UNAUTHORIZED" || error.code === "PROFILE_REQUIRED") identity.lost?.();
+
         return new ApiFailure("api", error.code, { metadata });
       },
     },
   });
   const key = (gameId: string) =>
     validated(gameParamsSchema, { gameId }, malformed).gameId.toLowerCase();
+
   return {
     async read(this: void, gameId: string, cursor: string | undefined, signal: AbortSignal) {
       const id = key(gameId);
@@ -64,12 +66,14 @@ export function createAnalysisApi(
         { limit: 128, ...(cursor ? { cursor } : {}) },
         malformed,
       );
+
       if (
         cursor !== undefined &&
         (!query.cursor || !cursor.startsWith(id + "_" + identity.expectedAccount + "_"))
       ) {
         throw malformed();
       }
+
       const search = new URLSearchParams({
         limit: String(query.limit),
         ...(query.cursor ? { cursor: query.cursor } : {}),
@@ -81,10 +85,12 @@ export function createAnalysisApi(
       );
       let previous = cursor ? Number(cursor.split("_")[2]) : -1;
       if (result.gameId !== id) throw malformed();
+
       for (const sample of result.samples) {
         if (sample.ply <= previous) throw malformed();
         previous = sample.ply;
       }
+
       if (
         result.nextCursor &&
         (result.samples.length === 0 ||
@@ -92,6 +98,7 @@ export function createAnalysisApi(
       ) {
         throw malformed();
       }
+
       return result;
     },
     async write(
@@ -110,13 +117,17 @@ export function createAnalysisApi(
       );
       const submitted = new Map(body.samples.map((sample) => [sample.ply, sample]));
       if (result.gameId !== id || result.samples.length !== submitted.size) throw malformed();
+
       for (const sample of result.samples) {
         const original = submitted.get(sample.ply);
+
         if (sample.fen !== original?.fen || sample.historyDigest !== original.historyDigest) {
           throw malformed();
         }
+
         submitted.delete(sample.ply);
       }
+
       return result;
     },
   };

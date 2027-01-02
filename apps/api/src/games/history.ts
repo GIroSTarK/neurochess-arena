@@ -23,6 +23,7 @@ export function createHistoryReader(repository: { read: RunGameTransaction<Histo
     if (!parsed.success) throw new GameRequestError("INVALID_REQUEST");
     const { limit, cursor } = parsed.data;
     const [finishedAt, gameId] = cursor?.split("_") ?? [];
+
     return repository.read(async (reader) => {
       await requireActivePrincipal(reader, principal);
       const records = await reader.findAccountHistory(
@@ -58,6 +59,7 @@ export function createHistoryReader(repository: { read: RunGameTransaction<Histo
         nextCursor: records.length > limit && last ? `${last.finishedAt}_${last.id}` : null,
       });
       if (!result.success) throw new GameIntegrityError();
+
       return result.data;
     });
   };

@@ -13,11 +13,13 @@ export const test = base.extend<{ newParticipant: () => Promise<BrowserContext> 
   request: async ({ context }, use) => use(context.request),
   newParticipant: async ({ browser }, use) => {
     const contexts: BrowserContext[] = [];
+
     try {
       await use(async () => {
         const context = await browser.newContext();
         contexts.push(context);
         await context.addCookies([browserClientCookie()]);
+
         return context;
       });
     } finally {

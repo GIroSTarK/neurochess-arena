@@ -37,10 +37,12 @@ export async function instrument(page: Page) {
         let ready = false;
         this.addEventListener("message", (event: MessageEvent<unknown>) => {
           if (typeof event.data !== "string") return;
+
           if (!ready && event.data.trim() === "readyok") {
             ready = true;
             metrics.startupMs.push(performance.now() - created);
           }
+
           if (event.data.startsWith("bestmove")) {
             const search = metrics.searches.at(-1);
             if (search?.end === null) search.end = performance.now();
@@ -51,6 +53,7 @@ export async function instrument(page: Page) {
         if (typeof message === "string" && message.startsWith("go ")) {
           metrics.searches.push({ start: performance.now(), end: null });
         }
+
         super.postMessage(message);
       }
       override terminate() {
@@ -58,6 +61,7 @@ export async function instrument(page: Page) {
           this.stopped = true;
           metrics.live--;
         }
+
         super.terminate();
       }
     };
@@ -93,6 +97,7 @@ export async function workerProbe(browser: Browser) {
         if (message.id !== id) return;
         clearTimeout(timer);
         cdp.off("Target.receivedMessageFromTarget", receive);
+
         if (message.error) reject(new Error(`Worker probe failed: ${method}`));
         else resolve(message.result);
       }
@@ -102,8 +107,10 @@ export async function workerProbe(browser: Browser) {
       sessionId,
       message: JSON.stringify({ id, method, params }),
     });
+
     return response;
   }
+
   return {
     heap: () =>
       send<{ usedSize: number; totalSize: number; backingStorageSize: number }>(
@@ -132,6 +139,7 @@ export async function workerProbe(browser: Browser) {
         (sum, id, index) => sum + (idle.has(id) ? 0 : (profile.timeDeltas[index] ?? 0)),
         0,
       );
+
       return {
         sampledActiveMs: activeUs / 1000,
         elapsedMs: (profile.endTime - profile.startTime) / 1000,

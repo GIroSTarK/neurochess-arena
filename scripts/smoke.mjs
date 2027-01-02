@@ -32,6 +32,7 @@ try {
   const webOrigin = "http://localhost:5173";
   const gameId = "00000000-0000-4000-8000-000000000001";
   const html = await checkWebDocument(webOrigin, "/");
+
   for (const path of [
     `/games/${gameId}`,
     "/history",
@@ -41,6 +42,7 @@ try {
   ]) {
     assert.equal(await checkWebDocument(webOrigin, path), html, `SPA fallback at ${path}`);
   }
+
   const assets = [...html.matchAll(/(?:src|href)="(\/assets\/[^"?#]+\.(?:js|css))"/g)].map(
     (match) => match[1],
   );
@@ -52,6 +54,7 @@ try {
     assets.some((path) => path.endsWith(".css")),
     "Built HTML must load a stylesheet",
   );
+
   for (const path of assets) {
     const response = await request(
       webOrigin + path,
@@ -64,17 +67,20 @@ try {
       `Static asset type at ${path}`,
     );
   }
+
   const missing = await request(
     webOrigin + "/assets/missing-smoke-asset.js",
     "application/javascript",
   );
   assert.equal(missing.status, 404, "A non-HTML asset request must not receive the SPA fallback");
+
   for (const path of [`/games/${gameId}/details`, `/games/${gameId}`, "/unknown-route"]) {
     const response = await request("http://127.0.0.1:3001" + path);
     assert.match(response.headers.get("content-type") ?? "", /application\/json/);
     assert([401, 403, 404].includes(response.status), `Private or unknown API route at ${path}`);
     assert.equal(typeof (await response.json()).code, "string", `Bounded API error at ${path}`);
   }
+
   process.stdout.write(
     "Built API and web preview passed startup, deep-link HTML fallback, static asset and JSON-origin smoke checks.\n",
   );
@@ -84,6 +90,7 @@ try {
       process.stderr.write(`\n${service.name} output:\n${service.output.join("")}\n`);
     }
   }
+
   throw error;
 } finally {
   startup.abort();
@@ -104,6 +111,7 @@ async function checkWebDocument(origin, path) {
   assert.match(response.headers.get("content-type") ?? "", /text\/html/);
   const html = await response.text();
   assert.match(html, /<div id="root"><\/div>/, `SPA document at ${path}`);
+
   return html;
 }
 
@@ -159,6 +167,7 @@ async function waitForResponse(url, accepts, signal) {
         signal: AbortSignal.any([signal, AbortSignal.timeout(1_500)]),
       });
       signal.throwIfAborted();
+
       if (accepts(response)) {
         return;
       }

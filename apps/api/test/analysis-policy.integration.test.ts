@@ -95,6 +95,7 @@ it("retains saved analysis until a higher rank commits and prevents downgrades o
             ...tx,
             saveAnalysisSamples: async (samples) => {
               await tx.saveAnalysisSamples(samples);
+
               throw new Error("Injected storage failure");
             },
           }),
@@ -157,6 +158,7 @@ it("merges inserts, replacements and ties by ply in one private batch and skips 
   const upload = async (cookie: string, samples: unknown[]) => {
     const response = await harness.post(api, cookie, url, { samples });
     expect(response.statusCode, response.body).toBe(200);
+
     return analysisWriteResponseSchema.parse(response.json()).samples;
   };
   const initial = analysisSample(snapshot);
@@ -208,6 +210,7 @@ it("accepts 32-ply batches and pages at 128 ascending samples with account/game-
   await api.repository.write(async (tx) => {
     await tx.lockAccount(owner.principal.userId);
     await tx.lockGame(snapshot.gameId);
+
     for (const move of history.moves) {
       const commandId = randomUUID();
       await tx.appendMove({ ...move, gameId: snapshot.gameId, version: move.ply, commandId });
@@ -218,10 +221,12 @@ it("accepts 32-ply batches and pages at 128 ascending samples with account/game-
         kind: "move",
       });
     }
+
     await tx.updatePosition(snapshot.gameId, snapshot.version, positionOf(history));
   });
   const url = `/games/${snapshot.gameId}/analysis`;
   const samples = Array.from({ length: 131 }, (_, ply) => analysisSample(history, ply));
+
   for (let offset = 0; offset < samples.length; offset += 32) {
     const batch = samples.slice(offset, offset + 32);
     const queries = await countTableQueries(async () => {
@@ -232,6 +237,7 @@ it("accepts 32-ply batches and pages at 128 ascending samples with account/game-
     expect(queries.reads.game_analysis_samples).toBe(1);
     expect(queries.inserts.game_analysis_samples).toBe(1);
   }
+
   const first = analysisReadResponseSchema.parse(
     (await api.app.inject({ url, headers: { cookie: owner.cookie } })).json(),
   );
@@ -290,10 +296,12 @@ it("returns and logs safe errors when persistence fails without logging analysis
     samples: [sample],
   });
   expect(failed.statusCode).toBe(500);
+
   for (const value of [sentinel, sample.fen, sample.historyDigest, owner.cookie]) {
     expect(logs).not.toContain(value);
     expect(failed.body).not.toContain(value);
   }
+
   expect(
     await api.database.db.$count(
       gameAnalysisSamples,

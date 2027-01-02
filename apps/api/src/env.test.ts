@@ -25,6 +25,7 @@ describe("parseApiEnvironment", () => {
       WEB_ORIGIN: "https://arena.example.com",
       BETTER_AUTH_URL: "https://api.example.com",
     };
+
     for (const value of [
       undefined,
       "",
@@ -37,6 +38,7 @@ describe("parseApiEnvironment", () => {
         "TRUSTED_PROXY_IP",
       );
     }
+
     expect(parseApiEnvironment(production).TRUSTED_PROXY_IP).toBe("198.51.100.2");
     expect(
       parseApiEnvironment({ ...validEnvironment, TRUSTED_PROXY_IP: undefined }).TRUSTED_PROXY_IP,
@@ -119,11 +121,13 @@ describe("parseApiEnvironment", () => {
       WEB_ORIGIN: "https://arena.example.com",
       BETTER_AUTH_URL: "https://api.example.com",
     };
+
     for (const GUEST_SESSION_TTL_SECONDS of [undefined, "86400"]) {
       expect(
         parseApiEnvironment({ ...production, GUEST_SESSION_TTL_SECONDS }).GUEST_SESSION_TTL_SECONDS,
       ).toBe(86_400);
     }
+
     for (const GUEST_SESSION_TTL_SECONDS of ["86399", "86401", "172800"]) {
       expect(() => parseApiEnvironment({ ...production, GUEST_SESSION_TTL_SECONDS })).toThrow(
         "Invalid environment variables: GUEST_SESSION_TTL_SECONDS",
@@ -134,6 +138,7 @@ describe("parseApiEnvironment", () => {
   it.each(["development", "test"])("keeps guest expiry configurable in %s", (NODE_ENV) => {
     const local = { ...validEnvironment, NODE_ENV };
     expect(parseApiEnvironment(local).GUEST_SESSION_TTL_SECONDS).toBe(86_400);
+
     for (const GUEST_SESSION_TTL_SECONDS of ["1", "31536000"]) {
       expect(
         parseApiEnvironment({ ...local, GUEST_SESSION_TTL_SECONDS }).GUEST_SESSION_TTL_SECONDS,

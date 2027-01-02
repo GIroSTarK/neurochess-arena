@@ -41,6 +41,7 @@ export function createInvocationReader(repository: {
       if (stored.mode === "human_vs_human") throw new GameRequestError("FORBIDDEN");
       const pauseReason =
         stored.state === "paused" ? await requirePauseReason(reader, stored) : null;
+
       return project(reader, authorized, pauseReason);
     });
   }
@@ -51,6 +52,7 @@ export function createInvocationReader(repository: {
     pauseReason: PauseReason | null,
   ): Promise<GameInvocations> {
     const { snapshot } = await restorePosition(reader, authorized);
+
     return readInvocations(reader, snapshot, pauseReason);
   }
 
@@ -71,6 +73,7 @@ export function createInvocationReader(repository: {
                 pauseReason,
               }
             : await full(reader, authorized, pauseReason);
+
         return { revision, report };
       });
     },
@@ -85,20 +88,24 @@ async function readInvocations(
   const turns = await reader.getAiTurns(snapshot.gameId);
   const attempts = await reader.getModelInvocations(snapshot.gameId);
   const byTurn = new Map<string, StoredModelInvocation[]>();
+
   for (const attempt of attempts) {
     const group = byTurn.get(attempt.turnId) ?? [];
     group.push(attempt);
     byTurn.set(attempt.turnId, group);
   }
+
   const result = gameInvocationsSchema.safeParse({
     gameId: snapshot.gameId,
     version: snapshot.version,
     pauseReason,
     turns: turns.map((turn) => {
       const invocations = byTurn.get(turn.id) ?? [];
+
       if (invocations.length !== turn.attemptCount || turn.ply > snapshot.moves.length + 1) {
         throw new GameIntegrityError();
       }
+
       return {
         id: turn.id,
         ply: turn.ply,
@@ -145,5 +152,6 @@ async function readInvocations(
     }),
   });
   if (!result.success) throw new GameIntegrityError();
+
   return result.data;
 }

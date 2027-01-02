@@ -10,6 +10,7 @@ const verificationIdentitySchema = z.object({ email: z.email(), accountId: z.uui
 
 export async function verificationIdentity(token: string, secret: string) {
   const parsed = verificationIdentitySchema.safeParse(await verifyJWT<unknown>(token, secret));
+
   return parsed.success ? parsed.data : undefined;
 }
 
@@ -23,6 +24,7 @@ export function accountBoundVerification(): BetterAuthPlugin {
           handler: createAuthMiddleware(async (context) => {
             const { token } = authOperations.verify.query.parse(context.query);
             const identity = await verificationIdentity(token, context.context.secret);
+
             if (
               !identity ||
               (await accountIdByEmail(context.context, identity.email)) !== identity.accountId

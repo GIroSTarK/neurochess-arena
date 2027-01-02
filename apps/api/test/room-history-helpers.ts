@@ -18,6 +18,7 @@ export class RoomHistoryHarness extends AccountGameHarness {
       state: "waiting",
       digest,
     });
+
     return { api, owner, digest, ...room };
   }
 
@@ -35,6 +36,7 @@ export class RoomHistoryHarness extends AccountGameHarness {
       state: options.state ?? "completed",
       opponent: opponent.principal,
     });
+
     return { api, owner, opponent, ...room };
   }
 
@@ -83,6 +85,7 @@ export class RoomHistoryHarness extends AccountGameHarness {
         joinedAt: state === "waiting" ? null : new Date(),
         invitationDigest: state === "waiting" ? room.digest : null,
       });
+
       for (const move of snapshot.moves) {
         const commandId = randomUUID();
         await tx.appendMove({ ...move, gameId, commandId, version: move.ply });
@@ -90,6 +93,7 @@ export class RoomHistoryHarness extends AccountGameHarness {
       }
     });
     const service = createGameService(api.repository);
+
     return { snapshot, service };
   }
 }

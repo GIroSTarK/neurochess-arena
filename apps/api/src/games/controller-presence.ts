@@ -14,9 +14,11 @@ export async function requireController(
   controllerId?: string,
 ) {
   const lease = await tx.getAiController(gameId);
+
   if (!controllerId || lease?.controllerId !== controllerId.toLowerCase() || lease.expired) {
     throw new AiTurnError("AI_CONTROLLER_LOST");
   }
+
   return lease.expiresAt;
 }
 
@@ -27,11 +29,13 @@ export async function requireAiWriteAuthority(
 ) {
   const authority = await tx.getAiWriteAuthority(principal, lease);
   if (!authority) throw new GameRequestError("UNAUTHORIZED");
+
   if (
     principal.kind === "account" &&
     !profileUsernameSchema.safeParse(authority.username).success
   ) {
     throw new GameRequestError("PROFILE_REQUIRED");
   }
+
   if (!authority.controllerValid) throw new AiTurnError("AI_CONTROLLER_LOST");
 }

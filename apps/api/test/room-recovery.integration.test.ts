@@ -202,6 +202,7 @@ describe("room transport recovery", () => {
         windowsHide: true,
       });
       const exited = once(child, "exit");
+
       try {
         const address: unknown = (
           await Promise.race([
@@ -211,16 +212,19 @@ describe("room transport recovery", () => {
             }),
           ])
         )[0];
+
         if (
           typeof address !== "string" ||
           !/^ws:\/\/127\.0\.0\.1:\d+\/rooms\/realtime$/.test(address)
         ) {
           throw new Error("Invalid room process address");
         }
+
         const client = await harness.connect(address, guest.cookie);
         client.subscribe(command.gameId, "guest");
         const snapshot = (await client.next("snapshot")).room.snapshot;
         expect((await client.next("presence")).online).toEqual({ white: false, black: true });
+
         return snapshot;
       } finally {
         child.kill("SIGKILL");
@@ -263,6 +267,7 @@ describe("room transport recovery", () => {
               ...tx,
               async appendMove(input) {
                 await tx.appendMove(input);
+
                 if (hold) {
                   hold = false;
                   entered.resolve();
@@ -287,6 +292,7 @@ describe("room transport recovery", () => {
     hold = true;
     const moving = harness.post(api, owner.cookie, `/games/${command.gameId}/moves`, command);
     let returned: Awaited<ReturnType<typeof harness.connect>>;
+
     try {
       await entered.promise;
       old.socket.terminate();
@@ -300,6 +306,7 @@ describe("room transport recovery", () => {
     } finally {
       release.resolve();
     }
+
     expect((await moving).statusCode).toBe(200);
     expect((await returned.next("update")).room.snapshot).toMatchObject({
       version: 2,
@@ -322,6 +329,7 @@ describe("room transport recovery", () => {
     const buffer = vi
       .spyOn(WebSocket.prototype, "bufferedAmount", "get")
       .mockReturnValue(1024 * 1024);
+
     try {
       expect(
         (
@@ -337,6 +345,7 @@ describe("room transport recovery", () => {
     } finally {
       buffer.mockRestore();
     }
+
     const returned = await harness.connect(api, guest.cookie);
     returned.subscribe(room.snapshot.gameId, "guest");
     expect((await returned.next("snapshot")).room.snapshot).toMatchObject({
@@ -377,11 +386,13 @@ describe("room transport recovery", () => {
               ...reader,
               async getMoves(id) {
                 const moves = await reader.getMoves(id);
+
                 if (hold) {
                   hold = false;
                   entered.resolve();
                   await release.promise;
                 }
+
                 return moves;
               },
             }),
@@ -393,6 +404,7 @@ describe("room transport recovery", () => {
     await old.next("snapshot");
     await old.next("revision");
     hold = true;
+
     try {
       // An unchanged reconciliation no longer loads moves. Force a fresh snapshot.
       await api.database.db
@@ -412,6 +424,7 @@ describe("room transport recovery", () => {
     } finally {
       release.resolve();
     }
+
     expect(old.messages.filter((message) => "room" in message)).toHaveLength(1);
   });
 });

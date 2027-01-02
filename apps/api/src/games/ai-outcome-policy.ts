@@ -27,5 +27,6 @@ export function decideAiOutcome(
 
   // The count includes this response; cancellation cannot erase an observed invalid output.
   if (invalidOutputCount >= MAX_INVALID_OUTPUTS_PER_TURN) return { kind: "technicalLoss" };
+
   return retryCancelled ? { kind: "pause" } : { kind: "retry" };
 }

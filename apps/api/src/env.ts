@@ -10,6 +10,7 @@ import {
 const originSchema = z.string().refine((value) => {
   try {
     const url = new URL(value);
+
     return (
       value === url.origin &&
       !url.hostname.includes("*") &&
@@ -26,6 +27,7 @@ const postgresUrlSchema = z
   .refine((value) => {
     try {
       const url = new URL(value);
+
       return url.protocol === "postgres:" || url.protocol === "postgresql:";
     } catch {
       return false;
@@ -92,26 +94,32 @@ const apiEnvironmentSchema = z
         ],
       });
     }
+
     for (const provider of ["GOOGLE", "GITHUB"] as const) {
       const id = `${provider}_CLIENT_ID` as const;
       const secret = `${provider}_CLIENT_SECRET` as const;
+
       if (Boolean(environment[id]) !== Boolean(environment[secret])) {
         context.addIssue({ code: "custom", path: [environment[id] ? secret : id] });
       }
     }
+
     if (environment.NODE_ENV === "production" && environment.AUTH_EMAIL_TRANSPORT !== "smtp") {
       context.addIssue({ code: "custom", path: ["AUTH_EMAIL_TRANSPORT"] });
     }
+
     if (environment.AUTH_EMAIL_TRANSPORT === "smtp") {
       for (const key of ["AUTH_EMAIL_FROM", "SMTP_HOST"] as const) {
         if (!environment[key]) context.addIssue({ code: "custom", path: [key] });
       }
+
       if (Boolean(environment.SMTP_USER) !== Boolean(environment.SMTP_PASSWORD)) {
         context.addIssue({
           code: "custom",
           path: [environment.SMTP_USER ? "SMTP_PASSWORD" : "SMTP_USER"],
         });
       }
+
       if (
         environment.SMTP_SECURITY === "none" &&
         (environment.NODE_ENV === "production" ||
@@ -121,24 +129,30 @@ const apiEnvironmentSchema = z
         context.addIssue({ code: "custom", path: ["SMTP_SECURITY"] });
       }
     }
+
     if (environment.NODE_ENV === "production") {
       if (environment.GUEST_SESSION_TTL_SECONDS !== productionGuestTtlSeconds) {
         context.addIssue({ code: "custom", path: ["GUEST_SESSION_TTL_SECONDS"] });
       }
+
       if (!environment.TRUSTED_PROXY_IP) {
         context.addIssue({ code: "custom", path: ["TRUSTED_PROXY_IP"] });
       }
+
       if (environment.NODE_TLS_REJECT_UNAUTHORIZED === "0") {
         context.addIssue({ code: "custom", path: ["NODE_TLS_REJECT_UNAUTHORIZED"] });
       }
+
       if (!sameSite(environment.WEB_ORIGIN, environment.BETTER_AUTH_URL)) {
         context.addIssue({ code: "custom", path: ["WEB_ORIGIN"] });
       }
+
       try {
         parseDatabaseUrl(environment.DATABASE_URL, true);
       } catch {
         context.addIssue({ code: "custom", path: ["DATABASE_URL"] });
       }
+
       for (const key of ["WEB_ORIGIN", "BETTER_AUTH_URL"] as const) {
         if (!environment[key].startsWith("https://")) {
           context.addIssue({ code: "custom", path: [key] });
@@ -154,6 +168,7 @@ function sameSite(webOrigin: string, apiOrigin: string): boolean {
     const web = new URL(webOrigin).hostname;
     const api = new URL(apiOrigin).hostname;
     const domain = getDomain(web, { allowPrivateDomains: true });
+
     return (
       web === api || (domain !== null && domain === getDomain(api, { allowPrivateDomains: true }))
     );

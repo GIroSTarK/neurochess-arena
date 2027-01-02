@@ -10,6 +10,7 @@ const path = (relative: string) => fileURLToPath(new URL(relative, import.meta.u
 
 it("generates no pending SQL from the last committed snapshot", () => {
   const directory = mkdtempSync(join(tmpdir(), "neurochess-drizzle-"));
+
   try {
     const out = join(directory, "drizzle");
     cpSync(path("../drizzle"), out, { recursive: true });

@@ -51,6 +51,7 @@ export function createCredentialApi(
       isFailure: (error): error is CredentialFailure => error instanceof CredentialFailure,
       fromResponse(error, _, metadata) {
         if (error.code === "CREDENTIAL_UNAUTHORIZED") identity.lost?.();
+
         return new CredentialFailure(error.code, "api", metadata);
       },
     },
@@ -58,13 +59,16 @@ export function createCredentialApi(
   function input<T>(schema: z.ZodType<T>, value: unknown): T {
     return validated(schema, value, () => new CredentialFailure("CREDENTIAL_INVALID_REQUEST"));
   }
+
   return {
     async list(this: void, signal: AbortSignal) {
       const result = await request("/credentials", credentialListResponseSchema, signal);
       const ids = new Set(result.credentials.map((row) => row.credentialId.toLowerCase()));
+
       if (ids.size !== result.credentials.length) {
         throw new CredentialFailure("CREDENTIAL_UNAVAILABLE", "malformed");
       }
+
       return result;
     },
     async save(this: void, value: CredentialSaveRequest, signal: AbortSignal) {
@@ -72,6 +76,7 @@ export function createCredentialApi(
       const row = await request("/credentials", credentialMetadataSchema, signal, body, {
         successStatus: 201,
       });
+
       if (
         row.credentialId !== body.credentialId.toLowerCase() ||
         row.provider !== body.provider ||
@@ -79,6 +84,7 @@ export function createCredentialApi(
       ) {
         throw new CredentialFailure("CREDENTIAL_UNAVAILABLE", "malformed");
       }
+
       return row;
     },
     revoke: (reference: SavedCredentialReference, signal: AbortSignal) =>

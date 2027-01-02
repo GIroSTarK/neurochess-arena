@@ -37,6 +37,7 @@ export function identityReaderFor(db: SelectExecutor): IdentityReader {
   return {
     async getGuest(id) {
       const [guest] = await db.select().from(guestSessions).where(activeGuestSession(id));
+
       return guest;
     },
     async hasAccountSession(userId, sessionId) {
@@ -44,6 +45,7 @@ export function identityReaderFor(db: SelectExecutor): IdentityReader {
         .select({ id: session.id })
         .from(session)
         .where(activeAccountSession(userId, sessionId));
+
       return active !== undefined;
     },
     async getAccountUsername(userId) {
@@ -51,6 +53,7 @@ export function identityReaderFor(db: SelectExecutor): IdentityReader {
         .select({ username: profiles.username })
         .from(profiles)
         .where(eq(profiles.userId, userId));
+
       return profile?.username ?? null;
     },
   };
@@ -58,6 +61,7 @@ export function identityReaderFor(db: SelectExecutor): IdentityReader {
 
 export function identityTransactionFor(tx: SelectExecutor): IdentityTransaction {
   const reader = identityReaderFor(tx);
+
   return {
     ...reader,
     async lockGuest(id) {
@@ -66,6 +70,7 @@ export function identityTransactionFor(tx: SelectExecutor): IdentityTransaction 
         .from(guestSessions)
         .where(eq(guestSessions.id, id))
         .for("update");
+
       // Check expiry after any lock wait, using the database clock.
       return reader.getGuest(id);
     },

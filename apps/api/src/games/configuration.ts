@@ -22,10 +22,12 @@ export function configurationOf(
   if (participants.length !== 2 || new Set(participants.map((seat) => seat.color)).size !== 2) {
     throw new GameIntegrityError();
   }
+
   if (stored.mode === "human_vs_human") {
     const terminal = stored.state === "completed" || stored.state === "aborted";
     const ownerSeat = participants.find((seat) => seat.color === room?.ownerColor);
     const otherSeat = participants.find((seat) => seat.color !== room?.ownerColor);
+
     if (
       room?.gameId !== stored.id ||
       !["waiting", "joined"].includes(room.state) ||
@@ -57,6 +59,7 @@ export function configurationOf(
   }
 
   const seats: Partial<Record<"white" | "black", unknown>> = {};
+
   for (const participant of participants) {
     if (participant.seatType === "human") {
       if (
@@ -69,11 +72,13 @@ export function configurationOf(
       ) {
         throw new GameIntegrityError();
       }
+
       seats[participant.color] = { type: "human" };
     } else {
       if (participant.guestSessionId !== null || participant.userId !== null) {
         throw new GameIntegrityError();
       }
+
       // Parse the stored fields together below; a corrupt row is never repaired or defaulted.
       seats[participant.color] = {
         type: "ai",
@@ -83,8 +88,10 @@ export function configurationOf(
       };
     }
   }
+
   const configuration = gameConfigurationSchema.safeParse({ mode: stored.mode, seats });
   if (!configuration.success) throw new GameIntegrityError();
+
   return configuration.data;
 }
 
@@ -95,6 +102,7 @@ export function participantsFor(
 ): NewParticipant[] {
   return (["white", "black"] as const).map((color) => {
     const seat = configuration.seats[color];
+
     return seat.type === "ai"
       ? {
           gameId,

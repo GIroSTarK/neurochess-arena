@@ -37,6 +37,7 @@ export function credentialReaderFor(db: SelectExecutor): CredentialReader {
             eq(providerCredentials.provider, provider),
           ),
         );
+
       return record;
     },
   };

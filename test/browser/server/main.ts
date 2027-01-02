@@ -48,6 +48,7 @@ async function main() {
     async createGuest(hash, ttl) {
       const guest = await original.createGuest(hash, ttl);
       guestIds.add(guest.id);
+
       return guest;
     },
   };
@@ -79,6 +80,7 @@ async function main() {
       },
       { name: "database pool", close: () => database.close() },
     ]);
+
     return closing;
   }
 
@@ -86,12 +88,14 @@ async function main() {
     stopping ??= (async () => {
       // Let startup settle so it cannot add resources after cleanup has passed them.
       await startup.catch(() => undefined);
+
       try {
         await close();
       } catch {
         process.stderr.write("Browser test cleanup failed.\n");
         process.exitCode = 1;
       }
+
       try {
         await notifyParent(process.exitCode ? "failed" : "stopped");
       } catch {
@@ -100,20 +104,24 @@ async function main() {
         if (process.connected) process.disconnect();
       }
     })();
+
     return stopping;
   }
 
   for (const signal of ["SIGINT", "SIGTERM"] as const) {
     process.once(signal, () => void stop());
   }
+
   process.on("message", (message: unknown) => {
     if (!shutdownMessage.safeParse(message).success) process.exitCode = 1;
     void stop();
   });
   process.once("disconnect", () => void stop());
   const startup = start();
+
   try {
     await startup;
+
     if (!stopping) {
       process.stdout.write("Browser test services ready.\n");
       await notifyParent("ready");
@@ -168,6 +176,7 @@ async function main() {
     };
     const productionDirectory =
       process.argv[2] === "--production-web" ? process.argv[3] : undefined;
+
     if (productionDirectory) {
       const config = {
         ...webConfig,
@@ -187,8 +196,10 @@ async function main() {
           strictPort: true,
         },
       });
+
       return;
     }
+
     web = await createServer({
       ...webConfig,
       mode: "test",

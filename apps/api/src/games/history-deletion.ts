@@ -28,8 +28,10 @@ export function createHistoryDeletion(repository: HistoryDeletionRepository, eve
     const { needsGuestCleanup } = await repository.write(async (tx) => {
       await tx.lockSharedRooms();
       if (!(await lockPrincipal(tx, principal))) throw new GameRequestError("UNAUTHORIZED");
+
       if (gameId !== undefined) {
         const candidate = await tx.getGame(gameId);
+
         // Missing and out-of-scope IDs share the same retry-safe response; never lock a foreign game.
         if (
           !candidate ||
@@ -38,36 +40,46 @@ export function createHistoryDeletion(repository: HistoryDeletionRepository, eve
             : isAiGameMode(candidate.mode) && candidate.ownerUserId === principal.userId)
         ) {
           await requireActivePrincipal(tx, principal);
+
           return { needsGuestCleanup: false };
         }
+
         const game = await tx.lockGame(gameId);
         await requireActivePrincipal(tx, principal);
+
         if (game && game.state !== "completed" && game.state !== "aborted") {
           throw new GameRequestError("INVALID_GAME_STATE");
         }
       }
+
       // The account lock orders this boundary with completion/creation on every API instance.
       const cleanup = await tx.deleteAccountHistory(principal.userId, gameId);
       // Expiry during a DELETE/cascade lock wait must roll back the entire operation.
       await requireActivePrincipal(tx, principal);
+
       return cleanup;
     });
     events?.publish(gameId);
+
     if (needsGuestCleanup) {
       await cleanupAfterCommit(() => repository.cleanupSharedRooms(), onCleanupFailure);
     }
+
     return { status: "deleted" };
   }
+
   return {
     async deleteGame(principal: Principal, input: unknown, onCleanupFailure?: () => void) {
       const parsed = gameDeleteRequestSchema.safeParse(input);
       if (!parsed.success) throw new GameRequestError("INVALID_REQUEST");
+
       return remove(principal, parsed.data.gameId.toLowerCase(), onCleanupFailure);
     },
     async clearHistory(principal: Principal, input: unknown, onCleanupFailure?: () => void) {
       if (!gameHistoryClearRequestSchema.safeParse(input).success) {
         throw new GameRequestError("INVALID_REQUEST");
       }
+
       return remove(principal, undefined, onCleanupFailure);
     },
   };

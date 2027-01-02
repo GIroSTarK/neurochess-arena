@@ -19,6 +19,7 @@ it.each(["completed", "aborted"] as const)(
       ownerColor: "black",
     });
     if (opponent.principal.kind !== "account") throw new Error("Expected account");
+
     for (const [player, username] of [
       [owner, "BlackPlayer"],
       [opponent, "WhitePlayer"],
@@ -29,6 +30,7 @@ it.each(["completed", "aborted"] as const)(
         .set({ username, usernameNormalized: username.toLowerCase() })
         .where(eq(profiles.userId, player.principal.userId));
     }
+
     for (const player of [owner, opponent]) {
       const response = await api.app.inject({
         url: "/games/history?limit=1",
@@ -49,8 +51,10 @@ it.each(["completed", "aborted"] as const)(
       expect(JSON.stringify(history)).not.toContain(owner.principal.userId);
       expect((await service.pgn(player.principal, snapshot.gameId)).pgn).toBe(snapshot.pgn);
     }
+
     const stranger = await harness.account(api);
     expect((await service.history(stranger.principal, { limit: 20 })).games).toEqual([]);
+
     for (const suffix of ["", "/details", "/replay", "/pgn"]) {
       expect(
         (
@@ -75,6 +79,7 @@ it.each(["delete", "clear"])(
     expect(await remove()).toEqual({ status: "deleted" });
     expect(await remove()).toEqual({ status: "deleted" });
     expect((await service.history(owner.principal, { limit: 20 })).games).toEqual([]);
+
     for (const suffix of ["", "/details", "/replay", "/pgn"]) {
       expect(
         (
@@ -85,6 +90,7 @@ it.each(["delete", "clear"])(
         ).statusCode,
       ).toBe(404);
     }
+
     expect((await service.details(opponent.principal, snapshot.gameId)).snapshot).toEqual(snapshot);
     expect((await service.history(opponent.principal, { limit: 20 })).games).toHaveLength(1);
     await service.clearHistory(opponent.principal, { confirm: true });
@@ -104,6 +110,7 @@ it("denies guest history and preserves guest replay when the final account clear
 
 it("rejects deletion of an unfinished room for either account", async () => {
   const { owner, opponent, snapshot, service } = await harness.room({ state: "active" });
+
   for (const player of [owner, opponent]) {
     await expect(
       service.deleteGame(player.principal, { gameId: snapshot.gameId, confirm: true }),
@@ -120,6 +127,7 @@ it("paginates mixed solo/shared ties without duplicates or restoring full histor
   const solo = await service.createAi(opponent.principal, aiMatch);
   await service.lifecycle(opponent.principal, control(solo.snapshot, "abort"));
   ids.push(solo.snapshot.gameId);
+
   for (let index = 0; index < 4; index++) {
     const id = randomUUID();
     ids.push(id);
@@ -141,6 +149,7 @@ it("paginates mixed solo/shared ties without duplicates or restoring full histor
       });
     });
   }
+
   try {
     for (const id of ids) {
       await api.database.db
@@ -148,8 +157,10 @@ it("paginates mixed solo/shared ties without duplicates or restoring full histor
         .set({ updatedAt: sql`'2026-10-01T12:00:00.123456Z'::timestamptz` })
         .where(eq(games.id, id));
     }
+
     const seen: string[] = [];
     let cursor: string | null = null;
+
     do {
       const page = await service.history(opponent.principal, {
         limit: 2,
@@ -159,6 +170,7 @@ it("paginates mixed solo/shared ties without duplicates or restoring full histor
       seen.push(...page.games.map((game) => game.gameId));
       cursor = page.nextCursor;
     } while (cursor);
+
     expect(seen).toEqual(ids.toSorted().reverse());
   } finally {
     for (const id of ids.slice(1)) await api.database.db.delete(games).where(eq(games.id, id));

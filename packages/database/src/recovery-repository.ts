@@ -35,12 +35,14 @@ export async function reconcileRestoredDatabase(
       select current_database() as name, (select count(*)::int from pg_stat_activity
         where datname = current_database() and pid <> pg_backend_pid() and backend_type = 'client backend') as others
     `);
+
     if (
       !/^nc_restore_[a-f0-9]{32}$/.test(guard.rows[0]?.name ?? "") ||
       guard.rows[0]?.others !== 0
     ) {
       throw new Error("RESTORE_RECONCILIATION_REFUSED");
     }
+
     await lockSharedRooms(tx);
     const userIds = [
       ...new Set([
@@ -50,6 +52,7 @@ export async function reconcileRestoredDatabase(
         ...manifest.credentials.map((x) => x.userId),
       ]),
     ];
+
     if (userIds.length) {
       await tx
         .select({ id: user.id })
@@ -58,9 +61,11 @@ export async function reconcileRestoredDatabase(
         .orderBy(asc(user.id))
         .for("update");
     }
+
     for (const userId of manifest.accounts) {
       await removeAccountData(tx, userId, abort, async () => undefined);
     }
+
     if (manifest.invalidatePasswords.length) {
       // Retain the credential binding so Better Auth can still issue a fresh
       // email reset. Reject missing, linked or unexpected methods atomically.
@@ -74,6 +79,7 @@ export async function reconcileRestoredDatabase(
           provider: account.providerId,
           cleared: isNull(account.password),
         });
+
       if (
         methods.length !== manifest.invalidatePasswords.length ||
         methods.some(
@@ -84,16 +90,20 @@ export async function reconcileRestoredDatabase(
         throw new Error("RESTORE_PASSWORD_METHOD_MISMATCH");
       }
     }
+
     for (const entry of manifest.history) {
       const [game] = await tx
         .select({ state: games.state })
         .from(games)
         .where(eq(games.id, entry.gameId));
+
       if (game && !["completed", "aborted"].includes(game.state)) {
         throw new Error("RESTORE_HISTORY_UNFINISHED");
       }
+
       await removeAccountHistory(tx, entry.userId, entry.gameId);
     }
+
     for (const entry of manifest.credentials) {
       await tx
         .delete(providerCredentials)
@@ -104,6 +114,7 @@ export async function reconcileRestoredDatabase(
           ),
         );
     }
+
     if (manifest.guests.length) {
       await tx
         .update(guestSessions)
@@ -113,12 +124,14 @@ export async function reconcileRestoredDatabase(
         })
         .where(inArray(guestSessions.id, manifest.guests));
     }
+
     if (manifest.invitations.length) {
       const revoked = await tx
         .update(rooms)
         .set({ invitationDigest: null })
         .where(and(inArray(rooms.gameId, manifest.invitations), isNotNull(rooms.invitationDigest)))
         .returning({ gameId: rooms.gameId });
+
       if (revoked.length) {
         await tx
           .update(games)
@@ -131,6 +144,7 @@ export async function reconcileRestoredDatabase(
           );
       }
     }
+
     await tx.delete(session);
     await tx.delete(verification);
   });

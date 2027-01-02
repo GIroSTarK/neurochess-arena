@@ -47,6 +47,7 @@ describe("history restoration and PGN", () => {
   ] as const)("defers snapshot projection while restoring $name history", ({ moves, ending }) => {
     const original = ending === "configuring" ? createGame() : activeGame();
     play(original, moves);
+
     if (ending !== null && ending !== "configuring") {
       unwrap(
         ending === "resignHuman" || ending === "recordTechnicalLoss"
@@ -54,10 +55,12 @@ describe("history restoration and PGN", () => {
           : original[ending](),
       );
     }
+
     const expected = original.snapshot();
     const lifecycle = lifecycleOf(original);
     const pgn = vi.spyOn(ChessRules.prototype, "pgn");
     const legalMoves = vi.spyOn(ChessRules.prototype, "legalMoves");
+
     try {
       const restored = unwrap(restoreGame({ moves, lifecycle }));
       expect(pgn).not.toHaveBeenCalled();
@@ -78,6 +81,7 @@ describe("history restoration and PGN", () => {
     const expected = unwrap(original.playMove("e2e4"));
     const pgn = vi.spyOn(ChessRules.prototype, "pgn");
     const legalMoves = vi.spyOn(ChessRules.prototype, "legalMoves");
+
     try {
       const restored = unwrap(restoreGame({ moves: KNIGHT_CYCLE, lifecycle: ACTIVE }));
       expect(pgn).not.toHaveBeenCalled();

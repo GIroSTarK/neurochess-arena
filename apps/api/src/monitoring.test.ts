@@ -89,6 +89,7 @@ describe("private operational signals", () => {
     });
     apps.push(app);
     const metrics = "/internal/operations";
+
     for (const [url, forwardedStatus] of [
       [metrics, 404],
       ["/ready", 200],
@@ -98,6 +99,7 @@ describe("private operational signals", () => {
       const response = await app.inject({ ...peer, headers: { "x-forwarded-for": "192.0.2.1" } });
       expect(response.statusCode).toBe(forwardedStatus);
     }
+
     expect((await app.inject({ url: metrics, remoteAddress: "::1" })).statusCode).toBe(200);
   });
 
@@ -112,6 +114,7 @@ describe("private operational signals", () => {
       trustedProxyIp: "198.51.100.2",
     });
     apps.push(app);
+
     for (const remoteAddress of ["198.51.100.2", "192.0.2.1"]) {
       const response = await app.inject({
         url: "/internal/operations",
@@ -121,11 +124,13 @@ describe("private operational signals", () => {
       expect(response.statusCode).toBe(404);
       expect(response.body).not.toContain("counters");
     }
+
     const browser = await app.inject({
       url: "/internal/operations",
       headers: { origin: "https://arena.example.com" },
     });
     expect(browser.statusCode).toBe(404);
+
     for (const name of [
       "forwarded",
       "x-forwarded-for",

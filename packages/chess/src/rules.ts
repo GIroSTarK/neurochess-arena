@@ -38,6 +38,7 @@ export class ChessRules {
 
   pgn(result: GameResult): string {
     this.#engine.setHeader("Result", result);
+
     return this.#engine.pgn({ newline: "\n" });
   }
 
@@ -61,15 +62,18 @@ export class ChessRules {
     // The engine's permissive parser accepts SAN, null moves, and surplus
     // promotion suffixes. Only an exact member of our UCI legal set may enter it.
     const candidate = this.#engine.moves({ verbose: true }).find((move) => toUci(move) === uci);
+
     if (candidate === undefined) {
       return failure("ILLEGAL_MOVE");
     }
+
     const accepted = this.#engine.move({
       from: candidate.from,
       to: candidate.to,
       ...(candidate.promotion === undefined ? {} : { promotion: candidate.promotion }),
     });
     this.#recordPosition();
+
     return success({ ply, uci, san: accepted.san, fen: this.fen() });
   }
 
@@ -81,18 +85,23 @@ export class ChessRules {
         terminationReason: "checkmate",
       };
     }
+
     if (this.#engine.isStalemate()) {
       return { result: "1/2-1/2", terminationReason: "stalemate" };
     }
+
     if (this.#engine.isInsufficientMaterial()) {
       return { result: "1/2-1/2", terminationReason: "insufficient_material" };
     }
+
     if ((this.#positionCounts.get(this.#positionKey()) ?? 0) >= 3) {
       return { result: "1/2-1/2", terminationReason: "threefold_repetition" };
     }
+
     if (this.#engine.isDrawByFiftyMoves()) {
       return { result: "1/2-1/2", terminationReason: "fifty_move_rule" };
     }
+
     return null;
   }
 

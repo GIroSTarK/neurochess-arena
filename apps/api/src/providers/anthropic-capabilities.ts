@@ -41,6 +41,7 @@ export function anthropicCapabilities(
 ): ModelCapabilities {
   const effort = model.capabilities?.effort;
   const values = effort?.supported ? effortLevels.filter((level) => effort[level]?.supported) : [];
+
   return {
     moveGeneration: model.max_tokens != null || values.length > 0 ? "supported" : "unknown",
     parameters: {
@@ -60,6 +61,7 @@ export function anthropicParameters(
   if (capabilities.moveGeneration === "unsupported") return {};
   const parameters = effectiveParameters(requested, capabilities);
   if (parameters === null) return null;
+
   // Messages requires max_tokens even when discovery cannot advertise an optional control.
   return {
     ...parameters,

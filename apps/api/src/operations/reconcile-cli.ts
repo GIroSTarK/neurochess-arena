@@ -9,8 +9,10 @@ import {
 import { abortSharedGame } from "../games/account-deletion.js";
 
 let database: ReturnType<typeof createDatabase> | undefined;
+
 try {
   const [file, ...extra] = process.argv.slice(2);
+
   if (
     !file ||
     extra.length ||
@@ -20,11 +22,14 @@ try {
   ) {
     throw new Error();
   }
+
   const databaseUrl = databaseUrlFromEnvironment(process.env, { requireTls: true });
   const url = new URL(databaseUrl);
+
   if (!/^\/nc_restore_[a-f0-9]{32}$/.test(url.pathname)) {
     throw new Error();
   }
+
   database = createDatabase(databaseUrl);
   await reconcileRestoredDatabase(
     database,

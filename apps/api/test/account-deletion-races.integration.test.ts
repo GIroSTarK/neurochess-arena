@@ -29,6 +29,7 @@ async function blocked(tx: Pick<TestApi["database"]["db"], "execute">, pid: numb
         union select a.pid from pg_stat_activity a join blocked b on b.pid = any(pg_blocking_pids(a.pid))
       ) select count(*)::int as count from blocked
     `);
+
         return result.rows[0]!.count;
       },
       { timeout: 5_000 },
@@ -46,6 +47,7 @@ it("rolls back every cascade on a commit failure and never clears cookies or rep
   const fault = vi.spyOn(api.database.db, "transaction").mockImplementation((action, options) =>
     transaction(async (tx) => {
       await action(tx);
+
       throw new Error("private-commit-failure-canary");
     }, options),
   );
@@ -85,6 +87,7 @@ it.each(["account", "game", "credential"])(
     let pending: ReturnType<typeof harness.post> | undefined;
     await api.database.db.transaction(async (tx) => {
       const result = await tx.execute<{ pid: number }>(sql`select pg_backend_pid() as pid`);
+
       if (lock === "account") {
         await tx
           .select()
@@ -92,9 +95,11 @@ it.each(["account", "game", "credential"])(
           .where(eq(authUsers.id, owner.principal.userId))
           .for("update");
       }
+
       if (lock === "game") {
         await tx.select().from(games).where(eq(games.id, game.gameId)).for("update");
       }
+
       if (lock === "credential") {
         await tx
           .select()
@@ -102,6 +107,7 @@ it.each(["account", "game", "credential"])(
           .where(eq(providerCredentials.userId, owner.principal.userId))
           .for("update");
       }
+
       if (lock === "credential") {
         // The auth-user cascade deletes sessions before reaching credentials. Time
         // can still expire during that final cascade, after the last session read.
@@ -110,8 +116,10 @@ it.each(["account", "game", "credential"])(
           .set({ expiresAt: new Date(Date.now() + 700) })
           .where(eq(authSessions.id, owner.principal.sessionId));
       }
+
       pending = harness.deleteAccount(api, owner);
       await blocked(tx, result.rows[0]!.pid);
+
       if (lock === "credential") await new Promise((resolve) => setTimeout(resolve, 750));
       else {
         await tx

@@ -22,6 +22,7 @@ import {
 it("assigns an error contract to every registered endpoint", () => {
   const { routes, operational } = routeInventory(process.cwd());
   expect(new Set(Object.keys(httpRouteErrors))).toEqual(new Set([...routes, ...operational]));
+
   for (const route of Object.keys(httpRouteErrors)) {
     const [method, path] = route.split(" ");
     expect(matchesHttpError(method!, path!, 400, "INVALID_REQUEST"), route).toBe(true);

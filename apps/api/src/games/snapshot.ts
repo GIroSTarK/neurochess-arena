@@ -10,6 +10,7 @@ export function transportSnapshot(
 ): GameSnapshot {
   const result = gameSnapshotSchema.safeParse({ ...snapshot, gameId, version });
   if (!result.success) throw new GameIntegrityError();
+
   return result.data;
 }
 

@@ -50,6 +50,7 @@ async function save(
   });
   expect(response.statusCode, response.body).toBe(201);
   const { credentialId, credentialGeneration } = credentialMetadataSchema.parse(response.json());
+
   return { credentialId, credentialGeneration };
 }
 
@@ -75,6 +76,7 @@ async function createControlledGame(
     action: "acquire",
   });
   expect(claim.statusCode).toBe(200);
+
   return snapshot;
 }
 
@@ -84,6 +86,7 @@ async function invocations(api: TestApi, cookie: string, gameId: string) {
     headers: { cookie },
   });
   expect(response.statusCode).toBe(200);
+
   return gameInvocationsSchema.parse(response.json());
 }
 
@@ -123,6 +126,7 @@ describe("saved credentials in authorized provider operations", () => {
         } else {
           await harness.post(api, owner.cookie, "/api/auth/sign-out", {});
         }
+
         return requestMove(input);
       });
       const result = await harness.post(api, owner.cookie, `/games/${snapshot.gameId}/ai-turn`, {
@@ -158,6 +162,7 @@ describe("saved credentials in authorized provider operations", () => {
     const listModels = adapter.listModels.bind(adapter);
     const discovery = vi.spyOn(adapter, "listModels").mockImplementationOnce((input) => {
       vi.spyOn(api.repository, "write").mockRejectedValueOnce(new Error("Database unavailable"));
+
       return listModels(input);
     });
     const result = await harness.post(api, guest.cookie, "/providers/models", {
@@ -183,6 +188,7 @@ describe("saved credentials in authorized provider operations", () => {
       async () => {
         entered.resolve();
         await release.promise;
+
         return catalog();
       },
       catalog(),
@@ -213,8 +219,10 @@ describe("saved credentials in authorized provider operations", () => {
           payload: { provider: "openai", apiKey: PROVIDER_KEY },
         })
         .then((response) => response);
+
     try {
       const pending = discover(account.cookie);
+
       try {
         await entered.promise;
         expect((await harness.post(api, account.cookie, "/api/auth/sign-out", {})).statusCode).toBe(
@@ -236,6 +244,7 @@ describe("saved credentials in authorized provider operations", () => {
       } finally {
         release.resolve();
       }
+
       const rejected = await pending;
       expect(rejected.statusCode).toBe(401);
       expect(rejected.json()).toMatchObject({ code: "UNAUTHORIZED" });
@@ -261,6 +270,7 @@ describe("saved credentials in authorized provider operations", () => {
       const gated = async () => {
         entered.resolve();
         await release.promise;
+
         return operation === "discovery"
           ? catalog
           : openAiFixture.completion(JSON.stringify({ move: "e2e4" }));
@@ -281,6 +291,7 @@ describe("saved credentials in authorized provider operations", () => {
           : { ...turnCommand(snapshot, snapshot.gameId), ...reference },
       );
       await entered.promise;
+
       try {
         expect((await harness.post(api, account.cookie, "/api/auth/sign-out", {})).statusCode).toBe(
           200,
@@ -288,6 +299,7 @@ describe("saved credentials in authorized provider operations", () => {
       } finally {
         release.resolve();
       }
+
       expect((await pending).statusCode).toBe(401);
       const stored = await api.repository.read((reader) => reader.getMoves(snapshot.gameId));
       expect(stored).toHaveLength(0);
@@ -390,6 +402,7 @@ describe("saved credentials in authorized provider operations", () => {
         kind === "missing"
           ? { credentialId: randomUUID(), credentialGeneration: randomUUID() }
           : await save(api, other, kind === "provider" ? "google" : "openai");
+
       if (kind === "tampered" || kind === "key-id") {
         await api.database.db
           .update(providerCredentials)
@@ -401,6 +414,7 @@ describe("saved credentials in authorized provider operations", () => {
             ),
           );
       }
+
       const discovery = await harness.post(api, account.cookie, "/providers/models", {
         provider: "openai",
         ...reference,
@@ -435,6 +449,7 @@ describe("saved credentials in authorized provider operations", () => {
         async () => {
           entered.resolve();
           await release.promise;
+
           return pages[0] as Response;
         },
         ...pages.slice(1),
@@ -450,9 +465,11 @@ describe("saved credentials in authorized provider operations", () => {
                 ...tx,
                 async getProviderCredential(...args) {
                   const record = await tx.getProviderCredential(...args);
+
                   if (expireDuringLookup) {
                     await tx.setAiController(expireDuringLookup, expireDuringLookup, 0);
                   }
+
                   return record;
                 },
               }),
@@ -467,6 +484,7 @@ describe("saved credentials in authorized provider operations", () => {
         ...reference,
       });
       await entered.promise;
+
       try {
         if (change === "lease") {
           expireDuringLookup = snapshot.gameId;
@@ -483,8 +501,10 @@ describe("saved credentials in authorized provider operations", () => {
       } finally {
         release.resolve();
       }
+
       const result = await pending;
       expect(http.requests).toHaveLength(1);
+
       if (change === "lease") {
         expect(result.statusCode).toBe(409);
         expect(result.json()).toMatchObject({ code: "AI_CONTROLLER_LOST" });
@@ -518,10 +538,12 @@ describe("saved credentials in authorized provider operations", () => {
                 },
               }),
             );
+
             if (written.reservation) {
               reserved.resolve();
               await release.promise;
             }
+
             return result;
           },
         }),
@@ -538,6 +560,7 @@ describe("saved credentials in authorized provider operations", () => {
         ...reference,
       });
       await reserved.promise;
+
       try {
         if (initial === "saved") {
           const cleared = await harness.postAsAccount(otherApi, account, "/credentials/clear", {
@@ -545,10 +568,12 @@ describe("saved credentials in authorized provider operations", () => {
           });
           expect(cleared.statusCode).toBe(200);
         }
+
         await save(otherApi, account, "openai", { credentialId: reference.credentialId });
       } finally {
         release.resolve();
       }
+
       expect((await pending).json()).toMatchObject({ state: "paused", moves: [] });
       expect(http.requests).toHaveLength(0);
       expect((await invocations(api, account.cookie, snapshot.gameId)).turns[0]).toMatchObject({
@@ -576,6 +601,7 @@ describe("saved credentials in authorized provider operations", () => {
         entered.resolve();
         await release.promise;
         if (stage === "discovery") return catalog as Response;
+
         return fixture.completion(JSON.stringify({ move: stage === "invalid" ? "e2e5" : "e2e4" }));
       };
       const http = mockHttp([
@@ -600,6 +626,7 @@ describe("saved credentials in authorized provider operations", () => {
       const pending = harness.post(api, account.cookie, `/games/${snapshot.gameId}/ai-turn`, body);
       await entered.promise;
       let replacementReference: SavedCredentialReference | undefined;
+
       try {
         const duplicate = await harness.post(
           api,
@@ -612,6 +639,7 @@ describe("saved credentials in authorized provider operations", () => {
           (await harness.postAsAccount(otherApi, account, "/credentials/revoke", reference))
             .statusCode,
         ).toBe(200);
+
         if (replacement !== "none") {
           replacementReference = await save(otherApi, account, "openai", {
             credentialId: reference.credentialId,
@@ -621,6 +649,7 @@ describe("saved credentials in authorized provider operations", () => {
       } finally {
         release.resolve();
       }
+
       const result = await pending;
       expect(result.statusCode, result.body).toBe(200);
       const current = gameSnapshotSchema.parse(result.json());
@@ -638,6 +667,7 @@ describe("saved credentials in authorized provider operations", () => {
       );
       expect(http.requests).toHaveLength(stage === "discovery" ? 1 : 2);
       expect(decrypt).toHaveBeenCalledTimes(stage === "discovery" ? 1 : 2);
+
       if (stage === "invalid" && replacement === "different key") {
         const step = await harness.post(api, account.cookie, `/games/${snapshot.gameId}/ai-turn`, {
           ...turnCommand(current, current.gameId),
@@ -648,6 +678,7 @@ describe("saved credentials in authorized provider operations", () => {
         expect(http.requests).toHaveLength(4);
         expect(fixture.credential(http.requests.at(-1)!)).toBe("Bearer replacement-key");
       }
+
       if (stage === "valid" && replacement === "none") {
         const next = await harness.post(api, account.cookie, `/games/${snapshot.gameId}/ai-turn`, {
           ...turnCommand(current, current.gameId),
@@ -667,6 +698,7 @@ describe("saved credentials in authorized provider operations", () => {
       async () => {
         entered.resolve();
         await release.promise;
+
         return openAiFixture.completion(JSON.stringify({ move: "e2e4" }));
       },
     ]);
@@ -681,6 +713,7 @@ describe("saved credentials in authorized provider operations", () => {
       ...reference,
     });
     await entered.promise;
+
     try {
       expect(
         (
@@ -695,6 +728,7 @@ describe("saved credentials in authorized provider operations", () => {
     } finally {
       release.resolve();
     }
+
     expect((await pending).statusCode).toBe(409);
     const records = await invocations(api, account.cookie, snapshot.gameId);
     expect(records.turns[0]?.attempts[0]?.outcome).toBe("discarded");
@@ -762,6 +796,7 @@ describe("saved credentials in authorized provider operations", () => {
         async () => {
           entered.resolve();
           await release.promise;
+
           return pages[0] as Response;
         },
         ...pages.slice(1),
@@ -777,6 +812,7 @@ describe("saved credentials in authorized provider operations", () => {
         ...credential,
       });
       await entered.promise;
+
       try {
         const revoked =
           source === "saved"
@@ -786,8 +822,10 @@ describe("saved credentials in authorized provider operations", () => {
       } finally {
         release.resolve();
       }
+
       const result = await pending;
       expect(http.requests).toHaveLength(1);
+
       if (source === "saved") {
         expect(result.json()).toEqual({ ok: false, error: { code: "provider_auth" } });
       } else {
@@ -816,6 +854,7 @@ describe("saved credentials in authorized provider operations", () => {
       credentialId: reference.credentialId,
       apiKey: "second-account-key",
     });
+
     for (const [account, selected] of [
       [first, reference],
       [second, secondReference],
@@ -830,6 +869,7 @@ describe("saved credentials in authorized provider operations", () => {
         ).json(),
       ).toMatchObject({ ok: true });
     }
+
     expect(openAiFixture.credential(http.requests[0]!)).toBe(`Bearer ${PROVIDER_KEY}`);
     expect(openAiFixture.credential(http.requests[1]!)).toBe("Bearer second-account-key");
   });
@@ -889,6 +929,7 @@ describe("saved credentials in authorized provider operations", () => {
     const guest = await harness.guest(api);
     const reference = await save(api, account, "openai");
     const snapshot = await createControlledGame(api, account.cookie);
+
     for (const [cookie, changes, status] of [
       [other.cookie, {}, 404],
       [incomplete.cookie, {}, 403],
@@ -904,6 +945,7 @@ describe("saved credentials in authorized provider operations", () => {
       });
       expect(response.statusCode, response.body).toBe(status);
     }
+
     expect(
       (
         await harness.post(api, incomplete.cookie, "/providers/models", {

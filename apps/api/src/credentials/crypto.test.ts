@@ -25,6 +25,7 @@ it("rejects wrong key, authenticated owner/provider/record context and every tam
   const encrypted = cipher.encrypt(context, plaintext);
   const fail = (call: () => unknown) => {
     expect(call).toThrow("CREDENTIAL_UNAVAILABLE");
+
     try {
       call();
     } catch (error) {
@@ -38,6 +39,7 @@ it("rejects wrong key, authenticated owner/provider/record context and every tam
       encrypted,
     ),
   );
+
   for (const changes of [
     { userId: randomUUID() },
     { credentialId: randomUUID() },
@@ -45,6 +47,7 @@ it("rejects wrong key, authenticated owner/provider/record context and every tam
   ]) {
     fail(() => cipher.decrypt({ ...context, ...changes }, encrypted));
   }
+
   for (const field of ["ciphertext", "nonce", "authTag"] as const) {
     fail(() =>
       cipher.decrypt(context, {
@@ -53,6 +56,7 @@ it("rejects wrong key, authenticated owner/provider/record context and every tam
       }),
     );
   }
+
   for (const changes of [
     { version: 2 },
     { keyId: "unknown" },
@@ -79,6 +83,7 @@ it("does not accept invalid keys, contexts or plaintext via the server-only prim
       "CREDENTIAL_CONFIGURATION_INVALID",
     );
   }
+
   const cipher = createCredentialCipher(options);
   expect(() => cipher.encrypt({ ...context, userId: "forged" }, plaintext)).toThrow(
     "CREDENTIAL_UNAVAILABLE",

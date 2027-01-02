@@ -26,20 +26,25 @@ function requireAiSeat(
   step = false,
 ) {
   authorizeGameControl(principal, stored);
+
   if (stored.state !== (step ? "paused" : "active")) {
     throw new GameRequestError("INVALID_GAME_STATE");
   }
+
   const seat = configuration.seats[color];
   const participant = participants.find((entry) => entry.color === color);
+
   if (seat.type !== "ai" || participant?.seatType !== "ai") {
     throw new GameRequestError("FORBIDDEN");
   }
+
   return { seat, participantId: participant.id, color };
 }
 
 function prepareExecutionGame(restoredGame: ChessGame, step = false): ChessGame {
   // A paused step resumes only this in-memory aggregate, never the persisted snapshot.
   if (step && !restoredGame.resume().ok) throw new GameIntegrityError();
+
   return restoredGame;
 }
 
@@ -60,9 +65,11 @@ export async function reserveAiExecution(
   await requireController(tx, command.gameId, command.controllerId);
   requireNoAiReservation(await tx.getAiTurnReservation(command.gameId));
   const adapter = options.adapters[selected.seat.provider];
+
   if (adapter?.provider !== selected.seat.provider) {
     throw new AiTurnError("AI_ADAPTER_UNAVAILABLE");
   }
+
   if (options.signal.aborted) throw new AiTurnError("AI_TURN_CANCELLED");
   const reservationId = randomUUID();
   await tx.reserveAiTurn({
@@ -76,6 +83,7 @@ export async function reserveAiExecution(
     ply: persistedSnapshot.moves.length + 1,
     color: selected.color,
   });
+
   if (
     turn.invalidOutputCount >= MAX_INVALID_OUTPUTS_PER_TURN ||
     turn.acceptedMovePly !== null ||
@@ -83,6 +91,7 @@ export async function reserveAiExecution(
   ) {
     throw new GameIntegrityError();
   }
+
   const invocation = {
     turnId: turn.id,
     reservationId,
@@ -92,6 +101,7 @@ export async function reserveAiExecution(
     modelId: selected.seat.modelId,
   };
   const executionSnapshot = executionGame.snapshot();
+
   return {
     selected,
     configuration: authorized.configuration,
@@ -119,6 +129,7 @@ export async function recheckAiExecution(
   const authorized = await lockGameCommand(tx, principal, command, "solo");
   const { stored } = authorized;
   const selected = requireAiSeat(principal, authorized, reserved.selected.color, command.step);
+
   // Only the engine at reservation determines the turn. These projections fence that context.
   if (
     stored.fen !== reserved.context.fen ||
@@ -128,8 +139,10 @@ export async function recheckAiExecution(
   ) {
     throw new GameIntegrityError();
   }
+
   const leaseExpiry = await requireController(tx, command.gameId, command.controllerId);
   const pending = await tx.getAiTurnReservation(command.gameId);
+
   if (
     pending?.reservationId !== reserved.reservationId ||
     pending.state !== "in_flight" ||
@@ -140,6 +153,7 @@ export async function recheckAiExecution(
   ) {
     throw new GameConflictError((await restorePosition(tx, authorized)).snapshot);
   }
+
   return { authorized, leaseExpiry, step: command.step };
 }
 
@@ -148,6 +162,7 @@ export async function restoreAiExecution(
   { authorized, leaseExpiry, step }: Awaited<ReturnType<typeof recheckAiExecution>>,
 ) {
   const { game, snapshot } = await restorePosition(tx, authorized);
+
   return {
     stored: authorized.stored,
     persistedSnapshot: snapshot,

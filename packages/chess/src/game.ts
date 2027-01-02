@@ -43,16 +43,21 @@ function createAggregate(rules: ChessRules) {
 
   function transition(event: LifecycleEvent): DomainResult<GameLifecycle> {
     const next = transitionLifecycle(lifecycle, event);
+
     if (!next.ok) {
       return next;
     }
+
     lifecycle = next.value;
+
     if (lifecycle.state === "active") {
       const outcome = rules.outcome();
+
       if (outcome !== null) {
         lifecycle = { state: "completed", ...outcome };
       }
     }
+
     return success(lifecycle);
   }
 
@@ -68,6 +73,7 @@ function createAggregate(rules: ChessRules) {
     if (losingColor !== "white" && losingColor !== "black") {
       return failure("INVALID_COLOR");
     }
+
     return transition({
       type: "complete",
       outcome: { result: losingColor === "white" ? "0-1" : "1-0", terminationReason },
@@ -78,12 +84,16 @@ function createAggregate(rules: ChessRules) {
     if (lifecycle.state !== "active") {
       return failure("INVALID_GAME_STATE");
     }
+
     const accepted = rules.playMove(uci, moves.length + 1);
+
     if (!accepted.ok) {
       return accepted;
     }
+
     moves.push(accepted.value);
     const outcome = rules.outcome();
+
     return outcome === null ? success(lifecycle) : transition({ type: "complete", outcome });
   }
 
@@ -115,24 +125,30 @@ export function restoreGame(input: RestoreGameInput): DomainResult<ChessGame> {
   ) {
     return failure("INVALID_HISTORY");
   }
+
   if (!isGameLifecycle(input.lifecycle)) {
     return failure("INVALID_LIFECYCLE");
   }
+
   const { lifecycle } = input;
   const aggregate = createAggregate(new ChessRules());
   const { game } = aggregate;
+
   if (lifecycle.state === "configuring") {
     return input.moves.length === 0 ? success(game) : failure("INVALID_LIFECYCLE");
   }
 
   aggregate.transition({ type: "start" });
   const moves: readonly unknown[] = input.moves;
+
   for (const [index, uci] of moves.entries()) {
     if (typeof uci !== "string" || !aggregate.playMove(uci).ok) {
       return failure("INVALID_HISTORY", index + 1);
     }
   }
+
   const replayed = aggregate.getLifecycle();
+
   if (replayed.state === "completed") {
     return lifecycle.state === "completed" &&
       lifecycle.result === replayed.result &&
@@ -152,6 +168,7 @@ export function restoreGame(input: RestoreGameInput): DomainResult<ChessGame> {
       break;
     case "completed": {
       const loser = lifecycle.result === "1-0" ? "black" : "white";
+
       if (lifecycle.terminationReason === "human_resignation") {
         aggregate.completeLoss(loser, "human_resignation");
       } else if (lifecycle.terminationReason === "model_technical_loss") {
@@ -159,8 +176,10 @@ export function restoreGame(input: RestoreGameInput): DomainResult<ChessGame> {
       } else {
         return failure("INVALID_LIFECYCLE");
       }
+
       break;
     }
   }
+
   return success(game);
 }

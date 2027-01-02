@@ -31,6 +31,7 @@ export async function registerProviderRoutes(
   const routes = app.withTypeProvider<ZodTypeProvider>();
   app.addHook("onRequest", async (request, reply) => {
     reply.header("Cache-Control", "no-store");
+
     if (request.method === "POST" && request.headers.origin !== options.webOrigin) {
       throw new GameRequestError("FORBIDDEN");
     }
@@ -58,6 +59,7 @@ export async function registerProviderRoutes(
         reply,
         options.discoveryTimeoutMs ?? DISCOVERY_TIMEOUT_MS,
       );
+
       try {
         return await options.models(principal, request.body.provider, {
           ...("apiKey" in request.body

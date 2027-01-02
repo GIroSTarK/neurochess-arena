@@ -109,6 +109,7 @@ describe("headless identity and credential boundaries", () => {
         code: "NOT_FOUND",
       });
     }
+
     expect((await other.history.list({ limit: 20 })).games).toEqual([]);
     expect((await other.credentials.list()).credentials).toEqual([]);
     const source = { provider: "openai", credentialId, credentialGeneration } as const;
@@ -159,6 +160,7 @@ describe("headless identity and credential boundaries", () => {
       moves: [
         ({ apiKey: received, requestTimer }) => {
           requestTimer?.start();
+
           return output("e2e4", "echo " + received);
         },
       ],
@@ -229,9 +231,11 @@ describe("headless identity and credential boundaries", () => {
         arrived.resolve();
         await release.promise;
       }
+
       if (path.endsWith("/details") && response.ok) session.cookie = replacement.cookie;
     };
     const pending = client.credentials.list();
+
     try {
       await Promise.race([arrived.promise, pending]);
       await expect(client.games.getDetails(snapshot.gameId)).rejects.toMatchObject({
@@ -242,6 +246,7 @@ describe("headless identity and credential boundaries", () => {
     } finally {
       release.resolve();
     }
+
     await expect(pending).rejects.toMatchObject({ kind: "cancelled" });
     await expect(client.games.unfinished()).rejects.toMatchObject({ kind: "cancelled" });
     const fresh = await harness.client(api, session);
@@ -262,12 +267,14 @@ describe("headless identity and credential boundaries", () => {
       });
       await Promise.race([gate.entered, pending]);
       const before = await gameRecords(api, snapshot.gameId);
+
       try {
         expect(before.invocations).toMatchObject([{ outcome: "in_flight" }]);
         await settings.client.auth.deleteAccount();
       } finally {
         gate.resolve(output(uci));
       }
+
       await expect(pending).rejects.toMatchObject({ kind: "api", status: 401 });
       const after = await gameRecords(
         api,

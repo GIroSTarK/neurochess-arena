@@ -55,6 +55,7 @@ export async function registerGameRoutes(
   const routes = app.withTypeProvider<ZodTypeProvider>();
   app.addHook("onRequest", async (request, reply) => {
     reply.header("Cache-Control", "no-store");
+
     if (request.method === "POST" && request.headers.origin !== options.webOrigin) {
       throw new GameRequestError("FORBIDDEN");
     }
@@ -83,6 +84,7 @@ export async function registerGameRoutes(
       if (request.params.gameId.toLowerCase() !== request.body.gameId.toLowerCase()) {
         throw new GameRequestError("INVALID_REQUEST");
       }
+
       return options.games.deleteGame(
         await publicPrincipalFor(options, request, reply, "account"),
         request.body,
@@ -139,6 +141,7 @@ export async function registerGameRoutes(
       if (request.params.gameId.toLowerCase() !== request.body.gameId.toLowerCase()) {
         throw new GameRequestError("INVALID_REQUEST");
       }
+
       return options.games.controller(
         await publicPrincipalFor(options, request, reply),
         request.body,
@@ -160,6 +163,7 @@ export async function registerGameRoutes(
         await publicPrincipalFor(options, request, reply),
         request.body,
       );
+
       return reply.code(201).send(game);
     },
   );
@@ -213,6 +217,7 @@ export async function registerGameRoutes(
         known.data,
       );
       reply.header(invocationRevisionHeader, revision);
+
       return report;
     },
   );
@@ -231,14 +236,17 @@ export async function registerGameRoutes(
       if (request.params.gameId.toLowerCase() !== request.body.gameId.toLowerCase()) {
         throw new GameRequestError("INVALID_REQUEST");
       }
+
       const principal = await publicPrincipalFor(options, request, reply);
       const scope = providerRequestScope(
         request,
         reply,
         options.turnTimeoutMs ?? AI_TURN_TIMEOUT_MS,
       );
+
       try {
         const { gameId, expectedVersion, commandId, controllerId, step } = request.body;
+
         return await options.games.aiTurn(
           principal,
           {
@@ -279,6 +287,7 @@ export async function registerGameRoutes(
         request.headers["x-neurochess-expected-account"],
       );
       if (!expected.success) throw new GameRequestError("INVALID_REQUEST");
+
       if (
         expected.data !== undefined &&
         (expected.data !== "guest" ||
@@ -288,8 +297,10 @@ export async function registerGameRoutes(
       ) {
         throw new GameRequestError("UNAUTHORIZED");
       }
+
       const identity = await options.guests.bootstrap(request.cookies[GUEST_COOKIE_NAME]);
       setGuestCookie(reply, identity, options.guests.ttlSeconds);
+
       return { status: "ready" as const };
     },
   );
@@ -308,7 +319,9 @@ export async function registerGameRoutes(
       if (request.params.gameId.toLowerCase() !== request.body.gameId.toLowerCase()) {
         throw new GameRequestError("INVALID_REQUEST");
       }
+
       const principal = await publicPrincipalFor(options, request, reply);
+
       return options.games.lifecycle(principal, request.body);
     },
   );
@@ -353,6 +366,7 @@ export async function registerGameRoutes(
     },
     async (request, reply) => {
       const principal = await publicPrincipalFor(options, request, reply);
+
       return options.games.snapshot(principal, request.params.gameId);
     },
   );
@@ -371,7 +385,9 @@ export async function registerGameRoutes(
       if (request.params.gameId.toLowerCase() !== request.body.gameId.toLowerCase()) {
         throw new GameRequestError("INVALID_REQUEST");
       }
+
       const principal = await publicPrincipalFor(options, request, reply);
+
       return options.games.move(principal, request.body);
     },
   );

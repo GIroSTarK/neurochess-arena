@@ -24,6 +24,7 @@ export async function removeAccountData<T>(
   await db.delete(verification).where(eq(verification.value, userId));
   const proof = await beforeIdentityRemoval();
   await db.delete(user).where(eq(user.id, userId));
+
   return proof;
 }
 
@@ -43,5 +44,6 @@ export async function removeAccountHistory(
         gameId === undefined ? undefined : eq(games.id, gameId),
       ),
     );
+
   return cleanup;
 }

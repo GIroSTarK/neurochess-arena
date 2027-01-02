@@ -19,9 +19,11 @@ if (mode === "early-exit") {
 
 async function shutdown() {
   if (mode === "hang") return;
+
   if (mode === "failed") {
     process.exitCode = 1;
     await notifyParent("failed");
   } else if (mode !== "missing-ack") await notifyParent("stopped");
+
   if (mode !== "hang-after-ack") process.disconnect();
 }

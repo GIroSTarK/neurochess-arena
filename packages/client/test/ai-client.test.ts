@@ -59,6 +59,7 @@ describe("AI HTTP client", () => {
     const response = Promise.withResolvers<Response>();
     const fetch = vi.fn<typeof globalThis.fetch>(() => {
       requested.resolve();
+
       return response.promise;
     });
     const api = testClient({
@@ -100,6 +101,7 @@ describe("AI HTTP client", () => {
         body: typeof init?.body === "string" ? (JSON.parse(init.body) as unknown) : undefined,
         init,
       });
+
       return responses.shift()!;
     });
     const api = testClient({ fetch });
@@ -123,6 +125,7 @@ describe("AI HTTP client", () => {
     expect(calls[1]?.body).toEqual({ provider: "openai", apiKey });
     expect(calls[2]?.body).toEqual(configuration);
     expect(calls[3]?.body).toEqual({ ...command, apiKey });
+
     for (const [index, call] of calls.entries()) {
       expect(call.url).not.toContain(apiKey);
       expect(new Headers(call.init?.headers).get("accept")).toBe("application/json");
@@ -237,6 +240,7 @@ describe("AI HTTP client", () => {
 
   it("uses a 190-second turn transport deadline without automatic retries", async () => {
     vi.useFakeTimers();
+
     try {
       let aborted = false;
       const fetch = vi.fn<typeof globalThis.fetch>(

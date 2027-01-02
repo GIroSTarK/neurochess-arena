@@ -59,6 +59,7 @@ export function createProviderModelService(
       ),
     );
     await repository.write(authorize);
+
     return result ?? credentialFailure;
   };
 }

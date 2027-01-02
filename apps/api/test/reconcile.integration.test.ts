@@ -29,6 +29,7 @@ import { RoomApiHarness } from "./room-api-helpers.js";
 it("reconciles deletions and superseded passwords while preserving the surviving room participant", async () => {
   await withEmptyDatabase(async (maintenance, connect) => {
     const harness = new RoomApiHarness(connect);
+
     try {
       await runMigrations(maintenance);
       const { api, owner, room, invitation } = await harness.room();
@@ -88,6 +89,7 @@ it("reconciles deletions and superseded passwords while preserving the surviving
         invalidateSessions: true,
       };
       const otherConnection = connect();
+
       try {
         await otherConnection.check();
         await expect(
@@ -96,6 +98,7 @@ it("reconciles deletions and superseded passwords while preserving the surviving
       } finally {
         await otherConnection.close();
       }
+
       for (const incomplete of [
         { ...manifest, confirm: "reconcile-isolated-restore-v1" },
         { ...manifest, invalidatePasswords: undefined },
@@ -105,6 +108,7 @@ it("reconciles deletions and superseded passwords while preserving the surviving
           reconcileRestoredDatabase(maintenance, incomplete, abortSharedGame),
         ).rejects.toMatchObject({ name: "ZodError" });
       }
+
       await expect(
         reconcileRestoredDatabase(
           maintenance,
@@ -120,6 +124,7 @@ it("reconciles deletions and superseded passwords while preserving the surviving
         .update(authAccounts)
         .set({ providerId: "google", password: null })
         .where(eq(authAccounts.userId, waitingOwner.principal.userId));
+
       for (const invalidId of [
         randomUUID(),
         peer.principal.userId,
@@ -143,6 +148,7 @@ it("reconciles deletions and superseded passwords while preserving the surviving
           ),
         ).toBe(1);
       }
+
       await reconcileRestoredDatabase(maintenance, manifest, abortSharedGame);
       expect(await maintenance.db.$count(authUsers, eq(authUsers.id, owner.principal.userId))).toBe(
         0,

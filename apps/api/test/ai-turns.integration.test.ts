@@ -59,12 +59,14 @@ describe("authoritative AI turns through injected adapters", () => {
       second.aiTurn(principal, { ...cmd, commandId: cmd.commandId.toUpperCase() }, access()),
       second.aiTurn(principal, turnCommand(snapshot, controllerId), access()),
     ]);
+
     for (const attempt of attempts) {
       expect(attempt).toMatchObject({
         status: "rejected",
         reason: { code: "AI_TURN_IN_PROGRESS" },
       });
     }
+
     expect(otherAdapter.moveCalls).toBe(0);
     gate.resolve(output("e2e4"));
     const accepted = await pending;
@@ -119,6 +121,7 @@ describe("authoritative AI turns through injected adapters", () => {
           expect(input.context.pgn).not.toContain("viewer-only-sentinel");
           expect(input.context.pgn).not.toContain(owner.id);
           expect(input.context.pgn).not.toContain("fixture-");
+
           return output(FOOLS_MATE[ply++]!, "viewer-only-sentinel");
         }),
       });
@@ -133,6 +136,7 @@ describe("authoritative AI turns through injected adapters", () => {
       randomUUID(),
     );
     snapshots.push(details.snapshot);
+
     for (let index = 0; index < 4; index++) {
       snapshots.push(
         await gamesService.aiTurn(
@@ -142,6 +146,7 @@ describe("authoritative AI turns through injected adapters", () => {
         ),
       );
     }
+
     const final = snapshots.at(-1)!;
     expect(final).toMatchObject({
       version: 4,
@@ -183,6 +188,7 @@ describe("authoritative AI turns through injected adapters", () => {
       randomUUID(),
     );
     let { snapshot } = details;
+
     for (let index = 0; index < 7; index++) {
       snapshot = await gamesService.aiTurn(
         principal,
@@ -190,6 +196,7 @@ describe("authoritative AI turns through injected adapters", () => {
         access(),
       );
     }
+
     await harness.close(api);
     api = await harness.createApi();
     const finalAdapter = createScriptedAdapter({
@@ -223,6 +230,7 @@ describe("authoritative AI turns through injected adapters", () => {
       controllerId,
     } = await createControlledAiGame(gamesService, principal, aiMatch, randomUUID());
     const cmd = turnCommand(snapshot, controllerId);
+
     for (const extra of [
       { context: {} },
       { fen: snapshot.fen },
@@ -238,6 +246,7 @@ describe("authoritative AI turns through injected adapters", () => {
         gamesService.aiTurn(principal, { ...cmd, ...extra }, access()),
       ).rejects.toMatchObject({ code: "INVALID_REQUEST", message: "INVALID_REQUEST" });
     }
+
     await expect(gamesService.aiTurn(stranger.principal, cmd, access())).rejects.toMatchObject({
       code: "NOT_FOUND",
     });
@@ -283,6 +292,7 @@ describe("authoritative AI turns through injected adapters", () => {
         eq(aiTurnReservations.gameId, snapshot.gameId),
       ),
     ).toBe(0);
+
     for (const url of [`/games/${snapshot.gameId}/ai-turn`, `/ai/games/${snapshot.gameId}/turn`]) {
       expect(
         (
@@ -315,6 +325,7 @@ describe("authoritative AI turns through injected adapters", () => {
     await expect(
       gamesService.aiTurn(principal, turnCommand(snapshot, controllerId), access()),
     ).rejects.toMatchObject({ code: "FORBIDDEN" });
+
     for (const operation of [
       () =>
         gamesService.move(principal, {
@@ -332,6 +343,7 @@ describe("authoritative AI turns through injected adapters", () => {
         currentSnapshot: snapshot,
       });
     }
+
     const humanCommand = command(snapshot, "e7e5");
     snapshot = await gamesService.move(principal, humanCommand);
     await expect(
@@ -369,6 +381,7 @@ describe("authoritative AI turns through injected adapters", () => {
       } = await createControlledAiGame(gamesService, principal, aiMatch, randomUUID());
       const pending = gamesService.aiTurn(principal, turnCommand(snapshot, controllerId), access());
       await gate.entered;
+
       if (changed === "expiry") {
         await api.database.db
           .update(guestSessions)
@@ -396,6 +409,7 @@ describe("authoritative AI turns through injected adapters", () => {
             and(eq(gameParticipants.gameId, snapshot.gameId), eq(gameParticipants.color, "white")),
           );
       }
+
       const expected =
         changed === "expiry" ? "UNAUTHORIZED" : changed === "owner" ? "NOT_FOUND" : "GAME_CONFLICT";
       const rejected = expect(pending).rejects.toMatchObject({ code: expected });

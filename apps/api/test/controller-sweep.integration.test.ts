@@ -20,10 +20,12 @@ async function seedExpiredGames(corruptCount: number) {
   });
   const service = createTestGameService(api);
   const corrupt: string[] = [];
+
   for (let i = 0; i < corruptCount; i++) {
     const { principal } = await harness.guest(api);
     corrupt.push((await service.createAi(principal, aiMatch)).snapshot.gameId);
   }
+
   const { principal } = await harness.guest(api);
   const { snapshot } = await service.createAi(principal, aiMatch);
   const { db } = api.database;
@@ -39,6 +41,7 @@ async function seedExpiredGames(corruptCount: number) {
     .set({ expiresAt: sql`clock_timestamp() - interval '1 second'` })
     .where(inArray(aiControllers.gameId, [...corrupt, snapshot.gameId]));
   await harness.close(api);
+
   return { principal, gameId: snapshot.gameId, corrupt };
 }
 
@@ -60,6 +63,7 @@ it("isolates a corrupt game at startup and counts the failed sweep without expos
   expect(operationsSnapshotSchema.parse(metrics.json()).counters).toMatchObject({
     controllerSweepFailures: 1,
   });
+
   for (const value of [gameId, corrupt[0]!, principal.guestSessionId, "private-corrupt-position"]) {
     expect(metrics.body).not.toContain(value);
   }

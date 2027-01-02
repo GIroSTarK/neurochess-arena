@@ -40,6 +40,7 @@ export function createHistory(
     },
     async unfinished(signal) {
       const { game } = await request("/games/unfinished", unfinishedGameDetailsSchema, signal);
+
       return game ? detailsFor(game) : null;
     },
     async history(query, signal) {
@@ -57,21 +58,27 @@ export function createHistory(
       let boundary = input.cursor;
       const ids = new Set<string>();
       if (page.games.length > input.limit) throw new ApiFailure("malformed");
+
       for (const game of page.games) {
         const key = game.finishedAt + "_" + game.gameId;
+
         if (ids.has(game.gameId) || (boundary && key >= boundary)) {
           throw new ApiFailure("malformed");
         }
+
         boundary = key;
         ids.add(game.gameId);
       }
+
       if (page.nextCursor && (!page.games.length || page.nextCursor !== boundary)) {
         throw new ApiFailure("malformed");
       }
+
       return page;
     },
     async deleteGame(gameId, signal) {
       if (!account) throw new ApiFailure("local", "UNAUTHORIZED");
+
       return request(
         gamePath(gameId) + "/delete",
         gameHistoryDeletedResponseSchema,
@@ -81,6 +88,7 @@ export function createHistory(
     },
     async clearHistory(signal) {
       if (!account) throw new ApiFailure("local", "UNAUTHORIZED");
+
       return request(
         "/games/history/clear",
         gameHistoryDeletedResponseSchema,

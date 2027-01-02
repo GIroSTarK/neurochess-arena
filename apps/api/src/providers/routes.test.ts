@@ -27,6 +27,7 @@ async function standalone(
   const bootstrap = vi.fn<GuestService["bootstrap"]>();
   const authenticate = vi.fn<GuestService["authenticate"]>(async (value) => {
     if (value !== token) throw new GameRequestError("UNAUTHORIZED");
+
     return { principal, token };
   });
   const dispatch = vi.fn(models);
@@ -65,6 +66,7 @@ async function standalone(
         ),
       ),
     });
+
   return { app, post, dispatch, bootstrap, authenticate, body: () => body };
 }
 
@@ -178,6 +180,7 @@ describe("standalone provider routes", () => {
     async (outcome) => {
       const api = await standalone(async () => {
         if (outcome === "exception") throw new GameRequestError("UNAUTHORIZED");
+
         return { ok: false, error: { code: "provider_auth" } };
       });
       const response = await api.post();
@@ -197,6 +200,7 @@ describe("standalone provider routes", () => {
     let signal: AbortSignal | undefined;
     const api = await standalone(async (_principal: Principal, _provider, access) => {
       signal = access.signal;
+
       return new Promise<ModelDiscoveryResult>((resolve) => {
         access.signal.addEventListener(
           "abort",

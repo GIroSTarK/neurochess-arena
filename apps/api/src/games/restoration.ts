@@ -36,6 +36,7 @@ export async function restoreAuthorizedGame(
   stored: StoredGame,
 ): Promise<RestoredGame> {
   const authorized = await readAuthorizedGame(reader, principal, stored);
+
   return restorePosition(reader, authorized);
 }
 
@@ -64,6 +65,7 @@ export async function authorizeParticipants(
   );
   const room = stored.mode === "human_vs_human" ? await reader.getRoom(stored.id) : undefined;
   const configuration = configurationOf(stored, participants, room);
+
   return { stored, participants, configuration, room };
 }
 
@@ -91,8 +93,10 @@ export async function restorePosition(
   const domain = restored.value.snapshot();
   if (domain.fen !== stored.fen || domain.pgn !== stored.pgn) throw new GameIntegrityError();
   let previousVersion = 0;
+
   for (const [index, move] of moves.entries()) {
     const replayed = domain.moves[index];
+
     if (
       replayed?.ply !== move.ply ||
       replayed.san !== move.san ||
@@ -103,8 +107,11 @@ export async function restorePosition(
     ) {
       throw new GameIntegrityError();
     }
+
     previousVersion = move.version;
   }
+
   const snapshot = transportSnapshot(stored.id, stored.version, domain);
+
   return { game: restored.value, snapshot, moves, participants, configuration };
 }

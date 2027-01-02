@@ -32,6 +32,7 @@ describe("exclusive HTTP credential contracts", () => {
       });
       const sessionRequest = { ...base, apiKey: "fixture" };
       expect(schema.parse(sessionRequest)).toEqual(sessionRequest);
+
       for (const source of [
         {},
         { credentialId },
@@ -63,17 +64,21 @@ describe("exclusive HTTP credential contracts", () => {
       knownVersion: 0,
     };
     expect(aiControllerRequestSchema.parse(heartbeat)).toEqual(heartbeat);
+
     for (const knownVersion of [undefined, null, "0", -1, 0.5, Number.MAX_SAFE_INTEGER + 1]) {
       expect(aiControllerRequestSchema.safeParse({ ...heartbeat, knownVersion }).success).toBe(
         false,
       );
     }
+
     expect(aiControllerRequestSchema.safeParse({ ...heartbeat, expectedVersion: 0 }).success).toBe(
       false,
     );
+
     for (const extra of [{ apiKey: "sentinel" }, { expiresAt: "2099-01-01" }, { takeover: true }]) {
       expect(aiControllerRequestSchema.safeParse({ ...acquire, ...extra }).success).toBe(false);
     }
+
     expect(
       aiTurnRequestSchema.safeParse({ ...command, controllerId: undefined, apiKey: "sentinel" })
         .success,
@@ -88,6 +93,7 @@ describe("exclusive HTTP credential contracts", () => {
       [aiControlledTurnCommandSchema, command],
     ] as const) {
       expect(schema.parse(base)).toEqual(base);
+
       for (const source of [reference, { credentialGeneration }, { apiKey: "key-sentinel" }]) {
         expect(schema.safeParse({ ...base, ...source }).success).toBe(false);
       }

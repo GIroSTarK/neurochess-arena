@@ -30,10 +30,12 @@ function runCli(args: string[]) {
 it("returns only a fixed failure for malformed secret files and arguments", async () => {
   const directory = await mkdtemp(join(tmpdir(), "neurochess-rotation-"));
   const file = join(directory, "keys.json");
+
   try {
     await writeFile(file, `{"old":"${canary}`, { mode: 0o600 });
     const inputs = [["rotate", file], [canary], ["rotate", file, canary]];
     const results = await Promise.all(inputs.map((args) => runCli([fileURLToPath(cli), ...args])));
+
     for (const result of results) {
       expect(result.status).toBe(1);
       expect(result.stdout).toBe("");

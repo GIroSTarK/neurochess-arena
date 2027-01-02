@@ -24,6 +24,7 @@ describe("public chess API", () => {
     expect(started.legalMoves).toEqual([...started.legalMoves].sort());
     expect(started.legalMoves).toEqual(expect.arrayContaining(["e2e4", "g1f3"]));
     expect(Object.keys(game)).not.toEqual(expect.arrayContaining(["engine", "rules"]));
+
     for (const internal of ["Chess", "ChessRules", "createGameWithRules", "position", "loadFen"]) {
       expect(publicApi).not.toHaveProperty(internal);
     }
@@ -113,9 +114,11 @@ describe("king safety", () => {
   it("requires a response to check and forbids moving into attack", () => {
     const game = position("4r1k1/8/8/8/8/8/P7/4K3 w - - 0 1");
     expect(game.snapshot().inCheck).toBe(true);
+
     for (const move of ["a2a3", "e1e2"]) {
       expect(game.playMove(move)).toEqual({ ok: false, error: { code: "ILLEGAL_MOVE" } });
     }
+
     expect(unwrap(game.playMove("e1d1")).inCheck).toBe(false);
   });
 });

@@ -65,12 +65,14 @@ export class AccountGameHarness extends ApiHarness {
       new Headers({ cookie }),
     );
     if (!principal) throw new Error("Account fixture did not authenticate");
+
     if (completeProfile) {
       const profile = await this.post(api, cookie, "/profile/onboarding", {
         username: `Player_${randomUUID().replaceAll("-", "").slice(0, 16)}`,
       });
       expect(profile.statusCode, profile.body).toBe(200);
     }
+
     return {
       cookie,
       principal,
@@ -86,6 +88,7 @@ export class AccountGameHarness extends ApiHarness {
           new Headers({ cookie: nextCookie }),
         );
         if (!nextPrincipal) throw new Error("Second session did not authenticate");
+
         return { cookie: nextCookie, principal: nextPrincipal };
       },
     };
@@ -94,6 +97,7 @@ export class AccountGameHarness extends ApiHarness {
   async createGame(api: TestApi, cookie: string, configuration: object = aiMatch) {
     const response = await this.post(api, cookie, "/games", configuration);
     expect(response.statusCode, response.body).toBe(201);
+
     return gameDetailsSchema.parse(response.json());
   }
 
@@ -108,6 +112,7 @@ export class AccountGameHarness extends ApiHarness {
     payload: object,
   ) {
     if (principal.kind !== "account") throw new Error("Expected account");
+
     return api.app.inject({
       method: "POST",
       url,
@@ -129,6 +134,7 @@ export class AccountGameHarness extends ApiHarness {
       remoteAddress: this.ip,
       headers: { origin: WEB_ORIGIN, cookie },
     });
+
     return response;
   }
 
@@ -142,6 +148,7 @@ export class AccountGameHarness extends ApiHarness {
       this.roomIds.clear();
       await super.deleteFixtures(db);
       await db.delete(authRateLimits).where(like(authRateLimits.key, `${this.ip}|%`));
+
       if (this.userIds.length) {
         await db.delete(games).where(inArray(games.ownerUserId, this.userIds));
         await db.delete(authUsers).where(inArray(authUsers.id, this.userIds.splice(0)));

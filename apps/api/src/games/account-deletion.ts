@@ -19,5 +19,6 @@ export const abortSharedGame: AbortSharedGame = (stored, moves) => {
   if (current.fen !== stored.fen || current.pgn !== stored.pgn) throw new GameIntegrityError();
   const aborted = restored.value.abort();
   if (!aborted.ok) throw new GameIntegrityError();
+
   return positionOf(transportSnapshot(stored.id, stored.version + 1, aborted.value));
 };

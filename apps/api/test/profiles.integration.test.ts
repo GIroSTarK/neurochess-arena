@@ -40,12 +40,14 @@ describe("private account profiles", () => {
     const before: unknown = (
       await api.app.inject({ url: "/profile", headers: { cookie: account.cookie } })
     ).json();
+
     for (const cookie of ["", guest.cookie, "__Secure-neurochess.session_token=forged-canary"]) {
       expect((await api.app.inject({ url: "/profile", headers: { cookie } })).statusCode).toBe(401);
       expect(
         (await harness.post(api, cookie, "/profile", { username: "Unauthorized" })).statusCode,
       ).toBe(401);
     }
+
     for (const payload of [
       {},
       { username: "Admin" },
@@ -63,6 +65,7 @@ describe("private account profiles", () => {
       expect(response.headers["referrer-policy"]).toBe("no-referrer");
       expect(response.body).not.toMatch(/canary|<script>|evil\.example/);
     }
+
     for (const origin of [undefined, "https://evil.example"]) {
       expect(
         (
@@ -75,6 +78,7 @@ describe("private account profiles", () => {
         ).statusCode,
       ).toBe(403);
     }
+
     expect(
       (
         await api.app.inject({
@@ -267,6 +271,7 @@ describe("private account profiles", () => {
     const account = await harness.account(api);
     const { snapshot } = await harness.createGame(api, account.cookie, humanMatch);
     await api.database.db.delete(profiles).where(eq(profiles.userId, account.principal.userId));
+
     for (const url of [
       "/games/unfinished",
       ...["", "/details", "/invocations", "/replay", "/pgn"].map(
@@ -277,6 +282,7 @@ describe("private account profiles", () => {
       expect(response.statusCode).toBe(403);
       expect(response.json()).toMatchObject({ code: "PROFILE_REQUIRED" });
     }
+
     for (const [suffix, payload] of [
       ["/moves", command(snapshot, "e2e4")],
       ["/lifecycle", control(snapshot, "pause", snapshot.gameId)],
@@ -300,6 +306,7 @@ describe("private account profiles", () => {
       expect(response.statusCode).toBe(403);
       expect(response.json()).toMatchObject({ code: "PROFILE_REQUIRED" });
     }
+
     await api.database.db
       .update(aiControllers)
       .set({ expiresAt: new Date(Date.now() - 60_000) })
@@ -351,6 +358,7 @@ describe("private account profiles", () => {
         initials: "?",
       },
     });
+
     for (const image of [
       null,
       "javascript:alert(1)",
@@ -368,6 +376,7 @@ describe("private account profiles", () => {
       });
       expect(response.body).not.toMatch(/untrusted-name|image|email|canary/);
     }
+
     await setImage("https://avatars.githubusercontent.com/u/123");
     expect(
       (await harness.post(api, account.cookie, "/profile", { avatar: "remove" })).json(),
@@ -418,6 +427,7 @@ describe("private account profiles", () => {
           const waiting = await tx.execute<{ count: number }>(
             sql`select count(*)::int as count from pg_stat_activity where ${blocker.rows[0]!.pid} = any(pg_blocking_pids(pid))`,
           );
+
           return waiting.rows[0]!.count;
         })
         .toBeGreaterThan(0);
@@ -461,6 +471,7 @@ describe("private account profiles", () => {
           const waiting = await tx.execute<{ count: number }>(
             sql`select count(*)::int as count from pg_stat_activity where ${result.rows[0]!.pid} = any(pg_blocking_pids(pid))`,
           );
+
           return waiting.rows[0]!.count;
         })
         .toBeGreaterThan(0);

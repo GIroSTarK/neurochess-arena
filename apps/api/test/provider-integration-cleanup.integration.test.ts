@@ -40,6 +40,7 @@ it("cleans a failed provider case, including pending HTTP work, without deleting
           ...openAiFixture.catalog([openAiFixture.modelId]),
           () => {
             entered.resolve();
+
             return response.promise;
           },
         ],
@@ -48,6 +49,7 @@ it("cleans a failed provider case, including pending HTTP work, without deleting
           const first = await turn(api, guest, initial);
           expect(first.statusCode, first.body).toBe(200);
           const pending = turn(api, guest, gameSnapshotSchema.parse(first.json()));
+
           try {
             await entered.promise;
             const turns = await api.database.db

@@ -32,6 +32,7 @@ export function createOperations() {
     ]),
   ) as OperationsSnapshot["timings"];
   let loop: ReturnType<typeof monitorEventLoopDelay> | undefined;
+
   return {
     start() {
       loop = monitorEventLoopDelay({ resolution: 10 });
@@ -51,6 +52,7 @@ export function createOperations() {
     },
     smtp(pending: number, failed = false) {
       if (Number.isSafeInteger(pending) && pending >= 0) gauges.smtpPending = pending;
+
       if (failed) {
         counters.smtpFailures = Math.min(Number.MAX_SAFE_INTEGER, counters.smtpFailures + 1);
       }
@@ -80,6 +82,7 @@ export function createOperations() {
         timings,
       });
       loop?.reset();
+
       return sample;
     },
   };
@@ -130,5 +133,6 @@ export async function observeProvider<T extends { ok: boolean; error?: ProviderF
         break;
     }
   });
+
   return result;
 }

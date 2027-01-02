@@ -52,6 +52,7 @@ export async function registerRoomRoutes(app: FastifyInstance, options: RoomApiO
   ) => publicPrincipalFor(options, request, reply, access);
   app.addHook("onRequest", async (request, reply) => {
     reply.header("Cache-Control", "no-store").header("Referrer-Policy", "no-referrer");
+
     if (request.method === "POST" && request.headers.origin !== options.webOrigin) {
       throw new GameRequestError("FORBIDDEN");
     }
@@ -59,6 +60,7 @@ export async function registerRoomRoutes(app: FastifyInstance, options: RoomApiO
   app.setErrorHandler((error, request, reply) => {
     if (!(error instanceof RoomRequestError)) return handleGameError(error, request, reply);
     if (error.code === "RATE_LIMITED") reply.header("Retry-After", "60");
+
     return reply.code(httpErrorStatus[error.code]).send(
       roomErrorResponseSchema.parse({
         code: error.code,
@@ -137,6 +139,7 @@ export async function registerRoomRoutes(app: FastifyInstance, options: RoomApiO
       if (request.params.gameId.toLowerCase() !== request.body.gameId.toLowerCase()) {
         throw new GameRequestError("INVALID_REQUEST");
       }
+
       return options.rooms.invitation(await principal(request, reply), request.body);
     },
   );

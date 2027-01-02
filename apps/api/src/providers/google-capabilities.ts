@@ -27,9 +27,11 @@ const unknownGoogleCapabilities: ModelCapabilities = {
 export function googleCapabilities(model: z.infer<typeof googleModelSchema>): ModelCapabilities {
   const methods = model.supportedGenerationMethods;
   if (methods == null) return unknownGoogleCapabilities;
+
   if (!methods.includes("generateContent")) {
     return { ...unknownGoogleCapabilities, moveGeneration: "unsupported" };
   }
+
   return {
     moveGeneration: "supported",
     parameters: {

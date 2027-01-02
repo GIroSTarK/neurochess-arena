@@ -27,6 +27,7 @@ export function createGuestService(
   async function renew(token: string | undefined): Promise<GuestIdentity | undefined> {
     if (token === undefined || !tokenPattern.test(token)) return undefined;
     const guest = await repository.renewGuest(hashToken(token), ttlSeconds);
+
     return guest ? { principal: { kind: "guest", guestSessionId: guest.id }, token } : undefined;
   }
 
@@ -37,11 +38,13 @@ export function createGuestService(
       if (existing) return existing;
       const nextToken = randomBytes(32).toString("base64url");
       const guest = await repository.createGuest(hashToken(nextToken), ttlSeconds);
+
       return { principal: { kind: "guest", guestSessionId: guest.id }, token: nextToken };
     },
     async authenticate(token) {
       const identity = await renew(token);
       if (!identity) throw new GameRequestError("UNAUTHORIZED");
+
       return identity;
     },
   };

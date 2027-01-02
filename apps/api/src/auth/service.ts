@@ -123,6 +123,7 @@ export function createAccountAuth(
     const deleting = action.kind === "deleteAccount";
     const userId = await resolveLockUserId(input);
     if (!userId) return auth.handler(request);
+
     try {
       const response = await withAuthUserLock(
         database,
@@ -131,25 +132,31 @@ export function createAccountAuth(
           const response = await createAuth(adapter, deleting ? actions : undefined).handler(
             request,
           );
+
           // The library converts adapter errors into responses. Roll back password,
           // token and session changes together when it reports a server failure.
           if (response.status >= 500) {
             throw new AuthTransactionFailure(response);
           }
+
           return response;
         },
         deleting ? { abortSharedGame } : undefined,
       );
+
       if (deleting && response.ok) {
         roomEvents?.publish();
         await cleanupAfterCommit(() => cleanupSharedRooms(database), onCleanupFailure);
       }
+
       return response;
     } catch (error) {
       if (error instanceof AuthTransactionFailure) return error.response;
+
       if (action.kind === "verify" && error instanceof AuthAccountUnavailableError) {
         return Response.json({ code: "INVALID_TOKEN" }, { status: 401 });
       }
+
       if (
         deleting &&
         (error instanceof AuthAccountUnavailableError ||
@@ -157,8 +164,10 @@ export function createAccountAuth(
       ) {
         const code =
           error instanceof AccountDeletionSessionError ? error.code : "AUTH_UNAUTHORIZED";
+
         return Response.json({ code }, { status: code === "AUTH_REAUTH_REQUIRED" ? 403 : 401 });
       }
+
       throw error;
     }
   }
@@ -183,6 +192,7 @@ export function createAccountAuth(
       await pruneCounters();
       const pending: AuthEmail[] = [];
       const response = await delivery.run(pending, () => handleRequest(input, onCleanupFailure));
+
       // Dispatch only after commit. Neither SMTP outcomes nor SMTP delays may
       // reveal which unauthenticated requests resulted in an email attempt.
       if (response.ok && sender && pending.length) {
@@ -190,6 +200,7 @@ export function createAccountAuth(
         pendingDeliveries.add(task);
         void task.then(() => pendingDeliveries.delete(task));
       }
+
       // Better Auth's sign-out catches adapter deletion errors. Never acknowledge
       // revocation while the same server-side session can still authenticate.
       if (
@@ -199,10 +210,12 @@ export function createAccountAuth(
       ) {
         throw new Error("Session revocation failed");
       }
+
       return response;
     },
     async resolve(headers) {
       const value = await getSession(headers);
+
       return value
         ? {
             kind: "account",

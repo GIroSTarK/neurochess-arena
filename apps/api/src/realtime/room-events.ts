@@ -7,6 +7,7 @@ export interface RoomEvents {
 // authorized view; undefined invalidates access after an account/history change.
 export function createRoomEvents(): RoomEvents {
   const listeners = new Set<(gameId?: string) => void>();
+
   return {
     publish(gameId) {
       for (const listener of listeners) {
@@ -19,6 +20,7 @@ export function createRoomEvents(): RoomEvents {
     },
     subscribe(listener) {
       listeners.add(listener);
+
       return () => {
         listeners.delete(listener);
       };

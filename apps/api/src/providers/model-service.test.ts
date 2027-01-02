@@ -12,6 +12,7 @@ it("rechecks the session in the same transaction as standalone credential lookup
     {
       write(action) {
         let active = true;
+
         return action({
           getGuest: vi.fn(),
           lockGuest: vi.fn(),
@@ -20,12 +21,14 @@ it("rechecks the session in the same transaction as standalone credential lookup
           },
           hasAccountSession: async () => {
             calls.push("session");
+
             return active;
           },
           getAccountUsername: async () => "Player",
           getProviderCredential: async () => {
             calls.push("credential");
             active = false;
+
             return undefined;
           },
         });

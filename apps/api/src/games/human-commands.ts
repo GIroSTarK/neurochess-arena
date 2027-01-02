@@ -20,6 +20,7 @@ function playHumanMove(
 ): HumanCommandResult {
   if (stored.state !== "active") throw new GameRequestError("INVALID_GAME_STATE");
   authorizeHumanSeat(principal, stored, participants, snapshot.turn);
+
   return { accepted: game.playMove(command.move) };
 }
 
@@ -38,13 +39,17 @@ export function createHumanCommands(
       const { accepted, pauseReason, controllerId } = isMove
         ? playHumanMove(principal, prepared, command)
         : await applyLifecycle(tx, principal, prepared, command);
+
       if (!accepted.ok) {
         const { code } = accepted.error;
+
         if (code === "ILLEGAL_MOVE" || code === "INVALID_UCI" || code === "INVALID_GAME_STATE") {
           throw new GameRequestError(code);
         }
+
         throw new GameIntegrityError();
       }
+
       const snapshot = await persistCommand(
         tx,
         stored,
@@ -53,6 +58,7 @@ export function createHumanCommands(
         accepted.value,
         pauseReason,
       );
+
       if (controllerId) {
         await requireAiWriteAuthority(tx, principal, {
           gameId: stored.id,
@@ -61,9 +67,11 @@ export function createHumanCommands(
       } else {
         await requireActivePrincipal(tx, principal);
       }
+
       return { snapshot, roomChanged: stored.mode === "human_vs_human" };
     });
     if (result.roomChanged) roomEvents?.publish(result.snapshot.gameId);
+
     return result.snapshot;
   }
 

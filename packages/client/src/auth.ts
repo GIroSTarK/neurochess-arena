@@ -53,6 +53,7 @@ export function createAuthApi(apiBaseUrl: string, options: TransportOptions) {
         if (error.code === "AUTH_UNAUTHORIZED" || error.code === "PROFILE_UNAUTHORIZED") {
           identity.lost?.();
         }
+
         return new AccountFailure(error.code, "api", metadata);
       },
     },
@@ -63,6 +64,7 @@ export function createAuthApi(apiBaseUrl: string, options: TransportOptions) {
   // Session observation must work during verification. Sign-out and deletion end the observed session.
   const beforeExit = { beforeRequest: identity.verify };
   const profileChecks = { ...beforeExit, afterResponse: identity.verify };
+
   return {
     session: (signal: AbortSignal) =>
       request("/api/auth/get-session", authSessionResponseSchema, signal),
@@ -147,9 +149,11 @@ export function createAuthApi(apiBaseUrl: string, options: TransportOptions) {
         provider === "google"
           ? "https://accounts.google.com/o/oauth2/v2/auth"
           : "https://github.com/login/oauth/authorize";
+
       if (url.origin + url.pathname !== endpoint || url.username || url.password || url.hash) {
         throw new AccountFailure("AUTH_UNAVAILABLE", "malformed");
       }
+
       return result.url;
     },
   };

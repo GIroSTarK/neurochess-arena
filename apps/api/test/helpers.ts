@@ -148,6 +148,7 @@ export class ApiHarness {
     });
     const instance = { app, database, repository, roomEvents };
     this.instances.add(instance);
+
     return instance;
   }
 
@@ -169,6 +170,7 @@ export class ApiHarness {
       .where(eq(guestSessions.tokenHash, tokenHash(token)));
     if (!record) throw new Error("Guest record missing");
     this.guestIds.add(record.id);
+
     return {
       id: record.id,
       principal: { kind: "guest", guestSessionId: record.id },
@@ -187,6 +189,7 @@ export class ApiHarness {
     await Promise.all([...this.instances].map((api) => this.close(api)));
     // Keep cleanup independent of API pools that a test may have closed or faulted.
     const database = this.openDatabase();
+
     try {
       await this.deleteFixtures(database.db);
     } finally {
@@ -197,6 +200,7 @@ export class ApiHarness {
   protected async deleteFixtures(db: DatabaseConnection["db"]): Promise<void> {
     // Delete only this harness's fixtures, never truncate a configured database.
     if (this.guestIds.size === 0) return;
+
     try {
       await db.transaction(async (tx) => {
         await tx.delete(games).where(inArray(games.ownerGuestSessionId, [...this.guestIds]));
@@ -247,6 +251,7 @@ export async function createGuestGame(
     headers: { origin: WEB_ORIGIN, cookie: guest.cookie },
   });
   expect(response.statusCode, response.body).toBe(201);
+
   return createdAiGameSchema.parse(response.json()).snapshot;
 }
 
@@ -281,6 +286,7 @@ export async function snapshot(
     headers: { cookie: guest.cookie },
   });
   expect(response.statusCode, response.body).toBe(200);
+
   return gameSnapshotSchema.parse(response.json());
 }
 
@@ -298,10 +304,13 @@ export async function play(
     moves: aiMoves.map((move) => output(move)),
   });
   const service = createTestGameService(api, { openai: adapter });
+
   if (initial.version === 0 && aiMoves.length > 0) {
     await claimController(api, guest, initial, initial.gameId);
   }
+
   let current = initial;
+
   for (const uci of moves) {
     if (current.turn !== human) {
       current = await service.aiTurn(
@@ -312,9 +321,11 @@ export async function play(
       expect(current.moves.at(-1)?.uci).toBe(uci);
       continue;
     }
+
     const response = await submit(api, guest, command(current, uci));
     expect(response.statusCode, response.body).toBe(200);
     current = gameSnapshotSchema.parse(response.json());
   }
+
   return current;
 }

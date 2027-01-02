@@ -42,6 +42,7 @@ export async function withAuthUserLock<T>(
       .where(eq(schema.user.id, userId))
       .for("update");
     if (!user) throw new AuthAccountUnavailableError("Authentication account is unavailable");
+
     // Password verification/session creation and reset/revocation must share
     // both this account lock and connection, including nested adapter work.
     return operation(drizzleAdapter(transaction, { provider: "pg", schema, transaction: true }), {
@@ -49,6 +50,7 @@ export async function withAuthUserLock<T>(
         if (!accountDeletion) {
           throw new Error("Account deletion requires the shared-room lock protocol");
         }
+
         // Keep authentication rejection counts in the outer transaction while
         // rolling back every application/auth deletion on a late identity failure.
         await transaction.transaction(async (deletion) => {
@@ -69,6 +71,7 @@ export async function withAuthUserLock<T>(
               );
             if (!session) throw new AccountDeletionSessionError("AUTH_UNAUTHORIZED");
             if (!session.fresh) throw new AccountDeletionSessionError("AUTH_REAUTH_REQUIRED");
+
             return session;
           };
           await requireSession();

@@ -30,6 +30,7 @@ export function parsePosition(fen: string): Position | null {
   const fields = fen.split(" ");
   if (fields.length !== 6) return null;
   const [placement, side, castling, enPassant, halfmove, fullmove] = fields;
+
   if (
     !placement ||
     (side !== "w" && side !== "b") ||
@@ -50,8 +51,10 @@ export function parsePosition(fen: string): Position | null {
   const ranks = placement.split("/");
   if (ranks.length !== 8) return null;
   const pieces = new Map<Square, Piece>();
+
   for (const [row, rank] of ranks.entries()) {
     let file = 0;
+
     for (const character of rank) {
       if (/^[1-8]$/.test(character)) {
         file += Number(character);
@@ -65,10 +68,13 @@ export function parsePosition(fen: string): Position | null {
         });
         file += 1;
       } else return null;
+
       if (file > 8) return null;
     }
+
     if (file !== 8) return null;
   }
+
   return {
     pieces,
     turn: side === "w" ? "white" : "black",

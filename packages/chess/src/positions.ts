@@ -16,8 +16,10 @@ export function* replayPositions(
 ): Generator<DomainResult<ReplayedPosition>> {
   if (!Array.isArray(moves)) {
     yield failure("INVALID_HISTORY");
+
     return;
   }
+
   const entries = Array.from(moves as readonly unknown[]);
   const rules = new ChessRules();
   let outcome = rules.outcome();
@@ -27,12 +29,16 @@ export function* replayPositions(
     turn: rules.turn(),
     terminationReason: outcome?.terminationReason ?? null,
   });
+
   for (const [index, uci] of entries.entries()) {
     const ply = index + 1;
+
     if (outcome !== null || typeof uci !== "string" || !rules.playMove(uci, ply).ok) {
       yield failure("INVALID_HISTORY", ply);
+
       return;
     }
+
     outcome = rules.outcome();
     yield success({
       ply,

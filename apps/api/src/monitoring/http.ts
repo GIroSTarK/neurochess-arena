@@ -21,13 +21,16 @@ export function registerOperations(
   let ready: boolean | undefined;
   async function check() {
     let next = false;
+
     try {
       await readiness.check();
       next = true;
     } catch {
       /* Availability only; no database details. */
     }
+
     observe(operations, (sink) => sink.gauge("databaseReady", Number(next)));
+
     if (next !== ready) {
       ready = next;
       app.log.info(
@@ -35,6 +38,7 @@ export function registerOperations(
         "Operational state changed",
       );
     }
+
     return next;
   }
   app.addHook("onListen", async () => {
@@ -60,12 +64,15 @@ export function registerOperations(
     observe(operations, (sink) => {
       sink.increment("httpResponses");
       sink.increment("httpDurationMs", duration);
+
       if (reply.statusCode >= 500) sink.increment("httpServerFailures");
       else if (reply.statusCode === 429) sink.increment("httpLimited");
       else if (reply.statusCode >= 400) sink.increment("httpRejected");
+
       if (duration > 2000 && route !== "/games/:gameId/ai-turn" && route !== "/providers/models") {
         sink.increment("httpSlow");
       }
+
       if (route === "/games/:gameId/analysis") {
         sink.increment(request.method === "POST" ? "analysisWrites" : "analysisReads");
         if (reply.statusCode >= 500) sink.increment("analysisFailures");
@@ -103,17 +110,21 @@ export function registerOperations(
     },
     async (_request, reply) => {
       await check();
+
       try {
         const pool = readiness.poolStats?.();
+
         if (pool) {
           operations.gauge("poolWaiting", pool.waiting);
           operations.gauge("poolTotal", pool.total);
         }
+
         return operations.snapshot();
       } catch {
         return reply.code(503).send(null);
       }
     },
   );
+
   return check;
 }

@@ -48,6 +48,7 @@ describe("browser test server lifecycle", () => {
           name,
           close: () => {
             attempted.push(name);
+
             if (["web", "test guests"].includes(name)) {
               throw new Error("credential-bearing-error-sentinel");
             }

@@ -54,6 +54,7 @@ export class ProviderRequestTimer {
   durationMs() {
     // Abort can settle callAdapter before the transport unwinds.
     this.stop();
+
     return this.elapsed === null ? null : Math.round(this.elapsed);
   }
 }
@@ -76,6 +77,7 @@ export async function requestProviderJson(
   if (isAborted()) return { ok: false, error: cancellationFailure(signal) };
 
   let response: Response;
+
   try {
     const options: RequestInit = {
       method: request.body === undefined ? "GET" : "POST",
@@ -90,19 +92,23 @@ export async function requestProviderJson(
     response = await transport(request.url, options);
   } catch (error) {
     requestTimer?.stop();
+
     return { ok: false, error: transportFailure(error, signal) };
   }
 
   let json: ProviderJsonResult;
+
   try {
     json = await readBoundedJson(response, signal, requestTimer);
   } catch {
     requestTimer?.stop();
     json = invalidResponse;
   }
+
   if (isAborted()) return { ok: false, error: cancellationFailure(signal) };
   // A non-2xx status can identify an upstream failure even without a usable error body.
   if (response.ok && !json.ok) return json;
+
   return { ok: response.ok, status: response.status, value: json.ok ? json.value : null };
 }
 
@@ -114,12 +120,14 @@ export function cancellationFailure(signal: AbortSignal): ProviderFailure {
 
 function transportFailure(error: unknown, signal: AbortSignal): ProviderFailure {
   if (signal.aborted) return cancellationFailure(signal);
+
   if (
     (error instanceof DOMException && error.name === "TimeoutError") ||
     timeoutCauseSchema.safeParse(error).success
   ) {
     return { code: "provider_timeout" };
   }
+
   return { code: "provider_unavailable", reason: "network" };
 }
 
@@ -130,19 +138,24 @@ async function readBoundedJson(
 ): Promise<ProviderJsonResult> {
   if (!response.body) {
     timer?.stop();
+
     return invalidResponse;
   }
+
   const reader = response.body.getReader();
   const chunks: Uint8Array[] = [];
   let size = 0;
+
   try {
     for (;;) {
       let chunk: Awaited<ReturnType<typeof reader.read>>;
+
       try {
         chunk = await reader.read();
       } catch (error: unknown) {
         return { ok: false, error: transportFailure(error, signal) };
       }
+
       if (chunk.done) break;
       const value: unknown = chunk.value;
       if (!(value instanceof Uint8Array)) return invalidResponse;
@@ -150,7 +163,9 @@ async function readBoundedJson(
       if (size > MAX_RESPONSE_BYTES) return invalidResponse;
       chunks.push(value);
     }
+
     timer?.stop();
+
     try {
       return {
         ok: true,

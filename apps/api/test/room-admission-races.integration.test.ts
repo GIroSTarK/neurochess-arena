@@ -192,6 +192,7 @@ describe("private room admission transactions", () => {
       function failAfter(step: typeof failurePoint) {
         if (step !== failurePoint) return;
         failedAfterWrite = true;
+
         throw new Error("fixture failure after write");
       }
       const failed = await harness.createAuthenticatedApi({
@@ -272,6 +273,7 @@ describe("private room admission transactions", () => {
         reader.findUnfinishedAccountGame(opponent.principal.userId),
       ),
     ).toBeUndefined();
+
     for (const url of [`/rooms/${gameId}`, `/games/${gameId}`]) {
       const response = await second.app.inject({ url, headers: { cookie: opponent.cookie } });
       expect(response.statusCode, response.body).toBe(404);
@@ -307,6 +309,7 @@ describe("private room admission transactions", () => {
           .from(gameParticipants)
           .where(eq(gameParticipants.userId, deleting.principal.userId)),
       ).toEqual([]);
+
       if (join.statusCode === 200) {
         expect(stored?.state).toBe("aborted");
         expect(
@@ -343,6 +346,7 @@ describe("private room admission transactions", () => {
       () => "accepted",
       (error: unknown) => error,
     );
+
     try {
       await expect
         .poll(async () => {
@@ -350,6 +354,7 @@ describe("private room admission transactions", () => {
             sql`select count(*)::int as count from pg_stat_activity where wait_event = 'advisory' and datname = current_database()`,
           );
           blocker = result.rows[0]?.count ?? 0;
+
           return blocker;
         })
         .toBeGreaterThan(0);
@@ -359,6 +364,7 @@ describe("private room admission transactions", () => {
     } finally {
       release();
     }
+
     await locked;
     expect(await observed).toMatchObject({ code: "UNAUTHORIZED" });
     expect(

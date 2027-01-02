@@ -108,6 +108,7 @@ describe("AI reservation invalidation and crash recovery", () => {
       const rejected = expect(oldPending).rejects.toMatchObject({
         code: "GAME_CONFLICT",
       });
+
       if (outcome === "success") oldGate.resolve(output("e2e4"));
       else if (outcome === "invalid") {
         oldGate.resolve({
@@ -116,6 +117,7 @@ describe("AI reservation invalidation and crash recovery", () => {
           usage: null,
         });
       } else oldGate.reject(new Error("secret-upstream-sentinel"));
+
       await rejected;
       expect((await newService.invocations(principal, snapshot.gameId)).turns).toMatchObject([
         {
@@ -154,12 +156,14 @@ describe("AI reservation invalidation and crash recovery", () => {
         randomUUID(),
       );
       let { snapshot } = details;
+
       if (step) {
         snapshot = await gamesService.lifecycle(
           principal,
           control(snapshot, "pause", controllerId),
         );
       }
+
       const pending = gamesService.aiTurn(
         principal,
         { ...turnCommand(snapshot, controllerId), step },
@@ -242,6 +246,7 @@ describe("AI reservation invalidation and crash recovery", () => {
             if (failure === "exception") {
               throw new Error("provider-secret-sentinel", { cause: { apiKey: access().apiKey } });
             }
+
             return {
               ok: false,
               error: { code: "provider_auth" },
@@ -299,6 +304,7 @@ describe("AI reservation invalidation and crash recovery", () => {
               ...tx,
               async reserveAiTurn(reservation) {
                 await tx.reserveAiTurn(reservation);
+
                 throw new Error("Injected reservation failure");
               },
             }),
@@ -357,6 +363,7 @@ describe("AI reservation invalidation and crash recovery", () => {
                 async updatePosition(...args) {
                   const result = await tx.updatePosition(...args);
                   failAt("position");
+
                   return result;
                 },
                 async invalidateAiExecution(gameId) {
@@ -428,6 +435,7 @@ describe("AI reservation invalidation and crash recovery", () => {
             }),
           );
           if (written.acceptedMove) throw new Error("Injected lost acknowledgement");
+
           return result;
         },
       },
@@ -540,6 +548,7 @@ describe("AI reservation invalidation and crash recovery", () => {
         },
       );
       const exited = once(child, "exit");
+
       try {
         const dispatched = Promise.race([
           once(child, "message", { signal: AbortSignal.timeout(5000) }),
@@ -553,6 +562,7 @@ describe("AI reservation invalidation and crash recovery", () => {
         child.kill("SIGKILL");
         await exited;
       }
+
       await harness.close(api);
       const restarted = await harness.createApi();
       const adapter = createScriptedAdapter({ provider: "openai", moves: [output("e2e4")] });
@@ -563,11 +573,13 @@ describe("AI reservation invalidation and crash recovery", () => {
         .where(eq(aiTurnReservations.gameId, snapshot.gameId));
       expect(await gamesService.snapshot(principal, snapshot.gameId)).toEqual(snapshot);
       expect((await gamesService.unfinishedGame(principal)).game?.snapshot).toEqual(snapshot);
+
       for (const attempted of [cmd, turnCommand(snapshot, controllerId)]) {
         await expect(gamesService.aiTurn(principal, attempted, access())).rejects.toMatchObject({
           code: "AI_TURN_IN_PROGRESS",
         });
       }
+
       expect(adapter.moveCalls).toBe(0);
       const before = await gamesService.invocations(principal, snapshot.gameId);
       const logicalTurnsBefore = await restarted.repository.read((reader) =>

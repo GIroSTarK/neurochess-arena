@@ -7,6 +7,7 @@ export async function buildWeb(config: InlineConfig = {}) {
   const environment = process.env.NODE_ENV;
   // Vite also reads the API's shared .env; set this before it resolves build configuration.
   process.env.NODE_ENV = "production";
+
   try {
     return await build(config);
   } finally {

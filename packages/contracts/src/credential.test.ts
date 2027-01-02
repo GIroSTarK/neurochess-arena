@@ -16,6 +16,7 @@ const input = {
 
 it("requires explicit saving, bounded fields and no caller-supplied owner or ciphertext", () => {
   expect(credentialSaveRequestSchema.parse(input)).toEqual(input);
+
   for (const changes of [
     { save: undefined },
     { save: false },
@@ -52,6 +53,7 @@ it("metadata cannot carry plaintext, encryption material, owner or arbitrary suf
     credentialRevokeRequestSchema.safeParse({ credentialId, credentialGeneration }).success,
   ).toBe(true);
   expect(credentialRevokeRequestSchema.safeParse({ credentialId }).success).toBe(false);
+
   for (const changes of [
     { apiKey: input.apiKey },
     { credentialGeneration: undefined },
@@ -63,6 +65,7 @@ it("metadata cannot carry plaintext, encryption material, owner or arbitrary suf
   ]) {
     expect(credentialMetadataSchema.safeParse({ ...metadata, ...changes }).success).toBe(false);
   }
+
   expect(credentialMetadataSchema.safeParse({ ...metadata, maskedSuffix: null }).success).toBe(
     true,
   );

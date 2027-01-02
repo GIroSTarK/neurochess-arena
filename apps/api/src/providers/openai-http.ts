@@ -16,6 +16,7 @@ export function openAiFailure(
   if (status === 401 || status === 403 || code === "invalid_api_key") {
     return { code: "provider_auth" };
   }
+
   if (
     status === 429 ||
     [
@@ -30,9 +31,11 @@ export function openAiFailure(
   ) {
     return { code: "provider_quota" };
   }
+
   if (status === 408 || status === 504 || code === "request_timeout") {
     return { code: "provider_timeout" };
   }
+
   if (
     code === "model_not_found" ||
     code === "unsupported_model" ||
@@ -40,6 +43,7 @@ export function openAiFailure(
   ) {
     return { code: "provider_unavailable", reason: "unsupported_model" };
   }
+
   return { code: "provider_unavailable", reason: "upstream" };
 }
 
@@ -57,6 +61,7 @@ export async function openAiRequest(
   if ("error" in response) return response;
   if (response.ok) return { ok: true, value: response.value };
   const error = errorSchema.safeParse(response.value);
+
   return {
     ok: false,
     error: openAiFailure(response.status, error.data?.error.code, error.data?.error.param),

@@ -14,6 +14,7 @@ const libraryErrorSchema = z.object({ code: z.string() });
 
 function authHeaders(request: FastifyRequest, operation: AuthOperation) {
   const headers = new Headers();
+
   for (const name of [
     "origin",
     "content-type",
@@ -25,10 +26,12 @@ function authHeaders(request: FastifyRequest, operation: AuthOperation) {
     const value = request.headers[name];
     if (typeof value === "string") headers.set(name, value);
   }
+
   // Email flows and OAuth initiation must not inherit another account's session.
   if (operation.cookies && request.headers.cookie) headers.set("cookie", request.headers.cookie);
   // Only the verified direct proxy may supply a client address.
   headers.set(AUTH_IP_HEADER, clientIp(request));
+
   return headers;
 }
 
@@ -55,11 +58,13 @@ export async function registerAuthRoutes(
           : status === 429
             ? "AUTH_RATE_LIMITED"
             : "AUTH_INVALID_TOKEN");
+
       return reply
         .code(303)
         .header("location", `${options.webOrigin}/?auth=verification-error&code=${safeCode}`)
         .send();
     }
+
     return sendError(request, reply, status, code);
   };
   const oauthFailure = (reply: FastifyReply, code: AuthErrorCode = "AUTH_OAUTH_FAILED") =>
@@ -74,6 +79,7 @@ export async function registerAuthRoutes(
     const operation = routes.get(`${request.method} ${path}`);
     if (!operation) return fail(request, reply, 404);
     operations.set(request, operation);
+
     if (
       (request.headers.origin !== undefined && request.headers.origin !== options.webOrigin) ||
       (request.method === "POST" && request.headers.origin !== options.webOrigin)
@@ -92,30 +98,38 @@ export async function registerAuthRoutes(
       if (!operation) return fail(request, reply, 404);
       const isCallback = operation.response === "callback";
       const input = operation.input.safeParse({ query: request.query, body: request.body });
+
       if (
         !input.success ||
         (operation.method === "POST" &&
           !request.headers["content-type"]?.match(/^application\/json(?:\s*;|$)/i))
       ) {
         if (isCallback) return oauthFailure(reply);
+
         return fail(request, reply, 400);
       }
+
       const { body, action, provider } = input.data;
+
       if (provider && !options.auth.oauthProviders?.includes(provider)) {
         return fail(request, reply, 404);
       }
+
       const headers = authHeaders(request, operation);
+
       try {
         if (operation.expectedAccount) {
           const expected = operation.expectedAccount.safeParse(
             request.headers["x-neurochess-expected-account"],
           );
           if (!expected.success) return await fail(request, reply, 400);
+
           if (expected.data !== undefined) {
             const account = await options.auth.resolve(headers);
             if (expected.data !== account?.userId) return await fail(request, reply, 401);
           }
         }
+
         const libraryBody = provider
           ? {
               provider,
@@ -147,31 +161,42 @@ export async function registerAuthRoutes(
         const retryAfter =
           response.headers.get("retry-after") ?? response.headers.get("x-retry-after");
         if (retryAfter && /^\d+$/.test(retryAfter)) reply.header("retry-after", retryAfter);
+
         if (operation.response === "callback") {
           const location = response.headers.get("location");
+
           if (response.status >= 300 && response.status < 400 && location) {
             if (location === `${options.webOrigin}/?auth=signed-in`) {
               return await reply.code(303).header("location", location).send();
             }
+
             const errorUrl = new URL(location);
             const code =
               errorUrl.origin === options.webOrigin && errorUrl.pathname === "/"
                 ? safeOAuthError(errorUrl.searchParams.get("error"))
                 : "AUTH_OAUTH_FAILED";
+
             return await oauthFailure(reply, code);
           }
+
           const error = libraryErrorSchema.safeParse(await response.json().catch(() => null));
+
           return await oauthFailure(reply, safeOAuthError(error.success ? error.data.code : null));
         }
+
         if (!response.ok) {
           const error = libraryErrorSchema.safeParse(await response.json().catch(() => null));
           const code = error.success ? safeLibraryError(error.data.code) : undefined;
+
           return await fail(request, reply, response.status, code);
         }
+
         const payload: unknown = await response.json();
+
         if (operation === authOperations.social) {
           const result = authOperations.social.response.parse(payload);
           const url = new URL(result.url);
+
           if (
             !provider ||
             `${url.origin}${url.pathname}` !== oauthAuthorizationEndpoints[provider] ||
@@ -181,9 +206,12 @@ export async function registerAuthRoutes(
           ) {
             throw new Error("Invalid OAuth authorization destination");
           }
+
           return await reply.code(response.status).send(result);
         }
+
         const projected = operation.response.parse(payload);
+
         if (operation === authOperations.session && response.status === 200 && projected === null) {
           // Better Auth can return null for an invalid signature without expiring the
           // cookie. Its presence alone blocks the guest's next room request and upgrade.
@@ -196,16 +224,19 @@ export async function registerAuthRoutes(
             }
           }
         }
+
         if (operation === authOperations.verify) {
           return await reply
             .code(303)
             .header("location", `${options.webOrigin}/?auth=email-verified`)
             .send();
         }
+
         return await reply.code(response.status).send(projected);
       } catch {
         request.log.error("Authentication request failed");
         if (isCallback) return oauthFailure(reply);
+
         return fail(request, reply, 500);
       }
     },
@@ -262,6 +293,7 @@ function sendError(
             : status >= 500
               ? "AUTH_UNAVAILABLE"
               : "AUTH_INVALID_REQUEST");
+
   return reply.code(status).send(
     authErrorResponseSchema.parse({
       code,

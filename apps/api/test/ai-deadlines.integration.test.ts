@@ -43,6 +43,7 @@ async function waitPastDeadline(tx: Transaction, statement: string, deadline: st
         where pg_backend_pid() = any(pg_blocking_pids(pid)) and query like ${statement}
       ) as waiting
     `);
+
       return blocked.rows[0]?.waiting;
     })
     .toBe(true);
@@ -52,6 +53,7 @@ async function waitPastDeadline(tx: Transaction, statement: string, deadline: st
         const clock = await tx.execute<{ expired: boolean }>(sql`
       select clock_timestamp() >= ${deadline}::timestamptz as expired
     `);
+
         return clock.rows[0]?.expired;
       },
       { timeout: 4000 },
@@ -65,6 +67,7 @@ async function shortenLease(api: TestApi, gameId: string) {
     .set({ expiresAt: sql`clock_timestamp() + interval '1 second'` })
     .where(eq(aiControllers.gameId, gameId))
     .returning({ deadline: sql<string>`${aiControllers.expiresAt}::text` });
+
   return lease!.deadline;
 }
 
@@ -95,11 +98,13 @@ it.each([
   );
   let { snapshot } = details;
   const { gameId } = snapshot;
+
   if (mate) {
     for (let i = 0; i < 3; i++) {
       snapshot = await service.aiTurn(principal, turnCommand(snapshot, controllerId), access());
     }
   }
+
   const gate = gatedAdapter(mate ? "anthropic" : "openai");
   const executor = createTestGameService(api, { [gate.adapter.provider]: gate.adapter });
   const command = turnCommand(snapshot, controllerId);
@@ -113,6 +118,7 @@ it.each([
       .where(and(eq(aiTurns.gameId, gameId), eq(aiTurns.ply, snapshot.moves.length + 1)))
       .for("no key update");
     let deadline: string;
+
     if (principal.kind === "account") {
       const [session] = await db
         .update(authSessions)
@@ -129,6 +135,7 @@ it.each([
       deadline = guest!.deadline;
     } else {
       deadline = await shortenLease(api, gameId);
+
       if (expiry === "renewed") {
         await service.controller(principal, {
           gameId,
@@ -138,17 +145,21 @@ it.each([
         });
       }
     }
+
     gate.resolve(output(mate ? FOOLS_MATE[3]! : "e2e4", "late commentary"));
     await waitPastDeadline(tx, 'update "ai_turns" set "accepted_move_ply"%', deadline);
   });
+
   if (expiry === "renewed") {
     await expect(pending).resolves.toMatchObject({
       state: "completed",
       terminationReason: "checkmate",
     });
     expect(await db.$count(aiControllers, eq(aiControllers.gameId, gameId))).toBe(0);
+
     return;
   }
+
   await expect(pending).rejects.toMatchObject({
     code: expiry === "lease" ? "AI_CONTROLLER_LOST" : "UNAUTHORIZED",
   });
@@ -201,8 +212,10 @@ it.each(["changed heartbeat", "matching heartbeat", "acquire", "resume"] as cons
         await tx.execute(sql`lock table ${gameCommands} in share mode`);
         pending = service.lifecycle(principal, control(paused, "resume", controllerId));
         await waitPastDeadline(tx, 'insert into "game_commands"%', deadline);
+
         return;
       }
+
       await tx.select().from(aiControllers).where(eq(aiControllers.gameId, gameId)).for("update");
       pending = service.controller(
         principal,

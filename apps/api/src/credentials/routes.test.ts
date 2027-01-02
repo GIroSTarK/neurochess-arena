@@ -25,12 +25,14 @@ it("contains repository and crypto exceptions and masks unknown credential paths
     },
     credentials: { save: fail, list: fail, revoke: fail, clear: fail },
   });
+
   try {
     const headers = {
       origin: "http://localhost:5173",
       cookie: "session-token-canary",
       "x-neurochess-expected-account": userId,
     };
+
     for (const [url, payload] of [
       [
         "/credentials",
@@ -49,6 +51,7 @@ it("contains repository and crypto exceptions and masks unknown credential paths
       expect(response.statusCode).toBe(503);
       expect(response.body).not.toContain("canary");
     }
+
     expect((await app.inject({ url: "/credentials", headers })).statusCode).toBe(503);
     const response = await app.inject({ url: "/credentials/input-key-canary/reveal", headers });
     expect(response.statusCode).toBe(404);

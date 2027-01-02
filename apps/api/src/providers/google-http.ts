@@ -32,13 +32,17 @@ function httpFailure(
   ) {
     return { code: "provider_auth" };
   }
+
   if (status === 429 || error?.status === "RESOURCE_EXHAUSTED") return { code: "provider_quota" };
+
   if (status === 408 || status === 504 || error?.status === "DEADLINE_EXCEEDED") {
     return { code: "provider_timeout" };
   }
+
   if (status === 499 || error?.status === "CANCELLED") {
     return { code: "provider_unavailable", reason: "cancelled" };
   }
+
   if (
     generation &&
     (status === 404 ||
@@ -48,6 +52,7 @@ function httpFailure(
   ) {
     return { code: "provider_unavailable", reason: "unsupported_model" };
   }
+
   return { code: "provider_unavailable", reason: "upstream" };
 }
 
@@ -62,10 +67,12 @@ export async function googleRequest(
       ? `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(operation.modelId)}:generateContent`
       : "https://generativelanguage.googleapis.com/v1beta/models",
   );
+
   if (!generation) {
     url.searchParams.set("pageSize", "1000");
     if (operation.pageToken !== undefined) url.searchParams.set("pageToken", operation.pageToken);
   }
+
   const response = await requestProviderJson(transport, input, {
     url,
     headers: { "x-goog-api-key": input.apiKey },
@@ -74,5 +81,6 @@ export async function googleRequest(
   if ("error" in response) return response;
   const error = errorSchema.safeParse(response.value);
   if (response.ok && !error.success) return { ok: true, value: response.value };
+
   return { ok: false, error: httpFailure(response.status, generation, error.data?.error) };
 }

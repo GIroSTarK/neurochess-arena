@@ -37,10 +37,13 @@ export const pricingSnapshotSchema = z
         rates.reasoningTokens === undefined
       );
     }
+
     if (rates.cacheWrite5mTokens !== undefined || rates.cacheWrite1hTokens !== undefined) {
       return false;
     }
+
     if (provider === "google") return rates.reasoningTokens !== undefined;
+
     return provider === "openai" && rates.reasoningTokens === undefined;
   });
 

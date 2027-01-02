@@ -21,12 +21,14 @@ export class ClientHarness extends AccountGameHarness {
         createGuest: async (hash, ttl) => {
           const guest = await repository.createGuest(hash, ttl);
           this.guestIds.add(guest.id);
+
           return guest;
         },
       }),
       ...options,
     });
     await api.app.listen({ host: "127.0.0.1", port: 0 });
+
     return api;
   }
 
@@ -48,6 +50,7 @@ export class ClientHarness extends AccountGameHarness {
       if (url.origin !== origin) throw new Error("Unexpected API origin");
       for (const [name, value] of Object.entries(headers())) request.headers.set(name, value);
       const response = await fetch(request);
+
       for (const value of response.headers.getSetCookie()) {
         const pair = value.split(";")[0]!;
         const prefix = pair.slice(0, pair.indexOf("=") + 1);
@@ -55,7 +58,9 @@ export class ClientHarness extends AccountGameHarness {
         if (pair !== prefix) keep.push(pair);
         session.cookie = keep.join("; ");
       }
+
       await responses.intercept?.(url.pathname, response);
+
       return response;
     };
 
@@ -67,6 +72,7 @@ export class ClientHarness extends AccountGameHarness {
       expectedIdentity: initial?.user.id ?? "guest",
       async verify(signal) {
         const current = await observer.auth.session(signal);
+
         if (
           current?.user.id !== initial?.user.id ||
           current?.session.generation !== initial?.session.generation
@@ -80,6 +86,7 @@ export class ClientHarness extends AccountGameHarness {
         new WebSocket(url, { headers: headers(), family: 4 }) as unknown as RoomSocket,
     });
     if (!session.cookie) await client.auth.bootstrapGuest();
+
     return {
       client,
       lifetime,
@@ -90,6 +97,7 @@ export class ClientHarness extends AccountGameHarness {
           if (pathname !== path || !response.ok) return;
           delete responses.intercept;
           await response.arrayBuffer();
+
           throw new Error("Lost acknowledgement after commit");
         };
       },
@@ -102,6 +110,7 @@ export class ClientHarness extends AccountGameHarness {
     this.roomIds.add(room.snapshot.gameId);
     if (!invitation) throw new Error("Missing invitation");
     expect(room).toMatchObject({ state: "waiting", snapshot: { state: "paused", version: 0 } });
+
     return { gameId: room.snapshot.gameId, invitation };
   }
 
@@ -125,10 +134,12 @@ export async function acquire(client: NeurochessClient, snapshot: GameSnapshot) 
     controllerId,
   });
   expect(claimed).toEqual(snapshot);
+
   return controllerId;
 }
 
 export async function startGame(client: NeurochessClient, configuration: AiGameConfiguration) {
   const { snapshot } = await client.games.create(configuration);
+
   return { snapshot, controllerId: await acquire(client, snapshot) };
 }

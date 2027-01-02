@@ -16,6 +16,7 @@ const harness = new AccountGameHarness();
 const gameIds: string[] = [];
 afterEach(async () => {
   const database = integrationDatabase();
+
   try {
     if (gameIds.length) await database.db.delete(games).where(inArray(games.id, gameIds.splice(0)));
   } finally {
@@ -94,6 +95,7 @@ describe("participant-wide game recovery and creation", () => {
         await tx.appendMove({ ...snapshot.moves[0]!, gameId, commandId, version: 1 });
       });
       const restarted = await harness.createAuthenticatedApi();
+
       for (const participant of [owner, player]) {
         const recovered = await restarted.app.inject({
           url: "/games/unfinished",
@@ -103,6 +105,7 @@ describe("participant-wide game recovery and creation", () => {
         expect(recovered.json()).toMatchObject({
           game: { snapshot, configuration: { mode: "human_vs_human" } },
         });
+
         for (const configuration of [aiMatch, humanMatch]) {
           const conflict = await harness.post(
             restarted,
@@ -117,6 +120,7 @@ describe("participant-wide game recovery and creation", () => {
           });
         }
       }
+
       const empty = await restarted.app.inject({
         url: "/games/unfinished",
         headers: { cookie: outsider.cookie },

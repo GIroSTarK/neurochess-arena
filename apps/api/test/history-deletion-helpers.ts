@@ -53,6 +53,7 @@ export async function terminalGame(
     ...(completed ? { action: "resign", losingColor: "black" } : {}),
   });
   expect(response.statusCode, response.body).toBe(200);
+
   return gameSnapshotSchema.parse(response.json());
 }
 
@@ -74,6 +75,7 @@ export async function residualExecution(api: TestApi, snapshot: GameSnapshot) {
 export async function gameRecords(api: TestApi, gameId: string, turnIds?: string[]) {
   const turns = await api.database.db.select().from(aiTurns).where(eq(aiTurns.gameId, gameId));
   const ids = turnIds ?? turns.map((turn) => turn.id);
+
   return {
     games: await api.database.db.select().from(games).where(eq(games.id, gameId)),
     participants: await api.database.db

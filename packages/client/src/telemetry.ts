@@ -26,6 +26,7 @@ export function costTotals(attempts: readonly ModelInvocation[], missingMoves = 
   let picoUsd = 0n;
   let reported = 0;
   const reasons = new Set<TelemetryCostReason>();
+
   for (const { cost } of attempts) {
     if (cost.status === "unavailable") {
       reasons.add(cost.reason);
@@ -34,10 +35,13 @@ export function costTotals(attempts: readonly ModelInvocation[], missingMoves = 
       reported++;
     }
   }
+
   if (missingMoves > 0) reasons.add("missing_history");
   else if (!attempts.length) reasons.add("no_attempts");
+
   const digits = picoUsd.toString().padStart(13, "0");
   const knownAmount = reported ? `${digits.slice(0, -12)}.${digits.slice(-12)}` : null;
+
   return {
     amount: reasons.size ? null : knownAmount,
     knownAmount,
@@ -48,6 +52,7 @@ export function costTotals(attempts: readonly ModelInvocation[], missingMoves = 
 
 export function moveCost(records: GameInvocations | null, ply: number): CostSummary {
   const turn = records?.turns.find((turn) => turn.acceptedMovePly === ply);
+
   return costTotals(turn?.attempts ?? [], turn ? 0 : 1);
 }
 
@@ -75,6 +80,7 @@ export function operationalTotals(
   const recordedMoves = new Set(records.turns.map((turn) => turn.acceptedMovePly));
   const missingMoves = details.snapshot.moves.filter((move) => {
     const moveColor = plyColor(move.ply);
+
     return (
       move.ply <= moveCount &&
       (!color || moveColor === color) &&
@@ -82,6 +88,7 @@ export function operationalTotals(
       !recordedMoves.has(move.ply)
     );
   }).length;
+
   return {
     attempts: attempts.length,
     missingMoves,
@@ -90,6 +97,7 @@ export function operationalTotals(
       const values = attempts.map((attempt) => metricValue(attempt, name));
       const reported = values.filter((value) => value !== null);
       const sum = reported.reduce((total, value) => total + value, 0);
+
       return {
         name,
         reported: reported.length,

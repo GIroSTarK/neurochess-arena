@@ -45,9 +45,11 @@ export function openRouterCapabilities(
 ): ModelCapabilities {
   const input = model.architecture?.input_modalities;
   const output = model.architecture?.output_modalities;
+
   if ((input != null && !input.includes("text")) || (output != null && !output.includes("text"))) {
     return { ...unknownOpenRouterCapabilities, moveGeneration: "unsupported" };
   }
+
   if (input == null || output == null) return unknownOpenRouterCapabilities;
   const supported = model.supported_parameters ?? [];
   // Explicit null advertises all gateway efforts; absence advertises no effort selector.
@@ -57,6 +59,7 @@ export function openRouterCapabilities(
       : (model.reasoning?.supported_efforts ?? []);
   const values = efforts.filter((value) => value !== "none" || model.reasoning?.mandatory !== true);
   const max = model.top_provider?.max_completion_tokens;
+
   return {
     moveGeneration: "supported",
     parameters: {

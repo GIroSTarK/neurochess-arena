@@ -13,6 +13,7 @@ it("periodically purges newly expired guest-only history and disposes its timer 
   if (opponent.principal.kind !== "guest") throw new Error("Expected guest");
   await service.clearHistory(owner.principal, { confirm: true });
   vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+
   try {
     const worker = await harness.createAuthenticatedApi();
     await worker.app.ready();
@@ -47,6 +48,7 @@ it("denies expired guests immediately and sweeps terminal guest-only rooms on re
   const terminal = await harness.room({ guest: true });
   const unfinished = await harness.room({ guest: true, state: "active" });
   await terminal.service.clearHistory(terminal.owner.principal, { confirm: true });
+
   for (const fixture of [terminal, unfinished]) {
     if (fixture.opponent.principal.kind !== "guest") throw new Error("Expected guest");
     await fixture.api.database.db
@@ -57,6 +59,7 @@ it("denies expired guests immediately and sweeps terminal guest-only rooms on re
       fixture.service.details(fixture.opponent.principal, fixture.snapshot.gameId),
     ).rejects.toMatchObject({ code: "UNAUTHORIZED" });
   }
+
   const restarted = await harness.createAuthenticatedApi();
   await restarted.app.ready();
   expect(await restarted.database.db.$count(games, eq(games.id, terminal.snapshot.gameId))).toBe(0);

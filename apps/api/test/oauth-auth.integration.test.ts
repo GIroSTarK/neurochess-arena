@@ -68,11 +68,13 @@ beforeEach(async () => {
 afterEach(async () => {
   vi.useRealTimers();
   await app.close();
+
   if (emails.length) {
     const users = await database.db
       .select({ id: authUsers.id })
       .from(authUsers)
       .where(inArray(authUsers.email, emails));
+
     if (users.length) {
       await database.db.delete(authVerifications).where(
         inArray(
@@ -81,13 +83,16 @@ afterEach(async () => {
         ),
       );
     }
+
     await database.db.delete(authUsers).where(inArray(authUsers.email, emails.splice(0)));
   }
+
   if (states.length) {
     await database.db
       .delete(authVerifications)
       .where(inArray(authVerifications.identifier, states.splice(0)));
   }
+
   await database.db.delete(authRateLimits).where(like(authRateLimits.key, `${ip}|%`));
   await database.close();
   vi.unstubAllGlobals();
@@ -144,6 +149,7 @@ async function start(provider: OAuthProvider, cookie?: string) {
   expect(stateCookie).toMatchObject({ httpOnly: true, secure: true, sameSite: "Lax", path: "/" });
   const code = `code-canary-${randomUUID()}`;
   transport.grant(provider, url, code);
+
   return {
     provider,
     state,
@@ -165,6 +171,7 @@ function callback(
   const query = new URLSearchParams(
     Object.entries(values).filter((entry): entry is [string, string] => entry[1] !== undefined),
   );
+
   return app.inject({
     url: `/api/auth/callback/${flow.provider}?${query}`,
     remoteAddress: ip,
@@ -313,8 +320,10 @@ describe.each(["google", "github"] as const)(
       const users = await database.db.select().from(authUsers).where(eq(authUsers.email, email));
       expect(users).toHaveLength(1);
       expect(await database.db.$count(authAccounts, eq(authAccounts.userId, users[0]!.id))).toBe(1);
+
       for (const response of results) {
         const cookie = sessionCookie(response);
+
         if (cookie) {
           expect((await session(cookie)).json()).toMatchObject({ user: { id: users[0]!.id } });
         } else expectFailure(response);
@@ -375,6 +384,7 @@ describe.each(["google", "github"] as const)(
       ).toBe(0);
       expect((await post("sign-out", {}, cookie)).statusCode).toBe(200);
       expect((await session(cookie)).json()).toBeNull();
+
       for (const secret of [
         flow.code,
         flow.state,
@@ -392,6 +402,7 @@ describe.each(["google", "github"] as const)(
 
     it("rejects mismatched, missing, tampered and expired state before dispatch, and rejects replay", async () => {
       const flow = await start(provider);
+
       for (const [patch, cookie] of [
         [{ state: "attacker-state" }, flow.cookie],
         [{ state: undefined }, flow.cookie],
@@ -400,6 +411,7 @@ describe.each(["google", "github"] as const)(
       ] as const) {
         expectFailure(await callback(flow, patch, cookie));
       }
+
       expect(transport.fetch).not.toHaveBeenCalled();
       const response = await callback(flow);
       expect(response.headers.location).toBe(`${environment.WEB_ORIGIN}/?auth=signed-in`);
@@ -494,6 +506,7 @@ describe.each(["google", "github"] as const)(
           );
           transport.profiles.github.id = fault === "missing-subject" ? undefined : 12345678;
         }
+
         const result = await callback(await start(provider));
         expectFailure(
           result,
@@ -510,8 +523,10 @@ describe.each(["google", "github"] as const)(
       const changedEmail = `${randomUUID()}@example.com`;
       emails.push(changedEmail);
       await post("sign-up/email", { email: changedEmail, password: "existing-password-fixture" });
+
       if (provider === "google") transport.profiles.google.email = changedEmail;
       else transport.setEmails([{ email: changedEmail, verified: true, primary: true }]);
+
       await database.db.update(authUsers).set({ image: null }).where(eq(authUsers.id, original));
       const again = await callback(await start(provider));
       expect((await session(sessionCookie(again))).json()).toMatchObject({
@@ -574,6 +589,7 @@ describe.each(["google", "github"] as const)(
         sessionsBefore,
       );
       expect(await database.db.$count(authAccounts, eq(authAccounts.userId, existing!.id))).toBe(1);
+
       for (const path of [
         "link-social",
         "unlink-account",
@@ -629,6 +645,7 @@ describe("OAuth boundary and linking policy", () => {
     ]) {
       expect((await post("sign-in/social", payload)).statusCode).toBe(400);
     }
+
     for (const origin of [undefined, "https://attacker.example", "null"]) {
       const response = await app.inject({
         method: "POST",
@@ -639,6 +656,7 @@ describe("OAuth boundary and linking policy", () => {
       });
       expect(response.statusCode).toBe(403);
     }
+
     expect(
       (
         await app.inject({
@@ -697,6 +715,7 @@ describe("OAuth boundary and linking policy", () => {
 
   it("rejects duplicate callback parameters and unexpected fields, including injected link state", async () => {
     const flow = await start("google");
+
     for (const suffix of [
       "&state=other",
       "&code=other",
@@ -710,6 +729,7 @@ describe("OAuth boundary and linking policy", () => {
       });
       expectFailure(response);
     }
+
     expect(transport.fetch).not.toHaveBeenCalled();
   });
 });

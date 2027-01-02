@@ -20,6 +20,7 @@ it("releases only the matching browser, game and retry and removes cancelled wai
       const next = waitForRetry(2, controller.signal);
       second.resolve();
       await expect(next).rejects.toMatchObject({ name: "AbortError" });
+
       return {};
     });
   });
@@ -33,6 +34,7 @@ it("releases only the matching browser, game and retry and removes cancelled wai
         payload: { gameId: id, retry },
       })
     ).statusCode;
+
   try {
     const turn = app.inject({
       url: `/games/${gameId}/ai-turn`,

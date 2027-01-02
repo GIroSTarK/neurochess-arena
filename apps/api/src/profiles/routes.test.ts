@@ -24,14 +24,17 @@ it("rejects a stale profile page before reading or updating a different cookie a
     profiles: {
       read: async () => {
         calls++;
+
         return profile;
       },
       update: async () => {
         calls++;
+
         return profile;
       },
     },
   });
+
   try {
     for (const method of ["GET", "POST"] as const) {
       const response = await app.inject({
@@ -42,6 +45,7 @@ it("rejects a stale profile page before reading or updating a different cookie a
       });
       expect(response.statusCode).toBe(401);
     }
+
     expect(calls).toBe(0);
   } finally {
     await app.close();
@@ -67,6 +71,7 @@ it("contains profile repository failures without logging input, session or datab
     },
     profiles: { read: fail, update: fail },
   });
+
   try {
     for (const method of ["GET", "POST"] as const) {
       const response = await app.inject({
@@ -79,6 +84,7 @@ it("contains profile repository failures without logging input, session or datab
       expect(response.json()).toMatchObject({ code: "PROFILE_UNAVAILABLE" });
       expect(response.body).not.toContain("canary");
     }
+
     expect(logs.join("")).not.toContain("canary");
     expect(logs.join("")).toContain("profile_request_failed");
   } finally {

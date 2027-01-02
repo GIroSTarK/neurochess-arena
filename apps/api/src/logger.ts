@@ -74,6 +74,7 @@ export function createLoggerOptions(level: string): LoggerOptions {
       res(response: unknown) {
         const record = asRecord(response);
         const raw = asRecord(record.raw);
+
         return { statusCode: numberValue(record.statusCode) ?? numberValue(raw.statusCode) };
       },
     },
@@ -108,6 +109,7 @@ function sanitizeValue(value: unknown, seen: WeakSet<object>): unknown {
   }
 
   const sanitized: Record<string, unknown> = {};
+
   for (const [key, nestedValue] of Object.entries(value)) {
     sanitized[key] = secretKeyPattern.test(key) ? redactedValue : sanitizeValue(nestedValue, seen);
   }
@@ -120,6 +122,7 @@ function serializeError(error: unknown): Record<string, unknown> {
   const record = asRecord(error);
   const name = stringValue(record.name);
   const code = stringValue(record.code);
+
   return {
     code: code && errorCodes.has(code) ? code : undefined,
     name: name && errorNames.has(name) ? name : "UnknownError",
@@ -129,14 +132,17 @@ function serializeError(error: unknown): Record<string, unknown> {
 function sanitizeUrl(value: string): string {
   if (value.startsWith("//")) {
     const url = URL.parse(`https:${value}`);
+
     return url ? redactPath(url.pathname) : redactedValue;
   }
+
   if (value.startsWith("/")) {
     return redactPath(value.split(/[?#]/, 1)[0] ?? value);
   }
 
   const url = URL.parse(value);
   if (url?.protocol !== "http:" && url?.protocol !== "https:") return value;
+
   return url.origin + redactPath(url.pathname);
 }
 
@@ -144,18 +150,22 @@ function redactPath(path: string): string {
   if (path.startsWith("/games/")) {
     return "/games/[Redacted]";
   }
+
   if (path.startsWith("/rooms/")) {
     if (["/rooms/creation-operation", "/rooms/invitations/resolve", "/rooms/join"].includes(path)) {
       return path;
     }
+
     return "/rooms/[Redacted]";
   }
+
   if (
     path.startsWith("/credentials/") &&
     !["/credentials/revoke", "/credentials/clear"].includes(path)
   ) {
     return "/credentials/[Redacted]";
   }
+
   // Email/auth protocols may put bearer tokens in path segments as well as queries.
   if (
     path.startsWith("/api/auth/") &&
@@ -163,6 +173,7 @@ function redactPath(path: string): string {
   ) {
     return "/api/auth/[Redacted]";
   }
+
   return path;
 }
 

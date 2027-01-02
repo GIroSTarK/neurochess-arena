@@ -83,18 +83,22 @@ beforeEach(async () => {
 afterEach(async () => {
   vi.restoreAllMocks();
   await app.close();
+
   if (guests.length) {
     await database.db.delete(games).where(inArray(games.ownerGuestSessionId, guests));
     await database.db.delete(guestSessions).where(inArray(guestSessions.id, guests.splice(0)));
   }
+
   if (users.length) {
     await database.db.delete(authUsers).where(inArray(authUsers.id, users.splice(0)));
   }
+
   if (verificationIds.length) {
     await database.db
       .delete(authVerifications)
       .where(inArray(authVerifications.id, verificationIds.splice(0)));
   }
+
   await database.db.delete(authRateLimits).where(like(authRateLimits.key, `${ip}|%`));
   await database.close();
   logs.length = 0;
@@ -127,6 +131,7 @@ async function accountFixture() {
     .from(authSessions)
     .where(eq(authSessions.token, result.token));
   if (!storedSession) throw new Error("Fixture session is missing");
+
   return {
     ...result,
     sessionId: storedSession.id,
@@ -147,6 +152,7 @@ function session(cookie?: string) {
 describe("PostgreSQL Better Auth foundation", () => {
   it("observes the actual session regardless of the caller's account assertion", async () => {
     const account = await accountFixture();
+
     for (const expected of [randomUUID(), "malformed", "guest"]) {
       const response = await app.inject({
         url: "/api/auth/get-session",
@@ -180,6 +186,7 @@ describe("PostgreSQL Better Auth foundation", () => {
   it("does not revoke or clear a replacement account's cookie when a stale page signs out", async () => {
     const original = await accountFixture();
     const replacement = await accountFixture();
+
     for (const expected of [original.user.id, "guest", "malformed"]) {
       const response = await app.inject({
         method: "POST",
@@ -198,6 +205,7 @@ describe("PostgreSQL Better Auth foundation", () => {
         user: { id: replacement.user.id },
       });
     }
+
     const signedOut = await app.inject({
       method: "POST",
       url: "/api/auth/sign-out",
@@ -218,6 +226,7 @@ describe("PostgreSQL Better Auth foundation", () => {
   it("permits ongoing session observation without accumulating a minute-long inactivity budget", async () => {
     let now = Date.now();
     vi.spyOn(Date, "now").mockImplementation(() => now);
+
     for (let count = 0; count < 110; count++) {
       expect((await session()).statusCode).toBe(200);
       now += 15_000;
@@ -226,6 +235,7 @@ describe("PostgreSQL Better Auth foundation", () => {
   it("creates a real account/session fixture, projects it safely, renews secure cookies, and invalidates it across instances", async () => {
     const account = await accountFixture();
     const otherDatabase = integrationDatabase();
+
     try {
       const other = createAccountAuth(otherDatabase, environment);
       expect(await other.resolve(new Headers({ cookie: account.cookie }))).toEqual({
@@ -258,10 +268,12 @@ describe("PostgreSQL Better Auth foundation", () => {
       expect(response.json()).toEqual(projected);
       const renewedCookies = response.cookies;
       expect(renewedCookies.length).toBeGreaterThan(0);
+
       for (const cookie of renewedCookies) {
         expect(cookie).toMatchObject({ httpOnly: true, secure: true, sameSite: "Lax", path: "/" });
         expect(cookie.domain).toBeUndefined();
       }
+
       expect(account.setCookies.join(";")).not.toContain("session_data=");
       const signOut = await app.inject({
         method: "POST",
@@ -290,6 +302,7 @@ describe("PostgreSQL Better Auth foundation", () => {
   it("rejects missing, forged, unsigned, expired and revoked sessions without guest fallback", async () => {
     const account = await accountFixture();
     const cookieName = account.cookie.split("=")[0]!;
+
     for (const cookie of [
       undefined,
       `${cookieName}=forged`,
@@ -302,6 +315,7 @@ describe("PostgreSQL Better Auth foundation", () => {
       expect(response.json()).toBeNull();
       expect(await auth.resolve(new Headers(cookie ? { cookie } : {}))).toBeNull();
     }
+
     await database.db
       .update(authSessions)
       .set({ expiresAt: new Date(Date.now() - 1000) })
@@ -312,6 +326,7 @@ describe("PostgreSQL Better Auth foundation", () => {
 
   it("keeps registration, password, OAuth, profile mutation, and deletion unavailable", async () => {
     const account = await accountFixture();
+
     for (const path of [
       "sign-up/email",
       "sign-in/email",
@@ -339,6 +354,7 @@ describe("PostgreSQL Better Auth foundation", () => {
         expect(response.body).not.toContain(account.token);
       }
     }
+
     expect(await database.db.$count(authUsers, eq(authUsers.id, account.user.id))).toBe(1);
     const disabledSignUp = await auth.handle({
       action: { kind: "plain" },
@@ -367,6 +383,7 @@ describe("PostgreSQL Better Auth foundation", () => {
 
   it("rejects untrusted origins and cross-site mutations, preserves session validity, and restricts CORS", async () => {
     const account = await accountFixture();
+
     for (const origin of [
       undefined,
       "https://attacker.example",
@@ -382,6 +399,7 @@ describe("PostgreSQL Better Auth foundation", () => {
       expect(response.statusCode).toBe(403);
       expect(response.headers["access-control-allow-origin"]).toBeUndefined();
     }
+
     const untrusted = await auth.handle({
       action: { kind: "signOut" },
       request: new Request(`${environment.BETTER_AUTH_URL}/api/auth/sign-out`, {
@@ -440,6 +458,7 @@ describe("PostgreSQL Better Auth foundation", () => {
       webOrigin: environment.WEB_ORIGIN,
       auth: other,
     });
+
     try {
       for (let index = 0; index < 60; index++) {
         const response = await (index % 2 ? app : secondApp).inject({
@@ -452,6 +471,7 @@ describe("PostgreSQL Better Auth foundation", () => {
         });
         expect(response.statusCode).toBe(200);
       }
+
       const limited = await session();
       expect(limited.statusCode).toBe(429);
       expect(limited.json()).toMatchObject({ code: "AUTH_RATE_LIMITED" });
@@ -529,6 +549,7 @@ describe("PostgreSQL Better Auth foundation", () => {
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const consoleWarn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const canary = "auth-boundary-secret-canary";
+
     for (const request of [
       { method: "GET" as const, url: `/api/auth/reset-password/${canary}?token=${canary}` },
       { method: "POST" as const, url: "/api/auth/sign-out", payload: `{"password":"${canary}"` },
@@ -556,6 +577,7 @@ describe("PostgreSQL Better Auth foundation", () => {
       expect(response.statusCode).toBeGreaterThanOrEqual(400);
       expect(response.body).not.toContain(canary);
     }
+
     const closedDatabase = integrationDatabase();
     const unavailable = createAccountAuth(closedDatabase, environment);
     await closedDatabase.close();
@@ -564,6 +586,7 @@ describe("PostgreSQL Better Auth foundation", () => {
       webOrigin: environment.WEB_ORIGIN,
       auth: unavailable,
     });
+
     try {
       const response = await failingApp.inject({
         url: "/api/auth/get-session",
@@ -576,8 +599,10 @@ describe("PostgreSQL Better Auth foundation", () => {
     } finally {
       await failingApp.close();
     }
+
     expect(consoleError).not.toHaveBeenCalled();
     expect(consoleWarn).not.toHaveBeenCalled();
+
     for (const secret of [
       canary,
       environment.BETTER_AUTH_SECRET,
@@ -597,8 +622,10 @@ describe("PostgreSQL Better Auth foundation", () => {
         const originalDelete = tx.delete.bind(tx);
         vi.spyOn(tx, "delete").mockImplementation((table) => {
           if (table === authSessions) throw new Error("database-deletion-secret-canary");
+
           return originalDelete(table);
         });
+
         return action(tx);
       }, config),
     );

@@ -40,12 +40,14 @@ it("keeps each room participant's evaluations private and converges on the first
   const first = await harness.post(api, owner.cookie, url, { samples: [sample] });
   expect(first.statusCode).toBe(200);
   const retained = analysisWriteResponseSchema.parse(first.json());
+
   for (const depth of [sample.depth, sample.depth - 1]) {
     const loser = await harness.post(api, owner.cookie, url, {
       samples: [{ ...sample, depth, score: { kind: "cp", value: -100 }, durationMs: 1000 }],
     });
     expect(loser.json()).toEqual(retained);
   }
+
   expect((await harness.post(api, owner.cookie, url, { samples: [sample] })).json()).toEqual(
     retained,
   );
@@ -68,6 +70,7 @@ it("denies anonymous, guest, outsider, wrong-account, incomplete-profile and exp
   const incomplete = await harness.account(api, false);
   const guest = await harness.guest(api);
   const url = `/games/${snapshot.gameId}/analysis`;
+
   for (const [cookie, status, extra] of [
     ["", 401, {}],
     [guest.cookie, 401, {}],
@@ -87,6 +90,7 @@ it("denies anonymous, guest, outsider, wrong-account, incomplete-profile and exp
       expect(response.body).not.toContain(snapshot.fen);
     }
   }
+
   await api.database.db
     .update(authSessions)
     .set({ expiresAt: new Date(0) })
@@ -103,6 +107,7 @@ it("requires the exact write Origin and rejects guest games and deleted games", 
   const owner = await harness.account(api);
   const { snapshot } = await harness.createGame(api, owner.cookie);
   const url = `/games/${snapshot.gameId}/analysis`;
+
   for (const origin of [undefined, "https://foreign.example", `${WEB_ORIGIN}/`]) {
     expect(
       (
@@ -115,8 +120,10 @@ it("requires the exact write Origin and rejects guest games and deleted games", 
       ).statusCode,
     ).toBe(403);
   }
+
   const guest = await harness.guest(api);
   const guestGame = await harness.createGame(api, guest.cookie);
+
   for (const gameId of [guestGame.snapshot.gameId, randomUUID()]) {
     const path = `/games/${gameId}/analysis`;
     expect(
@@ -128,6 +135,7 @@ it("requires the exact write Origin and rejects guest games and deleted games", 
         .statusCode,
     ).toBe(404);
   }
+
   await api.database.db.delete(games).where(eq(games.id, snapshot.gameId));
   expect(
     (await harness.post(api, owner.cookie, url, { samples: [analysisSample(snapshot)] }))
@@ -144,6 +152,7 @@ it("validates the entire batch against accepted history including initial and ma
     depth: 0,
     score: { kind: "mate", winner: "black", moves: 0 },
   };
+
   for (const invalid of [
     { ...initial, ply: 5 },
     { ...initial, fen: snapshot.fen },
@@ -159,6 +168,7 @@ it("validates the entire batch against accepted history including initial and ma
       { samples: [] },
     );
   }
+
   const response = await harness.post(api, owner.cookie, url, {
     samples: [mate, initial, analysisSample(snapshot, 1)],
   });
@@ -172,6 +182,7 @@ it("bounds batches, scalar fields, pages and bodies and rejects client authority
   const { api, owner, snapshot } = await harness.room();
   const url = `/games/${snapshot.gameId}/analysis`;
   const sample = analysisSample(snapshot);
+
   for (const payload of [
     { samples: [] },
     { samples: [sample, sample] },
@@ -200,17 +211,20 @@ it("bounds batches, scalar fields, pages and bodies and rejects client authority
     const response = await harness.post(api, owner.cookie, url, payload);
     expect(response.statusCode, response.body).toBe(400);
   }
+
   const obsolete = await harness.post(api, owner.cookie, url, {
     samples: [{ ...sample, profileId: "obsolete-profile" }],
   });
   expect(obsolete.statusCode).toBe(409);
   expect(obsolete.json()).toMatchObject({ code: "profile_obsolete" });
+
   for (const query of ["limit=129", "limit=0", "cursor=bad", "userId=foreign"]) {
     expect(
       (await api.app.inject({ url: `${url}?${query}`, headers: { cookie: owner.cookie } }))
         .statusCode,
     ).toBe(400);
   }
+
   const oversized = await api.app.inject({
     method: "POST",
     url,

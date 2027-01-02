@@ -84,19 +84,24 @@ function extractMove(raw: unknown, input: MoveRequest): NormalizedMoveResponse {
           // Messages reports input/output separately, never a combined total.
           totalTokens: null,
         };
+
   if (response.stop_reason === "refusal" || response.stop_details?.type === "refusal") {
     return failure({ code: "model_invalid", reason: "refusal" }, usage);
   }
+
   if (
     response.stop_reason === "max_tokens" ||
     response.stop_reason === "model_context_window_exceeded"
   ) {
     return failure({ code: "model_invalid", reason: "truncated_output" }, usage);
   }
+
   if (response.stop_reason !== "end_turn" || response.stop_sequence != null) {
     return failure(invalidResponse, usage);
   }
+
   const text = response.content.flatMap((block) => (block.type === "text" ? [block.text] : []));
+
   return {
     ...parseMoveOutput(text, input.apiKey),
     usage,
@@ -112,6 +117,7 @@ export function createAnthropicAdapter(transport: typeof fetch = fetch): AiProvi
       const models: ModelDescriptor[] = [];
       const ids = new Set<string>();
       let afterId: string | undefined;
+
       for (let page = 0; page < 100; page += 1) {
         const response = await anthropicRequest(
           transport,
@@ -123,6 +129,7 @@ export function createAnthropicAdapter(transport: typeof fetch = fetch): AiProvi
         const parsed = modelsSchema.safeParse(response.value);
         if (!parsed.success) return { ok: false, error: invalidResponse };
         const catalog = parsed.data;
+
         if (
           catalog.first_id !== (catalog.data[0]?.id ?? null) ||
           catalog.last_id !== (catalog.data.at(-1)?.id ?? null) ||
@@ -130,6 +137,7 @@ export function createAnthropicAdapter(transport: typeof fetch = fetch): AiProvi
         ) {
           return { ok: false, error: invalidResponse };
         }
+
         for (const model of catalog.data) {
           if (
             ids.has(model.id) ||
@@ -138,6 +146,7 @@ export function createAnthropicAdapter(transport: typeof fetch = fetch): AiProvi
           ) {
             return { ok: false, error: invalidResponse };
           }
+
           ids.add(model.id);
           models.push({
             provider: "anthropic",
@@ -146,16 +155,22 @@ export function createAnthropicAdapter(transport: typeof fetch = fetch): AiProvi
             capabilities: anthropicCapabilities(model),
           });
         }
+
         if (models.length > 10_000) return { ok: false, error: invalidResponse };
+
         if (!catalog.has_more) {
           const result = modelDiscoveryResultSchema.safeParse({ ok: true, models });
+
           return result.success ? result.data : { ok: false, error: invalidResponse };
         }
+
         if (models.length === 10_000 || catalog.last_id === null) {
           return { ok: false, error: invalidResponse };
         }
+
         afterId = catalog.last_id;
       }
+
       return { ok: false, error: invalidResponse };
     },
     async requestMove(input) {
@@ -164,16 +179,20 @@ export function createAnthropicAdapter(transport: typeof fetch = fetch): AiProvi
         error,
         usage: null,
       });
+
       if (
         !modelIdSchema.safeParse(input.modelId).success ||
         (input.apiKey.length > 0 && input.modelId.includes(input.apiKey))
       ) {
         return failure(invalidResponse);
       }
+
       const { capabilities } = input;
+
       if (capabilities.moveGeneration === "unsupported") {
         return failure({ code: "provider_unavailable", reason: "unsupported_model" });
       }
+
       const parameters = anthropicParameters(input.parameters, capabilities);
       if (parameters === null) return failure({ code: "provider_unavailable", reason: "upstream" });
       const { fen, pgn, color, turn, legalMoves } = input.context;
@@ -193,6 +212,7 @@ export function createAnthropicAdapter(transport: typeof fetch = fetch): AiProvi
               }),
         },
       });
+
       return response.ok ? extractMove(response.value, input) : failure(response.error);
     },
   };

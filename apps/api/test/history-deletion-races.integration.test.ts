@@ -48,6 +48,7 @@ async function waitForBlockedOperations(
         )
         select count(*)::int as count from blocked
       `);
+
         return result.rows[0]!.count;
       },
       { timeout: 5_000 },
@@ -78,6 +79,7 @@ describe("history deletion transactions and concurrency", () => {
                 ...tx,
                 deleteAccountHistory: async (userId, gameId) => {
                   await tx.deleteAccountHistory(userId, gameId);
+
                   throw new Error("injected post-delete failure");
                 },
               }),
@@ -243,6 +245,7 @@ describe("history deletion transactions and concurrency", () => {
               const row = await tx.getGame(id);
               entered.resolve();
               await release.promise;
+
               return row;
             },
           }),
@@ -250,6 +253,7 @@ describe("history deletion transactions and concurrency", () => {
     });
     const pending = reader.replay(owner.principal, snapshot.gameId);
     await entered.promise;
+
     try {
       expect(
         (await harness.postAsAccount(api, owner, deletionPath(), deletionBody())).statusCode,
@@ -257,6 +261,7 @@ describe("history deletion transactions and concurrency", () => {
     } finally {
       release.resolve();
     }
+
     expect((await pending).snapshot).toEqual(snapshot);
     await expect(reader.replay(owner.principal, snapshot.gameId)).rejects.toMatchObject({
       code: "NOT_FOUND",
@@ -277,12 +282,14 @@ describe("history deletion transactions and concurrency", () => {
       .catch((error: unknown) => error);
     await gate.entered;
     const before = await gameRecords(api, snapshot.gameId);
+
     try {
       await executor.lifecycle(owner.principal, control(snapshot, "abort"));
       await executor.deleteGame(owner.principal, deletionBody(snapshot.gameId));
     } finally {
       gate.resolve(output("e2e4"));
     }
+
     expect(await pending).toMatchObject({ code: "NOT_FOUND" });
     const after = await gameRecords(
       api,

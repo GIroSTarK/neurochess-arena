@@ -53,6 +53,7 @@ async function valid(tx: SelectExecutor, identity: CredentialIdentity) {
         gt(session.expiresAt, sql`clock_timestamp() at time zone 'UTC'`),
       ),
     );
+
   return Boolean(record);
 }
 
@@ -73,13 +74,16 @@ export function createCredentialRepository(database: DatabaseConnection): Creden
         const result = await action(tx);
         // A row or unique-index wait can outlast the session. Roll back every mutation.
         if (!(await valid(tx, identity))) throw new CredentialSessionExpiredError();
+
         return result;
       });
     } catch (error) {
       if (error instanceof CredentialSessionExpiredError) return undefined;
+
       throw error;
     }
   }
+
   return {
     save: (identity, value) =>
       authorized(identity, async (tx) => {
@@ -93,17 +97,20 @@ export function createCredentialRepository(database: DatabaseConnection): Creden
             ),
           );
         if (existing) return "conflict" as const;
+
         if (
           (await tx.$count(providerCredentials, eq(providerCredentials.userId, identity.userId))) >=
           100
         ) {
           return "limit" as const;
         }
+
         const [record] = await tx
           .insert(providerCredentials)
           .values({ ...value, userId: identity.userId })
           .onConflictDoNothing({ target: [providerCredentials.userId, providerCredentials.id] })
           .returning(metadata);
+
         return record ?? ("conflict" as const);
       }),
     list: (identity) =>
@@ -126,11 +133,13 @@ export function createCredentialRepository(database: DatabaseConnection): Creden
               eq(providerCredentials.generation, reference.credentialGeneration),
             ),
           );
+
         return true as const;
       }),
     clear: (identity) =>
       authorized(identity, async (tx) => {
         await tx.delete(providerCredentials).where(eq(providerCredentials.userId, identity.userId));
+
         return true as const;
       }),
   };

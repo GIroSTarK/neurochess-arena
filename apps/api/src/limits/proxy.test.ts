@@ -29,6 +29,7 @@ describe("verified proxy boundary", () => {
       auth: { baseURL: "https://api.example.com", handle, resolve: async () => null },
     });
     apps.push(app);
+
     return { app, handle };
   }
 

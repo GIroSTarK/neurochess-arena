@@ -31,6 +31,7 @@ function setup(expectedIdentity = "guest") {
     fetch,
     onAccessLost,
   });
+
   return { client, lifetime, socket, createSocket, handlers, fetch, onAccessLost };
 }
 
@@ -61,6 +62,7 @@ describe("private room transport", () => {
     });
     expect(fetch).toHaveBeenCalledTimes(2);
     await expect(client.rooms.join(join)).resolves.toEqual(guestFrame.room);
+
     for (const [url, init] of fetch.mock.calls) {
       expect(url instanceof Request ? url.url : url.toString()).not.toContain(invitation);
       expect(init).toMatchObject({ method: "POST", referrerPolicy: "no-referrer" });

@@ -191,6 +191,7 @@ export function authRoutes(options: {
 }) {
   const routes = new Map<string, AuthOperation>();
   const providers = options.oauthProviders ?? [];
+
   for (const operation of Object.values<AuthOperation>(authOperations)) {
     if (operation.feature === "email" && !options.emailEnabled) continue;
     if (operation.feature === "oauth" && !providers.length) continue;
@@ -202,6 +203,7 @@ export function authRoutes(options: {
         : [operation.path];
     for (const path of paths) routes.set(`${operation.method} ${AUTH_BASE_PATH}${path}`, operation);
   }
+
   return routes;
 }
 

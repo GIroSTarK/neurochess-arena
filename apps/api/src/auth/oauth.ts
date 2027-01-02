@@ -40,6 +40,7 @@ export function oauthProviders(
     overrideUserInfoOnSignIn: false,
     requireEmailVerification: true,
   };
+
   return {
     ...(environment.GOOGLE_CLIENT_ID && environment.GOOGLE_CLIENT_SECRET
       ? {
@@ -80,21 +81,26 @@ export function oauthPolicy(): BetterAuthPlugin {
         const getUserInfo = provider.getUserInfo;
         provider.validateAuthorizationCode = async (input) => {
           const state = await getOAuthState();
+
           if (state?.serverContext?.provider !== id || state.link) {
             throw new APIError("BAD_REQUEST", { code: "AUTH_OAUTH_FAILED" });
           }
+
           return exchange(input);
         };
         provider.getUserInfo = async (tokens) => {
           const result = await getUserInfo(tokens);
+
           if (!result || !identitySchema.safeParse(result.user).success) {
             throw new APIError("FORBIDDEN", { code: "AUTH_OAUTH_EMAIL_UNAVAILABLE" });
           }
+
           const subject =
             id === "google"
               ? googleSubjectSchema.safeParse(result.data)
               : githubSubjectSchema.safeParse(result.data);
           if (!subject.success) throw new APIError("BAD_REQUEST", { code: "AUTH_OAUTH_FAILED" });
+
           return {
             user: {
               ...identitySchema.parse(result.user),
@@ -120,6 +126,7 @@ export function oauthPolicy(): BetterAuthPlugin {
           matcher: (context) => context.path === authOperations.requestReset.path,
           handler: createAuthMiddleware(async (context) => {
             const { email } = authOperations.requestReset.body.parse(context.body);
+
             if (await isOAuthOnlyEmail(context.context, email)) {
               return context.json({ status: true });
             }
@@ -131,6 +138,7 @@ export function oauthPolicy(): BetterAuthPlugin {
             // Better Auth would otherwise create a password login for an OAuth-only
             // user. Recovery must not become an implicit account-linking endpoint.
             const { token } = authOperations.reset.body.parse(context.body);
+
             if (await isOAuthOnlyReset(context.context, token)) {
               throw new APIError("BAD_REQUEST", { code: "INVALID_TOKEN" });
             }

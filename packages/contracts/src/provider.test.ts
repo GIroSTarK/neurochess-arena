@@ -30,6 +30,7 @@ describe("normalized provider contracts", () => {
         models: [model],
       });
     }
+
     expect(modelIdSchema.parse(`~${"x".repeat(255)}`)).toHaveLength(256);
   });
 
@@ -59,6 +60,7 @@ describe("normalized provider contracts", () => {
         },
       }).success,
     ).toBe(true);
+
     for (const patch of [
       { temperature: true },
       { temperature: { min: 2, max: 0 } },
@@ -94,6 +96,7 @@ describe("normalized provider contracts", () => {
     expect(modelDiscoveryResultSchema.safeParse({ ok: true, models: [model, model] }).success).toBe(
       false,
     );
+
     for (const patch of [{ name: "n".repeat(257) }, { provider: "mock" }, { apiKey: "sentinel" }]) {
       expect(modelDescriptorSchema.safeParse({ ...model, ...patch }).success).toBe(false);
     }
@@ -105,6 +108,7 @@ describe("normalized provider contracts", () => {
       aiMoveOutputSchema.parse({ move: "e2e4q", commentary: "<script>untrusted text</script>" })
         .move,
     ).toBe("e2e4q");
+
     for (const output of [
       {},
       { move: "e4" },
@@ -133,6 +137,7 @@ describe("normalized provider contracts", () => {
       output: { move: "e2e4" },
       usage: null,
     };
+
     for (const usage of [
       null,
       { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
@@ -140,12 +145,14 @@ describe("normalized provider contracts", () => {
     ]) {
       expect(normalizedMoveResponseSchema.parse({ ...response, usage }).usage).toEqual(usage);
     }
+
     for (const count of [-1, 0.5, "1", Infinity, Number.MAX_SAFE_INTEGER + 1]) {
       expect(
         tokenUsageSchema.safeParse({ inputTokens: count, outputTokens: null, totalTokens: null })
           .success,
       ).toBe(false);
     }
+
     expect(tokenUsageSchema.safeParse({ inputTokens: 1 }).success).toBe(false);
     expect(normalizedMoveResponseSchema.safeParse({ ...response, durationMs: 12 }).success).toBe(
       false,
@@ -176,12 +183,14 @@ describe("normalized provider contracts", () => {
           usage: null,
         }).success,
       ).toBe(true);
+
       for (const field of ["message", "stack", "request", "apiKey", "headers", "response"]) {
         expect(providerFailureSchema.safeParse({ ...error, [field]: "sentinel" }).success).toBe(
           false,
         );
       }
     }
+
     expect(providerFailureSchema.safeParse({ code: "sentinel" }).success).toBe(false);
     expect(
       providerFailureSchema.safeParse({ code: "provider_auth", reason: "illegal_move" }).success,

@@ -27,5 +27,6 @@ export async function authenticateGuestRequest(
   const identity = await guests.authenticate(request.cookies[GUEST_COOKIE_NAME]);
   enforcePrincipalLimit(request, identity.principal);
   setGuestCookie(reply, identity, guests.ttlSeconds);
+
   return identity.principal;
 }

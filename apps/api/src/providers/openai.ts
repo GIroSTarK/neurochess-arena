@@ -86,20 +86,25 @@ function extractMove(raw: unknown, input: MoveRequest): NormalizedMoveResponse {
           outputTokens: response.usage.output_tokens ?? null,
           totalTokens: response.usage.total_tokens ?? null,
         };
+
   if (
     (response.error && response.status !== "failed") ||
     (response.incomplete_details && response.status !== "incomplete")
   ) {
     return failure(invalidResponse, usage);
   }
+
   if (response.status === "failed") {
     return failure(response.error ? openAiFailure(0, response.error.code) : invalidResponse, usage);
   }
+
   if (response.status === "cancelled") {
     return failure({ code: "provider_unavailable", reason: "cancelled" }, usage);
   }
+
   if (response.status === "incomplete") {
     const reason = response.incomplete_details?.reason;
+
     return failure(
       reason === "max_output_tokens"
         ? { code: "model_invalid", reason: "truncated_output" }
@@ -109,20 +114,26 @@ function extractMove(raw: unknown, input: MoveRequest): NormalizedMoveResponse {
       usage,
     );
   }
+
   if (response.status !== "completed") {
     return failure(invalidResponse, usage);
   }
+
   const text: string[] = [];
+
   for (const item of response.output) {
     if (item.type !== "message") continue;
     if (item.status !== "completed") return failure(invalidResponse, usage);
+
     for (const content of item.content) {
       if (content.type === "refusal") {
         return failure({ code: "model_invalid", reason: "refusal" }, usage);
       }
+
       text.push(content.text);
     }
   }
+
   return {
     ...parseMoveOutput(text, input.apiKey),
     usage,
@@ -137,12 +148,14 @@ export function createOpenAiAdapter(transport: typeof fetch = fetch): AiProvider
       const response = await openAiRequest(transport, "models", input);
       if (!response.ok) return response;
       const parsed = modelsSchema.safeParse(response.value);
+
       if (
         !parsed.success ||
         parsed.data.data.some(({ id }) => input.apiKey.length > 0 && id.includes(input.apiKey))
       ) {
         return { ok: false, error: invalidResponse };
       }
+
       const result = modelDiscoveryResultSchema.safeParse({
         ok: true,
         models: parsed.data.data.map(({ id }) => ({
@@ -152,6 +165,7 @@ export function createOpenAiAdapter(transport: typeof fetch = fetch): AiProvider
           capabilities: openAiCapabilities(id),
         })),
       });
+
       return result.success ? result.data : { ok: false, error: invalidResponse };
     },
     async requestMove(input) {
@@ -160,16 +174,20 @@ export function createOpenAiAdapter(transport: typeof fetch = fetch): AiProvider
         error,
         usage: null,
       });
+
       if (
         !modelIdSchema.safeParse(input.modelId).success ||
         (input.apiKey.length > 0 && input.modelId.includes(input.apiKey))
       ) {
         return failure(invalidResponse);
       }
+
       const capabilities = openAiCapabilities(input.modelId);
+
       if (capabilities.moveGeneration === "unsupported") {
         return failure({ code: "provider_unavailable", reason: "unsupported_model" });
       }
+
       const parameters = effectiveParameters(input.parameters, capabilities);
       if (parameters === null) return failure({ code: "provider_unavailable", reason: "upstream" });
       const { fen, pgn, color, turn, legalMoves } = input.context;
@@ -187,6 +205,7 @@ export function createOpenAiAdapter(transport: typeof fetch = fetch): AiProvider
           ? {}
           : { max_output_tokens: parameters.maxOutputTokens }),
       });
+
       return response.ok ? extractMove(response.value, input) : failure(response.error);
     },
   };

@@ -18,6 +18,7 @@ export async function requestAccount(
   const account = await auth?.resolve(
     new Headers(request.headers.cookie ? { cookie: request.headers.cookie } : {}),
   );
+
   if (
     !account &&
     !allowStaleCookie &&
@@ -25,6 +26,7 @@ export async function requestAccount(
   ) {
     throw new GameRequestError("UNAUTHORIZED");
   }
+
   return account;
 }
 
@@ -45,16 +47,21 @@ export async function publicPrincipalFor(
     request,
     access === "public" && intent.data === "guest",
   );
+
   // This assertion can only deny authority derived from the cookie, never grant it.
   if (expected.data !== undefined && expected.data !== (account?.userId ?? "guest")) {
     throw new GameRequestError("UNAUTHORIZED");
   }
+
   if (account) {
     enforcePrincipalLimit(request, account);
+
     return account;
   }
+
   if (access === "account" || intent.data === "account") {
     throw new GameRequestError("UNAUTHORIZED");
   }
+
   return authenticateGuestRequest(options.guests, request, reply);
 }

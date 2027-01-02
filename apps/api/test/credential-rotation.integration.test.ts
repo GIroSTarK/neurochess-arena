@@ -23,6 +23,7 @@ let schema: string;
 beforeEach(async () => {
   schema = `nc_rotation_${randomUUID().replaceAll("-", "")}`;
   const setup = createDatabase(testDatabaseUrl());
+
   try {
     await setup.db.execute(sql`create schema ${sql.identifier(schema)}`);
     await setup.db.execute(sql`create table ${sql.identifier(schema)}.provider_credentials
@@ -30,6 +31,7 @@ beforeEach(async () => {
   } finally {
     await setup.close();
   }
+
   const url = new URL(testDatabaseUrl());
   url.searchParams.set("options", `-csearch_path=${schema}`);
   database = createDatabase(url.toString());
@@ -38,6 +40,7 @@ beforeEach(async () => {
 afterEach(async () => {
   await database.close();
   const cleanup = createDatabase(testDatabaseUrl());
+
   try {
     await cleanup.db.execute(sql`drop schema ${sql.identifier(schema)} cascade`);
   } finally {
@@ -54,6 +57,7 @@ async function seed(count = 3) {
         userId: `00000000-0000-4000-8000-${index.toString().padStart(12, "0")}`,
         provider: "openai",
       };
+
       return {
         id,
         userId: context.userId,
@@ -78,6 +82,7 @@ it("rotates every batch and owner-scoped ID, verifies readback and preserves met
   expect(await maintainCredentials(database, manifest, "rotate")).toBe(251);
   expect(await maintainCredentials(database, manifest, "verify-new")).toBe(251);
   const after = await rows();
+
   for (const [index, row] of after.entries()) {
     const previous = before[index]!;
     expect(row).toMatchObject({
@@ -103,6 +108,7 @@ it("rotates every batch and owner-scoped ID, verifies readback and preserves met
     expect(() => oldCipher.decrypt(identity, envelope)).toThrow("CREDENTIAL_UNAVAILABLE");
     expect(row.nonce).not.toBe(previous.nonce);
   }
+
   await expect(maintainCredentials(database, manifest, "rotate")).rejects.toThrow(
     "CREDENTIAL_MAINTENANCE_FAILED",
   );
@@ -128,6 +134,7 @@ it("rolls back earlier writes if a later row cannot authenticate and emits no se
 it("refuses malformed keys, reused IDs/material and unknown modes before writing", async () => {
   await seed();
   const before = await rows();
+
   for (const input of [
     { ...manifest, confirm: "wrong" },
     { ...manifest, old: { ...manifest.old, key: plaintext } },
@@ -139,6 +146,7 @@ it("refuses malformed keys, reused IDs/material and unknown modes before writing
       new Error("CREDENTIAL_MAINTENANCE_FAILED"),
     );
   }
+
   await expect(maintainCredentials(database, manifest, plaintext)).rejects.toEqual(
     new Error("CREDENTIAL_MAINTENANCE_FAILED"),
   );
@@ -147,6 +155,7 @@ it("refuses malformed keys, reused IDs/material and unknown modes before writing
 
 it("refuses another connected client and accepts an empty table without fabricating state", async () => {
   const other = createDatabase(testDatabaseUrl());
+
   try {
     await other.check();
     await expect(maintainCredentials(database, manifest, "rotate")).rejects.toEqual(
@@ -155,6 +164,7 @@ it("refuses another connected client and accepts an empty table without fabricat
   } finally {
     await other.close();
   }
+
   expect(await maintainCredentials(database, manifest, "verify-old")).toBe(0);
   expect(await maintainCredentials(database, manifest, "verify-new")).toBe(0);
 });
@@ -179,19 +189,24 @@ it("leaves all rows on the old key when database execution is interrupted after 
   observerUrl.pathname = "/postgres";
   const observer = createDatabase(observerUrl.toString());
   const result = maintainCredentials(database, manifest, "rotate").catch((error: unknown) => error);
+
   try {
     const deadline = Date.now() + 5000;
     let sleeping = false;
+
     while (Date.now() < deadline) {
       const activity = await observer.db.execute<{ waiting: boolean }>(sql`
         select wait_event = 'PgSleep' as waiting from pg_stat_activity where pid = ${pid}
       `);
+
       if (activity.rows[0]?.waiting) {
         sleeping = true;
         break;
       }
+
       await setTimeout(20);
     }
+
     expect(sleeping).toBe(true);
     await observer.db.execute(sql`select pg_cancel_backend(${pid})`);
     expect(await result).toEqual(new Error("CREDENTIAL_MAINTENANCE_FAILED"));

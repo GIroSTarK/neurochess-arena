@@ -72,11 +72,13 @@ export interface RoomService {
 function parse<T>(schema: z.ZodType<T>, input: unknown): T {
   const parsed = schema.safeParse(input);
   if (!parsed.success) throw new GameRequestError("INVALID_REQUEST");
+
   return parsed.data;
 }
 
 function account(principal: Principal): AccountPrincipal {
   if (principal.kind !== "account") throw new GameRequestError("UNAUTHORIZED");
+
   return principal;
 }
 
@@ -127,6 +129,7 @@ async function requireOperation(
 ) {
   const operation = await tx.getLiveRoomCreationOperation(userId, operationId);
   if (!operation) throw new RoomRequestError("ROOM_OPERATION_UNAVAILABLE");
+
   return operation;
 }
 
@@ -142,6 +145,7 @@ async function requireFreeSlot(
   const stored = await tx.lockGame(occupied.id);
   await requireRoomPrincipal(tx, principal);
   if (!stored) throw new GameIntegrityError();
+
   throw new GameConflictError((await restoreAuthorizedGame(tx, principal, stored)).snapshot);
 }
 
@@ -152,6 +156,7 @@ function roomPlayers(
   })[],
 ) {
   const players: Record<string, unknown> = {};
+
   for (const seat of participants) {
     players[seat.color] = seat.userId
       ? { kind: "account", username: seat.username }
@@ -161,8 +166,10 @@ function roomPlayers(
           ? { kind: "unassigned" }
           : { kind: "deleted" };
   }
+
   const result = roomViewSchema.shape.players.safeParse(players);
   if (!result.success) throw new GameIntegrityError();
+
   return result.data;
 }
 
@@ -196,6 +203,7 @@ async function project(
     },
   });
   if (!result.success) throw new GameIntegrityError();
+
   return result.data;
 }
 
@@ -212,6 +220,7 @@ export function createRoomService(repository: RoomRepository, events?: RoomEvent
   async function currentAccess(principal: Principal, gameId: string) {
     const access = await repository.getCurrentRoomAccess(gameId, principal);
     if (!access) throw new GameRequestError("UNAUTHORIZED");
+
     return access;
   }
 
@@ -222,6 +231,7 @@ export function createRoomService(repository: RoomRepository, events?: RoomEvent
     },
     async currentProjection(principal, gameId) {
       const { room, seats } = await currentAccess(principal, gameId);
+
       return {
         version: room.version,
         gameState: room.gameState,
@@ -238,10 +248,12 @@ export function createRoomService(repository: RoomRepository, events?: RoomEvent
     },
     issueCreationOperation(principal) {
       const owner = account(principal);
+
       return repository.write(async (tx) => {
         await prepare(tx, owner);
         const operation = await tx.issueRoomCreationOperation(owner.userId, randomUUID());
         await requireRoomPrincipal(tx, owner);
+
         return roomCreationOperationSchema.parse({
           operationId: operation.operationId,
           expiresAt: operation.expiresAt.toISOString(),
@@ -252,24 +264,31 @@ export function createRoomService(repository: RoomRepository, events?: RoomEvent
       const owner = account(principal);
       const command = parse(createRoomRequestSchema, input);
       const operationId = command.operationId.toLowerCase();
+
       return repository.write(async (tx) => {
         await prepare(tx, owner);
         const operation = await requireOperation(tx, owner.userId, operationId);
+
         if (operation.state === "consumed") {
           if (operation.ownerColor !== command.ownerColor) {
             throw new RoomRequestError("ROOM_OPERATION_CONFLICT");
           }
+
           const stored = operation.gameId ? await tx.lockGame(operation.gameId) : undefined;
           await requireRoomPrincipal(tx, owner);
           await requireOperation(tx, owner.userId, operationId);
+
           if (!stored || !(await tx.hasRetainedRoomAccess(stored.id, owner.userId))) {
             throw new RoomRequestError("ROOM_OPERATION_UNAVAILABLE");
           }
+
           const room = await project(tx, owner, stored);
           await requireRoomPrincipal(tx, owner);
           await requireOperation(tx, owner.userId, operationId);
+
           return { room, invitation: null };
         }
+
         await requireFreeSlot(tx, owner);
         const game = createGame();
         if (!game.start().ok || !game.pause().ok) throw new GameIntegrityError();
@@ -301,14 +320,17 @@ export function createRoomService(repository: RoomRepository, events?: RoomEvent
         const room = await project(tx, owner, stored);
         await requireRoomPrincipal(tx, owner);
         await requireOperation(tx, owner.userId, operationId);
+
         return { room, invitation: issued.invitation };
       });
     },
     resolve(input) {
       const { invitation } = parse(roomResolutionRequestSchema, input);
       const digest = invitationDigest(invitation);
+
       return repository.read(async (reader) => {
         const room = await reader.findRoomInvitation(digest);
+
         return {
           status:
             room &&
@@ -326,13 +348,16 @@ export function createRoomService(repository: RoomRepository, events?: RoomEvent
       const view = await repository.write(async (tx) => {
         await prepare(tx, principal);
         const receipt = await tx.findRoomJoin(commandId);
+
         if (receipt) {
           if (!matchesInvitation(digest, receipt.joinedInvitationDigest)) {
             throw new RoomRequestError("ROOM_UNAVAILABLE");
           }
+
           const stored = await tx.lockGame(receipt.gameId);
           await requireRoomPrincipal(tx, principal);
           const seats = await tx.getParticipants(receipt.gameId);
+
           if (
             !stored ||
             !seats.some(
@@ -341,27 +366,36 @@ export function createRoomService(repository: RoomRepository, events?: RoomEvent
           ) {
             throw new RoomRequestError("ROOM_UNAVAILABLE");
           }
+
           const view = await project(tx, principal, stored);
           await requireRoomPrincipal(tx, principal);
+
           return view;
         }
+
         const room = await tx.findRoomInvitation(digest);
+
         if (!room || !matchesInvitation(digest, room.invitationDigest)) {
           throw new RoomRequestError("ROOM_UNAVAILABLE");
         }
+
         const candidate = await tx.getGame(room.gameId);
         if (!joinable(room, candidate)) throw new RoomRequestError("ROOM_UNAVAILABLE");
+
         if (principal.kind === "account" && principal.userId === candidate.ownerUserId) {
           throw new RoomRequestError("ROOM_SELF_JOIN");
         }
+
         // The gate stabilizes admission; check an occupied slot before locking the target game.
         await requireFreeSlot(tx, principal);
         const stored = await tx.lockGame(room.gameId);
         await requireRoomPrincipal(tx, principal);
         if (!joinable(room, stored)) throw new RoomRequestError("ROOM_UNAVAILABLE");
+
         if (await tx.hasCommand(stored.id, commandId)) {
           throw new RoomRequestError("ROOM_UNAVAILABLE");
         }
+
         // Validate the canonical waiting position internally before granting the second seat.
         const restored = await restoreAuthorizedGame(tx, ownerOf(stored), stored);
         const active = restored.game.resume();
@@ -382,9 +416,11 @@ export function createRoomService(repository: RoomRepository, events?: RoomEvent
         if (!joined) throw new GameIntegrityError();
         const view = await project(tx, principal, joined);
         await requireRoomPrincipal(tx, principal);
+
         return view;
       });
       events?.publish(view.snapshot.gameId);
+
       return view;
     },
     async invitation(principal, input) {
@@ -395,16 +431,20 @@ export function createRoomService(repository: RoomRepository, events?: RoomEvent
         await requireRoomPrincipal(tx, principal);
         if (!stored) throw new GameRequestError("NOT_FOUND");
         const current = await project(tx, principal, stored);
+
         if (
           command.expectedVersion !== stored.version ||
           (await tx.hasCommand(stored.id, command.commandId.toLowerCase()))
         ) {
           throw new GameConflictError(current.snapshot);
         }
+
         authorizeGameControl(principal, stored);
+
         if (!current.capabilities.canManageInvitation) {
           throw new GameRequestError("INVALID_GAME_STATE");
         }
+
         const issued = command.action === "replace" ? issueInvitation() : null;
         await tx.setRoomInvitation(stored.id, issued?.digest ?? null);
         await persistCommand(
@@ -418,9 +458,11 @@ export function createRoomService(repository: RoomRepository, events?: RoomEvent
         if (!updated) throw new GameIntegrityError();
         const room = await project(tx, principal, updated);
         await requireRoomPrincipal(tx, principal);
+
         return { room, invitation: issued?.invitation ?? null };
       });
       events?.publish(issued.room.snapshot.gameId);
+
       return issued;
     },
     read(principal, gameId) {
@@ -428,6 +470,7 @@ export function createRoomService(repository: RoomRepository, events?: RoomEvent
         await requireRoomPrincipal(reader, principal);
         const stored = await reader.getGame(gameId);
         if (!stored) throw new GameRequestError("NOT_FOUND");
+
         return project(reader, principal, stored);
       });
     },

@@ -29,6 +29,7 @@ export async function requireActivePrincipal(
   if (!(await activePrincipal(reader, principal))) {
     throw new GameRequestError("UNAUTHORIZED");
   }
+
   await requireGameProfile(reader, principal);
 }
 
@@ -54,6 +55,7 @@ export async function lockPrincipal(
   await lockIdentity(tx, principal);
   if (!(await activePrincipal(tx, principal))) return false;
   await requireGameProfile(tx, principal);
+
   return true;
 }
 

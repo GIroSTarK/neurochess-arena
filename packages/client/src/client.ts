@@ -57,12 +57,14 @@ export function createClient(options: ClientOptions) {
 
   function account() {
     if (identity.intent !== "account") throw new AccountFailure("AUTH_UNAUTHORIZED");
+
     return expected;
   }
 
   function operation<T>(call: (signal: AbortSignal) => Promise<T>) {
     return async (signal = lifetime) => call(signal);
   }
+
   function withInput<Input, T>(call: (input: Input, signal: AbortSignal) => Promise<T>) {
     return async (input: Input, signal = lifetime) => call(input, signal);
   }

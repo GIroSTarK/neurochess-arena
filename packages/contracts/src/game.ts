@@ -93,9 +93,11 @@ function validateSnapshot(snapshot: z.infer<typeof snapshotByLifecycle>, context
   if (snapshot.state !== "active" && snapshot.legalMoves.length !== 0) {
     context.addIssue({ code: "custom", path: ["legalMoves"] });
   }
+
   if (snapshot.state === "configuring" && snapshot.moves.length !== 0) {
     context.addIssue({ code: "custom", path: ["moves"] });
   }
+
   snapshot.moves.forEach((move, index) => {
     if (move.ply !== index + 1) {
       context.addIssue({ code: "custom", path: ["moves", index, "ply"] });

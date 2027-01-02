@@ -35,6 +35,7 @@ describe("idle room session fences", () => {
       });
       expect(abort.statusCode).toBe(200);
       const client = await harness.connect(api, owner.cookie);
+
       if (phase === "reconciliation") {
         client.subscribe(gameId, owner.principal.userId);
         await client.next("revision");
@@ -47,11 +48,13 @@ describe("idle room session fences", () => {
         const result = await access(...args);
         entered.resolve();
         await release.promise;
+
         return result;
       });
       if (phase === "subscription") client.subscribe(gameId, owner.principal.userId);
       await entered.promise;
       const before = client.messages.length;
+
       try {
         const removed = await harness.postAsAccount(api, owner, "/games/history/clear", {
           confirm: true,
@@ -63,6 +66,7 @@ describe("idle room session fences", () => {
       } finally {
         release.resolve();
       }
+
       expect(await client.closed).toBe(1008);
       expect(client.messages.slice(before)).toEqual([{ protocol: 1, type: "access_lost" }]);
     },
@@ -83,6 +87,7 @@ describe("idle room session fences", () => {
         player.principal.kind === "guest" ? "guest" : player.principal.userId,
       );
       await client.next("snapshot");
+
       if (player.principal.kind === "guest") {
         await api.database.db
           .update(guestSessions)
@@ -102,6 +107,7 @@ describe("idle room session fences", () => {
           200,
         );
       }
+
       expect(await client.next("access_lost")).toEqual({ protocol: 1, type: "access_lost" });
       expect(await client.closed).toBe(1008);
       expect(client.messages.at(-1)?.type).toBe("access_lost");
@@ -123,6 +129,7 @@ describe("idle room session fences", () => {
     const first = await harness.connect(api, owner.cookie);
     const second = await harness.connect(api, otherSession.cookie);
     const observer = await harness.connect(api, guest.cookie);
+
     for (const client of [first, second, observer]) {
       client.subscribe(
         room.snapshot.gameId,
@@ -130,6 +137,7 @@ describe("idle room session fences", () => {
       );
       await client.next("snapshot");
     }
+
     await expect
       .poll(() => observer.messages.filter((message) => message.type === "presence").at(-1))
       .toMatchObject({ online: { white: true, black: true } });
@@ -169,10 +177,12 @@ describe("idle room session fences", () => {
       harness.connect(api, owner.cookie),
       harness.connect(api, second.cookie),
     ]);
+
     for (const client of clients) {
       client.subscribe(room.snapshot.gameId, owner.principal.userId);
       await client.next("snapshot");
     }
+
     const [user] = await api.database.db
       .select({ email: authUsers.email })
       .from(authUsers)
@@ -191,11 +201,13 @@ describe("idle room session fences", () => {
         })
       ).statusCode,
     ).toBe(200);
+
     for (const client of clients) {
       await client.next("access_lost");
       expect(await client.closed).toBe(1008);
       expect(client.messages.at(-1)?.type).toBe("access_lost");
     }
+
     expect(await harness.rejectedUpgrade(api, owner.cookie)).toBe(401);
     expect(await harness.rejectedUpgrade(api, second.cookie)).toBe(401);
   });
@@ -208,6 +220,7 @@ describe("idle room session fences", () => {
       });
       const opponent = await harness.account(api);
       await harness.join(api, opponent.cookie, invitation, randomUUID());
+
       if (kind !== "account_delete") {
         expect(
           (
@@ -220,6 +233,7 @@ describe("idle room session fences", () => {
           ).statusCode,
         ).toBe(200);
       }
+
       const removed = await harness.connect(api, owner.cookie);
       const retained = await harness.connect(api, opponent.cookie);
       removed.subscribe(room.snapshot.gameId, owner.principal.userId);
@@ -240,6 +254,7 @@ describe("idle room session fences", () => {
       expect(response.statusCode).toBe(200);
       await removed.next("access_lost");
       expect(await removed.closed).toBe(1008);
+
       if (kind === "account_delete") {
         await expect
           .poll(() => retained.messages.filter((message) => "room" in message).at(-1))
@@ -258,6 +273,7 @@ describe("idle room session fences", () => {
           returned.messages.some((message) => "room" in message || message.type === "presence"),
         ).toBe(false);
       }
+
       const surviving = await harness.view(api, opponent.cookie, room.snapshot.gameId);
       expect(surviving.snapshot.state).toBe("aborted");
       expect(

@@ -55,6 +55,7 @@ export function handleRateLimitError(
 ): boolean {
   if (!(error instanceof RequestRateLimitError)) return false;
   sendRateLimit(request, reply, error.retryAfter);
+
   return true;
 }
 
@@ -62,6 +63,7 @@ export function registerRequestLimits(app: FastifyInstance, options: RequestLimi
   const budgets = Object.fromEntries(
     Object.entries(requestPolicies).map(([name, defaults]) => {
       const policy = options.policies?.[name as RequestPolicy] ?? defaults;
+
       return [
         name,
         {
@@ -110,12 +112,14 @@ export function registerRequestLimits(app: FastifyInstance, options: RequestLimi
   });
   app.addHook("onRequest", async (request, reply) => {
     const route = request.routeOptions.url;
+
     if (
       (route === "/health" || route === "/ready") &&
       ["127.0.0.1", "::1"].includes(clientIp(request))
     ) {
       return;
     }
+
     const budget = budgets[requestPolicy(request.method, route)];
     const wait = budget.ip.consume(ipBudgetKey(clientIp(request)));
     if (wait) return sendRateLimit(request, reply, wait);

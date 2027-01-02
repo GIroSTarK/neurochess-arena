@@ -73,9 +73,11 @@ function write(path, source) {
 
 function checkMatrix(src, modules) {
   let count = 0;
+
   for (const [owner, allowed] of Object.entries(publicImports)) {
     for (const kind of Object.keys(probes)) {
       const probe = modules.get(`${src}/${owner}/${kind}.ts`);
+
       for (const target of Object.keys(publicImports)) {
         const edge = probe.dependencies.find((dep) => dep.resolved === `${src}/${target}/index.ts`);
         const label = `${kind}: ${owner} → ${target}`;
@@ -88,6 +90,7 @@ function checkMatrix(src, modules) {
       }
     }
   }
+
   return count;
 }
 
@@ -100,24 +103,30 @@ export function checkWebModules(cruise) {
     [src, cases],
     [`${root}/invalid/apps/web/src`, invalidComposition],
   ];
+
   try {
     write(`${src}/styles.css`, "");
     const owners = Object.keys(publicImports);
+
     for (const owner of owners) {
       // Leaf targets keep forbidden reverse edges from introducing unrelated cycles.
       write(`${src}/${owner}/index.ts`, "export type Item = string;");
+
       for (const [kind, statement] of Object.entries(probes)) {
         write(`${src}/${owner}/${kind}.ts`, owners.map(statement).join("\n"));
       }
     }
+
     for (const [directory, fixtures] of trees) {
       for (const [file, [source]] of Object.entries(fixtures)) {
         write(`${directory}/${file}`, source);
       }
     }
+
     const report = cruise([root]);
     const modules = new Map(report.modules.map((module) => [module.source, module]));
     let count = checkMatrix(src, modules);
+
     for (const [directory, fixtures] of trees) {
       for (const [file, [, ...expected]] of Object.entries(fixtures)) {
         const module = modules.get(posix.join(directory, file));
@@ -125,13 +134,16 @@ export function checkWebModules(cruise) {
         const names = [module, ...module.dependencies].flatMap(
           (item) => item.rules?.map((rule) => rule.name) ?? [],
         );
+
         for (const rule of expected) {
           assert(names.includes(rule), `${file}: expected ${rule}, got [${names}]`);
         }
+
         if (!expected.length) assert.deepEqual(names, [], file);
         count++;
       }
     }
+
     return count;
   } finally {
     rmSync(root, { recursive: true, force: true });

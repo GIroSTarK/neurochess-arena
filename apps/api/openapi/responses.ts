@@ -26,6 +26,7 @@ function failure(
   const schema = {
     allOf: [envelope, { type: "object" as const, properties: { code: { enum: codes } } }],
   };
+
   return { description: codes.join(", "), content: { "application/json": { schema } } };
 }
 
@@ -37,6 +38,7 @@ function success(
 ): OpenAPI.ResponseObject {
   const operationId = operations[key]?.[0];
   const json = { schema: ref(schema, operationId && `${operationId}Response`) };
+
   if (key === "GET /games/:gameId/invocations") {
     return {
       description: "Full report or confirmation that the supplied revision is unchanged.",
@@ -50,6 +52,7 @@ function success(
       content: { "application/json": json },
     };
   }
+
   return { description: STATUS_CODES[status] ?? "Success", content: { "application/json": json } };
 }
 
@@ -73,6 +76,7 @@ function redirect(verify: boolean): OpenAPI.ResponseObject {
 export function responses(key: RouteKey, { schema, auth }: Route, ref: Reference) {
   const registered = schema.response as Record<string, unknown>;
   const result: Record<string, OpenAPI.ResponseObject> = {};
+
   if (auth) {
     if (auth.response === "callback" || auth === authOperations.verify) {
       result[303] = redirect(auth === authOperations.verify);
@@ -83,6 +87,7 @@ export function responses(key: RouteKey, { schema, auth }: Route, ref: Reference
     for (const [status, response] of Object.entries(registered)) {
       if (status.startsWith("2")) result[status] = success(key, status, response, ref);
     }
+
     if (!Object.keys(result).length) throw new Error(`Missing success schema for ${key}`);
   }
 
@@ -91,6 +96,7 @@ export function responses(key: RouteKey, { schema, auth }: Route, ref: Reference
   const codes = new Set([...httpRouteErrors[key], "INVALID_REQUEST", "RATE_LIMITED"] as const);
   const statuses = new Set(Array.from(codes, (code) => httpErrorStatus[code]));
   const [method = "", path = ""] = key.split(" ");
+
   for (const status of statuses) {
     const allowed = [...codes].filter((code) => matchesHttpError(method, path, status, code));
     const envelope =
@@ -100,6 +106,7 @@ export function responses(key: RouteKey, { schema, auth }: Route, ref: Reference
     const body =
       status === 400 ? { anyOf: [envelope, ref(invalidRequestResponseSchema)] } : envelope;
     result[status] = failure(body, allowed);
+
     if (status === 429) {
       result[status].headers = {
         "Retry-After": {
@@ -110,9 +117,11 @@ export function responses(key: RouteKey, { schema, auth }: Route, ref: Reference
       };
     }
   }
+
   if (auth) {
     result["4XX"] = failure(ref(authErrorResponseSchema), ["AUTH_INVALID_REQUEST"]);
     result["5XX"] = failure(ref(authErrorResponseSchema), ["AUTH_UNAVAILABLE"]);
   }
+
   return result;
 }

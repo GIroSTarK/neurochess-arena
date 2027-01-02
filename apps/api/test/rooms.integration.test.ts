@@ -91,6 +91,7 @@ describe("private room HTTP admission", () => {
       });
       expect(denied.statusCode).toBe(404);
       const read = await harness.view(api, owner.cookie, room.snapshot.gameId);
+
       for (const secret of [
         invitation,
         stored!.invitationDigest!,
@@ -111,6 +112,7 @@ describe("private room HTTP admission", () => {
       .update(authUsers)
       .set({ emailVerified: false })
       .where(eq(authUsers.id, unverified.principal.userId));
+
     for (const [cookie, status] of [
       ["", 401],
       [guest.cookie, 401],
@@ -126,6 +128,7 @@ describe("private room HTTP admission", () => {
       });
       expect(create.statusCode).toBe(status);
     }
+
     const join = await harness.post(api, "", "/rooms/join", {
       commandId: randomUUID(),
       invitation: randomBytes(32).toString("base64url"),
@@ -140,6 +143,7 @@ describe("private room HTTP admission", () => {
     const other = await harness.account(api);
     const first = await harness.operation(api, owner.cookie);
     const second = await harness.operation(api, owner.cookie);
+
     for (const [cookie, operationId] of [
       [owner.cookie, randomUUID()],
       [owner.cookie, first.operationId],
@@ -152,6 +156,7 @@ describe("private room HTTP admission", () => {
       expect(response.statusCode).toBe(409);
       expect(response.json()).toMatchObject({ code: "ROOM_OPERATION_UNAVAILABLE" });
     }
+
     await api.database.db
       .update(roomCreationOperations)
       .set({ issuedAt: new Date(0), expiresAt: new Date(600_000) })
@@ -212,6 +217,7 @@ describe("private room HTTP admission", () => {
 
   it("resolves only bounded availability before authentication and enforces Origin, strict bodies and a rate limit", async () => {
     const { api, invitation } = await harness.room();
+
     for (const [value, status] of [
       [invitation, "joinable"],
       [randomBytes(32).toString("base64url"), "unavailable"],
@@ -224,11 +230,13 @@ describe("private room HTTP admission", () => {
       expect(response.headers["set-cookie"]).toBeUndefined();
       expect(response.headers["cache-control"]).toBe("no-store");
     }
+
     for (const payload of [{ invitation, gameId: randomUUID() }, { invitation: "bad" }]) {
       const invalid = await harness.post(api, "", "/rooms/invitations/resolve", payload);
       expect(invalid.statusCode).toBe(400);
       expect(invalid.body).not.toContain(invitation);
     }
+
     const wrongOrigin = await api.app.inject({
       method: "POST",
       url: "/rooms/invitations/resolve",
@@ -241,6 +249,7 @@ describe("private room HTTP admission", () => {
     });
     expect(query.statusCode).toBe(400);
     let limited = false;
+
     for (let index = 0; index < 40; index++) {
       const response = await api.app.inject({
         method: "POST",
@@ -249,13 +258,16 @@ describe("private room HTTP admission", () => {
         headers: { origin: WEB_ORIGIN },
         remoteAddress: "192.0.2.222",
       });
+
       if (response.statusCode === 429) {
         limited = true;
         expect(response.body).not.toContain(invitation);
         break;
       }
+
       expect(response.statusCode).toBe(200);
     }
+
     expect(limited).toBe(true);
   });
 
@@ -291,6 +303,7 @@ describe("private room HTTP admission", () => {
       ).toHaveLength(2);
       const restarted = await harness.createAuthenticatedApi();
       expect(await harness.join(restarted, opponent.cookie, invitation, commandId)).toEqual(joined);
+
       for (const [cookie, id] of [
         [outsider.cookie, commandId],
         [opponent.cookie, randomUUID()],
@@ -302,6 +315,7 @@ describe("private room HTTP admission", () => {
         expect(denied.json()).toMatchObject({ code: "ROOM_UNAVAILABLE" });
         expect(denied.json()).not.toHaveProperty("snapshot");
       }
+
       expect(
         (await harness.post(api, "", "/rooms/invitations/resolve", { invitation })).json(),
       ).toEqual({ status: "unavailable" });
@@ -327,6 +341,7 @@ describe("private room HTTP admission", () => {
         commandId: randomUUID(),
       });
       expect(close.statusCode).toBe(200);
+
       if (kind === "account") {
         expect(
           (

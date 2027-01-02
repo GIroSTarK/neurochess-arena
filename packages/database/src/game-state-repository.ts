@@ -85,6 +85,7 @@ export function gameStateReaderFor(db: SelectExecutor): GameStateReader {
       .where(identity);
     // Filtering out an inconsistent game would present its occupied slot as free.
     if (row) requireUnfinishedGame(row.game);
+
     return row?.game;
   }
 
@@ -93,6 +94,7 @@ export function gameStateReaderFor(db: SelectExecutor): GameStateReader {
       .select({ participant: gameParticipants, username: profiles.username })
       .from(gameParticipants)
       .leftJoin(profiles, eq(profiles.userId, gameParticipants.userId));
+
   return {
     async findAccountHistory(userId, limit, before) {
       // The modes are disjoint. Each side can start at its own account index.
@@ -150,11 +152,13 @@ export function gameStateReaderFor(db: SelectExecutor): GameStateReader {
         );
       const roomById = new Map(roomRecords.map((room) => [room.gameId, room]));
       const seats = new Map<string, StoredHistoryGame["participants"]>();
+
       for (const { participant, username } of participants) {
         const group = seats.get(participant.gameId) ?? [];
         group.push({ ...participant, username });
         seats.set(participant.gameId, group);
       }
+
       return records.map((game) => ({
         ...game,
         participants: seats.get(game.id) ?? [],
@@ -163,10 +167,12 @@ export function gameStateReaderFor(db: SelectExecutor): GameStateReader {
     },
     async getGame(id) {
       const [game] = await db.select().from(games).where(eq(games.id, id));
+
       return game;
     },
     async getGameMode(id) {
       const [game] = await db.select({ mode: games.mode }).from(games).where(eq(games.id, id));
+
       return game?.mode;
     },
     async getPauseReason(gameId, version) {
@@ -174,6 +180,7 @@ export function gameStateReaderFor(db: SelectExecutor): GameStateReader {
         .select({ reason: gameCommands.pauseReason })
         .from(gameCommands)
         .where(and(eq(gameCommands.gameId, gameId), eq(gameCommands.version, version)));
+
       return receipt?.reason ?? null;
     },
     getParticipants: (gameId) =>
@@ -186,6 +193,7 @@ export function gameStateReaderFor(db: SelectExecutor): GameStateReader {
       const seats = await namedParticipants()
         .where(eq(gameParticipants.gameId, gameId))
         .orderBy(asc(gameParticipants.color));
+
       return seats.map(({ participant, username }) => ({ ...participant, username }));
     },
     getMoves: (gameId) =>
@@ -203,6 +211,7 @@ export function gameStateTransactionFor(tx: GameWriteExecutor): GameStateTransac
     requireUnfinishedGame(game);
     await tx.insert(gameSlots).values(reservation);
   }
+
   async function releaseGameSlots(gameId: string) {
     await tx.delete(gameSlots).where(eq(gameSlots.gameId, gameId));
   }
@@ -213,6 +222,7 @@ export function gameStateTransactionFor(tx: GameWriteExecutor): GameStateTransac
     deleteAccountHistory: (userId, gameId) => removeAccountHistory(tx, userId, gameId),
     async lockGame(id) {
       const [game] = await tx.select().from(games).where(eq(games.id, id)).for("update");
+
       return game;
     },
     async hasCommand(gameId, commandId) {
@@ -220,6 +230,7 @@ export function gameStateTransactionFor(tx: GameWriteExecutor): GameStateTransac
         .select({ commandId: gameCommands.commandId })
         .from(gameCommands)
         .where(and(eq(gameCommands.gameId, gameId), eq(gameCommands.commandId, commandId)));
+
       return receipt !== undefined;
     },
     async appendCommand(command) {
@@ -229,14 +240,17 @@ export function gameStateTransactionFor(tx: GameWriteExecutor): GameStateTransac
       const [created] = await tx.insert(games).values(game).returning();
       if (!created) throw new Error("Game insertion failed");
       if (participants.length) await tx.insert(gameParticipants).values(participants);
+
       if (created.mode === "human_vs_human") {
         const accounts = participants.flatMap((seat) =>
           seat.userId ? [{ gameId: created.id, userId: seat.userId }] : [],
         );
         if (accounts.length) await tx.insert(roomHistoryAccess).values(accounts);
       }
+
       if (created.state === "active" || created.state === "paused") {
         const identities = new Map<string, GameSlotReservation>();
+
         for (const identity of [
           { userId: created.ownerUserId, guestSessionId: created.ownerGuestSessionId },
           ...participants,
@@ -247,6 +261,7 @@ export function gameStateTransactionFor(tx: GameWriteExecutor): GameStateTransac
               userId: identity.userId,
             });
           }
+
           if (identity.guestSessionId) {
             identities.set(`guest:${identity.guestSessionId}`, {
               gameId: created.id,
@@ -254,6 +269,7 @@ export function gameStateTransactionFor(tx: GameWriteExecutor): GameStateTransac
             });
           }
         }
+
         for (const reservation of identities.values()) await reserveGameSlot(reservation);
       }
     },
@@ -266,12 +282,14 @@ export function gameStateTransactionFor(tx: GameWriteExecutor): GameStateTransac
         .set({ ...position, updatedAt: sql`clock_timestamp()` })
         .where(and(eq(games.id, gameId), eq(games.version, expectedVersion)))
         .returning({ id: games.id });
+
       if (
         updated.length === 1 &&
         (position.state === "completed" || position.state === "aborted")
       ) {
         await releaseGameSlots(gameId);
       }
+
       return updated.length === 1;
     },
   };

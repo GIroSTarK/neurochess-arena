@@ -8,6 +8,7 @@ import preparePackages from "./prepare-unit-packages.js";
 
 it("stops unit tests when the compiler exits without building the packages", () => {
   const root = mkdtempSync(join(tmpdir(), "neurochess-unit-build-"));
+
   try {
     const bin = join(root, "node_modules/@neurochess/tsc/bin");
     mkdirSync(bin, { recursive: true });

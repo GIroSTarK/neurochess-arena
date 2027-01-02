@@ -39,6 +39,7 @@ export function analysisReaderFor(db: SelectExecutor): AnalysisReader {
         .limit(limit),
   };
 }
+
 export function analysisTransactionFor(db: Executor): AnalysisTransaction {
   return {
     lockAnalysisSamples: (userId, gameId, plies) =>
@@ -73,6 +74,7 @@ export function analysisTransactionFor(db: Executor): AnalysisTransaction {
         })
         .returning();
       if (saved.length !== samples.length) throw new Error("Analysis persistence failed");
+
       return saved;
     },
   };

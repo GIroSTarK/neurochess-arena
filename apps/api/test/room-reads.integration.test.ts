@@ -56,6 +56,7 @@ describe("seeded private human game reads", () => {
         state: "active",
       });
       const restarted = await harness.createAuthenticatedApi();
+
       for (const player of [owner, opponent]) {
         const response = await restarted.app.inject({
           url: `/games/${snapshot.gameId}/details`,
@@ -82,9 +83,11 @@ describe("seeded private human game reads", () => {
         const seats = await api.repository.read((reader) =>
           reader.getParticipants(snapshot.gameId),
         );
+
         for (const color of ["white", "black"] as const) {
           const allowed = (player === owner) === (color === ownerColor);
           const authorize = () => authorizeHumanSeat(player.principal, stored!, seats, color);
+
           if (allowed) expect(authorize).not.toThrow();
           else expect(authorize).toThrow(expect.objectContaining({ code: "FORBIDDEN" }));
         }
@@ -104,9 +107,11 @@ describe("seeded private human game reads", () => {
       snapshot: { state: "paused", turn: "white", moves: [], legalMoves: [] },
       configuration: { mode: "human_vs_human" },
     });
+
     for (const privateValue of [digest, "invitation", "ownerUserId", "guestSessionId"]) {
       expect(response.body).not.toContain(privateValue);
     }
+
     const denied = await api.app.inject({
       url: `/games/${snapshot.gameId}/details`,
       headers: { cookie: outsider.cookie },
@@ -120,6 +125,7 @@ describe("seeded private human game reads", () => {
       guest: true,
     });
     const outsider = await harness.guest(api);
+
     for (const suffix of ["", "/details", "/replay", "/pgn"]) {
       for (const player of [owner, opponent]) {
         const response = await api.app.inject({
@@ -131,6 +137,7 @@ describe("seeded private human game reads", () => {
           snapshot.pgn.replaceAll("\n", "\\n").replaceAll('"', '\\"'),
         );
       }
+
       const response = await api.app.inject({
         url: `/games/${snapshot.gameId}${suffix}`,
         headers: { cookie: outsider.cookie },
@@ -138,6 +145,7 @@ describe("seeded private human game reads", () => {
       expect(response.statusCode).toBe(404);
       expect(response.json()).not.toHaveProperty("currentSnapshot");
     }
+
     const conflict = await harness.post(api, outsider.cookie, `/games/${snapshot.gameId}/moves`, {
       ...command(snapshot, "e2e4"),
       expectedVersion: 0,
@@ -159,11 +167,13 @@ describe("seeded private human game reads", () => {
     await api.database.db
       .delete(authSessions)
       .where(eq(authSessions.userId, owner.principal.userId));
+
     for (const player of [owner, opponent]) {
       await expect(service.details(player.principal, snapshot.gameId)).rejects.toMatchObject({
         code: "UNAUTHORIZED",
       });
     }
+
     expect(await api.repository.read((reader) => reader.getGame(snapshot.gameId))).toMatchObject({
       state: "active",
       version: 0,
@@ -196,6 +206,7 @@ describe("seeded private human game reads", () => {
         { apiKey: "fixture", signal: new AbortController().signal },
       ),
     ).rejects.toMatchObject({ code: "FORBIDDEN" });
+
     for (const action of ["pause", "resume"] as const) {
       await expect(
         service.lifecycle(owner.principal, {
@@ -206,6 +217,7 @@ describe("seeded private human game reads", () => {
         }),
       ).rejects.toMatchObject({ code: "FORBIDDEN" });
     }
+
     expect(await api.repository.expiredAiControllers()).not.toContainEqual(
       expect.objectContaining({ gameId: snapshot.gameId }),
     );

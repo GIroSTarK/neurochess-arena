@@ -19,4 +19,5 @@ if (process.argv.includes("--check")) {
 } else if (process.argv.includes("--update")) {
   await writeFile(baseline, digest);
 }
+
 console.log("Validated dist/openapi.json");

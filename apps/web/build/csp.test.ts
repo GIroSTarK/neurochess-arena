@@ -43,6 +43,7 @@ test("HTTP and WS require both a local HTTP preview and a localhost API", () => 
   expect(htmlPolicy(api, local).split("; ")).toContain(
     "connect-src 'self' http://localhost:3001 ws://localhost:3001/rooms/realtime",
   );
+
   for (const preview of [
     undefined,
     { host: "localhost", https: {} },
@@ -52,6 +53,7 @@ test("HTTP and WS require both a local HTTP preview and a localhost API", () => 
   ]) {
     expect.soft(htmlPolicy(api, preview).split("; ")).toContain("connect-src 'self'");
   }
+
   expect(htmlPolicy("http://example.com", local).split("; ")).toContain("connect-src 'self'");
 });
 
@@ -110,6 +112,7 @@ test.for(["127.0.0.1", "localhost"])(
         }).on("error", reject);
       });
     }
+
     for (const host of ["localhost", "127.0.0.1", "192.0.2.1"]) {
       const response = await request(host);
       expect(response.statusCode).toBe(200);
@@ -117,6 +120,7 @@ test.for(["127.0.0.1", "localhost"])(
         `default-src 'none'; script-src 'wasm-unsafe-eval'; worker-src 'none'; connect-src http://${host}:${port}/arena/${wasm}`,
       );
     }
+
     const unknown = await request("192.0.2.2");
     expect(unknown.statusCode).toBe(404);
     expect(unknown.headers["content-security-policy"]).not.toContain("192.0.2.2");
@@ -130,11 +134,14 @@ test.each([
 ])("preview selects the worker policy only for its script under %s", async (base, expectedBase) => {
   vi.stubEnv("VITE_API_BASE_URL", "http://localhost:3001");
   const dir = await mkdtemp(join(tmpdir(), "arena-csp-"));
+
   try {
     await mkdir(join(dir, engine), { recursive: true });
+
     for (const path of ["index.html", "privacy.html", engine + "index.html", script]) {
       await writeFile(join(dir, path), path);
     }
+
     const server = await preview({
       root,
       base,
@@ -142,15 +149,18 @@ test.each([
       logLevel: "error",
       preview: { host: "localhost", port: 0 },
     });
+
     try {
       const url = new URL(expectedBase, server.resolvedUrls!.local[0]);
       const policy = htmlPolicy("http://localhost:3001", { host: "localhost" });
+
       for (const path of ["", "history", "privacy.html", engine + "index.html"]) {
         const response = await fetch(new URL(path, url));
         expect(response.status).toBe(200);
         expect(response.headers.get("content-security-policy")).toBe(policy);
         await response.text();
       }
+
       const response = await fetch(new URL(script + "?v=1", url));
       expect(await response.text()).toBe(script);
       const expected = `default-src 'none'; script-src 'wasm-unsafe-eval'; worker-src 'none'; connect-src ${new URL(wasm, url).href}`;

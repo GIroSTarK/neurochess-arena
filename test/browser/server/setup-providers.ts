@@ -65,6 +65,7 @@ export function setupProviders() {
           if (apiKey === "rejected-fixture") {
             return { ok: false as const, error: { code: "provider_auth" as const } };
           }
+
           return {
             ok: true as const,
             models:
@@ -83,12 +84,14 @@ export function setupProviders() {
         },
         async requestMove(input: MoveRequest) {
           input.requestTimer?.start();
+
           if (
             Object.keys(input.context).sort().join(",") !== "color,fen,legalMoves,pgn,turn" ||
             /Stockfish|sf19-lite|Viewer note|opponent/i.test(JSON.stringify(input.context))
           ) {
             throw new Error("Provider context isolation failed");
           }
+
           if (input.apiKey === "slow-fixture") {
             await new Promise<void>((resolve) => {
               const timer = setTimeout(resolve, 10_000);
@@ -102,21 +105,27 @@ export function setupProviders() {
               );
             });
           }
+
           const base = { usage: null };
+
           if (input.apiKey === "expired-fixture") {
             return { ...base, ok: false as const, error: { code: "provider_auth" as const } };
           }
+
           if (input.apiKey === "quota-fixture") {
             return { ...base, ok: false as const, error: { code: "provider_quota" as const } };
           }
+
           const moveIndex =
             (Number(input.context.fen.split(" ")[5]) - 1) * 2 +
             (input.context.turn === "black" ? 1 : 0);
           const attempt = (attempts.get(input.signal) ?? 0) + 1;
           attempts.set(input.signal, attempt);
+
           if (input.apiKey === "slow-invalid-fixture" && attempt > 1) {
             await waitForRetry(attempt - 1, input.signal);
           }
+
           if (input.apiKey.startsWith("cost-")) {
             const zero =
               moveIndex === 0 && attempt === 3 && input.apiKey !== "cost-invalid-fixture";
@@ -145,6 +154,7 @@ export function setupProviders() {
                     : dimensions,
               },
             };
+
             if (input.apiKey === "cost-invalid-fixture" || (moveIndex === 0 && attempt < 3)) {
               return {
                 ...measured,
@@ -152,12 +162,14 @@ export function setupProviders() {
                 error: { code: "model_invalid" as const, reason: "illegal_move" as const },
               };
             }
+
             return {
               ...measured,
               ok: true as const,
               output: { move: ["f2f3", "e7e5", "g2g4", "d8h4"][moveIndex]! },
             };
           }
+
           if (moveIndex === 0 && input.apiKey === "retry-fixture") {
             return attempt === 1
               ? {
@@ -167,6 +179,7 @@ export function setupProviders() {
                 }
               : { ...base, ok: false as const, error: { code: "provider_quota" as const } };
           }
+
           if (input.apiKey === "telemetry-fixture" && moveIndex === 0 && attempt < 3) {
             return {
               ...base,
@@ -175,10 +188,12 @@ export function setupProviders() {
               error: { code: "model_invalid" as const, reason: "illegal_move" as const },
             };
           }
+
           const line =
             input.apiKey === "promotion-fixture"
               ? ["a2a4", "h7h5", "a4a5", "h5h4", "a5a6", "h4h3", "a6b7", "h3g2", "b7a8n", "g2h1r"]
               : ["f2f3", "e7e5", "g2g4", "d8h4"];
+
           return {
             ...base,
             ...(input.apiKey === "telemetry-fixture" && moveIndex % 2 === 0
@@ -204,5 +219,6 @@ export function setupProviders() {
       },
     ]),
   );
+
   return { aiAdapters, installRetryControls };
 }

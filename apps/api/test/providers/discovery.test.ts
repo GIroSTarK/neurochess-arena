@@ -127,6 +127,7 @@ describe("request-scoped model discovery", () => {
         ({ signal }) => {
           expect(signal).toBe(controller.signal);
           entered.resolve();
+
           return new Promise<ModelDiscoveryResult>((_resolve, reject) =>
             signal.addEventListener("abort", () => reject(new Error(apiKey)), { once: true }),
           );

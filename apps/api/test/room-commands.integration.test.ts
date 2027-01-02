@@ -53,6 +53,7 @@ describe("authoritative private human commands", () => {
       const gameId = joined.snapshot.gameId;
       let snapshot = joined.snapshot;
       const restarted = await harness.createAuthenticatedApi();
+
       for (const move of moves) {
         const player = snapshot.turn === color ? owner : opponent;
         const other = player === owner ? opponent : owner;
@@ -79,6 +80,7 @@ describe("authoritative private human commands", () => {
           code: "GAME_CONFLICT",
           currentSnapshot: snapshot,
         });
+
         for (const expectedVersion of [input.expectedVersion, snapshot.version + 1]) {
           const stale = await harness.post(api, player.cookie, `/games/${gameId}/moves`, {
             ...input,
@@ -88,6 +90,7 @@ describe("authoritative private human commands", () => {
           expect(stale.statusCode).toBe(409);
           expect(stale.json()).toMatchObject({ code: "GAME_CONFLICT", currentSnapshot: snapshot });
         }
+
         const changedDuplicate = await harness.post(
           api,
           other.cookie,
@@ -107,6 +110,7 @@ describe("authoritative private human commands", () => {
         expect(stale.statusCode).toBe(404);
         expect(stale.json()).not.toHaveProperty("currentSnapshot");
       }
+
       expect(snapshot).toMatchObject({
         state: "completed",
         result,
@@ -119,6 +123,7 @@ describe("authoritative private human commands", () => {
       expect(
         await api.database.db.select().from(gameSlots).where(eq(gameSlots.gameId, gameId)),
       ).toHaveLength(0);
+
       for (const cookie of [owner.cookie, opponent.cookie]) {
         expect(
           (await api.app.inject({ url: `/games/${gameId}/replay`, headers: { cookie } })).json(),
@@ -143,6 +148,7 @@ describe("authoritative private human commands", () => {
       const [resigning, opponent] = player === "guest" ? [visitor, owner] : [owner, visitor];
       let snapshot = joined.snapshot;
       const gameId = snapshot.gameId;
+
       if (color === "white") {
         const moved = await harness.post(
           api,
@@ -153,6 +159,7 @@ describe("authoritative private human commands", () => {
         expect(moved.statusCode).toBe(200);
         snapshot = gameSnapshotSchema.parse(moved.json());
       }
+
       const input = {
         gameId,
         expectedVersion: snapshot.version,
@@ -194,15 +201,19 @@ describe("authoritative private human commands", () => {
         ...(action === "resign" ? { losingColor: "white" } : {}),
       });
     expect((await lifecycle("resign", 0)).statusCode).toBe(409);
+
     for (const action of ["pause", "resume"]) {
       expect((await lifecycle(action, 0)).statusCode).toBe(403);
     }
+
     const opponent = await harness.guest(api);
     await harness.join(api, opponent.cookie, invitation, randomUUID());
+
     for (const action of ["pause", "resume"]) {
       expect((await lifecycle(action, 1)).statusCode).toBe(403);
       expect((await lifecycle(action, 1, opponent.cookie)).statusCode).toBe(403);
     }
+
     expect((await lifecycle("abort", 1, opponent.cookie)).statusCode).toBe(403);
     expect((await lifecycle("resign", 1, opponent.cookie)).statusCode).toBe(403);
     expect(
@@ -215,6 +226,7 @@ describe("authoritative private human commands", () => {
         })
       ).statusCode,
     ).toBe(403);
+
     for (const endpoint of ["controller", "ai-turn"]) {
       const response = await harness.post(api, owner.cookie, `/games/${gameId}/${endpoint}`, {
         gameId,
@@ -226,6 +238,7 @@ describe("authoritative private human commands", () => {
       });
       expect(response.statusCode, response.body).toBe(403);
     }
+
     expect(
       (
         await api.app.inject({

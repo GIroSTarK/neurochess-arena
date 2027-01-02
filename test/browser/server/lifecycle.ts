@@ -10,6 +10,7 @@ export const serverMessage = z.enum(["ready", "stopped", "failed"]);
 
 async function within<T>(promise: Promise<T>, timeout: number, message: string): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
+
   try {
     return await Promise.race([
       promise,
@@ -24,6 +25,7 @@ async function within<T>(promise: Promise<T>, timeout: number, message: string):
 
 async function forceStop(child: ChildProcess): Promise<void> {
   if (!child.pid || child.exitCode !== null || child.signalCode !== null) return;
+
   if (process.platform === "win32") {
     await new Promise<void>((resolve) => {
       execFile(
@@ -72,6 +74,7 @@ export async function startBrowserTestServer(
   };
   child.on("message", (message: unknown) => {
     const parsed = serverMessage.safeParse(message);
+
     if (!parsed.success) {
       fail("Browser test server sent an invalid lifecycle message.");
     } else if (parsed.data === "ready" && !started && !stopping) {
@@ -86,20 +89,24 @@ export async function startBrowserTestServer(
   child.on("error", () => fail("Browser test server process or IPC failed."));
   child.once("close", (code, signal) => {
     closed = true;
+
     if (!stopping || code !== 0 || signal !== null) {
       fail("Browser test server exited unexpectedly or with a failure status.");
     }
+
     exited.resolve();
   });
 
   const stop = (): Promise<void> => {
     stopPromise ??= (async () => {
       stopping = true;
+
       if (!closed && child.connected) {
         child.send("shutdown", (error) => {
           if (error) fail("Could not request browser test server shutdown.");
         });
       }
+
       try {
         await within(
           exited.promise,
@@ -109,11 +116,14 @@ export async function startBrowserTestServer(
       } catch (error) {
         await forceStop(child);
         await within(exited.promise, 5_000, "Browser test server could not be terminated.");
+
         throw error;
       }
+
       if (problem) throw problem;
       if (!stopped) throw new Error("Browser test server exited without confirming cleanup.");
     })();
+
     return stopPromise;
   };
 
@@ -126,8 +136,10 @@ export async function startBrowserTestServer(
   } catch (error) {
     // A failed setup does not return a teardown hook to Playwright.
     await stop().catch(() => undefined);
+
     throw error;
   }
+
   return stop;
 }
 

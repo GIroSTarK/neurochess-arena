@@ -69,13 +69,16 @@ export async function collectRoutes() {
     onRoute({ method, url, schema, isGeneratedHeadRoute }) {
       if (isGeneratedHeadRoute) return;
       if (!schema) throw new Error(`Missing schema for ${url}`);
+
       for (const verb of Array.isArray(method) ? method : [method]) {
         routes.set(`${verb} ${url}`, { schema });
       }
     },
   });
+
   try {
     await app.ready();
+
     // The auth bridge validates its own allowlist inside a single Fastify wildcard.
     for (const [key, operation] of authRoutes(auth)) {
       const wildcard = routes.get(`${operation.method} ${AUTH_BASE_PATH}/*`);
@@ -90,8 +93,10 @@ export async function collectRoutes() {
         },
       });
     }
+
     routes.delete(`GET ${AUTH_BASE_PATH}/*`);
     routes.delete(`POST ${AUTH_BASE_PATH}/*`);
+
     return routes;
   } finally {
     await app.close();

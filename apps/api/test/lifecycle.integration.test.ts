@@ -41,6 +41,7 @@ function control(current: GameSnapshot, action: Action): LifecycleCommand {
     commandId: randomUUID(),
   };
 }
+
 function send(api: TestApi, guest: TestGuest, body: LifecycleCommand) {
   return api.app.inject({
     method: "POST",
@@ -49,16 +50,21 @@ function send(api: TestApi, guest: TestGuest, body: LifecycleCommand) {
     payload: body,
   });
 }
+
 async function apply(api: TestApi, guest: TestGuest, current: GameSnapshot, action: Action) {
   const body = control(current, action);
+
   if (body.action === "resume") {
     await claimController(api, guest, current, current.gameId);
     body.controllerId = current.gameId;
   }
+
   const response = await send(api, guest, body);
   expect(response.statusCode, response.body).toBe(200);
+
   return gameSnapshotSchema.parse(response.json());
 }
+
 function get(api: TestApi, guest: TestGuest, path: string) {
   return api.app.inject({ method: "GET", url: path, headers: { cookie: guest.cookie } });
 }
@@ -169,10 +175,12 @@ describe("persisted lifecycle controls", () => {
       const api = await harness.createApi();
       const guest = await harness.guest(api);
       let current = await createGuestGame(api, guest);
+
       if (paused) {
         current = await play(api, guest, current, ["e2e4"]);
         current = await apply(api, guest, current, { action: "pause" });
       }
+
       const aborted = await apply(api, guest, current, { action: "abort" });
       expect(aborted).toEqual({
         ...current,
@@ -186,6 +194,7 @@ describe("persisted lifecycle controls", () => {
         "code",
         "INVALID_GAME_STATE",
       );
+
       for (const action of [
         { action: "pause" },
         { action: "abort" },
@@ -196,6 +205,7 @@ describe("persisted lifecycle controls", () => {
           "INVALID_GAME_STATE",
         );
       }
+
       await createGuestGame(api, guest);
       expect(
         gameReplayResponseSchema.parse(
@@ -307,11 +317,13 @@ describe("private discovery, replay and PGN", () => {
     });
     expect((await get(api, other, "/games/unfinished")).json()).toEqual({ game: null });
     expect(await snapshot(api, owner, current.gameId)).toEqual(current);
+
     for (const endpoint of ["replay", "pgn"]) {
       expect(
         (await get(api, owner, "/games/" + current.gameId + "/" + endpoint)).json(),
       ).toHaveProperty("code", "INVALID_GAME_STATE");
     }
+
     await apply(api, owner, current, { action: "abort" });
     expect((await get(api, owner, "/games/unfinished")).json()).toEqual({ game: null });
   });
@@ -321,6 +333,7 @@ describe("private discovery, replay and PGN", () => {
     const owner = await harness.guest(api);
     const intruder = await harness.guest(api);
     const current = await play(api, owner, await createGuestGame(api, owner), FOOLS_MATE);
+
     for (const path of [
       "/games/" + current.gameId,
       "/games/" + current.gameId + "/replay",
@@ -332,6 +345,7 @@ describe("private discovery, replay and PGN", () => {
       expect(denied.body).not.toContain(current.fen);
       expect((await api.app.inject({ method: "GET", url: path })).statusCode).toBe(401);
     }
+
     expect((await send(api, intruder, control(current, { action: "abort" }))).statusCode).toBe(404);
     await api.database.db
       .update(guestSessions)
@@ -340,11 +354,13 @@ describe("private discovery, replay and PGN", () => {
         expiresAt: sql`clock_timestamp() - interval '1 hour'`,
       })
       .where(eq(guestSessions.id, owner.id));
+
     for (const suffix of ["replay", "pgn"]) {
       expect((await get(api, owner, "/games/" + current.gameId + "/" + suffix)).statusCode).toBe(
         401,
       );
     }
+
     expect((await get(api, owner, "/games/unfinished")).statusCode).toBe(401);
     expect((await send(api, owner, control(current, { action: "abort" }))).statusCode).toBe(401);
   });
@@ -372,9 +388,11 @@ describe("private discovery, replay and PGN", () => {
     const api = await harness.createApi();
     const owner = await harness.guest(api);
     let current = await play(api, owner, await createGuestGame(api, owner), history);
+
     if (current.state === "active") {
       current = await apply(api, owner, current, { action: "resign", losingColor: "white" });
     }
+
     const before = await api.database.db.select().from(games).where(eq(games.id, current.gameId));
     const storedMoves = await api.database.db
       .select()
@@ -414,6 +432,7 @@ describe("private discovery, replay and PGN", () => {
     const guest = await harness.guest(api);
     const current = await createGuestGame(api, guest);
     const body = control(current, { action: "pause" });
+
     for (const invalid of [
       { ...body, losingColor: "white" },
       { ...body, action: "resign" },
@@ -433,6 +452,7 @@ describe("private discovery, replay and PGN", () => {
         ).statusCode,
       ).toBe(400);
     }
+
     expect(
       (
         await api.app.inject({
@@ -443,6 +463,7 @@ describe("private discovery, replay and PGN", () => {
         })
       ).statusCode,
     ).toBe(403);
+
     for (const path of [
       "/games/unfinished",
       "/games/" + current.gameId + "/replay",
@@ -450,6 +471,7 @@ describe("private discovery, replay and PGN", () => {
     ]) {
       expect((await get(api, guest, path + "?owner=untrusted")).statusCode).toBe(400);
     }
+
     expect(await snapshot(api, guest, current.gameId)).toEqual(current);
   });
 });

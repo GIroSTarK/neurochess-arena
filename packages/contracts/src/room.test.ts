@@ -37,6 +37,7 @@ describe("room HTTP contracts", () => {
     expect(
       createRoomRequestSchema.safeParse({ operationId: id, ownerColor: "black" }).success,
     ).toBe(true);
+
     for (const patch of [
       { fen: "start" },
       { ownerId: id },
@@ -53,6 +54,7 @@ describe("room HTTP contracts", () => {
   });
   it("bounds secrets to canonical 32-byte base64url codes and never accepts authority in join bodies", () => {
     expect(roomJoinRequestSchema.safeParse({ invitation, commandId: id }).success).toBe(true);
+
     for (const value of [
       "",
       "a".repeat(42),
@@ -65,6 +67,7 @@ describe("room HTTP contracts", () => {
         false,
       );
     }
+
     expect(roomJoinRequestSchema.safeParse({ invitation, commandId: id, userId: id }).success).toBe(
       false,
     );

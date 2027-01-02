@@ -11,6 +11,7 @@ function input(): MoveRequest {
   const game = createGame();
   game.start();
   const { fen, pgn, turn, legalMoves } = game.snapshot();
+
   return {
     instructions: AI_MOVE_INSTRUCTIONS,
     apiKey: "fixture-only",
@@ -79,6 +80,7 @@ describe("dependency-injected scripted provider fixture", () => {
             "pgn",
             "turn",
           ]);
+
           return new Promise<NormalizedMoveResponse>((resolve) => {
             release = resolve;
           });

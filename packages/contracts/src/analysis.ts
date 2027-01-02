@@ -40,6 +40,7 @@ export const analysisCursorSchema = z
   .max(85)
   .refine((cursor) => {
     const parts = cursor.split("_");
+
     return (
       parts.length === 3 &&
       gameIdSchema.safeParse(parts[0]).success &&

@@ -24,12 +24,14 @@ describe("current API responses in the typed client", () => {
         ...quotaTelemetry,
         turns: [{ ...turn, attempts: [{ ...turn.attempts[0], timing }] }],
       };
+
       return testClient({
         fetch: async () => Response.json(payload, { headers: revision }),
       }).games.invocations(gameId, signal);
     };
     const timing = { catalogMs: 3, inferenceMs: 0, turnElapsedMs: 12 };
     expect((await read(timing)).turns[0]?.attempts[0]).toMatchObject({ timing });
+
     for (const invalid of [
       null,
       undefined,
@@ -51,6 +53,7 @@ describe("current API responses in the typed client", () => {
       ...quotaTelemetry,
       pauseReason: "invalid_parameters",
     });
+
     for (const invalid of [undefined, "unknown", "private-canary"]) {
       await expect(read(invalid)).rejects.toMatchObject({ kind: "malformed" });
     }

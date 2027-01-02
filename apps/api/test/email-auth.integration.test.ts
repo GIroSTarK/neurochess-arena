@@ -58,6 +58,7 @@ afterEach(async () => {
     .select({ id: authUsers.id })
     .from(authUsers)
     .where(eq(authUsers.email, email));
+
   if (users.length) {
     await database.db.delete(authVerifications).where(
       inArray(
@@ -67,6 +68,7 @@ afterEach(async () => {
     );
     await database.db.delete(authUsers).where(eq(authUsers.email, email));
   }
+
   await database.db.delete(authRateLimits).where(like(authRateLimits.key, `${ip}|%`));
   await database.close();
   logs.length = 0;
@@ -92,6 +94,7 @@ async function register(value = password) {
   expect(response.json()).toMatchObject({ status: "accepted" });
   expect(response.headers["set-cookie"]).toBeUndefined();
   expect(response.body).not.toContain(email);
+
   return response;
 }
 
@@ -105,6 +108,7 @@ async function signIn(value = password) {
   expect(response.json()).toEqual({ success: true });
   const cookie = response.cookies.map(({ name, value }) => `${name}=${value}`).join("; ");
   expect(cookie).not.toBe("");
+
   return cookie;
 }
 
@@ -119,6 +123,7 @@ function controlDeliveryFailure(failed: boolean) {
     if (delivery.failed) throw new Error(`smtp-secret-canary ${message.to} ${message.text}`);
     await send(message);
   });
+
   return delivery;
 }
 
@@ -150,6 +155,7 @@ async function requestReset() {
   expect(link.origin).toBe(environment.WEB_ORIGIN);
   expect(link.pathname).toBe("/auth/reset-password");
   expect(link.search).toBe("");
+
   return new URLSearchParams(link.hash.slice(1)).get("token")!;
 }
 
@@ -162,9 +168,11 @@ describe("verified email/password lifecycle", () => {
     await signIn(initial);
 
     const token = await requestReset();
+
     for (const invalid of ["😀".repeat(11), "a".repeat(129)]) {
       expect((await post("reset-password", { token, newPassword: invalid })).statusCode).toBe(400);
     }
+
     expect((await post("reset-password", { token, newPassword: replacement })).statusCode).toBe(
       200,
     );
@@ -185,6 +193,7 @@ describe("verified email/password lifecycle", () => {
       avatar: { source: "initials", initials: "?" },
     });
     const username = `Email_${randomUUID().slice(0, 8)}`;
+
     for (const url of ["/profile/onboarding", "/profile"]) {
       const response = await app.inject({
         method: "POST",
@@ -200,6 +209,7 @@ describe("verified email/password lifecycle", () => {
       });
       expect(response.body).not.toContain(email);
     }
+
     const second = await signIn();
     expect(
       (await app.inject({ url: "/profile", headers: { cookie: second } })).json(),
@@ -236,6 +246,7 @@ describe("verified email/password lifecycle", () => {
     const replacement = await signIn(newPassword);
     expect((await post("sign-out", {}, replacement)).json()).toEqual({ success: true });
     expect((await session(replacement)).json()).toBeNull();
+
     for (const secret of [
       password,
       newPassword,
@@ -278,9 +289,11 @@ describe("verified email/password lifecycle", () => {
       .where(eq(authVerifications.identifier, `reset-password:${expired}`));
     expect((await post("reset-password", { token: expired, newPassword })).statusCode).toBe(400);
     const token = await requestReset();
+
     for (const invalid of ["short", "a".repeat(129)]) {
       expect((await post("reset-password", { token, newPassword: invalid })).statusCode).toBe(400);
     }
+
     const responses = await Promise.all([
       post("reset-password", { token, newPassword }),
       post("reset-password", { token, newPassword }),
@@ -315,6 +328,7 @@ describe("verified email/password lifecycle", () => {
       webOrigin: environment.WEB_ORIGIN,
       auth: createAccountAuth(database, environment, mailbox),
     });
+
     try {
       for (let index = 0; index < 3; index++) {
         const response = await (index % 2 ? other : app).inject({
@@ -326,6 +340,7 @@ describe("verified email/password lifecycle", () => {
         });
         expect(response.statusCode).toBe(200);
       }
+
       const limited = await post("send-verification-email", { email });
       expect(limited.statusCode).toBe(429);
       expect(limited.json()).toMatchObject({ code: "AUTH_RATE_LIMITED" });
@@ -340,6 +355,7 @@ describe("verified email/password lifecycle", () => {
     for (const value of ["short", "a".repeat(129)]) {
       expect((await post("sign-up/email", { email, password: value })).statusCode).toBe(400);
     }
+
     for (const [path, payload] of [
       ["sign-up/email", { email, password, name: "Unchosen username" }],
       ["sign-up/email", { email, password, callbackURL: "https://attacker.example" }],
@@ -349,6 +365,7 @@ describe("verified email/password lifecycle", () => {
     ] as const) {
       expect((await post(path, payload)).statusCode).toBe(400);
     }
+
     expect(mailbox.messages).toHaveLength(0);
     expect(await database.db.$count(authUsers, eq(authUsers.email, email))).toBe(0);
     await register();
@@ -397,8 +414,10 @@ describe("verified email/password lifecycle", () => {
     vi.spyOn(mailbox, "send").mockImplementation(async (message) => {
       if (!attempted) {
         attempted = true;
+
         throw new Error("smtp-secret-canary");
       }
+
       await send(message);
     });
     const results = await Promise.all([
@@ -430,6 +449,7 @@ describe("verified email/password lifecycle", () => {
       expect((await session(cookie)).json()).not.toBeNull();
       expect(mailbox.messages).toHaveLength(failedDelivery ? 1 : 2);
       if (failedDelivery) expect(logs.join("")).toContain('"event":"auth_email_delivery_failed"');
+
       for (const value of ["smtp-secret-canary", secret, email, cookie]) {
         expect(logs.join("")).not.toContain(value);
       }
@@ -442,6 +462,7 @@ describe("verified email/password lifecycle", () => {
       if (failedDelivery) {
         vi.spyOn(mailbox, "send").mockRejectedValue(new Error("smtp-secret-canary"));
       }
+
       const created = await register();
       const duplicate = await post("sign-up/email", { email: email.toUpperCase(), password });
       expect(duplicate.statusCode).toBe(200);
@@ -463,11 +484,13 @@ describe("verified email/password lifecycle", () => {
       const unverified = await post("send-verification-email", { email: email.toUpperCase() });
       await verify(verification);
       const verified = await post("send-verification-email", { email });
+
       for (const response of [unverified, verified]) {
         expect(response.statusCode).toBe(200);
         expect(response.json()).toEqual(absent.json());
         expect(response.headers["set-cookie"]).toBeUndefined();
       }
+
       expect(mailbox.messages).toHaveLength(failedDelivery ? 1 : 2);
     },
   );
@@ -489,10 +512,12 @@ describe("verified email/password lifecycle", () => {
       const request = post(path, path === "sign-up/email" ? { email, password } : { email }).then(
         (result) => {
           response = result;
+
           return result;
         },
       );
       let closing: Promise<void> | undefined;
+
       try {
         await sending.promise;
         await vi.waitFor(() => expect(response?.statusCode).toBe(200), { timeout: 1500 });
@@ -509,6 +534,7 @@ describe("verified email/password lifecycle", () => {
         await request;
         await (closing ?? app.close());
       }
+
       expect(mailbox.messages).toHaveLength(count + 1);
     },
   );
@@ -517,6 +543,7 @@ describe("verified email/password lifecycle", () => {
     await register();
     vi.spyOn(mailbox, "send").mockRejectedValue(new Error("smtp-secret-canary"));
     const auth = createAccountAuth(database, environment, mailbox);
+
     try {
       const response = await auth.handle(
         {
@@ -558,6 +585,7 @@ describe("verified email/password lifecycle", () => {
     vi.spyOn(database.db, "transaction").mockImplementation(async (operation, options) =>
       transaction(async (tx) => {
         await operation(tx);
+
         throw new Error("registration-commit-secret-canary");
       }, options),
     );
@@ -579,6 +607,7 @@ describe("verified email/password lifecycle", () => {
     await database.db.execute(sql`
       create table ${failureTable} (session_id uuid references ${authSessions} (id))
     `);
+
     try {
       await database.db.execute(sql`
         insert into ${failureTable} (session_id)
@@ -598,6 +627,7 @@ describe("verified email/password lifecycle", () => {
     } finally {
       await database.db.execute(sql`drop table ${failureTable}`);
     }
+
     await signIn();
     expect((await post("reset-password", { token, newPassword })).statusCode).toBe(200);
     expect((await session(cookie)).json()).toBeNull();

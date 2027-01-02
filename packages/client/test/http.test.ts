@@ -377,17 +377,21 @@ describe("shared HTTP transport", () => {
       );
       await vi.advanceTimersByTimeAsync(25);
       expect(fetch).not.toHaveBeenCalled();
+
       if (!timeoutAfterPreparation) {
         expect(await Promise.race([result, Promise.resolve("still pending")])).toMatchObject({
           code: "timeout",
         });
       }
+
       preparation.resolve();
       await vi.advanceTimersByTimeAsync(0);
+
       if (timeoutAfterPreparation) {
         expect(fetch.mock.calls[0]?.[1]?.signal?.aborted).toBe(false);
         await vi.advanceTimersByTimeAsync(25);
       }
+
       expect(await result).toMatchObject({ code: "timeout" });
       expect(fetch).toHaveBeenCalledTimes(timeoutAfterPreparation ? 1 : 0);
       expect(vi.getTimerCount()).toBe(0);

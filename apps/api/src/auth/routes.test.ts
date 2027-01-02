@@ -23,6 +23,7 @@ async function createApp(
     auth: { baseURL, handle, ...features, resolve: async () => null },
   });
   apps.push(app);
+
   return app;
 }
 
@@ -32,6 +33,7 @@ describe("auth HTTP bridge", () => {
       emailEnabled: true,
       oauthProviders: ["google"],
     });
+
     for (const [method, path] of [
       ["GET", "sign-out"],
       ["POST", "get-session"],
@@ -84,6 +86,7 @@ describe("auth HTTP bridge", () => {
     const app = await createApp(
       async (input) => {
         received = { action: input.action, cookie: input.request.headers.get("cookie") };
+
         return new Response(null, { status: 429 });
       },
       { emailEnabled: true, oauthProviders: ["google"] },
@@ -106,6 +109,7 @@ describe("auth HTTP bridge", () => {
       let calls = 0;
       const app = await createApp(async () => {
         calls++;
+
         return Response.json({ success: true });
       });
       const response = await app.inject({
@@ -129,6 +133,7 @@ describe("auth HTTP bridge", () => {
         Response.json({ code: "TOKEN_EXPIRED", message: "secret-canary" }, { status: 400 }),
       { emailEnabled: true },
     );
+
     for (const url of [
       "/api/auth/verify-email?token=secret-canary",
       "/api/auth/verify-email?unexpected=secret-canary",
@@ -153,6 +158,7 @@ describe("auth HTTP bridge", () => {
     const app = await createApp(async () => {
       const headers = new Headers({ "content-type": "application/json" });
       for (const cookie of cookies) headers.append("set-cookie", cookie);
+
       return new Response(
         JSON.stringify({
           user: {
@@ -235,6 +241,7 @@ describe("auth HTTP bridge", () => {
     let received: Request | undefined;
     const app = await createApp(async ({ request }) => {
       received = request;
+
       return Response.json(null);
     });
     await app.inject({
@@ -280,6 +287,7 @@ describe("auth HTTP bridge", () => {
       let calls = 0;
       const app = await createApp(async () => {
         calls++;
+
         return Response.json(null);
       });
       const response = await app.inject(request);

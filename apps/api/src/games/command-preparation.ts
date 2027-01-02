@@ -21,17 +21,21 @@ export async function lockGameCommand(
 ): Promise<AuthorizedGame> {
   const lockRoom = scope === "room";
   if (lockRoom) await tx.lockSharedRooms();
+
   if (!(await lockPrincipal(tx, principal))) {
     throw new GameRequestError("UNAUTHORIZED");
   }
+
   const stored = await tx.lockGame(identity.gameId);
   await requireActivePrincipal(tx, principal);
   if (!stored) throw new GameRequestError("NOT_FOUND");
   const authorized = await readAuthorizedGame(tx, principal, stored);
+
   // Routing can select a lock protocol, never authorize an ungated room write.
   if (stored.mode === "human_vs_human" && !lockRoom) {
     throw new GameRequestError("FORBIDDEN");
   }
+
   // Accepted IDs span every command kind, including retries after completion.
   if (
     identity.expectedVersion !== stored.version ||
@@ -39,6 +43,7 @@ export async function lockGameCommand(
   ) {
     throw new GameConflictError((await restorePosition(tx, authorized)).snapshot);
   }
+
   return authorized;
 }
 
@@ -69,6 +74,7 @@ export async function prepareGameCommand(
   // Resume must report a pending step even if it reuses that step's command ID.
   if ("action" in command && command.action === "resume") requireNoAiReservation(pending);
   if (pending?.commandId === commandId) throw new GameConflictError(restored.snapshot);
+
   return { ...restored, stored, commandId, hasReservation: pending !== undefined };
 }
 

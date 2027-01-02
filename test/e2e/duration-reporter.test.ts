@@ -26,6 +26,7 @@ async function reporter() {
     projects: [{ outputDir, metadata: { sentinel } }],
     metadata: { sentinel },
   } as unknown as FullConfig);
+
   return { instance, directory, outputFile: join(outputDir, "durations.json") };
 }
 

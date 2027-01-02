@@ -30,6 +30,7 @@ async function harness() {
   const close = client.connect(GAME_ID, handlers);
   await Promise.resolve();
   socket.dispatchEvent(new Event("open"));
+
   return { socket, factory, abort, handlers, close, lost };
 }
 describe("validated room realtime client", () => {

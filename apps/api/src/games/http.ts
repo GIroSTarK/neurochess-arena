@@ -23,11 +23,13 @@ export const gameErrorResponses = {
 
 export function handleGameError(error: unknown, request: FastifyRequest, reply: FastifyReply) {
   if (handleRateLimitError(error, request, reply)) return;
+
   if (error instanceof AiTurnError) {
     return reply
       .code(httpErrorStatus[error.code])
       .send(aiErrorResponseSchema.parse({ code: error.code, requestId: request.id }));
   }
+
   const code: GameErrorCode =
     error instanceof GameRequestError || error instanceof GameConflictError
       ? error.code
@@ -41,10 +43,12 @@ export function handleGameError(error: unknown, request: FastifyRequest, reply: 
     requestId: request.id,
     ...(error instanceof GameConflictError ? { currentSnapshot: error.currentSnapshot } : {}),
   });
+
   return reply.code(httpErrorStatus[code]).send(response);
 }
 
 function isClientError(error: unknown): boolean {
   if (error === null || typeof error !== "object" || !("statusCode" in error)) return false;
+
   return typeof error.statusCode === "number" && error.statusCode >= 400 && error.statusCode < 500;
 }

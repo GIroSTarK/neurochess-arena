@@ -50,6 +50,7 @@ describe("private normalized invocation contracts", () => {
     };
     const report = { gameId: id, version: 1, pauseReason: null, turns: [turn] };
     expect(gameInvocationsSchema.parse(report)).toEqual(report);
+
     for (const invalid of [
       { ...turn, acceptedMovePly: null },
       { ...turn, acceptedMovePly: null, attempts: [{ ...unknown, timing }] },
@@ -129,6 +130,7 @@ describe("private normalized invocation contracts", () => {
       attempts: [accepted],
     };
     expect(aiTurnRecordSchema.parse(turn)).toEqual(turn);
+
     for (const invalid of [
       { ...turn, invalidOutputCount: 1 },
       { ...turn, invalidOutputCount: 4 },

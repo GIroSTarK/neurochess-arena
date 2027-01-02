@@ -135,9 +135,11 @@ it("skips replay for matching heartbeats and rejected leases and returns snapsho
     expect(response.json()).toEqual({ gameId, version: 0, state: "active" });
   });
   expect(reads.moves).toBeUndefined();
+
   for (const invalid of [undefined, null, "0", -1, 1.2, Number.MAX_SAFE_INTEGER + 1]) {
     expect((await heartbeat(invalid)).statusCode).toBe(400);
   }
+
   expect((await heartbeat(0, other.cookie)).statusCode).toBe(404);
   const paused = await harness.post(
     api,
@@ -155,6 +157,7 @@ it("skips replay for matching heartbeats and rejected leases and returns snapsho
       expect(lost.statusCode).toBe(409);
       expect(lost.json()).toMatchObject({ code: "AI_CONTROLLER_LOST" });
     }
+
     const busy = await harness.post(api, guest.cookie, `/games/${gameId}/controller`, {
       action: "acquire",
       gameId,
@@ -288,6 +291,7 @@ it("checks current access and both seats without reading moves on an unchanged s
     send(frame) {
       frames.push(frame);
       if (frame.type === "revision") delivered.resolve();
+
       return true;
     },
     close(_code, frame) {
@@ -301,6 +305,7 @@ it("checks current access and both seats without reading moves on an unchanged s
       sync.refresh(true);
       await delivered.promise;
     });
+
   try {
     expect((await refresh()).moves).toBe(1);
     expect(frames[0]).toMatchObject({ type: "snapshot", room: { snapshot: joined.snapshot } });
@@ -326,6 +331,7 @@ it("checks current access and both seats without reading moves on an unchanged s
     const read = rooms.read.bind(rooms);
     vi.spyOn(rooms, "read").mockImplementationOnce(async (...args) => {
       await rename(original);
+
       return read(...args);
     });
     expect((await refresh()).moves).toBe(1);

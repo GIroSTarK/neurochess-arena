@@ -18,6 +18,7 @@ export const gameHistoryCursorSchema = z
   .max(64)
   .refine((value) => {
     const parts = value.split("_");
+
     return (
       parts.length === 2 &&
       historyTimestampSchema.safeParse(parts[0]).success &&
@@ -47,6 +48,7 @@ export const gameHistoryEntrySchema = z
         context.addIssue({ code: "custom", path: ["players", color] });
       }
     }
+
     if (
       !gameLifecycleSchema.safeParse({
         state: entry.state,

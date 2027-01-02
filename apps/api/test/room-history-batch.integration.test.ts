@@ -35,6 +35,7 @@ it.each(["clear", "account"])(
       state: "active",
       opponent: opponent.principal,
     });
+
     for (const game of [snapshot, joined.snapshot, last.snapshot, active.snapshot]) {
       for (const player of [owner, opponent]) {
         const response = await harness.post(api, player.cookie, `/games/${game.gameId}/analysis`, {
@@ -43,12 +44,14 @@ it.each(["clear", "account"])(
         expect(response.statusCode).toBe(200);
       }
     }
+
     await service.deleteGame(opponent.principal, { gameId: last.snapshot.gameId, confirm: true });
     const { deletes } = await countTableQueries(async () => {
       if (action === "clear") await service.clearHistory(owner.principal, { confirm: true });
       else expect((await harness.deleteAccount(api, owner)).statusCode).toBe(200);
     });
     expect(await db.$count(games, eq(games.id, last.snapshot.gameId))).toBe(0);
+
     for (const table of [roomHistoryAccess, gameAnalysisSamples]) {
       const ids = async (id: string) =>
         (await db.select({ gameId: table.gameId }).from(table).where(eq(table.userId, id))).map(
@@ -59,6 +62,7 @@ it.each(["clear", "account"])(
         [snapshot.gameId, joined.snapshot.gameId, active.snapshot.gameId].sort(),
       );
     }
+
     expect((await service.details(opponent.principal, active.snapshot.gameId)).snapshot.state).toBe(
       action === "clear" ? "active" : "aborted",
     );

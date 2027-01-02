@@ -67,8 +67,10 @@ async function fixture() {
         ],
       ),
     );
+
     return id;
   };
+
   return { database, repository, userId, guest, game };
 }
 
@@ -119,6 +121,7 @@ describe("private room persistence foundations", () => {
   it("rejects raw invitations, unknown metadata and inconsistent joined admission", async () => {
     const { database, repository, game } = await fixture();
     const gameId = await game();
+
     for (const patch of [
       { invitationDigest: randomBytes(32).toString("base64url") },
       { invitation: "raw-invitation-must-not-persist" },
@@ -134,6 +137,7 @@ describe("private room persistence foundations", () => {
         ),
       ).rejects.toThrow();
     }
+
     // Direct database writes must also reject a raw link/code in the digest column.
     await expect(
       database.db.execute(
@@ -151,6 +155,7 @@ describe("private room persistence foundations", () => {
 
   it("allows ownerless terminal human records without weakening solo or unfinished ownership", async () => {
     const { database, game, guest } = await fixture();
+
     for (const patch of [
       { ownerUserId: null },
       { ownerUserId: null, ownerGuestSessionId: guest.id },
@@ -167,6 +172,7 @@ describe("private room persistence foundations", () => {
         }),
       ).rejects.toMatchObject({ cause: { code: "23514" } });
     }
+
     await expect(
       game({ ownerUserId: null, state: "aborted", terminationReason: "aborted" }),
     ).resolves.toBeTypeOf("string");

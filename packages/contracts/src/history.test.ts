@@ -37,6 +37,7 @@ describe("history transport bounds", () => {
       players: { white: { kind: "account", username: "Player" }, black: { kind: "guest" } },
     };
     expect(gameHistoryEntrySchema.safeParse(room).success).toBe(true);
+
     for (const white of [
       null,
       { kind: "account", username: "<script>" },
@@ -47,6 +48,7 @@ describe("history transport bounds", () => {
         gameHistoryEntrySchema.safeParse({ ...room, players: { ...room.players, white } }).success,
       ).toBe(false);
     }
+
     expect(gameHistoryEntrySchema.safeParse({ ...entry, players: room.players }).success).toBe(
       false,
     );
@@ -57,13 +59,16 @@ describe("history transport bounds", () => {
       confirm: true,
     });
     expect(gameHistoryClearRequestSchema.parse({ confirm: true })).toEqual({ confirm: true });
+
     for (const confirm of [undefined, false, "true", 1]) {
       expect(gameDeleteRequestSchema.safeParse({ gameId: id, confirm }).success).toBe(false);
       expect(gameHistoryClearRequestSchema.safeParse({ confirm }).success).toBe(false);
     }
+
     for (const gameId of [undefined, "", "all", [id]]) {
       expect(gameDeleteRequestSchema.safeParse({ gameId, confirm: true }).success).toBe(false);
     }
+
     for (const extra of [{ ownerUserId: id }, { gameIds: [id] }, { state: "active" }]) {
       expect(
         gameDeleteRequestSchema.safeParse({ gameId: id, confirm: true, ...extra }).success,
@@ -72,6 +77,7 @@ describe("history transport bounds", () => {
         false,
       );
     }
+
     expect(gameHistoryDeletedResponseSchema.parse({ status: "deleted" })).toEqual({
       status: "deleted",
     });
@@ -84,9 +90,11 @@ describe("history transport bounds", () => {
     expect(
       gameHistoryQuerySchema.parse({ limit: "50", cursor: entry.finishedAt + "_" + id }).limit,
     ).toBe(50);
+
     for (const limit of [0, -1, 51, "", "Infinity", 1.1]) {
       expect(gameHistoryQuerySchema.safeParse({ limit }).success).toBe(false);
     }
+
     expect(
       gameHistoryResponseSchema.safeParse({
         games: Array.from({ length: 51 }, () => entry),
@@ -105,10 +113,12 @@ describe("history transport bounds", () => {
     ]) {
       expect(gameHistoryCursorSchema.safeParse(cursor).success).toBe(false);
     }
+
     expect(gameHistoryQuerySchema.safeParse({ userId: id }).success).toBe(false);
   });
   it("admits only consistent terminal states and safe configurations without private extras", () => {
     expect(gameHistoryEntrySchema.safeParse(entry).success).toBe(true);
+
     for (const patch of [
       { state: "paused" },
       { result: "1-0" },

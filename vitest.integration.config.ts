@@ -11,6 +11,7 @@ class IntegrationSequencer extends BaseSequencer {
     if (!shard) return files;
     const selected = integrationShards(files, root, shard.count)[shard.index - 1];
     if (!selected) throw new Error("Invalid integration shard");
+
     return selected;
   }
 }

@@ -45,6 +45,7 @@ afterEach(() => harness.dispose());
 
 function seat(provider: AiProvider, color: ChessColor): AiSeat {
   const fixture = fixtures[provider];
+
   return {
     type: "ai",
     provider,
@@ -52,6 +53,7 @@ function seat(provider: AiProvider, color: ChessColor): AiSeat {
     parameters: { ...fixture.parameters, maxOutputTokens: color === "white" ? 128 : 256 },
   };
 }
+
 function post(api: TestApi, guest: TestGuest, url: string, payload: object) {
   return api.app.inject({
     method: "POST",
@@ -60,9 +62,11 @@ function post(api: TestApi, guest: TestGuest, url: string, payload: object) {
     headers: { origin: WEB_ORIGIN, cookie: guest.cookie },
   });
 }
+
 function get(api: TestApi, guest: TestGuest, url: string) {
   return api.app.inject({ method: "GET", url, headers: { cookie: guest.cookie } });
 }
+
 async function createControlledGame(
   api: TestApi,
   guest: TestGuest,
@@ -73,8 +77,10 @@ async function createControlledGame(
   const details = gameDetailsSchema.parse(response.json());
   expect(details.configuration).toEqual(configuration);
   await claimController(api, guest, details.snapshot, details.snapshot.gameId);
+
   return details.snapshot;
 }
+
 async function terminalReplay(api: TestApi, owner: TestGuest, snapshot: GameSnapshot) {
   const base = `/games/${snapshot.gameId}`;
   const replay = await get(api, owner, base + "/replay");
@@ -92,6 +98,7 @@ async function complete(configuration: AiGameConfiguration) {
   const adapters: { -readonly [K in keyof AiAdapters]: AiAdapters[K] } = {};
   const transports = new Map<AiProvider, ReturnType<typeof mockHttp>>();
   const sent = new Map<number, Parameters<AdapterContractFixture["readMove"]>[0]>();
+
   for (const provider of providers) {
     const fixture = fixtures[provider];
     const steps: HttpStep[] = [];
@@ -101,6 +108,7 @@ async function complete(configuration: AiGameConfiguration) {
       if (configured.type !== "ai" || configured.provider !== provider) return;
       steps.push(...fixture.catalog([configured.modelId]), (request) => {
         sent.set(index + 1, request);
+
         return fixture.completion(
           JSON.stringify({
             move,
@@ -114,12 +122,14 @@ async function complete(configuration: AiGameConfiguration) {
     transports.set(provider, http);
     adapters[provider] = fixture.createAdapter(http.transport);
   }
+
   const api = await harness.createApi({ aiAdapters: adapters });
   const guest = await harness.guest(api);
   let snapshot = await createControlledGame(api, guest, configuration);
   const initial = snapshot;
   const blocked = await post(api, guest, "/games", configuration);
   expect(blocked.statusCode).toBe(409);
+
   for (const [index, move] of FOOLS_MATE.entries()) {
     const configured = configuration.seats[snapshot.turn];
     const before = snapshot;
@@ -138,6 +148,7 @@ async function complete(configuration: AiGameConfiguration) {
     expect(response.statusCode, response.body).toBe(200);
     snapshot = gameSnapshotSchema.parse(response.json());
     expect(snapshot.moves.map(({ uci }) => uci)).toEqual(FOOLS_MATE.slice(0, index + 1));
+
     if (configured.type === "ai") {
       const input = await fixtures[configured.provider].readMove(sent.get(index + 1)!);
       expect(input).toEqual({
@@ -157,6 +168,7 @@ async function complete(configuration: AiGameConfiguration) {
       );
     }
   }
+
   expect(snapshot).toMatchObject({
     state: "completed",
     result: "0-1",
@@ -166,12 +178,14 @@ async function complete(configuration: AiGameConfiguration) {
   expect(response.statusCode).toBe(200);
   expect(response.headers["content-type"]).toContain("application/json");
   const records = gameInvocationsSchema.parse(response.json());
+
   for (const turn of records.turns) {
     const timing = turn.attempts[0]?.timing;
     expect(timing?.catalogMs).toBeTypeOf("number");
     expect(timing?.inferenceMs).toBeTypeOf("number");
     expect(timing?.turnElapsedMs).toBeTypeOf("number");
   }
+
   const aiPlies = FOOLS_MATE.map((_, index) => index + 1).filter(
     (ply) => configuration.seats[ply % 2 ? "white" : "black"].type === "ai",
   );
@@ -183,9 +197,11 @@ async function complete(configuration: AiGameConfiguration) {
   expect(timings.aiTurn.buckets.reduce((sum, n) => sum + n)).toBe(aiPlies.length);
   expect(timings.providerRequest.buckets.reduce((sum, n) => sum + n)).toBe(aiPlies.length * 2);
   expect(timings.databaseLock.totalMs).toBeGreaterThan(0);
+
   for (const value of [snapshot.gameId, snapshot.fen, PROVIDER_KEY, "Viewer note", guest.id]) {
     expect(operations.body).not.toContain(value);
   }
+
   for (const turn of records.turns) {
     const configured = configuration.seats[turn.color] as AiSeat;
     expect(turn.attempts).toHaveLength(1);
@@ -199,13 +215,16 @@ async function complete(configuration: AiGameConfiguration) {
     });
     expect(turn.attempts[0]?.durationMs).toBeTypeOf("number");
   }
+
   expect(JSON.stringify({ initial, snapshot, records })).not.toContain(PROVIDER_KEY);
+
   for (const [provider, http] of transports) {
     const count = aiPlies.filter(
       (ply) => (configuration.seats[ply % 2 ? "white" : "black"] as AiSeat).provider === provider,
     ).length;
     expect(http.transport).toHaveBeenCalledTimes(count * 2);
   }
+
   await terminalReplay(api, guest, snapshot);
 }
 

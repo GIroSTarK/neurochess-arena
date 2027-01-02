@@ -10,7 +10,9 @@ export function mockHttp(steps: readonly HttpStep[]) {
     const step = steps[requests.length - 1];
     if (step === undefined) throw new Error("Mock HTTP transport exhausted");
     if (step instanceof Error) throw step;
+
     return typeof step === "function" ? step(request) : step;
   });
+
   return { transport, requests };
 }

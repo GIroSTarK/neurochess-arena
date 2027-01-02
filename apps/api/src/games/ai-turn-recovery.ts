@@ -16,6 +16,7 @@ export async function recoverAiExecution(
   // Cleanup uses the server's attempt/fence identity, even if the principal has expired.
   await lockIdentity(tx, principal);
   await tx.lockGame(gameId);
+
   if (
     attemptState.kind === "received" &&
     (error instanceof GameConflictError ||
@@ -29,5 +30,6 @@ export async function recoverAiExecution(
       true,
     );
   }
+
   await tx.blockAiTurn(gameId, reservationId);
 }

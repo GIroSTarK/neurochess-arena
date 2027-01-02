@@ -17,10 +17,12 @@ export async function withEmptyDatabase(
   const name = purpose === "restore" ? `nc_restore_${id}` : `migration_${id}_test`;
   url.pathname = "/" + name;
   const admin = integrationDatabase();
+
   try {
     await admin.db.execute(sql`create database ${sql.identifier(name)} template template0`);
     const connect = () => createDatabase(url.href);
     const connection = connect();
+
     try {
       assert.deepEqual((await connection.db.execute(sql`select current_database() as name`)).rows, [
         { name },

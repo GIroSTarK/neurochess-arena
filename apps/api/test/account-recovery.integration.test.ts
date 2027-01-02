@@ -37,6 +37,7 @@ async function claim(
     action: "acquire",
   });
   expect(response.statusCode, response.body).toBe(200);
+
   return controllerId;
 }
 
@@ -58,6 +59,7 @@ async function lifecycle(
       : control(snapshot, action, controllerId);
   const response = await harness.post(api, cookie, `/games/${snapshot.gameId}/lifecycle`, command);
   expect(response.statusCode, response.body).toBe(200);
+
   return gameSnapshotSchema.parse(response.json());
 }
 
@@ -77,6 +79,7 @@ describe("account recovery and session fences", () => {
       apiKey: "fixture-key",
     });
     await gate.entered;
+
     try {
       const read = await other.app.inject({
         url: `/games/${snapshot.gameId}`,
@@ -139,6 +142,7 @@ describe("account recovery and session fences", () => {
         apiKey: "fixture-key",
       });
       await gate.entered;
+
       try {
         if (ending === "sign-out") {
           expect((await harness.post(api, owner.cookie, "/api/auth/sign-out", {})).statusCode).toBe(
@@ -150,6 +154,7 @@ describe("account recovery and session fences", () => {
             .set({ expiresAt: new Date(Date.now() - 1000) })
             .where(eq(authSessions.id, owner.principal.sessionId));
         }
+
         gate.resolve(output("e2e4"));
         expect((await pending).statusCode).toBe(401);
         const read = await api.app.inject({
@@ -197,10 +202,12 @@ describe("account recovery and session fences", () => {
               ...tx,
               lockAccount: (id) => {
                 if (lock === "identity") locking.resolve();
+
                 return tx.lockAccount(id);
               },
               lockGame: (id) => {
                 if (lock === "game") locking.resolve();
+
                 return tx.lockGame(id);
               },
             }),
@@ -215,6 +222,7 @@ describe("account recovery and session fences", () => {
             .where(eq(authUsers.id, account.principal.userId))
             .for("update");
         } else await tx.select().from(games).where(eq(games.id, snapshot.gameId)).for("update");
+
         pending = service
           .lifecycle(account.principal, control(snapshot, "pause", snapshot.gameId))
           .catch((error: unknown) => error);
@@ -286,6 +294,7 @@ describe("account recovery and session fences", () => {
     const id = snapshot.gameId;
     let cookie = account.cookie;
     let controllerId = await claim(api, cookie, snapshot);
+
     for (let ply = 0; ply < 8; ply++) {
       if (ply === 4) {
         cookie = second.cookie;
@@ -293,6 +302,7 @@ describe("account recovery and session fences", () => {
         controllerId = await claim(api, cookie, snapshot, randomUUID());
         snapshot = await lifecycle(api, cookie, snapshot, "resume", controllerId);
       }
+
       const move = { ...turnCommand(snapshot, controllerId), apiKey: "fixture-key" };
       const response = await harness.post(api, cookie, `/games/${id}/ai-turn`, move);
       expect(response.statusCode, response.body).toBe(200);
@@ -301,6 +311,7 @@ describe("account recovery and session fences", () => {
       expect(duplicate.statusCode).toBe(409);
       expect(duplicate.json()).toMatchObject({ code: "GAME_CONFLICT", currentSnapshot: snapshot });
     }
+
     expect(snapshot).toMatchObject({
       state: "completed",
       result: "1/2-1/2",
@@ -336,6 +347,7 @@ describe("account recovery and session fences", () => {
         },
       });
       await claim(api, account.cookie, snapshot);
+
       if (color === "black") {
         const response = await harness.post(
           api,
@@ -346,6 +358,7 @@ describe("account recovery and session fences", () => {
         expect(response.statusCode, response.body).toBe(200);
         snapshot = gameSnapshotSchema.parse(response.json());
       }
+
       const accepted = await harness.post(
         api,
         account.cookie,

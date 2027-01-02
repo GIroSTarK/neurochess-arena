@@ -72,6 +72,7 @@ function httpFailure(
       return invalidResponse;
   }
   if (type != null) return { code: "provider_unavailable", reason: "upstream" };
+
   if (code === 401) {
     // An upstream credential failure does not mean the user's OpenRouter key is invalid.
     return error?.metadata?.provider_name != null ||
@@ -80,11 +81,14 @@ function httpFailure(
       ? { code: "provider_unavailable", reason: "upstream" }
       : { code: "provider_auth" };
   }
+
   if (code === 402 || code === 429) return { code: "provider_quota" };
   if (code === 408 || code === 504) return { code: "provider_timeout" };
+
   if (generation && code === 404) {
     return { code: "provider_unavailable", reason: "unsupported_model" };
   }
+
   // HTTP 403 also covers guardrails and external moderation; prose cannot establish a model refusal.
   return { code: "provider_unavailable", reason: "upstream" };
 }
@@ -98,10 +102,12 @@ export async function openRouterRequest(
   const url = new URL(
     `https://openrouter.ai/api/v1/${generation ? "chat/completions" : "models/user"}`,
   );
+
   if (!generation) {
     url.searchParams.set("offset", String(operation.offset));
     url.searchParams.set("limit", "1000");
   }
+
   const response = await requestProviderJson(transport, input, {
     url,
     headers: { Authorization: `Bearer ${input.apiKey}` },
@@ -115,6 +121,7 @@ export async function openRouterRequest(
   if (response.ok && !error.success) return { ok: false, error: invalidResponse };
   const usage = z.object({ usage: openRouterUsageSchema }).safeParse(raw);
   if (error.success && !usage.success) return { ok: false, error: invalidResponse };
+
   return {
     ok: false,
     error: httpFailure(response.status, generation, error.data?.error),

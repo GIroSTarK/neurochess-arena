@@ -12,6 +12,7 @@ export function monitorGameRepository(
     const start = performance.now();
     const result = await lock();
     observe(operations, (sink) => sink.duration("databaseLock", performance.now() - start));
+
     return result;
   }
 
@@ -26,11 +27,13 @@ export function monitorGameRepository(
       lockSharedRooms: () => acquire(() => tx.lockSharedRooms()),
     };
   }
+
   return {
     ...repository,
     read: (action) =>
       repository.read((reader) => {
         const scoped = { ...reader, operations };
+
         return action(scoped);
       }),
     write: (action) => repository.write((tx) => action(monitored(tx))),

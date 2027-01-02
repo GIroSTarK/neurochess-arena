@@ -30,6 +30,7 @@ export async function countTableQueries(operation: () => Promise<void>) {
     { sql: 0, transactions: 0, histories: 0, locks: [], writes: [], reads, inserts, deletes },
     operation,
   );
+
   return {
     reads: Object.fromEntries(reads),
     inserts: Object.fromEntries(inserts),
@@ -51,21 +52,26 @@ export function measuredDatabase() {
     client.query = new Proxy(client.query.bind(client), {
       apply(query, receiver, args: [string | QueryConfig, ...unknown[]]): unknown {
         const sample = current.getStore();
+
         if (sample) {
           const text = typeof args[0] === "string" ? args[0] : args[0].text;
           sample.sql++;
           if (/^begin\b/i.test(text)) sample.transactions++;
           if (/\bfrom "moves"/i.test(text)) sample.histories++;
+
           if (sample.reads && /^\s*select\b/i.test(text)) {
             const tables = new Set<string>();
+
             for (const match of text.matchAll(/\b(?:from|join)\s+"(\w+)"/gi)) {
               tables.add(match[1]!);
             }
+
             for (const table of tables) {
               sample.reads.set(table, (sample.reads.get(table) ?? 0) + 1);
             }
           } else if (sample.inserts && sample.deletes) {
             const match = /^\s*(insert into|delete from) "(\w+)"/i.exec(text);
+
             if (match) {
               const counts =
                 match[1]!.toLowerCase() === "insert into" ? sample.inserts : sample.deletes;
@@ -74,10 +80,12 @@ export function measuredDatabase() {
             }
           }
         }
+
         return Reflect.apply(query, receiver, args);
       },
     });
   });
+
   return connection;
 }
 
@@ -92,6 +100,7 @@ export function measuredRepository(repository: GameRepository): GameRepository {
         const start = performance.now();
         const result = await lock();
         acquired.push({ name, start, end: performance.now() });
+
         return result;
       }
       const started = performance.now();
@@ -104,9 +113,11 @@ export function measuredRepository(repository: GameRepository): GameRepository {
       );
       const committed = performance.now();
       sample.writes.push(committed - started);
+
       for (const { name, start, end } of acquired) {
         sample.locks.push({ name, acquire: end - start, hold: committed - end });
       }
+
       return result;
     },
   };
@@ -117,6 +128,7 @@ export function summary(values: number[]) {
   const sorted = values.toSorted((a, b) => a - b);
   const middle = Math.floor(sorted.length / 2);
   const median = sorted.length % 2 ? sorted[middle]! : (sorted[middle - 1]! + sorted[middle]!) / 2;
+
   return {
     n: sorted.length,
     median: Number(median.toFixed(3)),
@@ -133,6 +145,7 @@ export async function measure(
 ) {
   const loop = monitorEventLoopDelay({ resolution: 1 });
   const results: (Sample & { elapsed: number; cpu: number; bytes: number })[] = [];
+
   try {
     for (let index = 0; index < repetitions; index++) {
       await prepare?.();
@@ -152,12 +165,14 @@ export async function measure(
   } finally {
     loop.disable();
   }
+
   const locks = results.flatMap((result) => result.locks);
   const writes = results.flatMap((result) => result.writes);
   const metrics = (key: "elapsed" | "cpu" | "bytes" | "sql" | "transactions" | "histories") =>
     summary(results.map((result) => result[key]));
   assert(loop.count > 0);
   if (name !== "restore") assert(results.every((sample) => sample.sql > 0));
+
   return {
     name,
     wallMs: metrics("elapsed"),

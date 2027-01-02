@@ -18,18 +18,22 @@ export async function openApiDocument() {
   const paths: Record<string, Partial<Record<"get" | "post", Operation>>> = {};
   const schemas = responseSchemas();
   const ids = new Set<string>();
+
   for (const key of routes.keys()) {
     if (!Object.hasOwn(operations, key)) throw new Error(`Unclassified route: ${key}`);
   }
+
   for (const key of Object.keys(operations) as RouteKey[]) {
     const operation = operations[key];
     if (!operation) continue;
     const route = routes.get(key);
     if (!route) throw new Error(`Missing registered route: ${key}`);
     const [operationId, access] = operation;
+
     if (route.auth && Boolean(route.auth.cookies) !== (access !== "anonymous")) {
       throw new Error(`Auth cookie policy mismatch: ${key}`);
     }
+
     if (ids.has(operationId)) throw new Error(`Duplicate operationId: ${operationId}`);
     ids.add(operationId);
     const path = key.slice(key.indexOf(" ") + 1).replace(/:(\w+)/g, "{$1}");
@@ -58,5 +62,6 @@ export async function openApiDocument() {
   await SwaggerParser.validate(structuredClone(document) as OpenAPI.Document, {
     resolve: { external: false },
   });
+
   return document;
 }

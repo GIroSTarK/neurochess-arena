@@ -101,6 +101,7 @@ export async function removeRoomHistory(
     .delete(gameAnalysisSamples)
     .where(and(eq(gameAnalysisSamples.gameId, ids), eq(gameAnalysisSamples.userId, userId)));
   await removeAccessAndPurge(db, userId, ids);
+
   return { needsGuestCleanup: records.some((record) => record.hasGuest) };
 }
 
@@ -137,6 +138,7 @@ export async function deleteAccountRooms(
     .orderBy(asc(games.id))
     .for("update");
   if (!records.length) return;
+
   for (const game of records) {
     if (game.state === "active" || game.state === "paused") {
       const history = await db
@@ -151,6 +153,7 @@ export async function deleteAccountRooms(
       await db.delete(gameSlots).where(eq(gameSlots.gameId, game.id));
     }
   }
+
   const ids = lockedGameIds(records);
   await db
     .update(rooms)
@@ -172,13 +175,17 @@ const sweeps = new WeakMap<DatabaseConnection, { running: Promise<void>; next?: 
 
 export function cleanupSharedRooms(connection: DatabaseConnection): Promise<void> {
   const active = sweeps.get(connection);
+
   if (active) {
     // A commit can land after candidate selection. Share one fresh pass, even on failure.
     const again = () => cleanupSharedRooms(connection);
+
     return (active.next ??= active.running.then(again, again));
   }
+
   const running = sweepSharedRooms(connection).finally(() => sweeps.delete(connection));
   sweeps.set(connection, { running });
+
   return running;
 }
 
@@ -202,6 +209,7 @@ async function sweepSharedRooms(connection: DatabaseConnection): Promise<void> {
     )
     .orderBy(asc(guestSessions.id))
     .limit(100);
+
   for (const { guestId } of candidates) {
     await db.transaction(async (tx) => {
       await lockSharedRooms(tx);

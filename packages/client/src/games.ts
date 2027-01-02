@@ -97,12 +97,16 @@ export function createGames(apiBaseUrl: string, options: TransportOptions): Game
       }),
       gameId.toLowerCase(),
     );
+
     if (result.version !== body.expectedVersion + (path === "controller" ? 0 : 1)) {
       throw new ApiFailure("malformed");
     }
+
     if ("move" in body && result.moves.at(-1)?.uci !== body.move) throw new ApiFailure("malformed");
+
     return result;
   }
+
   return {
     ...createHistory(request, options.identity.intent === "account"),
     async bootstrap(signal) {
@@ -110,8 +114,10 @@ export function createGames(apiBaseUrl: string, options: TransportOptions): Game
         const scope = AbortSignal.any([signal, options.identity.signal]);
         await waitForVerification(options.identity.verify, scope, "beforeRequest");
         if (scope.aborted) throw new ApiFailure("cancelled");
+
         return;
       }
+
       await request("/guest-session", guestSessionResponseSchema, signal, {});
     },
     async snapshot(gameId, signal) {
@@ -134,6 +140,7 @@ export function createGames(apiBaseUrl: string, options: TransportOptions): Game
         abort: "aborted",
         resign: "completed",
       } as const;
+
       if (
         snapshot.state !== states[body.action] ||
         (body.action === "resign" &&
@@ -142,11 +149,13 @@ export function createGames(apiBaseUrl: string, options: TransportOptions): Game
       ) {
         throw new ApiFailure("malformed");
       }
+
       return snapshot;
     },
     async controller(command, signal) {
       const body = inputForGame(aiControllerRequestSchema, command);
       if (body.action !== "acquire") throw new ApiFailure("malformed");
+
       return submit("controller", body, signal);
     },
     async heartbeat(current, controllerId, signal) {
@@ -163,10 +172,13 @@ export function createGames(apiBaseUrl: string, options: TransportOptions): Game
         body,
         { errorContext: current.gameId },
       );
+
       if ("moves" in result) {
         if (result.version <= current.version) throw new ApiFailure("malformed");
+
         return snapshotFor(result, current.gameId);
       }
+
       if (
         result.gameId !== current.gameId ||
         result.version !== current.version ||
@@ -174,6 +186,7 @@ export function createGames(apiBaseUrl: string, options: TransportOptions): Game
       ) {
         throw new ApiFailure("malformed");
       }
+
       return current;
     },
     async replay(gameId, signal) {
@@ -184,6 +197,7 @@ export function createGames(apiBaseUrl: string, options: TransportOptions): Game
         undefined,
         { errorContext: gameId },
       );
+
       return replayFor(replay, gameId.toLowerCase());
     },
     async pgn(gameId, signal) {
@@ -194,19 +208,24 @@ export function createGames(apiBaseUrl: string, options: TransportOptions): Game
         undefined,
         { errorContext: gameId },
       );
+
       return pgnFor(result, gameId.toLowerCase());
     },
     async discover(input, signal) {
       const body = inputForGame(modelDiscoveryRequestSchema, input);
+
       if (options.identity.intent === "guest" && "credentialId" in body) {
         throw new ApiFailure("local", "UNAUTHORIZED");
       }
+
       const result = await request("/providers/models", modelDiscoveryResultSchema, signal, body, {
         timeoutMs: 35_000,
       });
+
       if (result.ok && result.models.some((model) => model.provider !== body.provider)) {
         throw new ApiFailure("malformed");
       }
+
       return result;
     },
     async create(configuration, signal) {
@@ -214,9 +233,11 @@ export function createGames(apiBaseUrl: string, options: TransportOptions): Game
       const result = detailsFor(
         await request("/games", createdAiGameSchema, signal, body, { successStatus: 201 }),
       );
+
       if (!matchesConfiguration(result.configuration, body)) {
         throw new ApiFailure("malformed");
       }
+
       return result;
     },
     async invocations(gameId, signal, previous) {
@@ -232,6 +253,7 @@ export function createGames(apiBaseUrl: string, options: TransportOptions): Game
         },
       });
       if (!revision || result.gameId !== gameId.toLowerCase()) throw new ApiFailure("malformed");
+
       if ("unchanged" in result) {
         if (
           !known ||
@@ -241,20 +263,26 @@ export function createGames(apiBaseUrl: string, options: TransportOptions): Game
         ) {
           throw new ApiFailure("malformed");
         }
+
         return previous;
       }
+
       revisions.set(result, revision);
+
       return result;
     },
     async turn(command, credential, signal) {
       const source = inputForGame(providerCredentialSourceSchema, credential);
+
       if (options.identity.intent === "guest" && "credentialId" in source) {
         throw new ApiFailure("local", "UNAUTHORIZED");
       }
+
       const body = inputForGame(aiTurnRequestSchema, {
         ...inputForGame(aiControlledTurnCommandSchema, command),
         ...source,
       });
+
       return submit("ai-turn", body, signal);
     },
   };

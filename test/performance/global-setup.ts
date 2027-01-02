@@ -14,13 +14,16 @@ export default async function setup() {
     ) {
       throw new Error("Unexpected performance build directory");
     }
+
     await rm(directory, { recursive: true, force: true });
   };
+
   try {
     const stop = await startBrowserTestServer({
       args: ["--production-web", directory],
       startupTimeout: 60_000,
     });
+
     return async () => {
       try {
         await stop();
@@ -30,6 +33,7 @@ export default async function setup() {
     };
   } catch (error) {
     await cleanup();
+
     throw error;
   }
 }

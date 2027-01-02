@@ -19,12 +19,14 @@ async function user() {
   const id = randomUUID();
   userIds.push(id);
   await database.db.insert(authUsers).values({ id, name: "", email: `${id}@example.com` });
+
   return id;
 }
 
 describe("PostgreSQL profile invariants", () => {
   it("enforces username syntax, lowercase correspondence and reserved names for direct writes", async () => {
     const userId = await user();
+
     for (const [username, usernameNormalized] of [
       ["ab", "ab"],
       ["x".repeat(25), "x".repeat(25)],
@@ -62,6 +64,7 @@ describe("PostgreSQL profile invariants", () => {
         }),
       ).rejects.toThrow();
     }
+
     await database.db
       .insert(profiles)
       .values({ userId, username: "Ab_", usernameNormalized: "ab_" });

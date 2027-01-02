@@ -12,6 +12,7 @@ export function testDatabaseUrl(): string {
       throw new Error("Could not load the integration test environment");
     }
   }
+
   // Never fall back to DATABASE_URL: tests must explicitly target a disposable database.
   return parseTestDatabaseUrl(process.env.TEST_DATABASE_URL);
 }
@@ -20,6 +21,7 @@ export function parseTestDatabaseUrl(value: unknown): string {
   try {
     if (typeof value !== "string") throw new Error();
     const url = new URL(value);
+
     if (
       !["postgres:", "postgresql:"].includes(url.protocol) ||
       !/^\/[a-z0-9_]+_test$/.test(url.pathname) ||
@@ -27,6 +29,7 @@ export function parseTestDatabaseUrl(value: unknown): string {
     ) {
       throw new Error();
     }
+
     return value;
   } catch {
     throw new Error(

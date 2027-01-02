@@ -16,6 +16,7 @@ import { validated } from "./transport/http.js";
 
 export function snapshotFor(snapshot: GameSnapshot, gameId?: string): GameSnapshot {
   const { moves } = snapshot;
+
   if (
     (gameId !== undefined && snapshot.gameId !== gameId) ||
     snapshot.version < moves.length ||
@@ -25,11 +26,13 @@ export function snapshotFor(snapshot: GameSnapshot, gameId?: string): GameSnapsh
   ) {
     throw new ApiFailure("malformed");
   }
+
   return snapshot;
 }
 
 export function detailsFor<T extends { snapshot: GameSnapshot }>(details: T, gameId?: string): T {
   snapshotFor(details.snapshot, gameId);
+
   return details;
 }
 
@@ -37,6 +40,7 @@ const parameterNames = aiParametersSchema.keyof().options;
 
 function sameSeat(left: GameSeat, right: GameSeat): boolean {
   if (left.type === "human" || right.type === "human") return left.type === right.type;
+
   return (
     left.provider === right.provider &&
     left.modelId === right.modelId &&
@@ -58,6 +62,7 @@ export function matchesConfiguration(
 export function roomViewFor(room: RoomView, gameId?: string) {
   const { snapshot, viewer, state } = room;
   snapshotFor(snapshot, gameId);
+
   if (
     viewer.isOwner !== (viewer.color === room.ownerColor) ||
     (state === "waiting" && snapshot.state !== "paused" && snapshot.state !== "aborted") ||
@@ -66,11 +71,13 @@ export function roomViewFor(room: RoomView, gameId?: string) {
   ) {
     throw new ApiFailure("malformed");
   }
+
   return room;
 }
 
 export function replayFor(replay: GameReplayResponse, gameId: string): GameReplayResponse {
   snapshotFor(replay.snapshot, gameId);
+
   if (
     parsePosition(replay.initialFen)?.turn !== "white" ||
     replay.snapshot.moves.some(
@@ -79,17 +86,20 @@ export function replayFor(replay: GameReplayResponse, gameId: string): GameRepla
   ) {
     throw new ApiFailure("malformed");
   }
+
   return replay;
 }
 
 export function pgnFor(pgn: GamePgnResponse, gameId: string): GamePgnResponse {
   if (pgn.gameId !== gameId) throw new ApiFailure("malformed");
+
   return pgn;
 }
 
 export function inputForGame<T>(schema: z.ZodType<T>, value: unknown): T {
   return validated(schema, value, () => new ApiFailure("malformed"));
 }
+
 export function gamePath(gameId: string) {
   return "/games/" + inputForGame(gameParamsSchema, { gameId }).gameId.toLowerCase();
 }

@@ -34,6 +34,7 @@ export function invokeMove(
   return observeProvider(operations, async () => {
     const started = performance.now();
     const response = await invokeMoveResult(adapter, input);
+
     return { ...response, durationMs: Math.max(0, Math.round(performance.now() - started)) };
   });
 }
@@ -54,20 +55,26 @@ async function invokeMoveResult(
   });
   const isAborted = () => input.signal.aborted;
   if (isAborted()) return failure(cancellationFailure(input.signal));
+
   try {
     const raw: unknown = await callAdapter(input, (request) => adapter.requestMove(request));
     const parsed = normalizedMoveResponseSchema.safeParse(raw);
+
     if (parsed.success) {
       const response = parsed.data;
+
       if (response.ok) {
         return {
           ...response,
           output: sanitizeMoveOutput(response.output, input.apiKey),
         };
       }
+
       return response;
     }
+
     const envelope = outputEnvelopeSchema.safeParse(raw);
+
     return envelope.success
       ? failure(
           { code: "model_invalid", reason: "malformed_output" },
@@ -77,6 +84,7 @@ async function invokeMoveResult(
       : failure({ code: "provider_unavailable", reason: "invalid_response" });
   } catch (error) {
     if (error instanceof DispatchCheckError) throw error.cause;
+
     // Never forward exception text, request objects, or AbortSignal.reason.
     return failure(
       input.signal.aborted

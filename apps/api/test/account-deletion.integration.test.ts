@@ -61,9 +61,11 @@ describe("account deletion", () => {
       .update(authSessions)
       .set({ createdAt: new Date(Date.now() - 6 * 60_000) })
       .where(eq(authSessions.id, owner.principal.sessionId));
+
     for (let attempt = 0; attempt < 3; attempt++) {
       expect((await harness.deleteAccount(api, owner)).statusCode).toBe(403);
     }
+
     expect((await harness.deleteAccount(api, owner)).statusCode).toBe(429);
     expect((await accountRecords(api, owner.principal.userId)).users).toHaveLength(1);
   });
@@ -117,6 +119,7 @@ describe("account deletion", () => {
         (rows) => rows.length === 0,
       ),
     ).toBe(true);
+
     for (const game of [stopped, completed, active]) {
       expect(
         Object.values(
@@ -127,6 +130,7 @@ describe("account deletion", () => {
           ),
         ).every((rows) => rows.length === 0),
       ).toBe(true);
+
       for (const suffix of ["", "/details", "/replay", "/pgn", "/invocations"]) {
         expect(
           (
@@ -138,6 +142,7 @@ describe("account deletion", () => {
         ).toBe(401);
       }
     }
+
     for (const cookie of [owner.cookie, second.cookie]) {
       expect(
         (await api.app.inject({ url: "/api/auth/get-session", headers: { cookie } })).json(),
@@ -155,7 +160,9 @@ describe("account deletion", () => {
         ).statusCode,
       ).toBe(401);
     }
+
     expect(await accountRecords(api, other.principal.userId)).toEqual(preserved);
+
     for (const id of [otherGame.snapshot.gameId, guestGame.snapshot.gameId]) {
       expect((await gameRecords(api, id)).games).toHaveLength(1);
     }
@@ -165,6 +172,7 @@ describe("account deletion", () => {
     const api = await harness.createAuthenticatedApi();
     const owner = await harness.account(api, false);
     const guest = await harness.guest(api);
+
     for (const payload of [
       {},
       { confirm: false },
@@ -173,11 +181,13 @@ describe("account deletion", () => {
     ]) {
       expect((await harness.deleteAccount(api, owner, payload)).statusCode).toBe(400);
     }
+
     for (const cookie of ["", guest.cookie, "__Secure-neurochess.session_token=forged"]) {
       expect(
         (await harness.deleteAccount(api, { cookie, principal: owner.principal })).statusCode,
       ).toBe(401);
     }
+
     for (const origin of [undefined, "https://foreign.example"]) {
       expect(
         (
@@ -194,6 +204,7 @@ describe("account deletion", () => {
         ).statusCode,
       ).toBe(403);
     }
+
     const missing = await harness.post(api, owner.cookie, path, { confirm: true });
     expect(missing.statusCode).toBe(400);
     expect(missing.json()).toMatchObject({ code: "AUTH_INVALID_REQUEST" });
@@ -206,6 +217,7 @@ describe("account deletion", () => {
     expect(mismatch.statusCode).toBe(401);
     expect(mismatch.json()).toMatchObject({ code: "AUTH_UNAUTHORIZED" });
     expect(mismatch.cookies).toEqual([]);
+
     for (const user of [owner, replacement]) {
       const session = await api.app.inject({
         url: "/api/auth/get-session",
@@ -228,6 +240,7 @@ describe("account deletion", () => {
     expect((await accountRecords(api, owner.principal.userId)).users).toHaveLength(1);
     const fresh = await owner.anotherSession();
     expect((await harness.deleteAccount(api, fresh)).statusCode).toBe(200);
+
     for (const alternate of ["/delete-user", "/delete-user/callback"]) {
       expect((await harness.post(api, fresh.cookie, `/api/auth${alternate}`, {})).statusCode).toBe(
         404,

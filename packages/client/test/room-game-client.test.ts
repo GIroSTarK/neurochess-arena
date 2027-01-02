@@ -83,6 +83,7 @@ describe("room gameplay HTTP boundary", () => {
       api.rooms.invitation({ ...command, expectedVersion: -1 }, new AbortController().signal),
     ).rejects.toMatchObject({ kind: "malformed" });
     expect(fetcher).toHaveBeenCalledTimes(1);
+
     for (const issued of [
       { room: waitingRoom(), invitation: "unsafe" },
       {
@@ -156,6 +157,7 @@ describe("room gameplay HTTP boundary", () => {
       .mockResolvedValueOnce(errorResponse("UNAUTHORIZED", 401))
       .mockImplementationOnce(async () => {
         abort.abort();
+
         return jsonResponse(joined);
       });
     const api = testClient({ fetch: fetcher, signal: abort.signal, onAccessLost: lost });

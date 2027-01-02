@@ -45,6 +45,7 @@ function lazyRule(owner, from, targets) {
 function moduleRules([owner, { imports, lazy = [] }]) {
   const from = { path: webSource + owner + "/" };
   const entry = (target) => webSource + target + "/index\\.ts$";
+
   return [
     {
       name: "web-" + owner + "-imports",

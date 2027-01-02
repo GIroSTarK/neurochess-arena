@@ -23,6 +23,7 @@ function repository(files: Record<string, string>): string {
   const root = mkdtempSync(join(tmpdir(), "neurochess-docs-"));
   temporaryRoots.push(root);
   const guides = new Set(["docs/development.md", ...Object.keys(files)]);
+
   for (const [path, contents] of Object.entries({
     ".env.example": environmentExample,
     "package.json": JSON.stringify({ scripts: { lint: "eslint .", "test:unit": "vitest run" } }),
@@ -47,6 +48,7 @@ function repository(files: Record<string, string>): string {
     mkdirSync(dirname(join(root, path)), { recursive: true });
     writeFileSync(join(root, path), contents);
   }
+
   return root;
 }
 
@@ -102,6 +104,7 @@ describe("documentation drift checks", () => {
         if (!row.includes(`\`${policy}\``)) return row;
         const cells = row.split("|");
         cells[column] = "999999";
+
         return cells.join("|");
       });
       const root = repository({ [runtime]: rows.join("\n") });
@@ -117,6 +120,7 @@ describe("documentation drift checks", () => {
       ] as const) {
         const lines = table.trimEnd().split("\n");
         const last = lines.pop()!;
+
         for (const broken of ["", lines.join("\n"), [table, last].join("\n")]) {
           expect(checkDocumentation(repository({ [file]: broken })).errors.length).toBeGreaterThan(
             0,
@@ -445,8 +449,10 @@ describe("documentation drift checks", () => {
       "rejects missing or changed Stockfish bytes for %s (case %#)",
       (path, value, name) => {
         const root = repository(files);
+
         if (value === undefined) rmSync(join(root, path));
         else writeFileSync(join(root, path), value);
+
         expect(checkDocumentation(root, profile).errors).toEqual([
           `${manifest}: missing or mismatched artifact ${name}`,
         ]);
@@ -878,13 +884,16 @@ describe("documented request examples", () => {
     const game = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
     const original = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
     const recovered = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+
     for (const request of Object.values(data)) {
       if ("gameId" in request) request.gameId = game;
+
       if ("controllerId" in request) {
         request.controllerId =
           request.controllerId === examples.acquireController.controllerId ? original : recovered;
       }
     }
+
     data.acquireController.gameId = game.toUpperCase();
     data.heartbeat.controllerId = original.toUpperCase();
     data.acquireRecoveredController.controllerId = recovered.toUpperCase();

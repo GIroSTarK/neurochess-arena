@@ -29,12 +29,15 @@ async function discoverModelsResult(
 ): Promise<ModelDiscoveryResult> {
   const isAborted = () => input.signal.aborted;
   if (isAborted()) return { ok: false, error: cancellationFailure(input.signal) };
+
   if (!adapter) {
     return { ok: false, error: { code: "provider_unavailable", reason: "unsupported_model" } };
   }
+
   try {
     const raw: unknown = await callAdapter(input, (request) => adapter.listModels(request));
     const result = modelDiscoveryResultSchema.safeParse(raw);
+
     if (
       !result.success ||
       (result.data.ok
@@ -53,9 +56,11 @@ async function discoverModelsResult(
     ) {
       return { ok: false, error: { code: "provider_unavailable", reason: "invalid_response" } };
     }
+
     return isAborted() ? { ok: false, error: cancellationFailure(input.signal) } : result.data;
   } catch (error) {
     if (error instanceof DispatchCheckError) throw error.cause;
+
     return {
       ok: false,
       error: isAborted()
@@ -74,6 +79,7 @@ export function effectiveParameters(
   if (capabilities.moveGeneration !== "supported") return {};
   const supported = capabilities.parameters;
   const effective: AiParameters = {};
+
   if (requested.temperature !== undefined && supported.temperature) {
     if (
       requested.temperature < supported.temperature.min ||
@@ -81,12 +87,15 @@ export function effectiveParameters(
     ) {
       return null;
     }
+
     effective.temperature = requested.temperature;
   }
+
   if (requested.reasoningEffort !== undefined && supported.reasoningEffort) {
     if (!supported.reasoningEffort.values.includes(requested.reasoningEffort)) return null;
     effective.reasoningEffort = requested.reasoningEffort;
   }
+
   if (requested.maxOutputTokens !== undefined && supported.maxOutputTokens) {
     if (
       requested.maxOutputTokens < supported.maxOutputTokens.min ||
@@ -94,7 +103,9 @@ export function effectiveParameters(
     ) {
       return null;
     }
+
     effective.maxOutputTokens = requested.maxOutputTokens;
   }
+
   return effective;
 }

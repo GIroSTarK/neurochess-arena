@@ -68,16 +68,20 @@ describe("durable AI failure policy and private invocation records", () => {
               ...tx,
               async lockGame(gameId) {
                 const game = await tx.lockGame(gameId);
+
                 if (cancellationStage === "before outcome" && responses === invalidNumber) {
                   controller.abort("transport-secret-sentinel");
                 }
+
                 return game;
               },
               async incrementAiInvalidCount(turnId) {
                 const count = await tx.incrementAiInvalidCount(turnId);
+
                 if (cancellationStage === "after budget write" && count === invalidNumber) {
                   controller.abort("transport-secret-sentinel");
                 }
+
                 return count;
               },
             }),
@@ -87,6 +91,7 @@ describe("durable AI failure policy and private invocation records", () => {
         provider: "openai",
         moves: [1, 2, 3].map(() => () => {
           responses += 1;
+
           return invalid;
         }),
       });
@@ -107,9 +112,11 @@ describe("durable AI failure policy and private invocation records", () => {
         terminationReason: invalidNumber === 3 ? "model_technical_loss" : null,
       });
       const records = await gamesService.invocations(principal, snapshot.gameId);
+
       if (invalidNumber < 3) {
         expect(records).toMatchObject({ pauseReason: "execution_interrupted" });
       } else expect(records.pauseReason).toBeNull();
+
       expect(records.turns[0]?.invalidOutputCount).toBe(invalidNumber);
       expect(records.turns[0]?.attempts).toHaveLength(invalidNumber);
       expect(records.turns[0]?.attempts.at(-1)).toMatchObject({
@@ -143,14 +150,17 @@ describe("durable AI failure policy and private invocation records", () => {
                 async incrementAiInvalidCount(turnId) {
                   const count = await tx.incrementAiInvalidCount(turnId);
                   written.invalid = true;
+
                   return count;
                 },
               }),
             );
+
             if (written.invalid) {
               if (interruption === "lost acknowledgement") throw new Error("Lost acknowledgement");
               controller.abort();
             }
+
             return result;
           },
         },
@@ -161,6 +171,7 @@ describe("durable AI failure policy and private invocation records", () => {
       } = await createControlledAiGame(service, principal, aiMatch, randomUUID());
       const command = turnCommand(snapshot, controllerId);
       const turn = service.aiTurn(principal, command, access(controller.signal));
+
       if (interruption === "cancellation") {
         await expect(turn).resolves.toMatchObject({ state: "paused", version: 1, moves: [] });
       } else {
@@ -170,6 +181,7 @@ describe("durable AI failure policy and private invocation records", () => {
         });
         expect(await service.snapshot(principal, snapshot.gameId)).toEqual(snapshot);
       }
+
       const report = await service.invocations(principal, snapshot.gameId);
       expect(report.pauseReason).toBe(
         interruption === "cancellation" ? "execution_interrupted" : null,
@@ -202,11 +214,13 @@ describe("durable AI failure policy and private invocation records", () => {
               async lockGame(gameId) {
                 const game = await tx.lockGame(gameId);
                 if (responded && cancellationStage === "before outcome") controller.abort();
+
                 return game;
               },
               async finishModelInvocation(...args) {
                 const finished = await tx.finishModelInvocation(...args);
                 if (cancellationStage === "after invocation write") controller.abort();
+
                 return finished;
               },
             }),
@@ -217,6 +231,7 @@ describe("durable AI failure policy and private invocation records", () => {
         moves: [
           () => {
             responded = true;
+
             return output("e2e4", "Viewer commentary");
           },
         ],
@@ -297,6 +312,7 @@ describe("durable AI failure policy and private invocation records", () => {
         (response) => (request) => {
           contexts.push(request.context);
           expect(request.parameters).toEqual(aiMatch.seats.white.parameters);
+
           return response;
         },
       ),
@@ -337,6 +353,7 @@ describe("durable AI failure policy and private invocation records", () => {
         },
       ],
     });
+
     for (const attempt of records.turns[0]!.attempts) {
       expect(attempt).toMatchObject({
         commandId: cmd.commandId,
@@ -348,6 +365,7 @@ describe("durable AI failure policy and private invocation records", () => {
       expect(attempt.durationMs).toBeGreaterThanOrEqual(0);
       expect(Number.isInteger(attempt.durationMs)).toBe(true);
     }
+
     await expect(gamesService.aiTurn(principal, cmd, access())).rejects.toMatchObject({
       code: "GAME_CONFLICT",
     });
@@ -390,6 +408,7 @@ describe("durable AI failure policy and private invocation records", () => {
         randomUUID(),
       );
       let { snapshot } = details;
+
       if (color === "black") {
         snapshot = await gamesService.aiTurn(
           principal,
@@ -397,6 +416,7 @@ describe("durable AI failure policy and private invocation records", () => {
           access(),
         );
       }
+
       const cmd = turnCommand(snapshot, controllerId);
       const terminal = await gamesService.aiTurn(principal, cmd, access());
       expect(terminal).toMatchObject({
@@ -421,6 +441,7 @@ describe("durable AI failure policy and private invocation records", () => {
           .from(gameCommands)
           .where(eq(gameCommands.commandId, cmd.commandId)),
       ).toMatchObject([{ kind: "technical_loss", version: terminal.version }]);
+
       for (const expectedVersion of [cmd.expectedVersion, terminal.version]) {
         await expect(
           gamesService.aiTurn(principal, { ...cmd, expectedVersion }, access()),
@@ -434,6 +455,7 @@ describe("durable AI failure policy and private invocation records", () => {
           }),
         ).rejects.toMatchObject({ code: "GAME_CONFLICT" });
       }
+
       expect((await gamesService.replay(principal, terminal.gameId)).snapshot).toEqual(terminal);
       expect((await gamesService.pgn(principal, terminal.gameId)).pgn).toBe(terminal.pgn);
       expect((await gamesService.unfinishedGame(principal)).game).toBeNull();
@@ -597,6 +619,7 @@ describe("durable AI failure policy and private invocation records", () => {
           invalid,
           () => {
             entered.resolve();
+
             return result.promise;
           },
         ],
@@ -619,11 +642,13 @@ describe("durable AI failure policy and private invocation records", () => {
           { outcome: "in_flight" },
         ],
       });
+
       for (const duplicate of [cmd, turnCommand(snapshot, controllerId)]) {
         await expect(second.aiTurn(principal, duplicate, access())).rejects.toMatchObject({
           code: "AI_TURN_IN_PROGRESS",
         });
       }
+
       result.resolve(ending === "accepted" ? output("e2e4") : invalid);
       const final = await pending;
       await expect(second.aiTurn(principal, cmd, access())).rejects.toMatchObject({
@@ -783,15 +808,19 @@ describe("durable AI failure policy and private invocation records", () => {
               ...tx,
               async beginModelInvocation(invocation) {
                 const attempt = await tx.beginModelInvocation(invocation);
+
                 if (attempt.attemptNumber === 2) {
                   retryPrepared = true;
                   if (loss === "before") await tx.clearAiController(snapshot.gameId);
                 }
+
                 return attempt;
               },
             });
+
             return { result, retryPrepared };
           });
+
           if (prepared.retryPrepared && loss === "after") {
             await api.repository.write(async (tx) => {
               await tx.lockGuest(owner.id);
@@ -799,6 +828,7 @@ describe("durable AI failure policy and private invocation records", () => {
               await tx.clearAiController(snapshot.gameId);
             });
           }
+
           return prepared.result;
         },
       };
@@ -818,6 +848,7 @@ describe("durable AI failure policy and private invocation records", () => {
         outcome: "model_invalid",
         error: { code: "model_invalid" },
       });
+
       if (loss === "after") {
         expect(turns[0]?.attempts[1]).toMatchObject({
           outcome: "in_flight",
@@ -827,6 +858,7 @@ describe("durable AI failure policy and private invocation records", () => {
           commentary: null,
         });
       }
+
       expect(adapter.moveCalls).toBe(1);
       expect(
         await api.database.db

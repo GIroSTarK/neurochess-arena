@@ -85,6 +85,7 @@ function readerFor(db: SelectExecutor): GameReader {
 
 export function createGameRepository(connection: DatabaseConnection): GameRepository {
   const { db } = connection;
+
   return {
     cleanupSharedRooms: () => cleanupSharedRooms(connection),
     getCurrentRoomAccess: (gameId, identity) => getCurrentRoomAccess(connection, gameId, identity),
@@ -117,6 +118,7 @@ export function createGameRepository(connection: DatabaseConnection): GameReposi
       const candidates = batch(inArray(games.id, expired))
         .unionAll(batch(eq(games.state, "active"), missing))
         .as("candidates");
+
       return db
         .select({
           gameId: candidates.id,
@@ -138,6 +140,7 @@ export function createGameRepository(connection: DatabaseConnection): GameReposi
         })
         .returning();
       if (!guest) throw new Error("Guest insertion failed");
+
       return guest;
     },
     async renewGuest(tokenHash, ttlSeconds) {
@@ -162,6 +165,7 @@ export function createGameRepository(connection: DatabaseConnection): GameReposi
             ),
           )
           .returning();
+
         return guest;
       });
     },

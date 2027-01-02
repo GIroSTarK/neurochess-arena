@@ -35,6 +35,7 @@ async function paginatedTurn(steps: HttpStep[]) {
           ...tx,
           getMoves(id) {
             readsAfterRequests.push(http.requests.length);
+
             return tx.getMoves(id);
           },
         }),
@@ -56,6 +57,7 @@ async function paginatedTurn(steps: HttpStep[]) {
     randomUUID(),
   );
   readsAfterRequests.length = 0;
+
   return {
     api,
     service,
@@ -95,6 +97,7 @@ it("rejects a move-only history inconsistency when restoring an in-flight outcom
     async () => {
       entered.resolve();
       await release.promise;
+
       return fixture.completion('{"move":"e7e5"}');
     },
   ]);
@@ -103,11 +106,13 @@ it("rejects a move-only history inconsistency when restoring an in-flight outcom
   const { db } = api.database;
   const { gameId } = snapshot;
   await entered.promise;
+
   try {
     await db.update(moves).set({ san: "e3" }).where(eq(moves.gameId, gameId));
   } finally {
     release.resolve();
   }
+
   await expect(pending).rejects.toMatchObject({ code: "GAME_INTEGRITY" });
   expect(http.requests).toHaveLength(4);
   expect(await db.$count(moves, eq(moves.gameId, gameId))).toBe(1);
@@ -135,6 +140,7 @@ it.each([
     async () => {
       entered.resolve();
       await release.promise;
+
       return pages[0] as Response;
     },
     ...pages.slice(1),
@@ -145,6 +151,7 @@ it.each([
   const pending = service.aiTurn(principal, turnCommand(snapshot, controllerId), access());
   await entered.promise;
   let currentSnapshot = snapshot;
+
   try {
     if (change === "pause") {
       currentSnapshot = await service.lifecycle(
@@ -180,6 +187,7 @@ it.each([
   } finally {
     release.resolve();
   }
+
   await expect(pending).rejects.toMatchObject(
     code === "GAME_CONFLICT" ? { code, currentSnapshot } : { code },
   );

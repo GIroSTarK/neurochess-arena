@@ -85,6 +85,7 @@ describe("common game details", () => {
         }).success,
       ).toBe(false);
     }
+
     expect(
       gameDetailsSchema.safeParse({
         snapshot,
@@ -100,11 +101,13 @@ describe("common game details", () => {
       snapshot,
       configuration,
     });
+
     for (const invalid of [null, humanConfiguration]) {
       expect(createdAiGameSchema.safeParse({ snapshot, configuration: invalid }).success).toBe(
         false,
       );
     }
+
     for (const patch of [
       { state: "paused", legalMoves: [] },
       { version: 1 },

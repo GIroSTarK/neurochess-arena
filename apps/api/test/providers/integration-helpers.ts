@@ -37,6 +37,7 @@ export async function withProviderApi(
   const harness = new ApiHarness();
   const http = mockHttp(steps);
   const logs: string[] = [];
+
   try {
     const api = await harness.createApi({
       aiAdapters: { [fixture.provider]: fixture.createAdapter(http.transport) },
@@ -81,6 +82,7 @@ export async function createControlledProviderGame(
   expect(response.statusCode, response.body).toBe(201);
   const snapshot = gameDetailsSchema.parse(response.json()).snapshot;
   await claimController(api, guest, snapshot, snapshot.gameId);
+
   return snapshot;
 }
 
@@ -98,5 +100,6 @@ export async function records(api: TestApi, guest: TestGuest, gameId: string) {
     headers: { cookie: guest.cookie },
   });
   expect(response.statusCode, response.body).toBe(200);
+
   return gameInvocationsSchema.parse(response.json());
 }

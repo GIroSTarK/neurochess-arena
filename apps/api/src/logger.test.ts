@@ -65,6 +65,7 @@ describe("secret-safe logging", () => {
         chunks.push(chunk);
       },
     });
+
     for (const path of [
       `/rooms/join/${invitation}`,
       `/rooms/join#invite=${invitation}`,
@@ -83,6 +84,7 @@ describe("secret-safe logging", () => {
         "room request",
       );
     }
+
     expect(chunks.join("")).not.toContain(invitation);
   });
   it("omits protocol tokens embedded in authentication paths", () => {

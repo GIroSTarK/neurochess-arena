@@ -8,8 +8,10 @@ const expected = globSync("**/*.test.{ts,tsx}", {
   exclude: ["**/node_modules/**", "**/dist/**", "coverage/**", "test-fixtures/**"],
 });
 const discovered: string[] = [];
+
 for (const config of ["vitest.config.ts", "vitest.integration.config.ts"]) {
   const runner = await createVitest({ config, watch: false, cache: false });
+
   try {
     for (const { moduleId } of await runner.globTestSpecifications()) {
       discovered.push(relative(process.cwd(), moduleId));
@@ -18,6 +20,7 @@ for (const config of ["vitest.config.ts", "vitest.integration.config.ts"]) {
     await runner.close();
   }
 }
+
 deepStrictEqual(
   discovered.sort(),
   expected.sort(),

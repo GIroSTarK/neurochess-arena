@@ -15,6 +15,7 @@ import {
 
 it("counts one SELECT per referenced table including joins and nested lease checks", async () => {
   const connection = measuredDatabase();
+
   try {
     const repository = createGameRepository(connection);
     const reads = await countReads(async () => {
@@ -39,6 +40,7 @@ it("counts one SELECT per referenced table including joins and nested lease chec
 
 it("counts the measured transaction and excludes preparation queries", async () => {
   const connection = measuredDatabase();
+
   try {
     const repository = measuredRepository(createGameRepository(connection));
     const gameId = randomUUID();
@@ -49,6 +51,7 @@ it("counts the measured transaction and excludes preparation queries", async () 
           await tx.lockSharedRooms();
           await tx.getMoves(gameId);
         });
+
         return 0;
       },
       async () => {

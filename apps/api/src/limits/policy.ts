@@ -29,24 +29,30 @@ export function requestPolicy(method: string, route: string | undefined): Reques
   if (route === "/rooms/realtime") return "handshake";
   if (route === "/rooms/invitations/resolve") return "invitation";
   if (route === "/rooms/join") return "join";
+
   if (route === "/games/:gameId/analysis") {
     return method === "POST" ? "analysisWrite" : "analysisRead";
   }
+
   if (method === "GET" || method === "HEAD") {
     return route &&
       ["/games", "/rooms", "/credentials", "/profile"].some((prefix) => route.startsWith(prefix))
       ? "reads"
       : "fallback";
   }
+
   if (method === "POST") {
     if (["/games", "/rooms", "/rooms/creation-operation"].includes(route ?? "")) {
       return "creation";
     }
+
     if (route === "/games/:gameId/controller" || route === "/games/:gameId/lifecycle") {
       return "control";
     }
+
     if (route?.startsWith("/credentials") || route?.startsWith("/profile")) return "credentials";
     if (route?.startsWith("/games/") || route === "/rooms/:gameId/invitation") return "commands";
   }
+
   return "fallback";
 }

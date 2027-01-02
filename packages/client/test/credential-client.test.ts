@@ -64,6 +64,7 @@ describe("credential HTTP boundary", () => {
       reference,
       { confirm: true },
     ]);
+
     for (const [, init] of fetch.mock.calls) {
       expect(new Headers(init?.headers).get("x-neurochess-expected-account")).toBe(ACCOUNT);
       expect(init).toMatchObject({
@@ -73,12 +74,14 @@ describe("credential HTTP boundary", () => {
         referrerPolicy: "no-referrer",
       });
     }
+
     fetch.mockRejectedValue(new Error("private-canary"));
     await expect(api.clear(signal())).rejects.toMatchObject({ code: "CREDENTIAL_UNAVAILABLE" });
     expect(fetch).toHaveBeenCalledTimes(3);
   });
   it("starts the transport deadline after identity verification", async () => {
     vi.useFakeTimers();
+
     try {
       const verification = Promise.withResolvers<void>();
       const fetch = vi.fn<typeof globalThis.fetch>(

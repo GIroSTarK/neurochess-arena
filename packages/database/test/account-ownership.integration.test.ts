@@ -44,12 +44,14 @@ async function fixture() {
     fen: "structural-position-fixture",
     pgn: "structural-history-fixture",
   };
+
   return { database, userId, guestId: guest.id, position };
 }
 
 describe("relational account game constraints", () => {
   it("requires exactly one existing owner", async () => {
     const { database, userId, guestId, position } = await fixture();
+
     for (const owners of [
       {},
       { ownerUserId: userId, ownerGuestSessionId: guestId },
@@ -57,6 +59,7 @@ describe("relational account game constraints", () => {
     ]) {
       await expect(database.db.insert(games).values({ ...position, ...owners })).rejects.toThrow();
     }
+
     const [accountGame] = await database.db
       .insert(games)
       .values({ ...position, ownerUserId: userId })

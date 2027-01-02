@@ -59,12 +59,14 @@ it.each([true, false])(
     });
     expect((await deleting)?.statusCode).toBe(200);
     expect((await moving)?.statusCode).toBe(moveFirst ? 200 : 409);
+
     if (!moveFirst) {
       expect((await moving)?.json()).toMatchObject({
         code: "GAME_CONFLICT",
         currentSnapshot: { state: "aborted" },
       });
     }
+
     const retained = await harness.view(api, opponent.cookie, gameId);
     expect(retained.players.black).toEqual({ kind: "deleted" });
     expect(retained.snapshot).toMatchObject({ state: "aborted", version: moveFirst ? 3 : 2 });
@@ -91,6 +93,7 @@ it("fences the public final move after owner deletion without committing checkma
   const opponent = await harness.account(other);
   let { snapshot } = await harness.join(other, opponent.cookie, invitation, randomUUID());
   const gameId = snapshot.gameId;
+
   for (const move of FOOLS_MATE.slice(0, 3)) {
     const response = await harness.post(
       api,
@@ -101,6 +104,7 @@ it("fences the public final move after owner deletion without committing checkma
     expect(response.statusCode, response.body).toBe(200);
     snapshot = gameSnapshotSchema.parse(response.json());
   }
+
   const finalMove = command(snapshot, "d8h4");
   let moving: ReturnType<typeof harness.post> | undefined;
   let deleting: ReturnType<typeof harness.post> | undefined;
@@ -139,6 +143,7 @@ it.each([true, false])(
     const opponent = await harness.account(api);
     let { snapshot } = await harness.join(api, opponent.cookie, invitation, randomUUID());
     const gameId = snapshot.gameId;
+
     for (const move of FOOLS_MATE.slice(0, 3)) {
       const response = await harness.post(
         api,
@@ -149,6 +154,7 @@ it.each([true, false])(
       expect(response.statusCode).toBe(200);
       snapshot = gameSnapshotSchema.parse(response.json());
     }
+
     let completing: ReturnType<typeof harness.post> | undefined;
     let clearing: ReturnType<typeof harness.post> | undefined;
     await api.database.db.transaction(async (tx) => {
@@ -183,6 +189,7 @@ it.each([true, false])(
       headers: { cookie: owner.cookie },
     });
     expect(ownerRead.statusCode).toBe(mateFirst ? 404 : 200);
+
     for (const [player, count] of [
       [owner, mateFirst ? 0 : 1],
       [opponent, 1],

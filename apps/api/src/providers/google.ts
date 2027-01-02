@@ -111,11 +111,13 @@ function extractMove(raw: unknown, input: MoveRequest): NormalizedMoveResponse {
         };
   const candidate = response.candidates?.[0];
   const blockReason = response.promptFeedback?.blockReason;
+
   if (blockReason !== undefined && blockReason !== "BLOCK_REASON_UNSPECIFIED") {
     return candidate === undefined
       ? failure({ code: "model_invalid", reason: "refusal" }, usage)
       : failure(invalidResponse, usage);
   }
+
   if (candidate === undefined) return failure(invalidResponse, usage);
   switch (candidate.finishReason) {
     case "MAX_TOKENS":
@@ -144,6 +146,7 @@ function extractMove(raw: unknown, input: MoveRequest): NormalizedMoveResponse {
   const text = candidate.content.parts.flatMap((part) =>
     part.thought === true || part.text === undefined ? [] : [part.text],
   );
+
   return {
     ...parseMoveOutput(text, input.apiKey),
     usage,
@@ -159,6 +162,7 @@ export function createGoogleAdapter(transport: typeof fetch = fetch): AiProvider
       const ids = new Set<string>();
       const tokens = new Set<string>();
       let pageToken: string | undefined;
+
       for (let page = 0; page < 100; page += 1) {
         const response = await googleRequest(
           transport,
@@ -169,8 +173,10 @@ export function createGoogleAdapter(transport: typeof fetch = fetch): AiProvider
         const parsed = modelsSchema.safeParse(response.value);
         if (!parsed.success) return { ok: false, error: invalidResponse };
         const catalog = parsed.data;
+
         for (const model of catalog.models) {
           const name = model.displayName ?? model.name;
+
           if (
             ids.has(model.name) ||
             (input.apiKey.length > 0 &&
@@ -178,6 +184,7 @@ export function createGoogleAdapter(transport: typeof fetch = fetch): AiProvider
           ) {
             return { ok: false, error: invalidResponse };
           }
+
           ids.add(model.name);
           models.push({
             provider: "google",
@@ -186,12 +193,16 @@ export function createGoogleAdapter(transport: typeof fetch = fetch): AiProvider
             capabilities: googleCapabilities(model),
           });
         }
+
         if (models.length > 10_000) return { ok: false, error: invalidResponse };
         const next = catalog.nextPageToken;
+
         if (next === undefined || next === "") {
           const result = modelDiscoveryResultSchema.safeParse({ ok: true, models });
+
           return result.success ? result.data : { ok: false, error: invalidResponse };
         }
+
         if (
           catalog.models.length === 0 ||
           models.length === 10_000 ||
@@ -200,9 +211,11 @@ export function createGoogleAdapter(transport: typeof fetch = fetch): AiProvider
         ) {
           return { ok: false, error: invalidResponse };
         }
+
         tokens.add(next);
         pageToken = next;
       }
+
       return { ok: false, error: invalidResponse };
     },
     async requestMove(input) {
@@ -211,16 +224,20 @@ export function createGoogleAdapter(transport: typeof fetch = fetch): AiProvider
         error,
         usage: null,
       });
+
       if (
         !googleModelIdSchema.safeParse(input.modelId).success ||
         (input.apiKey.length > 0 && input.modelId.includes(input.apiKey))
       ) {
         return failure(invalidResponse);
       }
+
       const { capabilities } = input;
+
       if (capabilities.moveGeneration === "unsupported") {
         return failure({ code: "provider_unavailable", reason: "unsupported_model" });
       }
+
       if (!aiParametersSchema.safeParse(input.parameters).success) return failure(invalidResponse);
       const parameters = effectiveParameters(input.parameters, capabilities);
       if (parameters === null) return failure({ code: "provider_unavailable", reason: "upstream" });
@@ -245,6 +262,7 @@ export function createGoogleAdapter(transport: typeof fetch = fetch): AiProvider
           ...(Object.keys(generationConfig).length === 0 ? {} : { generationConfig }),
         },
       });
+
       return response.ok ? extractMove(response.value, input) : failure(response.error);
     },
   };

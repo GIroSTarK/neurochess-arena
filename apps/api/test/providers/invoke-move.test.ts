@@ -200,6 +200,7 @@ describe("safe move invocation boundary", () => {
       moves: [
         () => {
           controller.abort(new DOMException("timeout-secret-sentinel", "TimeoutError"));
+
           return Promise.withResolvers<never>().promise;
         },
       ],

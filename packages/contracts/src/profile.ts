@@ -33,16 +33,19 @@ export function safeProviderAvatar(provider: AuthOAuthProvider, value: unknown):
   if (typeof value !== "string" || value.length > 2048 || /[\s\\]/.test(value)) {
     return null;
   }
+
   for (const character of value) {
     const code = character.charCodeAt(0);
     if (code < 32 || code === 127) return null;
   }
+
   try {
     const url = new URL(value);
     const allowed =
       provider === "google"
         ? /^(?:[a-z0-9-]+\.)?googleusercontent\.com$/.test(url.hostname)
         : url.hostname === "avatars.githubusercontent.com";
+
     return allowed &&
       url.protocol === "https:" &&
       !url.username &&

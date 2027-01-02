@@ -39,6 +39,7 @@ async function setup(reject = false, security = "none", beforeAccept?: () => Pro
     }),
     operations,
   );
+
   return { mailbox, sender: sender!, operations };
 }
 
@@ -68,13 +69,16 @@ describe("SMTP authentication email sender", () => {
   it.each([24, 8])("measures a 24-message burst with slow SMTP in waves of %i", async (size) => {
     let gate = Promise.withResolvers<void>();
     const { mailbox, sender, operations } = await setup(false, "none", () => gate.promise);
+
     for (let sent = 0; sent < 24; sent += size) {
       gate = Promise.withResolvers<void>();
       const wave = Promise.all(Array.from({ length: size }, () => sender.send(message)));
+
       try {
         await vi.waitFor(() => expect(mailbox.messages).toHaveLength(sent + size));
         const snapshot = operations.snapshot();
         expect(snapshot.gauges.smtpPending).toBe(size);
+
         for (const value of [message.to, message.subject, "test-only"]) {
           expect(JSON.stringify(snapshot)).not.toContain(value);
         }
@@ -82,8 +86,10 @@ describe("SMTP authentication email sender", () => {
         gate.resolve();
         await wave;
       }
+
       expect(operations.snapshot().gauges.smtpPending).toBe(0);
     }
+
     expect(operations.snapshot().counters.smtpFailures).toBe(0);
     expect(mailbox.messages).toHaveLength(24);
   });

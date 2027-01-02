@@ -17,6 +17,7 @@ async function createGame(tx: MigrationTransaction) {
   );
   await tx.execute(sql`insert into games(id, owner_user_id, mode, state, result, fen, pgn)
     values (${game}, ${owner}, 'ai_vs_human', 'active', '*', 'fen', 'pgn')`);
+
   return game;
 }
 
@@ -34,12 +35,14 @@ async function createTurn(tx: MigrationTransaction) {
       'model_invalid', 'model_invalid', 'illegal_move', 123, 123, 'routing_price_unknown', 'routing_price_unknown'),
       (${turn}, 2, gen_random_uuid(), gen_random_uuid(), 0, 'openrouter', 'vendor/model', '{}',
       'in_flight', null, null, null, null, 'routing_price_unknown', 'dispatch_unknown')`);
+
   return turn;
 }
 
 it("rejects missing pricing or cost provenance on insert", async () => {
   await withMigratedDatabase(async (tx) => {
     const turn = await createTurn(tx);
+
     for (const supplied of ["pricing_unavailable_reason", "cost_unavailable_reason"]) {
       await expectConstraintViolation(
         tx,
@@ -56,6 +59,7 @@ it("allows a step receipt on a move or recovery pause and rejects unrelated caus
     const game = await createGame(tx);
     await tx.execute(sql`insert into game_commands(game_id, command_id, kind, version, pause_reason)
       values (${game}, gen_random_uuid(), 'move', 1, 'step'), (${game}, gen_random_uuid(), 'pause', 2, 'step')`);
+
     for (const [kind, reason] of [
       ["pause", null],
       ["pause", "raw diagnostic"],
@@ -74,9 +78,11 @@ it("allows a step receipt on a move or recovery pause and rejects unrelated caus
 it("allows a single leading alias marker within the model ID limit on seats and attempts", async () => {
   await withMigratedDatabase(async (tx) => {
     await createTurn(tx);
+
     for (const table of ["game_participants", "model_invocations"]) {
       const update = (model: string) =>
         sql`update ${sql.identifier(table)} set model_id = ${model}`;
+
       for (const model of [
         "~anthropic/claude-sonnet-latest",
         "~vendor/model:free",
@@ -84,6 +90,7 @@ it("allows a single leading alias marker within the model ID limit on seats and 
       ]) {
         expect((await tx.execute(update(model))).rowCount).toBeGreaterThan(0);
       }
+
       for (const model of [
         "~",
         "~~vendor/model",
@@ -107,6 +114,7 @@ it("requires elapsed time only for resolved attempts and bounds HTTP measurement
         )
       ).rows,
     ).toEqual([{ catalog_ms: null, inference_ms: null, turn_elapsed_ms: null }]);
+
     for (const change of [
       sql`turn_elapsed_ms = null`,
       sql`turn_elapsed_ms = null, inference_ms = 1`,
@@ -119,6 +127,7 @@ it("requires elapsed time only for resolved attempts and bounds HTTP measurement
         sql`update model_invocations set ${change} where attempt_number = 1`,
       );
     }
+
     await expectConstraintViolation(
       tx,
       sql`update model_invocations set turn_elapsed_ms = 1 where attempt_number = 2`,
@@ -139,6 +148,7 @@ it("requires bounded cost estimates with usage and pricing provenance", async ()
       { cost_amount: null, cost_unavailable_reason: "routing_price_unknown" },
       { cost_amount: null, cost_unavailable_reason: "dispatch_unknown" },
     ]);
+
     for (const change of [
       sql`cost_amount = 0`,
       sql`cost_unavailable_reason = null`,
@@ -154,6 +164,7 @@ it("requires bounded cost estimates with usage and pricing provenance", async ()
         sql`update model_invocations set ${change} where attempt_number = 1`,
       );
     }
+
     await expectConstraintViolation(
       tx,
       sql`update model_invocations set billing_usage = '{}'::jsonb where attempt_number = 2`,
@@ -163,6 +174,7 @@ it("requires bounded cost estimates with usage and pricing provenance", async ()
       pricing_rates = '{"inputTokens":"0.25","cachedInputTokens":"0.025","outputTokens":"2"}',
       pricing_unavailable_reason = null, billing_usage = '{"status":"reported","provider":"openai","pricingMatch":"standard","dimensions":{"inputTokens":0}}',
       cost_amount = 0, cost_unavailable_reason = null where attempt_number = 1`);
+
     for (const change of [
       sql`cost_amount = -1`,
       sql`cost_amount = 'NaN'::numeric`,

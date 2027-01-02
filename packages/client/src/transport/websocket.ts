@@ -31,6 +31,7 @@ export function createRoomRealtime(
   const url = apiOrigin(baseUrl, () => new ApiFailure("malformed"));
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
   url.pathname = "/rooms/realtime";
+
   return {
     connect(gameId, handlers, signal) {
       const subscription = roomClientMessageSchema.safeParse({
@@ -64,6 +65,7 @@ export function createRoomRealtime(
       };
       const open = () => {
         if (retired || identity.signal.aborted) return;
+
         try {
           socket?.send(JSON.stringify({ ...subscription.data, gameId }));
         } catch {
@@ -73,16 +75,21 @@ export function createRoomRealtime(
       const message = (event: { readonly data: unknown }) => {
         if (retired || identity.signal.aborted) return;
         let frame: RoomServerMessage;
+
         try {
           if (typeof event.data !== "string" || event.data.length > 2_000_000) throw new Error();
           frame = roomServerMessageSchema.parse(JSON.parse(event.data) as unknown);
+
           if (frame.type === "snapshot" || frame.type === "update") roomViewFor(frame.room, gameId);
           else if ("gameId" in frame && frame.gameId !== gameId) throw new Error();
         } catch {
           disconnected();
+
           return;
         }
+
         handlers.message(frame);
+
         if (frame.type === "access_lost") {
           close();
           identity.lost?.();
@@ -96,8 +103,10 @@ export function createRoomRealtime(
         .then(() => {
           if (retired || identity.signal.aborted) {
             close();
+
             return;
           }
+
           socket = createSocket(url.href);
           socket.addEventListener("open", open);
           socket.addEventListener("message", message);
@@ -105,6 +114,7 @@ export function createRoomRealtime(
           socket.addEventListener("close", disconnected);
         })
         .catch(disconnected);
+
       return close;
     },
   };

@@ -42,6 +42,7 @@ export function createRoomOperations(
         const code = gameErrorCodeSchema.safeParse(error.code);
         if (!code.success) return new RoomFailure("api", error.code, { metadata });
         if (error.code === "UNAUTHORIZED" || error.code === "PROFILE_REQUIRED") identity.lost?.();
+
         return new ApiFailure("api", code.data, {
           metadata,
           currentSnapshot:
@@ -50,9 +51,11 @@ export function createRoomOperations(
       },
     },
   });
+
   return {
     async read(gameId, signal) {
       const key = inputForGame(gameParamsSchema, { gameId }).gameId.toLowerCase();
+
       return roomViewFor(
         await roomRequest(`/rooms/${key}`, roomViewSchema, signal, undefined, {
           errorContext: key,
@@ -73,6 +76,7 @@ export function createRoomOperations(
       );
       roomViewFor(issued.room, key);
       const replacing = body.action === "replace";
+
       if (
         !issued.room.viewer.isOwner ||
         issued.room.snapshot.version !== body.expectedVersion + 1 ||
@@ -83,6 +87,7 @@ export function createRoomOperations(
       ) {
         throw new ApiFailure("malformed");
       }
+
       return issued;
     },
   };

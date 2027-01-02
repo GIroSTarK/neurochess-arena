@@ -47,6 +47,7 @@ import type {
 function parseCommand(input: unknown): AiControlledTurnCommand {
   const parsed = aiControlledTurnCommandSchema.safeParse(input);
   if (!parsed.success) throw new GameRequestError("INVALID_REQUEST");
+
   return {
     ...parsed.data,
     gameId: parsed.data.gameId.toLowerCase(),
@@ -86,6 +87,7 @@ export function createAiTurnExecutor(options: {
         access,
       );
       await requireAiWriteAuthority(tx, principal, command);
+
       return { reserved, credential };
     });
     const recheck = (tx: AiExecutionRecheckTransaction) =>
@@ -103,6 +105,7 @@ export function createAiTurnExecutor(options: {
         operation,
       );
     }
+
     return { principal, command, reserved, signal, recheck, withCredential };
   }
   type Execution = Awaited<ReturnType<typeof reserveExecution>>;
@@ -133,6 +136,7 @@ export function createAiTurnExecutor(options: {
       effectiveParameters: parameters,
       ...pricingColumns(pinPricing(seat.provider, seat.modelId)),
     };
+
     if (!discovery.ok || !model || model.capabilities.moveGeneration === "unsupported") {
       const failure = failedRequest(
         discovery.ok
@@ -140,8 +144,10 @@ export function createAiTurnExecutor(options: {
           : discovery.error,
         durationMs,
       );
+
       return { kind: "failed", invocation, catalogMs, failure } as const;
     }
+
     return { kind: "ready", invocation, catalogMs, capabilities: model.capabilities } as const;
   }
   type PreparedModel = Awaited<ReturnType<typeof prepareModel>>;
@@ -153,6 +159,7 @@ export function createAiTurnExecutor(options: {
   ) {
     return repository.write(async (tx) => {
       const checked = await recheck(tx);
+
       // A cancelled retry must preserve the last invalid outcome without creating a new attempt.
       if (model.kind === "invalidParameters" || (phase === "retry" && signal.aborted)) {
         const reason =
@@ -169,10 +176,13 @@ export function createAiTurnExecutor(options: {
           reason,
         );
         await requireAiWriteAuthority(tx, principal, command);
+
         return { kind: "pause", reason, snapshot } as const;
       }
+
       const attempt = await tx.beginModelInvocation(model.invocation);
       await requireAiWriteAuthority(tx, principal, command);
+
       return {
         kind: "inFlight",
         attempt,
@@ -190,6 +200,7 @@ export function createAiTurnExecutor(options: {
   ): Promise<ReceivedAiAttempt> {
     const inference = new ProviderRequestTimer(operations);
     let response: MeasuredMoveResponse;
+
     if (model.kind === "failed") {
       response = model.failure;
     } else {
@@ -206,6 +217,7 @@ export function createAiTurnExecutor(options: {
           invokeMove(reserved.adapter, { ...resolved, ...request }, operations),
         )) ?? failedRequest(credentialFailure.error, 0);
     }
+
     return {
       kind: "received",
       attempt,
@@ -239,6 +251,7 @@ export function createAiTurnExecutor(options: {
           ? { terminalExpiry: execution.leaseExpiry }
           : command,
       );
+
       return result;
     });
   }
@@ -265,9 +278,11 @@ export function createAiTurnExecutor(options: {
     const turnStarted = performance.now();
     const execution = await reserveExecution(principal, parseCommand(input), access);
     let state: AiAttemptState = { kind: "none" };
+
     try {
       const model = await prepareModel(execution);
       let next = await beginAttempt(execution, model, "initial");
+
       while (next.kind === "inFlight") {
         state = next;
         state = await dispatchAttempt(execution, next, turnStarted);
@@ -276,13 +291,16 @@ export function createAiTurnExecutor(options: {
         state = { kind: "none" };
         next = await beginAttempt(execution, model, "retry");
       }
+
       if (next.reason === "execution_interrupted") return next.snapshot;
     } catch (error) {
       await recoverExecution(execution, state, error);
+
       throw error;
     } finally {
       observe(operations, (sink) => sink.duration("aiTurn", performance.now() - turnStarted));
     }
+
     // The invalid-parameter pause has committed. There is no uncertain execution to recover.
     throw new AiTurnError("AI_PARAMETERS_INVALID");
   };

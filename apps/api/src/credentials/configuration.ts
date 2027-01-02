@@ -10,5 +10,6 @@ export const credentialEncryptionKeySchema = z
   .length(44)
   .refine((value) => {
     const bytes = Buffer.from(value, "base64");
+
     return bytes.length === 32 && bytes.toString("base64") === value;
   });

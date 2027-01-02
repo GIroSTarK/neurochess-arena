@@ -26,6 +26,7 @@ describe("Google discovery", () => {
       "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000",
       "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000&pageToken=next-page%2B%2F%3D",
     ]);
+
     for (const request of http.requests) {
       expect(request.method).toBe("GET");
       expect(request.headers.get("x-goog-api-key")).toBe(PROVIDER_KEY);

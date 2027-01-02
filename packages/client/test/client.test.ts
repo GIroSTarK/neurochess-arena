@@ -45,6 +45,7 @@ function harness(expectedIdentity = "guest") {
     fetch.mockResolvedValueOnce(
       Response.json(payload, { status, ...(headers ? { headers } : {}) }),
     );
+
   return { client, fetch, lifetime, verify, onAccessLost, reply };
 }
 
@@ -61,6 +62,7 @@ describe("standalone client", () => {
     expect(await client.games.pollInvocations(gameId, first)).toBe(first);
     expect(new Headers(fetch.mock.calls[1]?.[1]?.headers).get(header)).toBe(revision);
     expect(first.pauseReason).toBe("provider_error");
+
     for (const mismatch of [
       { gameId: account },
       { version: 0 },
@@ -72,6 +74,7 @@ describe("standalone client", () => {
       reply({ ...same, ...mismatch }, 200, headers);
       await expect(client.games.pollInvocations(gameId, first)).rejects.toMatchObject(malformed);
     }
+
     reply(same, 200, { [header]: "b".repeat(64) });
     await expect(client.games.pollInvocations(gameId, first)).rejects.toMatchObject(malformed);
     const other = { gameId: account, version: 0, pauseReason: null, turns: [] };
@@ -88,6 +91,7 @@ describe("standalone client", () => {
     replacement.reply(quotaTelemetry, 200, { [header]: revision });
     await replacement.client.games.pollInvocations(gameId, { ...full });
     expect(new Headers(replacement.fetch.mock.calls[1]?.[1]?.headers).has(header)).toBe(false);
+
     for (const invalid of [{}, { [header]: "bad-revision" }]) {
       reply(quotaTelemetry, 200, invalid);
       await expect(client.games.invocations(gameId)).rejects.toMatchObject(malformed);
@@ -118,6 +122,7 @@ describe("standalone client", () => {
     reply(initialGame);
     await expect(beat()).rejects.toMatchObject(malformed);
     expect(fetch).toHaveBeenCalledTimes(3);
+
     for (const invalid of [
       { gameId: account },
       { version: 1 },
@@ -127,11 +132,13 @@ describe("standalone client", () => {
       reply({ ...acknowledgement, ...invalid });
       await expect(beat()).rejects.toMatchObject(malformed);
     }
+
     reply(acknowledgement);
     await expect(
       client.games.controller({ gameId, controllerId, action: "acquire", expectedVersion: 0 }),
     ).rejects.toMatchObject(malformed);
   });
+
   for (const Failure of [ApiFailure, RoomFailure]) {
     it("accepts named conflict details for " + Failure.name, () => {
       const currentSnapshot = gameSnapshotSchema.parse(pausedGame);
@@ -171,6 +178,7 @@ describe("standalone client", () => {
     expect(matchesConfiguration(reordered, request)).toBe(true);
     reply({ ...details, configuration: reordered }, 201);
     expect((await client.games.create(request)).configuration).toEqual(request);
+
     for (const seats of [
       { white: request.seats.black, black: request.seats.white },
       { ...request.seats, black: { ...request.seats.black, provider: "anthropic" } },
@@ -189,6 +197,7 @@ describe("standalone client", () => {
   });
   it("requires a safe API origin and an explicit observed identity", () => {
     const options = { origin, expectedIdentity: account, signal: new AbortController().signal };
+
     for (const invalid of [
       { origin: "http://example.test" },
       { origin: origin + "/path" },
@@ -204,6 +213,7 @@ describe("standalone client", () => {
     reply(failures.unauthorized, 401);
     await expect(client.auth.session()).resolves.toBeNull();
     await expect(client.games.unfinished()).rejects.toMatchObject({ status: 401 });
+
     for (const operation of [
       () => client.history.list({ limit: 20 }),
       () => client.credentials.list(),
@@ -225,6 +235,7 @@ describe("standalone client", () => {
     ]) {
       await expect(operation()).rejects.toMatchObject({ kind: "local" });
     }
+
     expect(fetch).toHaveBeenCalledTimes(2);
     reply({ status: "ready" });
     await client.auth.bootstrapGuest();
@@ -251,6 +262,7 @@ describe("standalone client", () => {
     await client.history.clear();
     reply({ success: true });
     await client.auth.signOut();
+
     for (const [, init] of fetch.mock.calls.slice(1)) {
       expect(new Headers(init?.headers).get("x-neurochess-expected-account")).toBe(account);
       expect(init).toMatchObject({
@@ -303,8 +315,10 @@ describe("standalone client", () => {
       "/games/" + gameId + "/ai-turn",
       "/games/" + gameId + "/invocations",
     ]);
+
     for (const [url, init] of fetch.mock.calls) {
       expect(new Headers(init?.headers).get("x-neurochess-expected-account")).toBe("guest");
+
       if (!/models|ai-turn/.test(url instanceof Request ? url.url : url.toString())) {
         expect(init?.body ?? "").not.toContain(source.apiKey);
       }
@@ -320,6 +334,7 @@ describe("standalone client", () => {
     expectTypeOf(created.configuration).toEqualTypeOf<AiGameConfiguration>();
     expectTypeOf(created.snapshot.state).toEqualTypeOf<"active">();
     expectTypeOf(created.snapshot.version).toEqualTypeOf<0>();
+
     for (const invalid of [
       { ...details, configuration: room },
       { ...details, snapshot: pausedGame },
@@ -329,6 +344,7 @@ describe("standalone client", () => {
       reply(invalid, 201);
       await expect(client.games.create(configuration)).rejects.toMatchObject(malformed);
     }
+
     const waiting = { snapshot: pausedGame, configuration: room };
     reply({ game: waiting });
     const unfinished = await client.games.unfinished();
@@ -369,6 +385,7 @@ describe("standalone client", () => {
     reply(view);
     await expect(client.games.getDetails(gameId)).resolves.toEqual(view);
     expect(new Headers(fetch.mock.calls[0]![1]?.headers).get("accept")).toBe("application/json");
+
     for (const invalid of [
       { ...activeAiCapabilities, controllerId },
       { ...activeAiCapabilities, canMove: 1 },

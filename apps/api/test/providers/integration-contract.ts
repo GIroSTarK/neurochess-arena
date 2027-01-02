@@ -105,6 +105,7 @@ export function runProviderIntegrationContract(fixture: IntegrationFixture) {
           expect(await snapshot(api, guest, initial.gameId)).toEqual(afterBlack);
           const whiteRequest = await wire.readMove(http.requests[2]!);
           const blackRequest = await wire.readMove(http.requests[4]!);
+
           for (const [request, position] of [
             [whiteRequest, initial],
             [blackRequest, afterWhite],
@@ -121,6 +122,7 @@ export function runProviderIntegrationContract(fixture: IntegrationFixture) {
               /gpt-|claude-|gemini-|commentary|stockfish|evaluation/i,
             );
           }
+
           expect(whiteRequest.modelId).toBe(wire.modelId);
           expect(blackRequest.modelId).toBe(fixture.black.modelId);
           expect(whiteRequest.parameters).toEqual(fixture.effectiveParameters);
@@ -406,6 +408,7 @@ export function runProviderIntegrationContract(fixture: IntegrationFixture) {
           );
           // Database preparation and discovery must finish before the deadline is advanced.
           vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+
           try {
             const pending = turn(api, guest, initial);
             await Promise.race([
@@ -453,6 +456,7 @@ export function runProviderIntegrationContract(fixture: IntegrationFixture) {
           catalog(),
           () => {
             entered.resolve();
+
             return result.promise;
           },
         ],
@@ -464,6 +468,7 @@ export function runProviderIntegrationContract(fixture: IntegrationFixture) {
             fixture.defaultParameters,
           );
           const pending = turn(api, guest, initial);
+
           try {
             await entered.promise;
             const stopped = await post(

@@ -27,16 +27,20 @@ export function createGameFactory(
       if (!(await lockPrincipal(tx, principal))) {
         throw new GameRequestError("UNAUTHORIZED");
       }
+
       const occupied =
         principal.kind === "account"
           ? await tx.findUnfinishedAccountGame(principal.userId)
           : await tx.findUnfinishedGame(principal.guestSessionId);
+
       if (occupied) {
         const locked = await tx.lockGame(occupied.id);
         await requireActivePrincipal(tx, principal);
         if (!locked) throw new GameIntegrityError();
+
         throw new GameConflictError((await restoreAuthorizedGame(tx, principal, locked)).snapshot);
       }
+
       const started = createGame().start();
       if (!started.ok) throw new GameIntegrityError();
       const initial = initialSnapshotSchema.safeParse({
@@ -58,6 +62,7 @@ export function createGameFactory(
       );
       await tx.setAiController(snapshot.gameId, null, controllerLeaseMs);
       await requireActivePrincipal(tx, principal);
+
       return snapshot;
     });
   }
@@ -67,6 +72,7 @@ export function createGameFactory(
       const configuration = aiGameConfigurationSchema.safeParse(input);
       if (!configuration.success) throw new GameRequestError("INVALID_REQUEST");
       const snapshot = await createOwnedGame(principal, configuration.data);
+
       return { snapshot, configuration: configuration.data };
     },
   };

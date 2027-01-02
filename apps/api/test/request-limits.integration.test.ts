@@ -98,6 +98,7 @@ describe("production request and socket limits", () => {
     const id = room.snapshot.gameId;
     const sample = analysisSample(room.snapshot);
     const version = room.snapshot.version;
+
     // Twenty polling cycles per tab is a minute at the browser's three-second cadence.
     for (let cycle = 0; cycle < 20; cycle++) {
       const results = await Promise.all(
@@ -113,11 +114,13 @@ describe("production request and socket limits", () => {
           const upload = await harness.post(api, owner.cookie, `/games/${id}/analysis`, {
             samples: [sample],
           });
+
           return [read.statusCode, analysis.statusCode, upload.statusCode];
         }),
       );
       expect(results.flat()).toEqual(Array<number>(24).fill(200));
     }
+
     expect((await harness.view(api, owner.cookie, id)).snapshot.version).toBe(version);
     expect(
       (
@@ -155,6 +158,7 @@ describe("production request and socket limits", () => {
         })
       ).statusCode,
     ).toBe(200);
+
     for (let cycle = 0; cycle < 20; cycle++) {
       const responses = await Promise.all(
         Array.from({ length: 8 }, () =>
@@ -180,6 +184,7 @@ describe("production request and socket limits", () => {
     const opponent = await harness.guest(api);
     await harness.join(api, opponent.cookie, invitation, randomUUID());
     const clients = [];
+
     for (const participant of [owner, opponent]) {
       for (let tab = 0; tab < 8; tab++) {
         const client = await harness.connect(api, participant.cookie);
@@ -191,14 +196,17 @@ describe("production request and socket limits", () => {
         clients.push(client);
       }
     }
+
     expect(await harness.rejectedUpgrade(api, owner.cookie)).toBe(429);
     for (const client of clients) client.socket.close();
     await Promise.all(clients.map((client) => client.closed));
+
     for (let tab = 0; tab < 8; tab++) {
       const client = await harness.connect(api, owner.cookie);
       client.subscribe(room.snapshot.gameId, owner.principal.userId);
       await client.next("snapshot");
     }
+
     expect((await harness.view(api, owner.cookie, room.snapshot.gameId)).snapshot.state).toBe(
       "active",
     );

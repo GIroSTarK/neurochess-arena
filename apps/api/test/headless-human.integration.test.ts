@@ -25,6 +25,7 @@ async function setup(human: ChessColor, line: string[]) {
         ? { white: { type: "human" }, black: whiteAi }
         : { white: whiteAi, black: { type: "human" } },
   };
+
   return { api, page, adapter, ...(await startGame(page.client, configuration)) };
 }
 
@@ -78,12 +79,14 @@ describe.each(["white", "black"] as const)("headless human playing %s", (human) 
     const lease = await acquire(client, recovered);
     expect(adapter.moveCalls).toBe(human === "white" ? 0 : 1);
     let next = await client.games.lifecycle(control(recovered, "resume", lease));
+
     for (const uci of FOOLS_MATE.slice(current.moves.length)) {
       next =
         next.turn === human
           ? await client.games.move(command(next, uci))
           : await client.games.turn(turnCommand(next, lease), source);
     }
+
     expect(next.moves.map((m) => m.uci)).toEqual(FOOLS_MATE);
     expect(next).toMatchObject({
       state: "completed",
@@ -104,6 +107,7 @@ describe.each(["white", "black"] as const)("headless human playing %s", (human) 
     );
     const { games } = page.client;
     let current: GameSnapshot = snapshot;
+
     for (const uci of line.slice(0, 9 + humanIndex)) {
       if (current.turn === human) {
         if (uci.length === 5) {
@@ -112,12 +116,15 @@ describe.each(["white", "black"] as const)("headless human playing %s", (human) 
             ["b", "n", "q", "r"].map((suffix) => prefix + suffix),
           );
         }
+
         current = await games.move(command(current, uci));
       } else {
         current = await games.turn(turnCommand(current, controllerId), source);
       }
+
       expect(current.moves.at(-1)?.uci).toBe(uci);
     }
+
     expect(current.moves.at(-1)?.san).toContain(human === "white" ? "=N" : "=R");
     await expect(
       games.lifecycle({ ...revision(current), action: "resign", losingColor: current.turn }),

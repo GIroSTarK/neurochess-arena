@@ -28,6 +28,7 @@ export function openAiResponse(
   finish: CompletionFinish = "stop",
 ) {
   const status = finish === "stop" ? "completed" : "incomplete";
+
   return {
     id: "resp_fixture",
     object: "response",
@@ -149,6 +150,7 @@ export const openAiFixture: AdapterContractFixture = {
       max_output_tokens?: number;
       reasoning?: { effort: string };
     };
+
     return {
       modelId: body.model,
       instructions: body.instructions,

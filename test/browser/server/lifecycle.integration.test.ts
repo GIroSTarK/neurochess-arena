@@ -20,12 +20,14 @@ afterAll(() => setDefaultCACertificates(defaultCertificates));
 
 it("lets a final guest request lock its game while browser cleanup waits for the guest", async () => {
   const harness = new ApiHarness();
+
   try {
     const api = await harness.createApi();
     const guest = await harness.guest(api);
     const game = await createGuestGame(api, guest);
     const { db } = api.database;
     let cleanup: Promise<void> | undefined;
+
     try {
       await db.transaction(async (tx) => {
         await tx
@@ -42,6 +44,7 @@ it("lets a final guest request lock its game while browser cleanup waits for the
                 where not granted and pg_backend_pid() = any(pg_blocking_pids(pid))
               ) as waiting
             `);
+
             return result.rows[0]?.waiting;
           })
           .toBe(true);
@@ -57,6 +60,7 @@ it("lets a final guest request lock its game while browser cleanup waits for the
     } finally {
       await cleanup;
     }
+
     expect(await db.$count(games, eq(games.id, game.gameId))).toBe(0);
     expect(await db.$count(guestSessions, eq(guestSessions.id, guest.id))).toBe(0);
   } finally {
@@ -66,6 +70,7 @@ it("lets a final guest request lock its game while browser cleanup waits for the
 
 async function isListening(origin: string): Promise<boolean> {
   const url = new URL(origin);
+
   return new Promise((resolve) => {
     const socket = createConnection({ host: url.hostname, port: Number(url.port) });
     socket.once("connect", () => {
@@ -81,8 +86,10 @@ it("cleans guests with and without games, preserves unrelated data, and closes e
   const repository = createGameRepository(database);
   const unrelated = await repository.createGuest(randomBytes(32).toString("hex"), 86_400);
   const ownedIds: string[] = [];
+
   try {
     const stop = await startBrowserTestServer();
+
     try {
       for (const withGame of [false, true]) {
         const headers = { origin: WEB_ORIGIN, "content-type": "application/json" };
@@ -102,6 +109,7 @@ it("cleans guests with and without games, preserves unrelated data, and closes e
           .where(eq(guestSessions.tokenHash, createHash("sha256").update(token).digest("hex")));
         expect(Boolean(guest)).toBe(true);
         ownedIds.push(guest!.id);
+
         if (withGame) {
           const created = await fetch(API_ORIGIN + "/games", {
             method: "POST",
@@ -112,13 +120,16 @@ it("cleans guests with and without games, preserves unrelated data, and closes e
           await created.arrayBuffer();
         }
       }
+
       expect(await database.db.$count(games, inArray(games.ownerGuestSessionId, ownedIds))).toBe(1);
     } finally {
       await stop();
     }
+
     expect(await database.db.$count(guestSessions, inArray(guestSessions.id, ownedIds))).toBe(0);
     expect(await database.db.$count(games, inArray(games.ownerGuestSessionId, ownedIds))).toBe(0);
     expect(await database.db.$count(guestSessions, eq(guestSessions.id, unrelated.id))).toBe(1);
+
     for (const origin of [API_ORIGIN, WEB_ORIGIN]) {
       expect(await isListening(origin)).toBe(false);
     }
@@ -141,6 +152,7 @@ it("refuses an occupied test port and closes resources from the failed startup",
     occupied.once("error", reject);
     occupied.listen(Number(new URL(API_ORIGIN).port), "localhost", resolve);
   });
+
   try {
     await expect(startBrowserTestServer()).rejects.toThrow(/failure/);
     expect(await isListening(API_ORIGIN)).toBe(true);

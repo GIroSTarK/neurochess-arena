@@ -22,6 +22,7 @@ export class DispatchCheckError extends Error {}
 function guardDispatch<T extends ProviderRequestAccess>(input: T): T & { apiKey: string } {
   const check = input.beforeDispatch;
   if (!check) return { ...input };
+
   return {
     ...input,
     async beforeDispatch() {
@@ -42,10 +43,12 @@ export async function callAdapter<T extends ProviderRequestAccess, R>(
   const cancelled = Promise.withResolvers<never>();
   const onAbort = () => cancelled.reject(new Error("Provider request cancelled"));
   input.signal.addEventListener("abort", onAbort, { once: true });
+
   try {
     return await Promise.race([
       Promise.resolve().then(() => {
         if (input.signal.aborted) throw new Error("Provider request cancelled");
+
         return call(request);
       }),
       cancelled.promise,

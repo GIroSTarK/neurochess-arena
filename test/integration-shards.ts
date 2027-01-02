@@ -24,6 +24,7 @@ const weights = new Map([
 function cost(file: string): number {
   const api = /^apps\/api\/test\/(.+)\.integration\.test\.ts$/.exec(file);
   if (api) return weights.get(api[1]!) ?? 2;
+
   return file.startsWith("packages/database/") ? 1 : 3;
 }
 
@@ -35,15 +36,18 @@ export function integrationShards<T extends { moduleId: string }>(
   const groups = Array.from({ length: count }, () => ({ files: [] as T[], cost: 0 }));
   const entries = files.map((file) => {
     const path = relative(root, file.moduleId).replaceAll("\\", "/");
+
     return { file, path, cost: cost(path) };
   });
   // Discovery order and local Vitest caches may differ between CI runners.
   entries.sort((a, b) => b.cost - a.cost || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+
   for (const entry of entries) {
     const target = groups.reduce((a, b) => (a.cost <= b.cost ? a : b));
     target.files.push(entry.file);
     target.cost += entry.cost;
   }
+
   return groups.map((group) => group.files);
 }
 
@@ -67,11 +71,13 @@ export async function integrationTargets(
   if (bindings?.[0] !== `127.0.0.1:${primary.port}`) return [url];
   if (new Set(bindings).size !== bindings.length) return [url];
   const targets: string[] = [];
+
   for (const binding of bindings) {
     const port = /^127\.0\.0\.1:([1-9]\d{0,4})$/.exec(binding)?.[1];
     if (!port || Number(port) > 65535) return [url];
     local.port = port;
     targets.push(local.href);
   }
+
   return targets;
 }

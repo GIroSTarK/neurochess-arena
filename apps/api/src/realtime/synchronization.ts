@@ -52,6 +52,7 @@ export function createRoomSynchronization(options: SynchronizationOptions) {
   async function drain() {
     if (running || stopped) return;
     running = true;
+
     try {
       while (pending && !isStopped()) {
         pending = false;
@@ -63,50 +64,63 @@ export function createRoomSynchronization(options: SynchronizationOptions) {
         // The unchanged path checks access in the same fresh statement as the projection.
         accessCheckPending = false;
         let room: RoomView | undefined;
+
         if (!last || !isDeepStrictEqual(last, await rooms.currentProjection(principal, gameId))) {
           if (isStopped()) return;
           room = await rooms.read(principal, gameId);
           accessCheckPending = true;
         }
+
         // A snapshot cannot authorize delivery. A publication or presence change
         // during the check also fences its result, even if the revision is unchanged.
         while (accessCheckPending && !isStopped()) {
           accessCheckPending = false;
           await rooms.authorize(principal, gameId);
         }
+
         if (isStopped()) return;
+
         if (room) {
           if (last && room.snapshot.version < last.version) {
             clearTimeout(timer);
             continue;
           }
+
           const projection = roomProjection(room);
+
           if (!isDeepStrictEqual(last, projection)) {
             if (!send({ protocol: 1, type: !last || reconcile ? "snapshot" : "update", room })) {
               return;
             }
+
             options.synchronized();
             leave ??= presence.join(gameId, room.viewer.color);
           }
+
           last = projection;
         }
+
         if (isStopped()) return;
         const online = presence.read(gameId);
         const presenceProjection = JSON.stringify(online);
+
         if (presenceProjection !== lastPresence) {
           if (
             !send({ protocol: 1, type: "presence", gameId, sequence: ++presenceSequence, online })
           ) {
             return;
           }
+
           lastPresence = presenceProjection;
         }
+
         if (reconcile && last) {
           if (!send({ protocol: 1, type: "revision", gameId, version: last.version })) return;
           observe(options.operations, (sink) =>
             sink.duration("roomReconciliation", performance.now() - started),
           );
         }
+
         clearTimeout(timer);
       }
     } catch (error) {

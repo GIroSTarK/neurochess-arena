@@ -46,9 +46,11 @@ describe("identity checks around protected requests", () => {
         },
       });
       if (phase !== "beforeRequest") fetch.mockResolvedValueOnce(Response.json(session));
+
       if (phase === "afterResponse") {
         fetch.mockResolvedValueOnce(Response.json(details, { status: 201 }));
       }
+
       fetch.mockResolvedValueOnce(
         Response.json(
           phase === "direct"
@@ -63,6 +65,7 @@ describe("identity checks around protected requests", () => {
         .catch((error: unknown) => error);
       const posts = fetch.mock.calls.filter(([, init]) => init?.method === "POST");
       expect(posts).toHaveLength(phase === "beforeRequest" ? 0 : 1);
+
       if (phase === "direct") {
         expect(failure).toBeInstanceOf(RequestRateLimitFailure);
         expect(failure).toMatchObject({ kind: "rate_limited", status: 429, retryAfterSeconds: 17 });

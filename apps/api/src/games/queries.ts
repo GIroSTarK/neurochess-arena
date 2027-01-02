@@ -26,6 +26,7 @@ export function createGameQueries(repository: { read: RunGameTransaction<GameQue
     const stored = await reader.getGame(gameId);
     if (!stored) throw new GameRequestError("NOT_FOUND");
     const restored = await restoreAuthorizedGame(reader, principal, stored);
+
     return { stored, restored };
   }
 
@@ -37,6 +38,7 @@ export function createGameQueries(repository: { read: RunGameTransaction<GameQue
         isAiGameMode(stored.mode) && (snapshot.state === "active" || snapshot.state === "paused")
           ? await reader.getAiTurnReservation(stored.id)
           : undefined;
+
       return {
         snapshot,
         configuration,
@@ -48,6 +50,7 @@ export function createGameQueries(repository: { read: RunGameTransaction<GameQue
   function readSnapshot(principal: Principal, gameId: string): Promise<GameSnapshot> {
     return repository.read(async (reader) => {
       const { restored } = await restore(reader, principal, gameId);
+
       return restored.snapshot;
     });
   }
@@ -65,6 +68,7 @@ export function createGameQueries(repository: { read: RunGameTransaction<GameQue
         if (!stored) return { game: null };
         const { snapshot, configuration } = await restoreAuthorizedGame(reader, principal, stored);
         requireUnfinished(snapshot);
+
         return { game: { snapshot, configuration } };
       });
     },

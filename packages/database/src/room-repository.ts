@@ -63,14 +63,17 @@ export function roomReaderFor(db: SelectExecutor): RoomReader {
         .select({ verified: user.emailVerified })
         .from(user)
         .where(eq(user.id, userId));
+
       return account?.verified === true;
     },
     async findRoomInvitation(digest) {
       const [room] = await db.select().from(rooms).where(eq(rooms.invitationDigest, digest));
+
       return room;
     },
     async findRoomJoin(commandId) {
       const [room] = await db.select().from(rooms).where(eq(rooms.joinCommandId, commandId));
+
       return room;
     },
     async getLiveRoomCreationOperation(userId, operationId) {
@@ -84,6 +87,7 @@ export function roomReaderFor(db: SelectExecutor): RoomReader {
             gt(roomCreationOperations.expiresAt, sql`clock_timestamp()`),
           ),
         );
+
       return operation;
     },
     async hasRetainedRoomAccess(gameId, userId) {
@@ -91,10 +95,12 @@ export function roomReaderFor(db: SelectExecutor): RoomReader {
         .select({ gameId: roomHistoryAccess.gameId })
         .from(roomHistoryAccess)
         .where(and(eq(roomHistoryAccess.gameId, gameId), eq(roomHistoryAccess.userId, userId)));
+
       return access !== undefined;
     },
     async getRoom(gameId) {
       const [room] = await db.select().from(rooms).where(eq(rooms.gameId, gameId));
+
       return room;
     },
   };
@@ -120,6 +126,7 @@ export function roomTransactionFor(db: Executor): RoomTransaction {
         .onConflictDoUpdate({ target: roomCreationOperations.userId, set: values })
         .returning();
       if (!operation) throw new Error("Room operation issuance failed");
+
       return operation;
     },
     async consumeRoomCreationOperation(userId, ownerColor, gameId) {
@@ -161,6 +168,7 @@ export function roomTransactionFor(db: Executor): RoomTransaction {
         )
         .returning({ id: gameParticipants.id });
       if (seated.length !== 1) throw new Error("Room seat is unavailable");
+
       if ("userId" in identity) {
         await db.insert(roomHistoryAccess).values({ gameId, userId: identity.userId });
       }

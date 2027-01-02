@@ -18,6 +18,7 @@ export function accountDeletion(actions?: AuthAccountActions): BetterAuthPlugin 
         },
         async (context) => {
           if (!actions) throw new APIError("UNAUTHORIZED", { code: "AUTH_UNAUTHORIZED" });
+
           try {
             await actions.deleteAccount(context.context.session.session.id, 5 * 60);
           } catch (error) {
@@ -27,9 +28,12 @@ export function accountDeletion(actions?: AuthAccountActions): BetterAuthPlugin 
                 { code: error.code },
               );
             }
+
             throw error;
           }
+
           deleteSessionCookie(context);
+
           return context.json({ success: true });
         },
       ),

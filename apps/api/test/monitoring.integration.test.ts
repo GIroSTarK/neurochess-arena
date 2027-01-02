@@ -20,9 +20,11 @@ describe("operational room fault drill", () => {
     });
     const { timings, eventLoopDelayMaxMs } = operationsSnapshotSchema.parse(response.json());
     expect(eventLoopDelayMaxMs).toBeGreaterThan(0);
+
     for (const series of [timings.databaseLock, timings.gameRestore, timings.roomReconciliation]) {
       expect(series.totalMs).toBeGreaterThan(0);
     }
+
     for (const value of [
       room.snapshot.gameId,
       owner.principal.userId,
@@ -41,6 +43,7 @@ describe("operational room fault drill", () => {
         ...repository,
         read: (action) => {
           if (failReads) return Promise.reject(new Error("private-database-failure-canary"));
+
           return repository.read(action);
         },
       }),
@@ -50,6 +53,7 @@ describe("operational room fault drill", () => {
     first.subscribe(room.snapshot.gameId, owner.principal.userId);
     expect(await first.closed).toBe(1011);
     failReads = false;
+
     for (let i = 0; i < 3; i++) {
       const client = await harness.connect(api, owner.cookie);
       client.subscribe(room.snapshot.gameId, owner.principal.userId);
@@ -57,6 +61,7 @@ describe("operational room fault drill", () => {
       client.socket.close();
       await client.closed;
     }
+
     const snapshot = await api.app.inject("/internal/operations");
     expect(operationsSnapshotSchema.parse(snapshot.json()).counters).toMatchObject({
       roomAccepted: 4,
@@ -65,6 +70,7 @@ describe("operational room fault drill", () => {
       roomSynchronized: 3,
     });
     expect(operationsSnapshotSchema.parse(snapshot.json()).gauges.roomConnections).toBe(0);
+
     for (const privateValue of [
       room.snapshot.gameId,
       owner.principal.userId,

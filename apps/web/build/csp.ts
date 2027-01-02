@@ -16,6 +16,7 @@ function apiSources(value: unknown, preview?: PreviewOrigin): string[] {
     !preview.https &&
     url.protocol === "http:" &&
     url.hostname === "localhost";
+
   if (
     (!local && url.protocol !== "https:") ||
     !/^[a-z0-9.-]+$/.test(url.hostname) ||
@@ -27,6 +28,7 @@ function apiSources(value: unknown, preview?: PreviewOrigin): string[] {
   ) {
     return [];
   }
+
   return [url.origin, `${local ? "ws" : "wss"}://${url.host}/rooms/realtime`];
 }
 
@@ -52,9 +54,11 @@ function engineFile(extension: string) {
   const [name, extra] = Object.entries(manifest.files)
     .filter(([name, file]) => file.origin === "npm" && name.endsWith(extension))
     .map(([name]) => name);
+
   if (!name || extra !== undefined || !/^[\w.-]+$/.test(name)) {
     throw new Error("Expected a single engine asset for each extension");
   }
+
   return name;
 }
 
@@ -71,8 +75,10 @@ export function stockfishPolicy(webBase: URL) {
   ) {
     throw new Error("Invalid engine policy base");
   }
+
   const directory = new URL(`engines/${manifest.profileId}/`, webBase);
   const wasm = new URL(engineFile(".wasm"), directory);
+
   return {
     path: new URL(engineFile(".js"), directory).pathname,
     header: `default-src 'none'; script-src 'wasm-unsafe-eval'; worker-src 'none'; connect-src ${wasm.href}`,
@@ -84,9 +90,11 @@ function previewWorker(base: string, { local, network }: ResolvedServerUrls) {
   let path: string | undefined;
   // Vite can advertise either localhost or its address depending on Node's DNS order.
   const loopback = ["localhost", "127.0.0.1", "[::1]"];
+
   for (const address of [...local, ...network]) {
     const url = new URL(base, address);
     const hosts = loopback.includes(url.hostname) ? loopback : [url.hostname];
+
     for (const host of hosts) {
       url.hostname = host;
       const policy = stockfishPolicy(url);
@@ -94,7 +102,9 @@ function previewWorker(base: string, { local, network }: ResolvedServerUrls) {
       headers.set(url.host, policy.header);
     }
   }
+
   if (!path) throw new Error("No resolved origin for the preview worker");
+
   return { path, headers };
 }
 
@@ -115,11 +125,13 @@ export function previewCsp(): Plugin {
       // Vite skips its own missing-build check when a plugin installs this hook.
       const outDir = config.environments.client?.build.outDir ?? config.build.outDir;
       const directory = resolve(config.root, outDir);
+
       if (!statSync(directory, { throwIfNoEntry: false })?.isDirectory()) {
         throw new Error(
           `The directory "${outDir}" does not exist. Run npm run build --workspace @neurochess/web before preview.`,
         );
       }
+
       const header = "Content-Security-Policy";
       const html = htmlPolicy(config.env.VITE_API_BASE_URL, config.preview);
       let worker: ReturnType<typeof previewWorker> | undefined;
@@ -133,13 +145,17 @@ export function previewCsp(): Plugin {
             ? worker.headers.get(authority.toLowerCase())
             : undefined;
         response.setHeader(header, policy ?? html);
+
         if (!policy && worker && assetPath(path) === assetPath(worker.path)) {
           response.statusCode = 404;
           response.end();
+
           return;
         }
+
         next();
       });
+
       // A missing script can fall through Vite's static handler to the SPA document.
       return () => {
         server.middlewares.use((_request, response, next) => {

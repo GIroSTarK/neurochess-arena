@@ -31,16 +31,19 @@ export function createAuthEmailSender(
     disableUrlAccess: true,
   });
   let pending = 0;
+
   return {
     async send(message) {
       pending++;
       observe(operations, (sink) => sink.smtp(pending));
       let failed = false;
+
       try {
         const result = await transport.sendMail({ ...message, from: environment.AUTH_EMAIL_FROM });
         if (!result.accepted.includes(message.to) || result.rejected.length) throw new Error();
       } catch {
         failed = true;
+
         // SMTP errors can embed credentials, recipients and message content.
         throw new Error("Authentication email delivery failed");
       } finally {

@@ -21,6 +21,7 @@ export function pinPricing(provider: AiProvider, modelId: string): PinnedPricing
   );
   if (!entry) return { status: "unavailable", reason: "model_price_unknown" };
   const parsed = pricingSnapshotSchema.safeParse(entry);
+
   return parsed.success
     ? { status: "available", pricing: parsed.data }
     : { status: "unavailable", reason: "pricing_invalid" };
@@ -40,12 +41,15 @@ export function calculateCost(pinned: PinnedPricing, rawBilling: unknown): CostE
   const billing = parsed.data;
   if (billing.status === "unavailable") return unavailable(billing.reason);
   if (billing.provider !== price.data.provider) return unavailable("model_unknown");
+
   if (billing.pricingMatch !== "standard") {
     return unavailable(
       billing.pricingMatch === "routing_unknown" ? "routing_price_unknown" : billing.pricingMatch,
     );
   }
+
   let picoDollars = 0n;
+
   for (const [dimension, rate] of Object.entries(price.data.rates)) {
     if (rate === undefined) continue;
     const count = billing.dimensions[dimension as keyof BillingDimensions];
@@ -56,6 +60,8 @@ export function calculateCost(pinned: PinnedPricing, rawBilling: unknown): CostE
     const scaledRate = BigInt(whole) * 1_000_000n + BigInt(fraction.padEnd(6, "0"));
     picoDollars += BigInt(count) * scaledRate;
   }
+
   const amount = `${picoDollars / 1_000_000_000_000n}.${(picoDollars % 1_000_000_000_000n).toString().padStart(12, "0")}`;
+
   return { status: "estimated", amount, currency: "USD", pricing: price.data };
 }

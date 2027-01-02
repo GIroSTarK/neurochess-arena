@@ -52,6 +52,7 @@ async function setup(steps: HttpStep[]) {
     expectedVersion: snapshot.version,
     action: "acquire",
   });
+
   return { api, service, principal: owner.principal, http, snapshot };
 }
 
@@ -63,14 +64,17 @@ describe("durable private invocation estimates", () => {
     const http = mockHttp([
       () => {
         now += 7;
+
         return Response.json(openAiCatalog([modelId]));
       },
       () => {
         now += 11;
+
         return Response.json(billed('{"move":"e2e5"}'));
       },
       () => {
         now += 13;
+
         return new Response(
           new ReadableStream(
             {
@@ -96,6 +100,7 @@ describe("durable private invocation estimates", () => {
               async beforeDispatch() {
                 const denied = await input.beforeDispatch!();
                 now += 500;
+
                 return denied;
               },
             }),
@@ -110,11 +115,13 @@ describe("durable private invocation estimates", () => {
       action: "acquire",
     });
     const clock = vi.spyOn(performance, "now").mockImplementation(() => now);
+
     try {
       await service.aiTurn(principal, turnCommand(snapshot, snapshot.gameId), access());
     } finally {
       clock.mockRestore();
     }
+
     const read = await service.invocations(principal, snapshot.gameId);
     expect(read.turns[0]).toMatchObject({
       acceptedMovePly: 1,
@@ -140,10 +147,12 @@ describe("durable private invocation estimates", () => {
 
   it.each(["catalog", "credential"])("has no inference latency on %s failure", async (failure) => {
     const { service, principal, snapshot, http } = await setup([]);
+
     // The guest cannot use a saved key, and a failed catalog must not reach inference.
     if (failure === "catalog") {
       http.transport.mockResolvedValueOnce(Response.json({}, { status: 503 }));
     }
+
     await service.aiTurn(
       principal,
       turnCommand(snapshot, snapshot.gameId),
@@ -162,8 +171,10 @@ describe("durable private invocation estimates", () => {
       timing: { inferenceMs: null },
     });
     expect(attempt?.timing?.turnElapsedMs).toBeTypeOf("number");
+
     if (failure === "catalog") expect(attempt?.timing?.catalogMs).toBeTypeOf("number");
     else expect(attempt?.timing?.catalogMs).toBeNull();
+
     expect(http.transport).toHaveBeenCalledTimes(failure === "catalog" ? 1 : 0);
   });
 
@@ -232,6 +243,7 @@ describe("durable private invocation estimates", () => {
     const { api, service, principal, snapshot } = await setup([
       () => {
         entered.resolve();
+
         return reply.promise;
       },
     ]);
@@ -353,6 +365,7 @@ describe("durable private invocation estimates", () => {
     const { api, service, principal, snapshot } = await setup([
       () => {
         entered.resolve();
+
         return reply.promise;
       },
     ]);

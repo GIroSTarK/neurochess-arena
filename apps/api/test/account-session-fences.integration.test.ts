@@ -34,6 +34,7 @@ describe("account session dispatch and revocation races", () => {
             ...tx,
             lockAccount: (id) => {
               locking.resolve();
+
               return tx.lockAccount(id);
             },
           }),
@@ -93,6 +94,7 @@ describe("account session dispatch and revocation races", () => {
               ...tx,
               lockGame: (id) => {
                 locking.resolve();
+
                 return tx.lockGame(id);
               },
             }),
@@ -143,12 +145,15 @@ describe("account session dispatch and revocation races", () => {
         .mockImplementation((action, config) =>
           originalTransaction(async (tx) => {
             await tx.execute(sql`select set_config('TimeZone', ${timezone}, true)`);
+
             return action(tx);
           }, config),
         );
+
       try {
         const service = createGameService(api.repository);
         const read = service.snapshot(account.principal, snapshot.gameId);
+
         if (valid) expect(await read).toEqual(snapshot);
         else await expect(read).rejects.toMatchObject({ code: "UNAUTHORIZED" });
       } finally {
@@ -166,6 +171,7 @@ describe("account session dispatch and revocation races", () => {
         async () => {
           entered.resolve();
           await release.promise;
+
           return { ok: true, models: turnCatalog("openai") };
         },
       ],
@@ -187,6 +193,7 @@ describe("account session dispatch and revocation races", () => {
       .aiTurn(account.principal, turnCommand(snapshot, snapshot.gameId), access())
       .catch((error: unknown) => error);
     await entered.promise;
+
     try {
       expect((await harness.post(api, account.cookie, "/api/auth/sign-out", {})).statusCode).toBe(
         200,
@@ -194,6 +201,7 @@ describe("account session dispatch and revocation races", () => {
     } finally {
       release.resolve();
     }
+
     expect(await pending).toMatchObject({ code: "UNAUTHORIZED" });
     expect(adapter.moveCalls).toBe(0);
     const [turn] = await api.database.db
@@ -230,14 +238,17 @@ describe("account session dispatch and revocation races", () => {
               ...tx,
               incrementAiInvalidCount: async (id) => {
                 outcome.invalid = true;
+
                 return tx.incrementAiInvalidCount(id);
               },
             }),
           );
+
           if (outcome.invalid) {
             observed.resolve();
             await release.promise;
           }
+
           return result;
         },
       },
@@ -253,6 +264,7 @@ describe("account session dispatch and revocation races", () => {
       .aiTurn(account.principal, turnCommand(snapshot, snapshot.gameId), access())
       .catch((error: unknown) => error);
     await observed.promise;
+
     try {
       expect((await harness.post(api, account.cookie, "/api/auth/sign-out", {})).statusCode).toBe(
         200,
@@ -260,6 +272,7 @@ describe("account session dispatch and revocation races", () => {
     } finally {
       release.resolve();
     }
+
     expect(await pending).toMatchObject({ code: "UNAUTHORIZED" });
     expect(adapter.moveCalls).toBe(1);
     const [turn] = await api.database.db
@@ -289,6 +302,7 @@ describe("account session dispatch and revocation races", () => {
               const game = await tx.lockGame(id);
               holding.resolve();
               await release.promise;
+
               return game;
             },
           }),
@@ -304,8 +318,10 @@ describe("account session dispatch and revocation races", () => {
     const state = { signedOut: false };
     const signOut = harness.post(api, account.cookie, "/api/auth/sign-out", {}).then((response) => {
       state.signedOut = true;
+
       return response;
     });
+
     try {
       await vi.waitFor(
         async () => {
@@ -326,6 +342,7 @@ describe("account session dispatch and revocation races", () => {
       release.resolve();
       await Promise.allSettled([command, signOut]);
     }
+
     await expect(service.snapshot(account.principal, snapshot.gameId)).rejects.toMatchObject({
       code: "UNAUTHORIZED",
     });

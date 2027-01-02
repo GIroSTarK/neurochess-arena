@@ -73,14 +73,17 @@ export function createAnalysisService(
         ? await reader.hasRetainedRoomAccess(game.id, principal.userId)
         : false,
     );
+
     return game;
   }
 
   function transport(record: StoredAnalysisRecord): StoredAnalysisSample {
     const profile = known.get(record.profileId);
+
     if (!profile || record.depth > profile.maxDepth || record.durationMs > profile.maxDurationMs) {
       throw new GameIntegrityError();
     }
+
     const parsed = storedAnalysisSampleSchema.safeParse({
       ply: record.ply,
       fen: record.fen,
@@ -95,6 +98,7 @@ export function createAnalysisService(
           : { kind: "mate", winner: record.mateWinner, moves: record.mateMoves },
     });
     if (!parsed.success) throw new GameIntegrityError();
+
     return parsed.data;
   }
 
@@ -102,8 +106,10 @@ export function createAnalysisService(
     if (previous.fen !== sample.fen || previous.historyDigest !== sample.historyDigest) {
       throw new GameIntegrityError();
     }
+
     const previousRank = known.get(previous.profileId)?.rank;
     if (previousRank === undefined) throw new GameIntegrityError();
+
     return (
       profiles.current.rank > previousRank ||
       (profiles.current.rank === previousRank && sample.depth > previous.depth)
@@ -113,6 +119,7 @@ export function createAnalysisService(
   function id(input: unknown) {
     const parsed = gameIdSchema.safeParse(input);
     if (!parsed.success) throw new GameRequestError("INVALID_REQUEST");
+
     return parsed.data.toLowerCase();
   }
 
@@ -123,12 +130,14 @@ export function createAnalysisService(
       const query = analysisQuerySchema.safeParse(input);
       if (!query.success) throw new GameRequestError("INVALID_REQUEST");
       const cursor = query.data.cursor?.split("_");
+
       if (
         cursor &&
         (cursor[0]?.toLowerCase() !== gameId || cursor[1]?.toLowerCase() !== principal.userId)
       ) {
         throw new GameRequestError("INVALID_REQUEST");
       }
+
       return repository.read(async (reader) => {
         await requireActivePrincipal(reader, principal);
         await authorize(reader, principal, await reader.getGame(gameId));
@@ -141,6 +150,7 @@ export function createAnalysisService(
         const samples = records.slice(0, query.data.limit).map(transport);
         const last = samples.at(-1);
         await requireActivePrincipal(reader, principal);
+
         return analysisReadResponseSchema.parse({
           gameId,
           samples,
@@ -158,6 +168,7 @@ export function createAnalysisService(
       const parsed = analysisWriteRequestSchema.safeParse(input);
       if (!parsed.success) throw new GameRequestError("INVALID_REQUEST");
       const samples = [...parsed.data.samples].sort((a, b) => a.ply - b.ply);
+
       return repository.write(async (tx) => {
         await requireActivePrincipal(tx, principal);
         const candidate = await authorize(tx, principal, await tx.getGame(gameId));
@@ -167,10 +178,12 @@ export function createAnalysisService(
         const game = await tx.lockGame(gameId);
         await requireActivePrincipal(tx, principal);
         await authorize(tx, principal, game);
+
         for (const sample of samples) {
           if (sample.profileId !== profiles.current.id) {
             throw new AnalysisProfileObsoleteError(profiles.current.id);
           }
+
           if (
             sample.depth > profiles.current.maxDepth ||
             sample.durationMs > profiles.current.maxDurationMs
@@ -178,6 +191,7 @@ export function createAnalysisService(
             throw new GameRequestError("INVALID_REQUEST");
           }
         }
+
         await verifyHistory(tx, gameId, samples);
         const locked = await tx.lockAnalysisSamples(
           principal.userId,
@@ -186,6 +200,7 @@ export function createAnalysisService(
         );
         const retained = new Map(locked.map((row) => [row.ply, transport(row)]));
         const changes: NewAnalysisRecord[] = [];
+
         for (const sample of samples) {
           const previous = retained.get(sample.ply);
           if (previous && !shouldReplace(previous, sample)) continue;
@@ -203,13 +218,16 @@ export function createAnalysisService(
             mateMoves: sample.score.kind === "mate" ? sample.score.moves : null,
           });
         }
+
         if (changes.length > 0) {
           const saved = await tx.saveAnalysisSamples(changes);
           for (const row of saved) retained.set(row.ply, transport(row));
         }
+
         // Session expiry during sample-row waits rolls back the whole batch, including replacements.
         await requireActivePrincipal(tx, principal);
         await authorize(tx, principal, game);
+
         return analysisWriteResponseSchema.parse({
           gameId,
           samples: samples.map((sample) => retained.get(sample.ply)),
@@ -227,18 +245,22 @@ async function verifyHistory(reader: MoveReader, gameId: string, samples: Analys
   const prefix = history.slice(0, lastPly);
   const targets = new Map(samples.map((sample) => [sample.ply, sample]));
   const moves = prefix.map((move) => move.uci);
+
   for (const result of replayPositions(moves)) {
     if (!result.ok) throw new GameIntegrityError();
     const position = result.value;
     const move = prefix[position.ply - 1];
+
     if (position.ply > 0 && (move?.ply !== position.ply || move.fen !== position.fen)) {
       throw new GameIntegrityError();
     }
+
     const sample = targets.get(position.ply);
     if (!sample) continue;
     const digest = createHash("sha256")
       .update(JSON.stringify(["standard-v1", ...moves.slice(0, sample.ply)]))
       .digest("hex");
+
     if (
       sample.fen !== position.fen ||
       sample.historyDigest !== digest ||

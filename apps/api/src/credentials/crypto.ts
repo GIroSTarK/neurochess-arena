@@ -45,6 +45,7 @@ export function createCredentialCipher(input: { keyId: string; key: string }) {
   if (!config.success) throw new Error("CREDENTIAL_CONFIGURATION_INVALID");
   const keyId = config.data.keyId;
   const key = createSecretKey(Buffer.from(config.data.key, "base64"));
+
   return {
     encrypt(contextInput: unknown, plaintextInput: unknown): EncryptedCredential {
       const context = contextSchema.safeParse(contextInput);
@@ -54,6 +55,7 @@ export function createCredentialCipher(input: { keyId: string; key: string }) {
       const cipher = createCipheriv("aes-256-gcm", key, nonce, { authTagLength: 16 });
       cipher.setAAD(aad(context.data, keyId));
       const ciphertext = Buffer.concat([cipher.update(plaintext.data, "utf8"), cipher.final()]);
+
       return {
         version: 1,
         keyId,
@@ -65,11 +67,14 @@ export function createCredentialCipher(input: { keyId: string; key: string }) {
     decrypt(contextInput: unknown, envelopeInput: unknown): string {
       const context = contextSchema.safeParse(contextInput);
       const envelope = envelopeSchema.safeParse(envelopeInput);
+
       if (!context.success || !envelope.success || envelope.data.keyId !== keyId) {
         throw new Error("CREDENTIAL_UNAVAILABLE");
       }
+
       let pending: Buffer | undefined;
       let plaintext: Buffer | undefined;
+
       try {
         const record = envelope.data;
         const decipher = createDecipheriv("aes-256-gcm", key, Buffer.from(record.nonce, "hex"), {
@@ -82,6 +87,7 @@ export function createCredentialCipher(input: { keyId: string; key: string }) {
         plaintext = Buffer.concat([pending, decipher.final()]);
         const value = sessionApiKeySchema.safeParse(plaintext.toString("utf8"));
         if (!value.success) throw new Error();
+
         return value.data;
       } catch {
         throw new Error("CREDENTIAL_UNAVAILABLE");

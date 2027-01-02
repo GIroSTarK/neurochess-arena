@@ -22,8 +22,10 @@ export function pricingColumns(pinned: PinnedPricing) {
 export function storedPricing(attempt: StoredModelInvocation): PinnedPricing {
   if (attempt.pricingVersion === null) {
     const reason = costUnavailableReasonSchema.safeParse(attempt.pricingUnavailableReason);
+
     return { status: "unavailable", reason: reason.success ? reason.data : "pricing_invalid" };
   }
+
   const pricing = pricingSnapshotSchema.safeParse({
     version: attempt.pricingVersion,
     provider: attempt.provider,
@@ -35,6 +37,7 @@ export function storedPricing(attempt: StoredModelInvocation): PinnedPricing {
     unit: "usd_per_million_tokens",
     basis: "standard_list_price",
   });
+
   return pricing.success
     ? { status: "available", pricing: pricing.data }
     : { status: "unavailable", reason: "pricing_invalid" };
@@ -43,8 +46,10 @@ export function storedPricing(attempt: StoredModelInvocation): PinnedPricing {
 export function readCost(attempt: StoredModelInvocation): CostEstimate {
   if (attempt.costAmount === null) {
     const reason = costUnavailableReasonSchema.safeParse(attempt.costUnavailableReason);
+
     return { status: "unavailable", reason: reason.success ? reason.data : "pricing_invalid" };
   }
+
   const pinned = storedPricing(attempt);
   if (pinned.status === "unavailable") return pinned;
   const parsed = costEstimateSchema.safeParse({
@@ -53,12 +58,14 @@ export function readCost(attempt: StoredModelInvocation): CostEstimate {
     currency: attempt.costCurrency,
     pricing: pinned.pricing,
   });
+
   return parsed.success ? parsed.data : { status: "unavailable", reason: "pricing_invalid" };
 }
 
 export function readBilling(raw: unknown) {
   if (raw == null) return null;
   const parsed = billingUsageSchema.safeParse(raw);
+
   return parsed.success
     ? parsed.data
     : ({ status: "unavailable", reason: "usage_invalid" } as const);

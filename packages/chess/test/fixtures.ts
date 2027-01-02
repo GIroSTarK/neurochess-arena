@@ -29,6 +29,7 @@ export function unwrap<T>(result: DomainResult<T>): T {
       `Unexpected domain failure: ${result.error.code} at ply ${result.error.ply ?? "-"}`,
     );
   }
+
   return result.value;
 }
 
@@ -36,12 +37,14 @@ export function unwrap<T>(result: DomainResult<T>): T {
 export function position(fen: string): ChessGame {
   const game = createGameWithRules(new ChessRules(fen));
   unwrap(game.start());
+
   return game;
 }
 
 export function activeGame(): ChessGame {
   const game = createGame();
   unwrap(game.start());
+
   return game;
 }
 
@@ -53,5 +56,6 @@ export function play(game: ChessGame, moves: readonly string[]): void {
 
 export function lifecycleOf(game: ChessGame): GameLifecycle {
   const { state, result, terminationReason } = game.snapshot();
+
   return { state, result, terminationReason } as GameLifecycle;
 }

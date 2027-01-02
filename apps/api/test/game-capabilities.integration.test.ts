@@ -54,6 +54,7 @@ describe("personal game actions", () => {
     const play = () =>
       games.turn(turnCommand(snapshot, controllerId), { apiKey: "fixture-white-key" });
     const pending = play();
+
     try {
       await Promise.race([gate.entered, pending]);
       expect(await games.getDetails(gameId)).toEqual({
@@ -65,6 +66,7 @@ describe("personal game actions", () => {
     } finally {
       gate.resolve(output("e2e4"));
     }
+
     const moved = await pending;
     const paused = await games.lifecycle(control(moved, "pause", controllerId));
     expect((await games.getDetails(gameId)).capabilities).toEqual({

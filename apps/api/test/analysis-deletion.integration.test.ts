@@ -16,12 +16,14 @@ it.each(["single", "clear"])(
   async (action) => {
     const { api, owner, opponent, snapshot } = await harness.room();
     const url = `/games/${snapshot.gameId}/analysis`;
+
     for (const participant of [owner, opponent]) {
       expect(
         (await harness.post(api, participant.cookie, url, { samples: [analysisSample(snapshot)] }))
           .statusCode,
       ).toBe(200);
     }
+
     const before = await api.repository.read((reader) => reader.getGame(snapshot.gameId));
     const path = action === "single" ? `/games/${snapshot.gameId}/delete` : "/games/history/clear";
     const payload =
@@ -78,6 +80,7 @@ it("rolls back analysis removal with retained access if history deletion fails",
             expect(
               await tx.getAnalysisSamples(owner.principal.userId, snapshot.gameId, 128),
             ).toEqual([]);
+
             throw new Error("Injected deletion failure");
           },
         }),
@@ -135,12 +138,14 @@ it("cascades solo game and account deletion without retaining analysis identitie
 it("removes live-room account samples while preserving the opponent's analysis through abortion", async () => {
   const { api, owner, opponent, snapshot } = await harness.room({ state: "active" });
   const url = `/games/${snapshot.gameId}/analysis`;
+
   for (const participant of [owner, opponent]) {
     expect(
       (await harness.post(api, participant.cookie, url, { samples: [analysisSample(snapshot)] }))
         .statusCode,
     ).toBe(200);
   }
+
   expect((await harness.deleteAccount(api, owner)).statusCode).toBe(200);
   expect(
     await api.database.db.$count(

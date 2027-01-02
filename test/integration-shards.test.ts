@@ -64,6 +64,7 @@ it.each([
       if (service === "postgres-test") return main;
       if (index === 1) return a;
       if (!b) throw new Error("Compose service unavailable");
+
       return b;
     });
     expect(targets).toEqual([primary]);

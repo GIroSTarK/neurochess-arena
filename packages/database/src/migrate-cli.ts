@@ -6,6 +6,7 @@ import { runMigrations } from "./migrations.js";
 try {
   loadRootEnvironment();
   const connection = createDatabase(databaseUrlFromEnvironment(process.env));
+
   try {
     await runMigrations(connection);
     process.stdout.write("Database migrations are current.\n");

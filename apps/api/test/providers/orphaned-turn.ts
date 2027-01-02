@@ -19,6 +19,7 @@ process.once("message", (message: unknown) => {
 
 async function execute(message: unknown) {
   const database = integrationDatabase();
+
   try {
     const { command, guestSessionId, invalidFirst } = z
       .strictObject({
@@ -41,6 +42,7 @@ async function execute(message: unknown) {
           : []),
         () => {
           process.send?.("dispatched");
+
           return Promise.withResolvers<never>().promise;
         },
       ],

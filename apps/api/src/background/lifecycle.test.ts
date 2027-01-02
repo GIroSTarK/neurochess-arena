@@ -34,11 +34,13 @@ async function buildGameApp() {
       guests: createGuestService({ createGuest: vi.fn(), renewGuest: vi.fn() }, 86_400),
     },
   });
+
   return { app, expiredAiControllers, cleanupSharedRooms };
 }
 
 it("starts both sweeps at API readiness, never during route registration", async () => {
   const { app, expiredAiControllers, cleanupSharedRooms } = await buildGameApp();
+
   try {
     await vi.advanceTimersByTimeAsync(30_000);
     expect(expiredAiControllers).not.toHaveBeenCalled();
@@ -49,6 +51,7 @@ it("starts both sweeps at API readiness, never during route registration", async
   } finally {
     await app.close();
   }
+
   expect(vi.getTimerCount()).toBe(0);
 });
 
@@ -62,17 +65,21 @@ it.each(["controllers", "rooms"])(
     });
     await app.ready();
     const pending = Promise.withResolvers<void>();
+
     if (busy === "controllers") {
       expiredAiControllers.mockImplementationOnce(async () => {
         await pending.promise;
+
         return [];
       });
     } else {
       cleanupSharedRooms.mockReturnValueOnce(pending.promise);
     }
+
     await vi.advanceTimersByTimeAsync(60_000);
     const closed = vi.fn();
     const closing = app.close().then(closed);
+
     try {
       await setImmediate();
       expect(timersAtDrain).toBe(0);
@@ -83,6 +90,7 @@ it.each(["controllers", "rooms"])(
       pending.resolve();
       await closing;
     }
+
     expect(vi.getTimerCount()).toBe(0);
   },
 );

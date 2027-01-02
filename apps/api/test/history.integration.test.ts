@@ -25,6 +25,7 @@ async function terminal(api: TestApi, cookie: string, completed = false) {
     ...(completed ? { action: "resign", losingColor: "black" } : {}),
   });
   expect(response.statusCode, response.body).toBe(200);
+
   return gameSnapshotSchema.parse(response.json());
 }
 
@@ -72,6 +73,7 @@ describe("private account history", () => {
       })),
       nextCursor: null,
     });
+
     for (const snapshot of [completed, stopped]) {
       for (const suffix of ["/details", "/replay", "/pgn", "/invocations"]) {
         const read = await api.app.inject({
@@ -79,15 +81,19 @@ describe("private account history", () => {
           headers: { cookie: second.cookie },
         });
         expect(read.statusCode, read.body).toBe(200);
+
         if (suffix === "/pgn") {
           expect(gamePgnResponseSchema.parse(read.json()).pgn).toBe(snapshot.pgn);
         }
+
         if (suffix === "/replay") {
           expect(gameReplayResponseSchema.parse(read.json()).snapshot).toEqual(snapshot);
         }
+
         if (suffix === "/details") {
           expect(gameViewSchema.parse(read.json()).snapshot).toEqual(snapshot);
         }
+
         for (const cookie of [other.cookie, guest.cookie]) {
           const denied = await api.app.inject({
             url: `/games/${snapshot.gameId}${suffix}`,
@@ -98,6 +104,7 @@ describe("private account history", () => {
         }
       }
     }
+
     expect(
       await api.database.db
         .select()
@@ -126,6 +133,7 @@ describe("private account history", () => {
     const api = await harness.createAuthenticatedApi();
     const owner = await harness.account(api);
     const entries = [];
+
     for (const timestamp of ["000001", "000002", "000002", "000003", "000004"]) {
       const snapshot = await terminal(api, owner.cookie);
       const finishedAt = `2026-10-01T12:00:00.${timestamp}Z`;
@@ -135,6 +143,7 @@ describe("private account history", () => {
         .where(eq(games.id, snapshot.gameId));
       entries.push({ gameId: snapshot.gameId, finishedAt });
     }
+
     entries.sort(
       (a, b) => b.finishedAt.localeCompare(a.finishedAt) || b.gameId.localeCompare(a.gameId),
     );
@@ -144,6 +153,7 @@ describe("private account history", () => {
     const seen = firstPage.games.map((game) => game.gameId);
     await terminal(api, owner.cookie);
     let cursor = firstPage.nextCursor;
+
     while (cursor) {
       const response = await history(
         api,
@@ -156,6 +166,7 @@ describe("private account history", () => {
       cursor = page.nextCursor;
       expect(seen.length).toBeLessThanOrEqual(5);
     }
+
     expect(seen).toEqual(entries.map((entry) => entry.gameId));
     const other = await harness.account(api);
     expect(
@@ -173,10 +184,13 @@ describe("private account history", () => {
     const api = await harness.createAuthenticatedApi();
     const owner = await harness.account(api);
     const guest = await harness.guest(api);
+
     for (const cookie of ["", guest.cookie]) {
       expect((await history(api, cookie)).statusCode).toBe(401);
     }
+
     expect((await history(api, owner.cookie)).json()).toEqual({ games: [], nextCursor: null });
+
     for (const query of [
       "?limit=0",
       "?limit=51",
@@ -189,6 +203,7 @@ describe("private account history", () => {
     ]) {
       expect((await history(api, owner.cookie, query)).statusCode, query).toBe(400);
     }
+
     const stalePage = await api.app.inject({
       url: "/games/history",
       headers: { cookie: owner.cookie, "x-neurochess-expected-account": randomUUID() },

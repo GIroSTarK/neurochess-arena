@@ -57,11 +57,13 @@ function body<T>(response: LightMyRequestResponse, status: number, schema: z.Zod
   const parsed = schema.parse(raw);
   // Defaults and projections can hide missing or extra fields on the wire.
   expect(raw).toStrictEqual(parsed);
+
   return parsed;
 }
 
 function checkRoomFrames(socket: Awaited<ReturnType<RoomSocketHarness["connect"]>>) {
   expect(socket.rawFrames).toHaveLength(socket.messages.length);
+
   for (const [index, frame] of socket.rawFrames.entries()) {
     const raw: unknown = JSON.parse(frame);
     expect(socket.messages[index]).toStrictEqual(raw);
@@ -109,6 +111,7 @@ describe("current browser HTTP and WebSocket contracts", () => {
       201,
       credentialMetadataSchema,
     );
+
     for (const [url, payload] of [
       ["/games/history/clear", { confirm: true }],
       [`/games/${gameId}/delete`, { gameId, confirm: true }],
@@ -121,6 +124,7 @@ describe("current browser HTTP and WebSocket contracts", () => {
     ] as const) {
       const credentials = url.startsWith("/credentials");
       const schema = credentials ? credentialErrorResponseSchema : gameErrorResponseSchema;
+
       for (const expected of [undefined, "guest", "invalid"]) {
         const response = await post(url, payload, expected);
         expect(response.statusCode, url).toBe(400);
@@ -128,12 +132,14 @@ describe("current browser HTTP and WebSocket contracts", () => {
           credentials ? "CREDENTIAL_INVALID_REQUEST" : "INVALID_REQUEST",
         );
       }
+
       const stale = await post(url, payload, original.principal.userId);
       expect(stale.statusCode, url).toBe(401);
       expect(schema.parse(stale.json()).code).toBe(
         credentials ? "CREDENTIAL_UNAUTHORIZED" : "UNAUTHORIZED",
       );
     }
+
     expect(
       body(
         await harness.get(api, replacement.cookie, "/credentials"),
@@ -165,6 +171,7 @@ describe("current browser HTTP and WebSocket contracts", () => {
     );
     expect(await read(account.cookie)).toBeNull();
     const forged = `${account.cookie.split("=")[0]!}=${second!.session.generation}`;
+
     for (const cookie of [account.cookie, forged]) {
       const denied = await harness.postAsAccount(
         api,
@@ -174,6 +181,7 @@ describe("current browser HTTP and WebSocket contracts", () => {
       );
       expect(denied.statusCode).toBe(401);
     }
+
     expect(await read(other.cookie)).toEqual(second);
   });
 
@@ -471,6 +479,7 @@ describe("current browser HTTP and WebSocket contracts", () => {
         headers: { ...headers, cookie },
         payload: { invitation, commandId },
       });
+
     for (const name of ["neurochess.session_token", "__Secure-neurochess.session_token"]) {
       const cookie = `${name}=invalid; ${guest.cookie}`;
       const denied = await join(cookie);
@@ -478,6 +487,7 @@ describe("current browser HTTP and WebSocket contracts", () => {
       expect(denied.headers["set-cookie"]).toBeUndefined();
       expect(await harness.rejectedUpgrade(api, cookie)).toBe(401);
     }
+
     expect(await api.database.db.$count(gameSlots, eq(gameSlots.guestSessionId, guest.id))).toBe(0);
     const resolution = await harness.post(api, "", "/rooms/invitations/resolve", { invitation });
     expect(resolution.json()).toEqual({ status: "joinable" });

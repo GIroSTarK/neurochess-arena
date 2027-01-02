@@ -31,12 +31,14 @@ describe("pure lifecycle transitions", () => {
       it(`${current.state} / ${event.type}`, () => {
         const before = structuredClone({ current, event });
         const result = transitionLifecycle(current, event);
+
         if (allowed.includes(current.state)) {
           expect(unwrap(result).state).toBe(next);
           expect(unwrap(result)).not.toBe(current);
         } else {
           expect(result).toEqual({ ok: false, error: { code: "INVALID_GAME_STATE" } });
         }
+
         expect({ current, event }).toEqual(before);
       });
     }
@@ -103,6 +105,7 @@ describe("aggregate lifecycle", () => {
   it("does not permit loss hooks or abort during configuration", () => {
     const game = createGame();
     const before = game.snapshot();
+
     for (const result of [
       game.abort(),
       game.resignHuman("white"),
@@ -110,6 +113,7 @@ describe("aggregate lifecycle", () => {
     ]) {
       expect(result).toEqual({ ok: false, error: { code: "INVALID_GAME_STATE" } });
     }
+
     expect(game.snapshot()).toEqual(before);
   });
 });

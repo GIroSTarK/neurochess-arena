@@ -110,6 +110,7 @@ export function aiExecutionReaderFor(db: SelectExecutor): AiExecutionReader {
         .leftJoin(modelInvocations, eq(modelInvocations.turnId, aiTurns.id))
         .where(eq(aiTurns.gameId, gameId));
       if (!row) throw new Error("Missing invocation revision");
+
       return row.revision;
     },
     async getAiTurnReservation(gameId) {
@@ -117,6 +118,7 @@ export function aiExecutionReaderFor(db: SelectExecutor): AiExecutionReader {
         .select()
         .from(aiTurnReservations)
         .where(eq(aiTurnReservations.gameId, gameId));
+
       return reservation;
     },
     getAiTurns: (gameId) =>
@@ -159,18 +161,22 @@ export function aiExecutionTransactionFor(tx: GameWriteExecutor): AiExecutionTra
                   ),
                 ),
             );
+
       if ("guestSessionId" in identity) {
         const [guest] = await tx
           .select({ controllerValid })
           .from(guestSessions)
           .where(activeGuestSession(identity.guestSessionId));
+
         return guest && { controllerValid: guest.controllerValid === true, username: null };
       }
+
       const [account] = await tx
         .select({ controllerValid, username: profiles.username })
         .from(session)
         .leftJoin(profiles, eq(profiles.userId, session.userId))
         .where(activeAccountSession(identity.userId, identity.sessionId));
+
       return (
         account && { controllerValid: account.controllerValid === true, username: account.username }
       );
@@ -184,6 +190,7 @@ export function aiExecutionTransactionFor(tx: GameWriteExecutor): AiExecutionTra
         })
         .from(aiControllers)
         .where(eq(aiControllers.gameId, gameId));
+
       return lease;
     },
     async setAiController(gameId, controllerId, leaseMs) {
@@ -210,6 +217,7 @@ export function aiExecutionTransactionFor(tx: GameWriteExecutor): AiExecutionTra
           ),
         )
         .returning({ gameId: aiControllers.gameId });
+
       return rows.length === 1;
     },
     async clearAiController(gameId) {
@@ -255,6 +263,7 @@ export function aiExecutionTransactionFor(tx: GameWriteExecutor): AiExecutionTra
       if (existing) return existing;
       const [created] = await tx.insert(aiTurns).values(turn).returning();
       if (!created) throw new Error("AI turn insertion failed");
+
       return created;
     },
     async beginModelInvocation(invocation) {
@@ -273,6 +282,7 @@ export function aiExecutionTransactionFor(tx: GameWriteExecutor): AiExecutionTra
         })
         .returning();
       if (!attempt) throw new Error("Invocation insertion failed");
+
       return attempt;
     },
     async finishModelInvocation(id, reservationId, result, allowInterrupted = false) {
@@ -290,6 +300,7 @@ export function aiExecutionTransactionFor(tx: GameWriteExecutor): AiExecutionTra
           ),
         )
         .returning({ id: modelInvocations.id });
+
       return rows.length === 1;
     },
     async incrementAiInvalidCount(turnId) {
@@ -299,6 +310,7 @@ export function aiExecutionTransactionFor(tx: GameWriteExecutor): AiExecutionTra
         .where(and(eq(aiTurns.id, turnId), lt(aiTurns.invalidOutputCount, 3)))
         .returning();
       if (!turn) throw new Error("AI retry budget exhausted");
+
       return turn.invalidOutputCount;
     },
     async linkAiTurnMove(turnId, ply) {

@@ -6,6 +6,7 @@ export async function readRoomCreationOperation(database: DatabaseConnection, us
     .select()
     .from(roomCreationOperations)
     .where(eq(roomCreationOperations.userId, userId));
+
   return operation;
 }
 

@@ -11,6 +11,7 @@ describe("guest HTTP contracts", () => {
   it("accepts only empty bootstrap requests and query strings", () => {
     for (const schema of [guestSessionRequestSchema, emptyQuerySchema]) {
       expect(schema.parse({})).toEqual({});
+
       for (const input of [null, undefined, [], { guestId: "spoof" }, { fen: "spoof" }]) {
         expect(schema.safeParse(input).success).toBe(false);
       }

@@ -21,6 +21,7 @@ export function watchRoomLiveness(
     }, heartbeatMs);
     timer.unref();
   }
+
   function pong(data: Buffer) {
     if (probe === undefined || data.toString() !== probe) return;
     probe = undefined;
@@ -29,6 +30,7 @@ export function watchRoomLiveness(
   }
   socket.on("pong", pong);
   schedule();
+
   return () => {
     clearTimeout(timer);
     socket.off("pong", pong);

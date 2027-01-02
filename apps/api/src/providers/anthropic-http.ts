@@ -18,15 +18,19 @@ function httpFailure(status: number, path: "models" | "messages", type?: string)
   ) {
     return { code: "provider_auth" };
   }
+
   if (status === 402 || status === 429 || type === "billing_error" || type === "rate_limit_error") {
     return { code: "provider_quota" };
   }
+
   if (status === 408 || status === 504 || type === "timeout_error") {
     return { code: "provider_timeout" };
   }
+
   if (path === "messages" && (status === 404 || type === "not_found_error")) {
     return { code: "provider_unavailable", reason: "unsupported_model" };
   }
+
   return { code: "provider_unavailable", reason: "upstream" };
 }
 
@@ -37,10 +41,12 @@ export async function anthropicRequest(
   options: { body?: object; afterId?: string } = {},
 ): Promise<ProviderJsonResult> {
   const url = new URL(`https://api.anthropic.com/v1/${path}`);
+
   if (path === "models") {
     url.searchParams.set("limit", "1000");
     if (options.afterId !== undefined) url.searchParams.set("after_id", options.afterId);
   }
+
   const response = await requestProviderJson(transport, input, {
     url,
     headers: { "x-api-key": input.apiKey, "anthropic-version": "2023-06-01" },
@@ -49,5 +55,6 @@ export async function anthropicRequest(
   if ("error" in response) return response;
   const error = errorSchema.safeParse(response.value);
   if (response.ok && !error.success) return { ok: true, value: response.value };
+
   return { ok: false, error: httpFailure(response.status, path, error.data?.error.type) };
 }

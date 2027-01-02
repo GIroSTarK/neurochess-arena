@@ -40,6 +40,7 @@ it.each(["account", "delete", "clear"] as const)(
       action === "account" ? { success: true } : { status: "deleted" },
     );
     expect(response.body).not.toContain("canary");
+
     if (action === "account") {
       expect(response.cookies.some((cookie) => cookie.value === "" && cookie.maxAge === 0)).toBe(
         true,
@@ -54,6 +55,7 @@ it.each(["account", "delete", "clear"] as const)(
         ),
       ).toBe(false);
     }
+
     expect(await api.database.db.$count(games, eq(games.id, snapshot.gameId))).toBe(1);
     const restarted = await harness.createAuthenticatedApi();
     await restarted.app.ready();

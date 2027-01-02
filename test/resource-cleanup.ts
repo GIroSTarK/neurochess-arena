@@ -2,6 +2,7 @@ export async function attemptCleanup(
   steps: readonly { name: string; close(): unknown }[],
 ): Promise<readonly string[]> {
   const failed: string[] = [];
+
   for (const step of steps) {
     try {
       await step.close();
@@ -9,5 +10,6 @@ export async function attemptCleanup(
       failed.push(step.name);
     }
   }
+
   return failed;
 }

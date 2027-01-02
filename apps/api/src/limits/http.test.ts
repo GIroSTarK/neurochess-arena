@@ -26,6 +26,7 @@ describe("HTTP abuse policy", () => {
     apps.push(app);
     let principal: Principal = { kind: "guest", guestSessionId: randomUUID() };
     const work = vi.fn();
+
     for (const path of [
       "/providers/models",
       "/games/:gameId/controller",
@@ -34,9 +35,11 @@ describe("HTTP abuse policy", () => {
       app.post(path, async (request) => {
         enforcePrincipalLimit(request, principal);
         work();
+
         return { status: "ok" };
       });
     }
+
     const discover = () =>
       app.inject({
         method: "POST",
@@ -52,11 +55,13 @@ describe("HTTP abuse policy", () => {
     expect(rejected.headers["cache-control"]).toBe("no-store");
     expect(rejected.body).not.toContain("private-key");
     expect(work).toHaveBeenCalledTimes(2);
+
     for (const action of ["controller", "lifecycle"]) {
       expect(
         (await app.inject({ method: "POST", url: `/games/${randomUUID()}/${action}` })).statusCode,
       ).toBe(200);
     }
+
     principal = { kind: "guest", guestSessionId: randomUUID() };
     expect((await discover()).statusCode).toBe(200);
     now = 60_000;
@@ -72,9 +77,11 @@ describe("HTTP abuse policy", () => {
     apps.push(app);
     const bootstrap = vi.fn(async () => ({ status: "ready" }));
     app.post("/guest-session", bootstrap);
+
     for (let i = 0; i < 2; i++) {
       expect((await app.inject({ method: "POST", url: "/guest-session" })).statusCode).toBe(200);
     }
+
     const response = await app.inject({
       method: "POST",
       url: "/guest-session",
@@ -102,10 +109,12 @@ describe("HTTP abuse policy", () => {
     app.post("/providers/models", async () => {
       entered.resolve();
       await finish.promise;
+
       return {};
     });
     const first = app.inject({ method: "POST", url: "/providers/models" });
     await entered.promise;
+
     try {
       const limited = await app.inject({
         method: "POST",
@@ -117,6 +126,7 @@ describe("HTTP abuse policy", () => {
     } finally {
       finish.resolve();
     }
+
     expect((await first).statusCode).toBe(200);
     expect((await app.inject({ method: "POST", url: "/providers/models" })).statusCode).toBe(200);
   });

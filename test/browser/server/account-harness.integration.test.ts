@@ -38,15 +38,18 @@ beforeEach(async () => {
 afterEach(async () => {
   await app.close();
   await fixture.close();
+
   if (externalVerificationIds.length) {
     await database.db
       .delete(authVerifications)
       .where(inArray(authVerifications.id, externalVerificationIds.splice(0)));
   }
+
   if (extraIds.length) {
     await database.db.delete(games).where(inArray(games.ownerUserId, extraIds));
     await database.db.delete(authUsers).where(inArray(authUsers.id, extraIds.splice(0)));
   }
+
   await external.dispose();
   await database.close();
 });
@@ -95,6 +98,7 @@ it("removes the normalized auth rate-limit key and preserves unrelated counters"
   await database.db
     .insert(authRateLimits)
     .values({ key: unrelated, count: 1, lastRequest: Date.now() });
+
   try {
     const response = await app.inject({
       url: "/api/auth/get-session",
@@ -122,16 +126,20 @@ async function existingAccount() {
     .from(authUsers)
     .where(eq(authUsers.id, account.principal.userId));
   if (!user) throw new Error("Missing external fixture user");
+
   return { user, game };
 }
+
 async function userId(email: string) {
   const [user] = await database.db
     .select({ id: authUsers.id })
     .from(authUsers)
     .where(eq(authUsers.email, email));
   if (!user) throw new Error("Missing created fixture user");
+
   return user.id;
 }
+
 async function oauth(provider: "google" | "github", email: string, cancel: boolean) {
   const start = await post("/api/auth/sign-in/social", { provider });
   expect(start.statusCode).toBe(200);

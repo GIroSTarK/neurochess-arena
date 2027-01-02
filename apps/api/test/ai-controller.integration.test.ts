@@ -51,6 +51,7 @@ describe("database-backed AI controllers and paused single steps", () => {
       });
       expect(view.statusCode).toBe(200);
       expect(view.headers["content-type"]).toContain("application/json");
+
       return gameViewSchema.parse(view.json());
     };
     expect(await readActions()).toMatchObject({
@@ -60,12 +61,14 @@ describe("database-backed AI controllers and paused single steps", () => {
     const step = { ...turnCommand(paused, controllerId), step: true };
     const pending = service.aiTurn(principal, step, access());
     await gate.entered;
+
     if (state === "blocked") {
       await api.database.db
         .update(aiTurnReservations)
         .set({ state })
         .where(eq(aiTurnReservations.gameId, gameId));
     }
+
     const reservation = () => api.repository.read((reader) => reader.getAiTurnReservation(gameId));
     const before = await reservation();
     await expect(
@@ -257,6 +260,7 @@ describe("database-backed AI controllers and paused single steps", () => {
       const original = createTestGameService(first);
       const { snapshot } = await original.createAi(principal, aiMatch);
       const controllerId = randomUUID();
+
       if (!unclaimed) {
         await original.controller(principal, {
           gameId: snapshot.gameId,
@@ -265,6 +269,7 @@ describe("database-backed AI controllers and paused single steps", () => {
           action: "acquire",
         });
       }
+
       const restarted = await harness.createApi();
       const restored = createTestGameService(restarted);
       await first.database.db
@@ -362,6 +367,7 @@ describe("database-backed AI controllers and paused single steps", () => {
               ...tx,
               lockGame: (id) => {
                 if (id === snapshot.gameId) locking.resolve();
+
                 return tx.lockGame(id);
               },
             }),
@@ -409,9 +415,11 @@ describe("database-backed AI controllers and paused single steps", () => {
         randomUUID(),
       );
       let { snapshot } = details;
+
       if (step) {
         snapshot = await first.lifecycle(principal, control(snapshot, "pause", controllerId));
       }
+
       const pending = first.aiTurn(
         principal,
         { ...turnCommand(snapshot, controllerId), step },
@@ -423,6 +431,7 @@ describe("database-backed AI controllers and paused single steps", () => {
         .update(aiControllers)
         .set({ expiresAt: sql`clock_timestamp() - interval '1 second'` })
         .where(eq(aiControllers.gameId, snapshot.gameId));
+
       if (step) {
         await expect(
           first.controller(principal, {
@@ -433,6 +442,7 @@ describe("database-backed AI controllers and paused single steps", () => {
           }),
         ).rejects.toMatchObject({ code: "AI_TURN_RECOVERY_REQUIRED" });
       }
+
       gate.resolve(output("e2e4"));
       await rejected;
       await createTestGameService(await harness.createApi()).expireControllers();
@@ -529,6 +539,7 @@ describe("database-backed AI controllers and paused single steps", () => {
     );
     let { snapshot } = details;
     snapshot = await gamesService.lifecycle(principal, control(snapshot, "pause", controllerId));
+
     for (let index = 0; index < 4; index++) {
       const command = { ...turnCommand(snapshot, controllerId), step: true };
       const previous = snapshot;
@@ -545,6 +556,7 @@ describe("database-backed AI controllers and paused single steps", () => {
         currentSnapshot: snapshot,
       });
     }
+
     expect(snapshot.terminationReason).toBe("checkmate");
     expect(
       await api.database.db

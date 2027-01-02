@@ -41,9 +41,11 @@ function humanMatch(color: "white" | "black"): AiGameConfiguration {
         : { white: ai, black: { type: "human" } },
   };
 }
+
 function service(api: TestApi) {
   return createGameService(api.repository);
 }
+
 function control(snapshot: GameSnapshot, action: "pause" | "resume" | "abort") {
   return {
     gameId: snapshot.gameId,
@@ -68,6 +70,7 @@ describe("AI configuration through the real game service", () => {
 
     async function query<T>(request: () => Promise<T>) {
       read.mockClear();
+
       try {
         return await request();
       } finally {
@@ -124,6 +127,7 @@ describe("AI configuration through the real game service", () => {
         reader.getParticipants(created.snapshot.gameId),
       );
       expect(seats).toHaveLength(2);
+
       for (const seat of seats) {
         const selected = configuration.seats[seat.color];
         expect(seat.seatType).toBe(selected.type);
@@ -132,6 +136,7 @@ describe("AI configuration through the real game service", () => {
         expect(seat.modelId).toBe(selected.type === "ai" ? selected.modelId : null);
         expect(seat.parameters).toEqual(selected.type === "ai" ? selected.parameters : null);
       }
+
       if (input.seats.white.type === "ai") input.seats.white.parameters.temperature = 9;
       await harness.close(api);
       const restarted = await harness.createApi();
@@ -147,6 +152,7 @@ describe("AI configuration through the real game service", () => {
         game: created,
       });
       const serialized = JSON.stringify(created);
+
       for (const forbidden of [owner.id, owner.token, "apiKey", "guestSessionId"]) {
         expect(serialized).not.toContain(forbidden);
       }
@@ -162,10 +168,12 @@ describe("AI configuration through the real game service", () => {
       const gamesService = service(api);
       const configuration = humanMatch(humanColor);
       let snapshot: GameSnapshot = (await gamesService.createAi(principal, configuration)).snapshot;
+
       if (humanColor === "white") {
         snapshot = await gamesService.move(principal, command(snapshot, "e2e4"));
         expect(snapshot.moves).toHaveLength(1);
       }
+
       await expect(
         gamesService.move(principal, command(snapshot, humanColor === "white" ? "e7e5" : "e2e4")),
       ).rejects.toMatchObject({ code: "FORBIDDEN" });
@@ -202,6 +210,7 @@ describe("AI configuration through the real game service", () => {
     await expect(gamesService.move(principal, command(snapshot, "e2e4"))).rejects.toMatchObject({
       code: "FORBIDDEN",
     });
+
     for (const losingColor of ["white", "black"] as const) {
       await expect(
         gamesService.lifecycle(principal, {
@@ -211,6 +220,7 @@ describe("AI configuration through the real game service", () => {
         }),
       ).rejects.toMatchObject({ code: "FORBIDDEN" });
     }
+
     expect(await gamesService.snapshot(principal, snapshot.gameId)).toEqual(snapshot);
   });
 
@@ -231,6 +241,7 @@ describe("AI configuration through the real game service", () => {
     });
     expect((await gamesService.replay(principal, snapshot.gameId)).snapshot).toEqual(snapshot);
     expect((await gamesService.pgn(principal, snapshot.gameId)).pgn).toBe(snapshot.pgn);
+
     for (const operation of [
       () => gamesService.details(other, snapshot.gameId),
       () => gamesService.snapshot(other, snapshot.gameId),
@@ -241,6 +252,7 @@ describe("AI configuration through the real game service", () => {
     ]) {
       await expect(operation()).rejects.toMatchObject({ code: "NOT_FOUND" });
     }
+
     expect(await gamesService.unfinishedGame(other)).toEqual({ game: null });
     await api.database.db
       .update(guestSessions)
@@ -249,6 +261,7 @@ describe("AI configuration through the real game service", () => {
         expiresAt: sql`clock_timestamp() - interval '1 hour'`,
       })
       .where(eq(guestSessions.id, owner.id));
+
     for (const operation of [
       () => gamesService.details(principal, snapshot.gameId),
       () => gamesService.unfinishedGame(principal),
@@ -263,6 +276,7 @@ describe("AI configuration through the real game service", () => {
     const owner = await harness.guest(api);
     const principal = owner.principal;
     const gamesService = service(api);
+
     for (const input of [
       { ...aiMatch, apiKey: "sentinel-key" },
       {
@@ -289,6 +303,7 @@ describe("AI configuration through the real game service", () => {
       expect(response.statusCode).toBe(400);
       expect(response.body).not.toContain("sentinel-key");
     }
+
     expect(await api.database.db.$count(games, eq(games.ownerGuestSessionId, owner.id))).toBe(0);
     expect((await gamesService.createAi(principal, aiMatch)).configuration).toEqual(aiMatch);
   });
@@ -333,16 +348,19 @@ describe("AI configuration through the real game service", () => {
           const result = await action(tx);
           inserted.resolve();
           await release.promise;
+
           return result;
         }),
     });
     const start = delayed.createAi(principal, aiMatch);
     await Promise.race([inserted.promise, start]);
+
     try {
       expect(await other.unfinishedGame(principal)).toEqual({ game: null });
     } finally {
       release.resolve();
     }
+
     const second = other.createAi(principal, humanMatch("white"));
     const game = await start;
     await expect(second).rejects.toMatchObject({
@@ -369,17 +387,20 @@ describe("AI configuration through the real game service", () => {
     const gamesService = service(apis[0]);
     const winners = results.filter((result) => result.status === "fulfilled");
     expect(winners).toHaveLength(1);
+
     for (const result of results) {
       if (result.status === "rejected") {
         expect(result.reason).toBeInstanceOf(GameConflictError);
         expect((result.reason as GameConflictError).currentSnapshot).toEqual(winners[0]!.value);
       }
     }
+
     expect(await apis[0].database.db.$count(games, eq(games.ownerGuestSessionId, owner.id))).toBe(
       1,
     );
     const active = (await gamesService.unfinishedGame(principal)).game!.snapshot;
     const paused = await gamesService.lifecycle(principal, control(active, "pause"));
+
     for (const create of [
       () => gamesService.createAi(principal, aiMatch),
       () => gamesService.createAi(principal, humanMatch("white")),
@@ -389,6 +410,7 @@ describe("AI configuration through the real game service", () => {
         currentSnapshot: paused,
       });
     }
+
     const aborted = await gamesService.lifecycle(principal, control(paused, "abort"));
     expect((await gamesService.createAi(principal, aiMatch)).snapshot.gameId).not.toBe(
       aborted.gameId,
@@ -407,6 +429,7 @@ describe("AI configuration through the real game service", () => {
             ...tx,
             async insertGame(game, participants) {
               await tx.insertGame(game, participants);
+
               throw new Error("Injected failure after insertion");
             },
           }),
@@ -430,6 +453,7 @@ describe("AI configuration through the real game service", () => {
       .update(games)
       .set({ mode: "ai_vs_human" })
       .where(eq(games.id, snapshot.gameId));
+
     for (const read of [
       () => gamesService.details(principal, snapshot.gameId),
       () => gamesService.snapshot(principal, snapshot.gameId),
@@ -438,6 +462,7 @@ describe("AI configuration through the real game service", () => {
     ]) {
       await expect(read()).rejects.toBeInstanceOf(GameIntegrityError);
     }
+
     await api.database.db
       .update(gameParticipants)
       .set({

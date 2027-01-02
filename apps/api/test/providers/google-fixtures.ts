@@ -157,6 +157,7 @@ export const googleFixture: AdapterContractFixture = {
       contents: { role: string; parts: { text: string }[] }[];
       generationConfig?: { temperature?: number; maxOutputTokens?: number };
     };
+
     return {
       modelId: new URL(request.url).pathname.split("/").at(-1)!.split(":")[0]!,
       instructions: body.systemInstruction.parts[0]!.text,

@@ -59,14 +59,17 @@ function post(api: TestApi, guest: TestGuest, url: string, payload: unknown) {
     headers: { origin: WEB_ORIGIN, cookie: guest.cookie },
   });
 }
+
 function get(api: TestApi, guest: TestGuest, url: string) {
   return api.app.inject({ method: "GET", url, headers: { cookie: guest.cookie } });
 }
+
 async function createControlledGame(api: TestApi, guest: TestGuest, config = configuration) {
   const response = await post(api, guest, "/games", config);
   expect(response.statusCode, response.body).toBe(201);
   const details = gameDetailsSchema.parse(response.json());
   await claimController(api, guest, details.snapshot, details.snapshot.gameId);
+
   return details;
 }
 
@@ -84,12 +87,14 @@ async function privateTerminalReads(
     invocations: await get(api, owner, base + "/invocations"),
     details: await get(api, owner, base + "/details"),
   };
+
   for (const [endpoint, response] of Object.entries(responses)) {
     expect(response.statusCode, `${endpoint}: ${response.body}`).toBe(200);
     expect(response.headers["cache-control"], endpoint).toBe("no-store");
     expect(response.body).not.toContain(apiKey);
     const foreign = await get(api, stranger, `${base}/${endpoint}`);
     const anonymous = await api.app.inject({ method: "GET", url: `${base}/${endpoint}` });
+
     for (const [denied, status, code] of [
       [foreign, 404, "NOT_FOUND"],
       [anonymous, 401, "UNAUTHORIZED"],
@@ -102,8 +107,10 @@ async function privateTerminalReads(
       expect(denied.body).not.toContain(snapshot.fen);
       expect(denied.body).not.toContain(apiKey);
     }
+
     expect(anonymous.headers["set-cookie"]).toBeUndefined();
   }
+
   expect(gameReplayResponseSchema.parse(responses.replay.json()).snapshot).toEqual(snapshot);
   expect(gamePgnResponseSchema.parse(responses.pgn.json())).toEqual({
     gameId: snapshot.gameId,
@@ -113,6 +120,7 @@ async function privateTerminalReads(
   const { capabilities, ...details } = gameViewSchema.parse(responses.details.json());
   expect(details).toEqual(expected);
   expect(Object.values(capabilities).every((allowed) => !allowed)).toBe(true);
+
   return gameInvocationsSchema.parse(responses.invocations.json());
 }
 
@@ -156,6 +164,7 @@ describe("private terminal AI HTTP reads", () => {
       const owner = await harness.guest(api);
       const stranger = await harness.guest(api);
       let { snapshot } = await createControlledGame(api, owner, config);
+
       for (const move of history) {
         const response =
           config.seats[snapshot.turn].type === "human"
@@ -167,6 +176,7 @@ describe("private terminal AI HTTP reads", () => {
         expect(response.statusCode, response.body).toBe(200);
         snapshot = gameSnapshotSchema.parse(response.json());
       }
+
       if (state === "aborted") {
         const response = await post(
           api,
@@ -177,6 +187,7 @@ describe("private terminal AI HTTP reads", () => {
         expect(response.statusCode, response.body).toBe(200);
         snapshot = gameSnapshotSchema.parse(response.json());
       }
+
       expect(snapshot).toMatchObject({
         state,
         result: state === "completed" ? "0-1" : "*",
@@ -188,6 +199,7 @@ describe("private terminal AI HTTP reads", () => {
       expect(invocations.turns.map((turn) => turn.acceptedMovePly)).toEqual(
         aiMoves.map(({ ply }) => ply),
       );
+
       for (const turn of invocations.turns) {
         expect(turn.attempts).toHaveLength(1);
         expect(turn.attempts[0]).toMatchObject({
@@ -195,6 +207,7 @@ describe("private terminal AI HTTP reads", () => {
           commentary: `Private viewer note ${turn.ply}`,
         });
       }
+
       expect(snapshot.pgn).not.toMatch(
         /Viewer note|commentary|openai|anthropic|google|openrouter|gpt-|claude|gemini/i,
       );
@@ -227,6 +240,7 @@ describe("protected discovery and AI HTTP operations", () => {
         ({ requestTimer }) => {
           requestTimer?.start();
           requestTimer?.stop();
+
           return output("e2e4");
         },
       ],
@@ -251,6 +265,7 @@ describe("protected discovery and AI HTTP operations", () => {
       turns: [{ attempts: [{ outcome: "accepted" }] }],
     });
     expect(adapter.moveCalls).toBe(1);
+
     for (const name of ["databaseLock", "gameRestore", "aiTurn", "providerRequest"]) {
       expect(fail).toHaveBeenCalledWith(name, expect.any(Number));
     }
@@ -332,6 +347,7 @@ describe("protected discovery and AI HTTP operations", () => {
         expectedVersion,
       });
       expect(result.statusCode).toBe(200);
+
       return gameSnapshotSchema.parse(result.json());
     };
     const recovered = await recover(2);
@@ -387,6 +403,7 @@ describe("protected discovery and AI HTTP operations", () => {
       // Let the selected adapter stage start before advancing the deadline across real database I/O.
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
       let response;
+
       try {
         const pending = Promise.resolve(
           post(api, guest, `/games/${snapshot.gameId}/ai-turn`, {
@@ -408,6 +425,7 @@ describe("protected discovery and AI HTTP operations", () => {
       } finally {
         vi.useRealTimers();
       }
+
       expect(response.statusCode).toBe(200);
       expect(response.json()).toMatchObject({
         state: "paused",
@@ -442,6 +460,7 @@ describe("protected discovery and AI HTTP operations", () => {
       moves: [
         ({ signal }) => {
           entered.resolve();
+
           return new Promise<never>((_resolve, reject) =>
             signal.addEventListener("abort", () => reject(new Error(apiKey)), { once: true }),
           );
@@ -464,6 +483,7 @@ describe("protected discovery and AI HTTP operations", () => {
             }),
           );
           if ((() => paused)()) finished.resolve();
+
           return result;
         },
       }),
@@ -513,6 +533,7 @@ describe("protected discovery and AI HTTP operations", () => {
             "pgn",
             "turn",
           ]);
+
           return output("e2e4", apiKey);
         },
         () => {
@@ -608,6 +629,7 @@ describe("protected discovery and AI HTTP operations", () => {
           ),
         ),
     ]);
+
     for (const text of [
       JSON.stringify(records),
       JSON.stringify(turns),
@@ -719,6 +741,7 @@ describe("protected discovery and AI HTTP operations", () => {
       },
       { url: turnUrl, payload: command, cookie: guest.cookie, origin: WEB_ORIGIN, status: 400 },
     ];
+
     for (const test of cases) {
       const response = await api.app.inject({
         method: "POST",
@@ -731,9 +754,11 @@ describe("protected discovery and AI HTTP operations", () => {
       expect(response.body).not.toContain(apiKey);
       if (!test.cookie) expect(response.headers["set-cookie"]).toBeUndefined();
     }
+
     for (const suffix of ["", "/details", "/invocations", "/replay", "/pgn"]) {
       expect((await get(api, stranger, `/games/${snapshot.gameId}${suffix}`)).statusCode).toBe(404);
     }
+
     expect(adapter.discoveryCalls).toBe(0);
     expect(adapter.moveCalls).toBe(0);
     expect(logs.join("")).not.toContain(apiKey);
@@ -745,12 +770,14 @@ describe("protected discovery and AI HTTP operations", () => {
       provider: "openai",
       models: keys.map((key, i) => (input) => {
         expect(input.apiKey).toBe(key);
+
         return { ok: true, models: [{ ...turnCatalog("openai")[0]!, id: `account-model-${i}` }] };
       }),
     });
     const api = await harness.createApi({ aiAdapters: { openai: adapter } });
     const first = await harness.guest(api);
     const second = await harness.guest(api);
+
     for (const [i, key] of keys.entries()) {
       const response = await post(api, i === 1 ? second : first, "/providers/models", {
         provider: "openai",
@@ -758,6 +785,7 @@ describe("protected discovery and AI HTTP operations", () => {
       });
       expect(response.json()).toMatchObject({ models: [{ id: `account-model-${i}` }] });
     }
+
     expect(adapter.discoveryCalls).toBe(3);
   });
 
@@ -828,6 +856,7 @@ describe("protected discovery and AI HTTP operations", () => {
       moves: [
         (input) => {
           expect(input.parameters).toEqual({});
+
           return output("e2e4");
         },
       ],
@@ -887,6 +916,7 @@ describe("protected discovery and AI HTTP operations", () => {
       models: [
         () => {
           entered.resolve();
+
           return release.promise;
         },
       ],
@@ -939,6 +969,7 @@ describe("protected discovery and AI HTTP operations", () => {
       .values({ gameId: snapshot.gameId, guestSessionId: guest.id });
 
     const restarted = await harness.createApi();
+
     for (const response of [
       await get(restarted, guest, "/games/unfinished"),
       await post(restarted, guest, "/games", configuration),

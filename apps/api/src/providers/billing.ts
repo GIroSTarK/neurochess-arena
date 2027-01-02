@@ -85,6 +85,7 @@ export function normalizeBilling(
     ) {
       return invalid;
     }
+
     return { status: "reported", provider, pricingMatch, dimensions };
   };
   switch (provider) {
@@ -93,9 +94,11 @@ export function normalizeBilling(
       if (!parsed.success) return invalid;
       const usage = parsed.data;
       const reasoning = usage.output_tokens_details?.reasoning_tokens ?? null;
+
       if (reasoning !== null && usage.output_tokens != null && reasoning > usage.output_tokens) {
         return invalid;
       }
+
       return reported(
         {
           inputTokens: difference(usage.input_tokens, usage.input_tokens_details?.cached_tokens),
@@ -119,6 +122,7 @@ export function normalizeBilling(
       // or an unlabelled positive write count cannot establish either TTL.
       const short = usage.cache_creation?.ephemeral_5m_input_tokens ?? (writes === 0 ? 0 : null);
       const long = usage.cache_creation?.ephemeral_1h_input_tokens ?? (writes === 0 ? 0 : null);
+
       if (
         writes != null &&
         short != null &&
@@ -127,10 +131,12 @@ export function normalizeBilling(
       ) {
         return invalid;
       }
+
       const unsupported =
         Object.values(usage.server_tool_use ?? {}).some((value) => value !== 0) ||
         (usage.inference_geo != null && usage.inference_geo !== "global") ||
         (usage.speed != null && usage.speed !== "standard");
+
       return reported(
         {
           inputTokens: usage.input_tokens ?? null,
@@ -161,6 +167,7 @@ export function normalizeBilling(
           usage.candidatesTokensDetails,
           usage.toolUsePromptTokensDetails,
         ].some((details) => details?.some((entry) => entry.modality !== "TEXT"));
+
       return reported(
         {
           inputTokens: difference(usage.promptTokenCount, usage.cachedContentTokenCount),
@@ -181,6 +188,7 @@ export function normalizeBilling(
       const parsed = routerUsage.safeParse(rawUsage);
       if (!parsed.success) return invalid;
       const usage = parsed.data;
+
       return reported(
         {
           // The router's cache-write inclusion varies by upstream. Keep the reported

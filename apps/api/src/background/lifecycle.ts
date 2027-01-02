@@ -31,6 +31,7 @@ export function createPeriodicTask(options: {
         timer.unref();
         tick();
       }
+
       await running;
     },
     stopScheduling() {

@@ -49,6 +49,7 @@ it("rolls back shared abort, access, slots and account cascades after a late tra
   const fault = vi.spyOn(api.database.db, "transaction").mockImplementation((action, options) =>
     transaction(async (tx) => {
       await action(tx);
+
       throw new Error("shared-deletion-failure-canary");
     }, options),
   );

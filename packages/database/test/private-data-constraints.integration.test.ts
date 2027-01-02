@@ -14,6 +14,7 @@ async function createAccounts(tx: MigrationTransaction) {
   const peer = randomUUID();
   await tx.execute(sql`insert into "user"(id, name, email) values
     (${owner}, '', 'owner@example.com'), (${peer}, '', 'peer@example.com')`);
+
   return { owner, peer };
 }
 
@@ -28,6 +29,7 @@ async function createGames(tx: MigrationTransaction) {
     values (${room}, 'white', 'joined', clock_timestamp())`);
   await tx.execute(sql`insert into room_history_access(game_id, user_id)
     values (${room}, ${owner}), (${room}, ${peer})`);
+
   return { owner, peer, solo, room };
 }
 
@@ -56,6 +58,7 @@ it("requires paired join receipts and one history entitlement per account and ro
       sql`insert into room_history_access(game_id,user_id) values (${room},${owner})`,
       "23505",
     );
+
     for (const change of [
       sql`join_command_id = gen_random_uuid()`,
       sql`joined_invitation_digest = repeat('a',64)`,
@@ -64,6 +67,7 @@ it("requires paired join receipts and one history entitlement per account and ro
     ]) {
       await expectConstraintViolation(tx, sql`update rooms set ${change} where game_id = ${room}`);
     }
+
     await tx.execute(
       sql`update rooms set join_command_id = gen_random_uuid(), joined_invitation_digest = repeat('a',64) where game_id = ${room}`,
     );
@@ -97,12 +101,14 @@ it("bounds private samples and cascades only the deleted game or account", async
       sql`history_digest = 'invalid'`,
       sql`profile_id = ${"x".repeat(65)}`,
     ];
+
     for (const change of invalidUpdates) {
       await expectConstraintViolation(
         tx,
         sql`update game_analysis_samples set ${change} where game_id = ${solo}`,
       );
     }
+
     await tx.execute(
       sql`update game_analysis_samples set centipawns = null, mate_winner = 'black', mate_moves = 0 where game_id = ${solo}`,
     );

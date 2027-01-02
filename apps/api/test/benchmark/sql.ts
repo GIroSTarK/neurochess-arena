@@ -91,13 +91,16 @@ async function workload(connection: DatabaseConnection, client: PoolClient) {
            from pending p where op.user_id = p.owner returning op.user_id`,
     values: [],
   });
+
   return statements;
 }
 
 async function measure(client: PoolClient, statements: Statement[]) {
   const samples = statements.map((): Explain[] => []);
+
   for (let run = 0; run <= repetitions; run++) {
     await client.query("begin");
+
     try {
       for (const [i, { text, values }] of statements.entries()) {
         const { rows } = await client.query<{ "QUERY PLAN": Explain[] }>(
@@ -110,6 +113,7 @@ async function measure(client: PoolClient, statements: Statement[]) {
       await client.query("rollback");
     }
   }
+
   for (const [i, plans] of samples.entries()) {
     const time = (plan: Explain) => plan["Execution Time"];
     const representative = plans.toSorted((a, b) => time(a) - time(b))[repetitions / 2]!;
@@ -134,6 +138,7 @@ async function benchmark(connection: DatabaseConnection) {
   const { db } = connection;
   assert("$client" in db && db.$client instanceof Pool);
   const client = await db.$client.connect();
+
   try {
     await client.query(readFileSync(new URL("./sql-fixture.sql", import.meta.url), "utf8"));
     await client.query("vacuum analyze");
@@ -149,9 +154,11 @@ async function benchmark(connection: DatabaseConnection) {
 
 async function main() {
   const url = new URL(testDatabaseUrl());
+
   if (!["127.0.0.1", "localhost", "[::1]"].includes(url.hostname) || url.search) {
     throw new Error("A local test database without URL options is required");
   }
+
   await withEmptyDatabase(benchmark);
 }
 

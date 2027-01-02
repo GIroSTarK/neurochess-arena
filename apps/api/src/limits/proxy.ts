@@ -12,6 +12,7 @@ export function normalizedIp(value: string): string {
   if (!mapped?.[1] || !mapped[2]) return canonical;
   const high = parseInt(mapped[1], 16);
   const low = parseInt(mapped[2], 16);
+
   return [high >>> 8, high & 255, low >>> 8, low & 255].join(".");
 }
 
@@ -29,6 +30,7 @@ export function ipBudgetKey(ip: string): string {
   const groups = value.includes("::")
     ? [...start, ...Array<string>(8 - start.length - end.length).fill("0"), ...end]
     : start;
+
   return (
     groups
       .slice(0, 4)
@@ -39,6 +41,7 @@ export function ipBudgetKey(ip: string): string {
 
 export function proxyTrust(proxyIp?: string) {
   const expected = proxyIp ? normalizedIp(proxyIp) : undefined;
+
   return (address: string, hop: number) =>
     expected !== undefined && hop === 0 && normalizedIp(address) === expected;
 }
@@ -48,6 +51,7 @@ export function registerProxyBoundary(app: FastifyInstance, webOrigin: string, p
   app.addHook("onRequest", async (request, reply) => {
     if (!trusted(request.raw.socket.remoteAddress ?? "", 0)) return;
     const forwarded = request.headers["x-forwarded-for"];
+
     if (typeof forwarded !== "string" || forwarded.includes("%") || !isIP(forwarded)) {
       // The proxy check runs before CORS, including for preflights.
       if (request.headers.origin === webOrigin) {
@@ -57,6 +61,7 @@ export function registerProxyBoundary(app: FastifyInstance, webOrigin: string, p
           Vary: "Origin",
         });
       }
+
       return reply
         .code(httpErrorStatus.INVALID_REQUEST)
         .serializer(JSON.stringify)

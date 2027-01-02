@@ -108,6 +108,7 @@ async function main(): Promise<void> {
   } catch (error: unknown) {
     app.log.fatal({ err: error }, "API failed to start");
     await shutdown();
+
     throw error;
   }
 }

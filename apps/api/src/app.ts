@@ -180,6 +180,7 @@ export async function buildApp(options: BuildAppOptions) {
         ...(options.auth ? { auth: options.auth } : {}),
       });
     }
+
     if (options.rooms) {
       await app.register(registerRoomRoutes, {
         rooms: options.rooms,
@@ -188,6 +189,7 @@ export async function buildApp(options: BuildAppOptions) {
         ...(options.auth ? { auth: options.auth } : {}),
       });
     }
+
     await app.register(registerGameRoutes, {
       ...options.gameApi,
       webOrigin: options.webOrigin,
@@ -203,7 +205,9 @@ export async function buildApp(options: BuildAppOptions) {
         webOrigin: options.webOrigin,
       });
     }
+
     await app.register(registerAuthRoutes, { auth: options.auth, webOrigin: options.webOrigin });
+
     if (options.profiles) {
       await app.register(registerProfileRoutes, {
         auth: options.auth,
@@ -220,6 +224,7 @@ export async function buildApp(options: BuildAppOptions) {
   app.setErrorHandler((error, request, reply) => {
     if (handleRateLimitError(error, request, reply)) return;
     request.log.error({ err: error }, "Request failed");
+
     return sendRequestError(error, request, reply);
   });
 
@@ -229,6 +234,7 @@ export async function buildApp(options: BuildAppOptions) {
 function sendRequestError(error: unknown, request: FastifyRequest, reply: FastifyReply) {
   const statusCode = errorStatusCode(error);
   const code = statusCode === 500 ? "INTERNAL_SERVER_ERROR" : "REQUEST_REJECTED";
+
   return reply.code(statusCode).send(safeError(code, request.id));
 }
 
@@ -242,5 +248,6 @@ function errorStatusCode(error: unknown): number {
   }
 
   const { statusCode } = error;
+
   return typeof statusCode === "number" && statusCode >= 400 && statusCode < 500 ? statusCode : 500;
 }

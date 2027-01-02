@@ -17,6 +17,7 @@ export class AiRequestFailure extends RequestFailure {
 
 export function createGameRequest(apiBaseUrl: string, options: TransportOptions) {
   const { identity } = options;
+
   return createHttpRequest({
     baseUrl: apiOrigin(apiBaseUrl, () => new ApiFailure("malformed")),
     ...identityOptions(options),
@@ -28,6 +29,7 @@ export function createGameRequest(apiBaseUrl: string, options: TransportOptions)
       fromResponse(error, gameId: string | undefined, metadata) {
         if (error.code === "UNAUTHORIZED" || error.code === "PROFILE_REQUIRED") identity.lost?.();
         if (!("message" in error)) return new AiRequestFailure(error.code, metadata);
+
         return new ApiFailure("api", error.code, {
           metadata,
           currentSnapshot:

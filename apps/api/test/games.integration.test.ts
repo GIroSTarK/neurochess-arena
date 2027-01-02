@@ -98,9 +98,11 @@ describe("guest HTTP boundary", () => {
     expect(response.statusCode).toBe(201);
     expect(response.headers["cache-control"]).toBe("no-store");
     const cookie = String(response.headers["set-cookie"]);
+
     for (const attribute of ["HttpOnly", "Secure", "SameSite=Strict", "Path=/", "Max-Age=86400"]) {
       expect(cookie).toContain(attribute);
     }
+
     expect(cookie).not.toContain("Domain=");
     expect(response.body).not.toContain(guest.token);
     expect(response.body).not.toContain(guest.id);
@@ -131,6 +133,7 @@ describe("guest HTTP boundary", () => {
   it("rejects malformed, unknown, tampered and expired cookies, without reviving an expired identity", async () => {
     const guest = await harness.guest(api);
     const initial = await createGuestGame(api, guest);
+
     for (const token of [
       "invalid",
       "A".repeat(43),
@@ -144,6 +147,7 @@ describe("guest HTTP boundary", () => {
       expect(response.statusCode).toBe(401);
       expect(response.body).not.toContain(initial.fen);
     }
+
     await api.database.db
       .update(guestSessions)
       .set({
@@ -167,6 +171,7 @@ describe("guest HTTP boundary", () => {
 
   it("requires the configured Origin before any POST mutation and supports credentialed preflight", async () => {
     const guest = await harness.guest(api);
+
     for (const origin of [
       undefined,
       "null",
@@ -182,6 +187,7 @@ describe("guest HTTP boundary", () => {
       expect(response.statusCode).toBe(403);
       expect(response.headers["access-control-allow-origin"]).toBeUndefined();
     }
+
     expect(await api.database.db.$count(games, eq(games.ownerGuestSessionId, guest.id))).toBe(0);
     const response = await api.app.inject({
       method: "OPTIONS",
@@ -201,6 +207,7 @@ describe("guest HTTP boundary", () => {
   it("rejects extra fields, arbitrary positions, malformed commands and URL/body mismatches", async () => {
     const guest = await harness.guest(api);
     const headers = { origin: WEB_ORIGIN, cookie: guest.cookie };
+
     for (const key of ["fen", "moves", "ownerId", "guestId", "mode", "result"]) {
       const response = await api.app.inject({
         method: "POST",
@@ -211,6 +218,7 @@ describe("guest HTTP boundary", () => {
       expect(response.statusCode).toBe(400);
       expect(gameErrorResponseSchema.parse(response.json()).code).toBe("INVALID_REQUEST");
     }
+
     const invalidQuery = await api.app.inject({
       method: "POST",
       url: "/games?fen=untrusted",
@@ -220,6 +228,7 @@ describe("guest HTTP boundary", () => {
     expect(invalidQuery.statusCode).toBe(400);
     const initial = await createGuestGame(api, guest);
     const valid = command(initial, "e2e4");
+
     for (const payload of [
       { ...valid, ownerId: guest.id },
       { ...valid, expectedVersion: -1 },
@@ -239,6 +248,7 @@ describe("guest HTTP boundary", () => {
         ).statusCode,
       ).toBe(400);
     }
+
     expect(
       (
         await api.app.inject({
@@ -279,6 +289,7 @@ describe("guest HTTP boundary", () => {
     });
     expect(response.statusCode).toBe(500);
     expect(gameErrorResponseSchema.parse(response.json()).code).toBe("INTERNAL_SERVER_ERROR");
+
     for (const value of [canary, guest.token, guest.id]) {
       expect(logs.join("")).not.toContain(value);
       expect(response.body).not.toContain(value);
@@ -302,11 +313,13 @@ describe("private ownership and seat authority", () => {
       await submit(api, intruder, acceptedCommand),
       await submit(api, intruder, { ...command(initial, "e7e5"), expectedVersion: 1 }),
     ];
+
     for (const response of responses) {
       expect(response.statusCode).toBe(404);
       expect(response.json()).not.toHaveProperty("currentSnapshot");
       expect(response.body).not.toContain(initial.fen);
     }
+
     expect((await snapshot(api, owner, initial.gameId)).moves).toHaveLength(1);
   });
 
@@ -377,9 +390,11 @@ describe("atomic commands and concurrency", () => {
     const created = createdAiGameSchema.parse(
       responses.find((response) => response.statusCode === 201)!.json(),
     ).snapshot;
+
     for (const conflict of responses.filter((response) => response.statusCode === 409)) {
       expect(conflict.json()).toHaveProperty("currentSnapshot", created);
     }
+
     expect(await api.database.db.$count(games, eq(games.ownerGuestSessionId, guest.id))).toBe(1);
     expect(
       await api.database.db.$count(gameParticipants, eq(gameParticipants.gameId, created.gameId)),
@@ -442,6 +457,7 @@ describe("atomic commands and concurrency", () => {
     const accepted = command(initial, "e2e4");
     const response = await submit(api, guest, accepted);
     const current = gameSnapshotSchema.parse(response.json());
+
     for (const retry of [
       accepted,
       { ...accepted, expectedVersion: 1, move: "e7e5" },
@@ -458,15 +474,18 @@ describe("atomic commands and concurrency", () => {
       expect(conflict.statusCode).toBe(409);
       expect(conflict.json()).toHaveProperty("currentSnapshot", current);
     }
+
     expect(await snapshot(api, guest, initial.gameId)).toEqual(current);
   });
 
   it("rejects illegal and out-of-turn moves without advancing the game", async () => {
     const guest = await harness.guest(api);
     const initial = await createGuestGame(api, guest);
+
     for (const uci of ["e2e5", "e7e5", "e2e4q"]) {
       expect((await submit(api, guest, command(initial, uci))).statusCode).toBe(422);
     }
+
     expect(await snapshot(api, guest, initial.gameId)).toEqual(initial);
   });
 
@@ -520,6 +539,7 @@ describe("atomic commands and concurrency", () => {
               getMoves: async (id) => {
                 readStarted.resolve();
                 await moveCommitted.promise;
+
                 return tx.getMoves(id);
               },
             }),
@@ -528,12 +548,14 @@ describe("atomic commands and concurrency", () => {
     });
     const reading = snapshot(reader, guest, initial.gameId);
     await readStarted.promise;
+
     try {
       const moved = await submit(api, guest, command(initial, "e2e4"));
       expect(moved.statusCode).toBe(200);
     } finally {
       moveCommitted.resolve();
     }
+
     expect(await reading).toEqual(initial);
     expect((await snapshot(api, guest, initial.gameId)).version).toBe(1);
   });
@@ -621,6 +643,7 @@ describe("natural results and database restoration", () => {
     async (field) => {
       const guest = await harness.guest(api);
       const current = await play(api, guest, await createGuestGame(api, guest), ["e2e4"]);
+
       if (field === "fen" || field === "pgn") {
         await api.database.db
           .update(games)
@@ -640,6 +663,7 @@ describe("natural results and database restoration", () => {
               : { san: "corruption-canary" };
         await api.database.db.update(moves).set(patch).where(eq(moves.gameId, current.gameId));
       }
+
       const before = await api.database.db.select().from(games).where(eq(games.id, current.gameId));
       const readPaths = [
         "/games/" + current.gameId,
@@ -666,10 +690,12 @@ describe("natural results and database restoration", () => {
           },
         }),
       ];
+
       for (const response of responses) {
         expect(response.statusCode).toBe(500);
         expect(response.body).not.toContain("corruption-canary");
       }
+
       expect(
         await api.database.db.select().from(games).where(eq(games.id, current.gameId)),
       ).toEqual(before);

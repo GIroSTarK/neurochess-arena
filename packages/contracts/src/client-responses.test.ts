@@ -40,6 +40,7 @@ describe("browser response examples", () => {
       gameErrorResponseSchema.safeParse({ ...failures.conflict, currentSnapshot: undefined })
         .success,
     ).toBe(false);
+
     for (const value of [
       failures.unauthorized,
       failures.forbidden,
@@ -51,6 +52,7 @@ describe("browser response examples", () => {
         aiErrorResponseSchema.safeParse({ ...value, currentSnapshot: pausedGame }).success,
       ).toBe(false);
     }
+
     expect(
       aiErrorResponseSchema.safeParse({ ...failures.controller, currentSnapshot: pausedGame })
         .success,

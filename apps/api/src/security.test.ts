@@ -46,6 +46,7 @@ describe("API response security", () => {
       expect(response.headers["cache-control"]).toBe("no-store");
       expect(response.headers["referrer-policy"]).toBe("no-referrer");
       expect(logs.join("")).not.toContain("canary");
+
       if (status === 500) {
         expect(logs.map((line): unknown => JSON.parse(line))).toContainEqual(
           expect.objectContaining({
@@ -68,6 +69,7 @@ describe("API response security", () => {
       },
     });
     apps.push(app);
+
     for (const input of [
       { method: "GET" as const, url: "/health", status: 200 },
       { method: "GET" as const, url: "/ready", status: 503 },

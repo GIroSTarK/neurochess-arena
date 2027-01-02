@@ -46,6 +46,7 @@ async function fixture() {
   function values(patch: Partial<NewGame> = {}) {
     const id = randomUUID();
     gameIds.push(id);
+
     return {
       ownerUserId: accounts[0]!,
       mode: "human_vs_human" as const,
@@ -57,12 +58,14 @@ async function fixture() {
       id,
     };
   }
+
   function seats(game: NewGame & { id: string }, opponent: Partial<NewParticipant> = {}) {
     return [
       { gameId: game.id, color: "white", seatType: "human", userId: game.ownerUserId },
       { gameId: game.id, color: "black", seatType: "human", ...opponent },
     ] satisfies NewParticipant[];
   }
+
   return { database, repository, otherRepository, accounts, guest, values, seats };
 }
 
@@ -146,6 +149,7 @@ describe("participant unfinished game slots", () => {
       repository.write(async (tx) => {
         await tx.insertGame(room, seats(room, { userId: accounts[1]! }));
         expect(await tx.findUnfinishedAccountGame(accounts[1]!)).toMatchObject({ id: room.id });
+
         throw new Error("rollback after reservation");
       }),
     ).rejects.toThrow("rollback after reservation");
@@ -162,6 +166,7 @@ describe("participant unfinished game slots", () => {
     const { database, repository, accounts, guest, values, seats } = await fixture();
     const room = values({ state: "paused" });
     await repository.write((tx) => tx.insertGame(room, seats(room, { guestSessionId: guest.id })));
+
     for (const identity of [
       {},
       { userId: accounts[1]!, guestSessionId: guest.id },
@@ -174,6 +179,7 @@ describe("participant unfinished game slots", () => {
         database.db.insert(gameSlots).values({ gameId: room.id, ...identity }),
       ).rejects.toThrow();
     }
+
     await expect(
       database.db.insert(gameSlots).values({ gameId: randomUUID(), userId: accounts[1]! }),
     ).rejects.toThrow();
@@ -214,6 +220,7 @@ describe("participant unfinished game slots", () => {
       ).toBe(true);
     });
     expect(await database.db.$count(gameSlots, eq(gameSlots.gameId, room.id))).toBe(0);
+
     for (const userId of accounts.slice(0, 2)) {
       expect(await repository.read((r) => r.findUnfinishedAccountGame(userId))).toBeUndefined();
       await repository.write((tx) =>
@@ -240,6 +247,7 @@ describe("participant unfinished game slots", () => {
         expect(await tx.updatePosition(room.id, 0, terminal)).toBe(true);
         expect(await tx.findUnfinishedAccountGame(accounts[1]!)).toBeUndefined();
         expect(await tx.getGame(room.id)).toMatchObject({ state: "aborted" });
+
         throw new Error("rollback after terminal write");
       }),
     ).rejects.toThrow("rollback after terminal write");
@@ -285,6 +293,7 @@ describe("participant unfinished game slots", () => {
     const results = await Promise.allSettled(
       [repository, otherRepository].map((repo, index) => {
         const game = index === 0 ? first : second;
+
         return repo.write((tx) => tx.insertGame(game, seats(game, { userId: accounts[2]! })));
       }),
     );

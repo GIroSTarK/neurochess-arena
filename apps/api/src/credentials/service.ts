@@ -46,28 +46,34 @@ export function createCredentialService(
       if (!result) throw new CredentialRequestError("CREDENTIAL_UNAUTHORIZED");
       if (result === "conflict") throw new CredentialRequestError("CREDENTIAL_CONFLICT");
       if (result === "limit") throw new CredentialRequestError("CREDENTIAL_LIMIT_REACHED");
+
       return project(result);
     },
     async list(principal: AccountPrincipal) {
       const result = await repository.list(principal);
       if (!result) throw new CredentialRequestError("CREDENTIAL_UNAUTHORIZED");
+
       return credentialListResponseSchema.parse({ credentials: result.map(project) });
     },
     async revoke(principal: AccountPrincipal, input: unknown) {
       const parsed = credentialRevokeRequestSchema.safeParse(input);
       if (!parsed.success) throw new CredentialRequestError("CREDENTIAL_INVALID_REQUEST");
+
       if (!(await repository.revoke(principal, parsed.data))) {
         throw new CredentialRequestError("CREDENTIAL_UNAUTHORIZED");
       }
+
       return { status: "deleted" as const };
     },
     async clear(principal: AccountPrincipal, input: unknown) {
       if (!credentialClearRequestSchema.safeParse(input).success) {
         throw new CredentialRequestError("CREDENTIAL_INVALID_REQUEST");
       }
+
       if (!(await repository.clear(principal))) {
         throw new CredentialRequestError("CREDENTIAL_UNAUTHORIZED");
       }
+
       return { status: "deleted" as const };
     },
   };

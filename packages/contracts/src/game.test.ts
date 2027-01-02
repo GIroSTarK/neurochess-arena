@@ -77,17 +77,20 @@ describe("game command identity contract", () => {
 describe("lifecycle and private read contracts", () => {
   it("requires an explicit human color only for resignation and rejects extra authority", () => {
     const base = { gameId, commandId, expectedVersion: 4 };
+
     for (const action of ["pause", "resume", "abort"]) {
       expect(lifecycleCommandSchema.parse({ ...base, action })).toEqual({ ...base, action });
       expect(
         lifecycleCommandSchema.safeParse({ ...base, action, losingColor: "white" }).success,
       ).toBe(false);
     }
+
     for (const losingColor of ["white", "black"]) {
       expect(
         lifecycleCommandSchema.safeParse({ ...base, action: "resign", losingColor }).success,
       ).toBe(true);
     }
+
     for (const invalid of [
       { action: "resign" },
       { action: "resign", losingColor: "ai" },
@@ -224,12 +227,14 @@ describe("lifecycle contracts", () => {
         ).toBe(true);
       }
     }
+
     for (const terminationReason of drawReasonSchema.options) {
       expect(
         gameLifecycleSchema.safeParse({ state: "completed", result: "1/2-1/2", terminationReason })
           .success,
       ).toBe(true);
     }
+
     expect(
       gameLifecycleSchema.safeParse({ state: "aborted", result: "*", terminationReason: "aborted" })
         .success,
@@ -375,6 +380,7 @@ describe("structured game errors", () => {
       expect(gameErrorResponseSchema.parse(error)).toEqual(error);
       expect(safeErrorResponseSchema.parse(error)).toEqual(error);
     }
+
     expect(
       safeErrorResponseSchema.safeParse({ ...errorEnvelope, code: "CUSTOM_SYSTEM_CODE" }).success,
     ).toBe(true);

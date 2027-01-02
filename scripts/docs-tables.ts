@@ -22,31 +22,38 @@ function tableErrors<T>(
   const start = lines.findIndex(
     (line) => line.startsWith("|") && cells(line).join("|") === headers.join("|"),
   );
+
   if (start < 0 || !/^\|[\s:|-]+\|$/.test(lines[start + 1] ?? "")) {
     return [`${file}: missing or invalid ${label} table`];
   }
 
   const errors: string[] = [];
+
   for (let i = start + 2; i < lines.length; i++) {
     const line = lines[i];
     if (!line?.startsWith("|")) break;
     const row = cells(line);
     const key = row[0] ?? "";
     const entry = expected.get(key);
+
     if (!entry) {
       errors.push(`${file}:${i + 1}: unknown or duplicate ${label} row`);
     } else if (row.length !== headers.length || !matches(entry, row)) {
       errors.push(`${file}:${i + 1}: ${label} mismatch for ${key}`);
     }
+
     expected.delete(key);
   }
+
   for (const key of expected.keys()) errors.push(`${file}: missing ${label} row for ${key}`);
+
   return errors;
 }
 
 export function budgetReferenceErrors(lines: string[]) {
   // These routes never charge a verified identity. Handshakes use separate connection caps.
   const anonymous = new Set(["bootstrap", "auth", "invitation", "fallback"]);
+
   return tableErrors(
     "docs/reference/runtime.md",
     lines,
@@ -105,6 +112,7 @@ export function pricingReferenceErrors(lines: string[]) {
       ];
       const billed = columns.filter(([, rate]) => rate !== undefined);
       const values = prices?.split("/").map((value) => value.trim()) ?? [];
+
       return (
         dimensions === billed.map(([label]) => label).join(" / ") &&
         values.length === billed.length &&
@@ -118,11 +126,13 @@ export function pricingReferenceErrors(lines: string[]) {
     },
   );
   const version = /Version `([^`]+)`[^\n]*?\b(\d{4}-\d{2}-\d{2})\b/.exec(lines.join("\n"));
+
   if (
     !version ||
     priceCatalogue.some((entry) => entry.version !== version[1] || entry.checkedAt !== version[2])
   ) {
     errors.push(`${file}: pricing version or observation date differs from the catalogue`);
   }
+
   return errors;
 }
