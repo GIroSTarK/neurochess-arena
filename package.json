@@ -19,7 +19,7 @@
     "apps/web"
   ],
   "scripts": {
-    "prepare": "husky",
+    "prepare": "node .husky/install.mjs",
     "predev": "npm run build:packages",
     "dev": "concurrently --kill-others-on-fail --names contracts+client,chess,database,api,web \"tsc -b packages/client --watch --preserveWatchOutput\" \"tsc -b packages/chess --watch --preserveWatchOutput\" \"tsc -b packages/database --watch --preserveWatchOutput\" \"node --watch --watch-preserve-output --conditions=development --import tsx apps/api/src/server.ts\" \"vite apps/web\"",
     "build:packages": "tsc -b packages/contracts packages/client packages/chess packages/database",

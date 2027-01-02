@@ -39,7 +39,9 @@ Use `npm run format` for Prettier and `npm run lint:fix` for ESLint fixes, inclu
 
 Leave a blank line around `if`, `for` and `while` statements with braced bodies and around all `if/else`, `do/while` and `try` statements. Unbraced guards can stay together even when Prettier wraps them across lines.
 
-`npm ci` installs the [Husky pre-commit hook](../.husky/pre-commit). It runs [lint-staged](../package.json) on staged files only. For TypeScript and JavaScript (`.ts`, `.tsx`, `.js`, `.mjs`, `.cjs`), ESLint applies fixes before Prettier runs. Remaining ESLint errors or warnings block the commit. CSS, JSON, Markdown and YAML (`.yaml`, `.yml`) go through Prettier alone. CI and [source builds without Git](licensing.md) use `HUSKY=0` to skip hook installation.
+`npm ci` installs the [Husky pre-commit hook](../.husky/pre-commit) for development. [Hook installation](../.husky/install.mjs) skips Husky for production installs (`npm ci --omit=dev` or `NODE_ENV=production`). CI and [source builds without Git](licensing.md) set `HUSKY=0` to skip it.
+
+The hook runs [lint-staged](../package.json) on staged files and temporarily hides unstaged edits to tracked files so they cannot influence type-aware fixes. For TypeScript and JavaScript (`.ts`, `.tsx`, `.js`, `.mjs`, `.cjs`), ESLint applies fixes before Prettier runs. Remaining ESLint errors or warnings block the commit. CSS, JSON, Markdown and YAML (`.yaml`, `.yml`) go through Prettier alone.
 
 ## Environment contract
 
