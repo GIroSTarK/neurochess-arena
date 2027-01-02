@@ -19,6 +19,7 @@
     "apps/web"
   ],
   "scripts": {
+    "prepare": "husky",
     "predev": "npm run build:packages",
     "dev": "concurrently --kill-others-on-fail --names contracts+client,chess,database,api,web \"tsc -b packages/client --watch --preserveWatchOutput\" \"tsc -b packages/chess --watch --preserveWatchOutput\" \"tsc -b packages/database --watch --preserveWatchOutput\" \"node --watch --watch-preserve-output --conditions=development --import tsx apps/api/src/server.ts\" \"vite apps/web\"",
     "build:packages": "tsc -b packages/contracts packages/client packages/chess packages/database",
@@ -30,6 +31,7 @@
     "api:spec": "node --conditions=development --import tsx apps/api/openapi/generate.ts",
     "api:spec:check": "npm run api:spec -- --check",
     "lint": "eslint . --max-warnings 0",
+    "lint:fix": "eslint . --fix --max-warnings 0",
     "typecheck": "tsc -b --pretty false",
     "test": "npm run test:unit && npm run test:integration:all && npm run test:architecture",
     "test:unit": "vitest run",
@@ -57,12 +59,20 @@
     "db:migrate": "npm run db:migrate --workspace @neurochess/database",
     "db:studio": "npm run db:studio --workspace @neurochess/database"
   },
+  "lint-staged": {
+    "!(packages/database/src/schema/auth.ts).{ts,tsx,js,mjs,cjs}": [
+      "eslint --fix --max-warnings 0 --no-warn-ignored",
+      "prettier --write"
+    ],
+    "!(*package-lock).{css,json,md,yaml,yml}": "prettier --write"
+  },
   "devDependencies": {
     "@apidevtools/swagger-parser": "13.1.0",
     "@axe-core/playwright": "4.14.1",
     "@eslint/js": "10.0.1",
     "@neurochess/tsc": "npm:typescript@7.0.2",
     "@playwright/test": "1.66.0",
+    "@stylistic/eslint-plugin": "6.1.2",
     "@types/node": "24.19.5",
     "@types/pg": "8.23.1",
     "ajv": "8.20.0",
@@ -75,6 +85,8 @@
     "eslint-plugin-react-refresh": "0.5.8",
     "eslint-plugin-simple-import-sort": "14.0.0",
     "globals": "17.15.0",
+    "husky": "9.1.7",
+    "lint-staged": "17.7.1",
     "prettier": "3.10.2",
     "prettier-plugin-tailwindcss": "0.8.1",
     "tsx": "4.23.16",

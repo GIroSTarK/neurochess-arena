@@ -119,6 +119,7 @@ function cruise(paths) {
 
   if (result.status === null || result.stdout.trim() === "") {
     process.stderr.write(output);
+
     throw new Error("The architecture fixture check did not produce a report.");
   }
 
@@ -127,13 +128,16 @@ function cruise(paths) {
 }
 
 const report = cruise([...fixtures.map((fixture) => fixture.path), ...allowedFixtures]);
+
 if (report.summary.error === 0) {
   throw new Error("The deliberately invalid architecture fixtures were not rejected.");
 }
+
 for (const fixture of fixtures) {
   const violations = report.summary.violations.filter(
     (violation) => violation.from === fixture.path,
   );
+
   if (
     !violations.some(
       (violation) =>
@@ -143,6 +147,7 @@ for (const fixture of fixtures) {
     (fixture.exclusive && violations.some((violation) => violation.rule.name !== fixture.rule))
   ) {
     process.stderr.write(JSON.stringify(report.summary.violations, null, 2));
+
     throw new Error(
       `Architecture fixture ${fixture.path} must be rejected ${fixture.exclusive ? "only " : ""}by ${fixture.rule}.`,
     );
@@ -152,6 +157,7 @@ for (const fixture of fixtures) {
 for (const path of allowedFixtures) {
   if (report.summary.violations.some((violation) => violation.from === path)) {
     process.stderr.write(JSON.stringify(report.summary.violations, null, 2));
+
     throw new Error(`Allowed architecture fixture ${path} was rejected.`);
   }
 }
@@ -159,19 +165,23 @@ for (const path of allowedFixtures) {
 // Synthetic source paths let us check the real ESLint globs before any web screens exist.
 const eslint = new ESLint({ overrideConfig: tseslint.configs.disableTypeChecked });
 const importCases = [
-  ["identity", 'import { createClient } from "@neurochess/client"; void createClient;', true],
-  ["ai", 'import { ApiFailure } from "@neurochess/client"; void ApiFailure;', true],
-  ["rooms", 'import { RoomFailure } from "@neurochess/client"; void RoomFailure;', true],
+  ["identity", 'import { createClient } from "@neurochess/client";\n\nvoid createClient;', true],
+  ["ai", 'import { ApiFailure } from "@neurochess/client";\n\nvoid ApiFailure;', true],
+  ["rooms", 'import { RoomFailure } from "@neurochess/client";\n\nvoid RoomFailure;', true],
   ["game", 'export type { GameCommandApi } from "@neurochess/client";', true],
-  ["ai", 'import { createClient } from "@neurochess/client"; void createClient;', false],
-  ["rooms", 'import { createClient as make } from "@neurochess/client"; void make;', false],
-  ["game", 'import * as client from "@neurochess/client"; void client;', false],
+  ["ai", 'import { createClient } from "@neurochess/client";\n\nvoid createClient;', false],
+  ["rooms", 'import { createClient as make } from "@neurochess/client";\n\nvoid make;', false],
+  ["game", 'import * as client from "@neurochess/client";\n\nvoid client;', false],
   ["account", 'export { createClient as make } from "@neurochess/client";', false],
   ["credentials", 'export * from "@neurochess/client";', false],
-  ["analysis", 'import { replayPositions as replay } from "@neurochess/chess"; void replay;', true],
-  ["analysis", 'import { createGame as create } from "@neurochess/chess"; void create;', false],
+  [
+    "analysis",
+    'import { replayPositions as replay } from "@neurochess/chess";\n\nvoid replay;',
+    true,
+  ],
+  ["analysis", 'import { createGame as create } from "@neurochess/chess";\n\nvoid create;', false],
   ["analysis", 'export { restoreGame as replay } from "@neurochess/chess";', false],
-  ["analysis", 'import * as chess from "@neurochess/chess"; void chess;', false],
+  ["analysis", 'import * as chess from "@neurochess/chess";\n\nvoid chess;', false],
   ["analysis", 'export * from "@neurochess/chess";', false],
   ["analysis", 'export type { ChessGame } from "@neurochess/chess";', false],
 ];
@@ -184,27 +194,27 @@ const compositionCases = [
   ["identity/index.ts", 'export * from "@neurochess/client";', false],
   [
     "identity/index.ts",
-    'import { createClient } from "@neurochess/client"; export const make = createClient;',
+    'import { createClient } from "@neurochess/client";\n\nexport const make = createClient;',
     false,
   ],
   [
     "identity/index.ts",
-    'import * as client from "@neurochess/client"; export default client.createClient;',
+    'import * as client from "@neurochess/client";\n\nexport default client.createClient;',
     false,
   ],
   [
     "identity/index.ts",
-    'import { createClient as make } from "@neurochess/client"; export { make };',
+    'import { createClient as make } from "@neurochess/client";\n\nexport { make };',
     false,
   ],
   [
     "identity/index.ts",
-    'import { createClient } from "@neurochess/client"; export default createClient;',
+    'import { createClient } from "@neurochess/client";\n\nexport default createClient;',
     false,
   ],
   [
     "identity/index.ts",
-    'import { createClient } from "@neurochess/client"; export const open = () => createClient();',
+    'import { createClient } from "@neurochess/client";\n\nexport const open = () => createClient();',
     true,
   ],
 ];
@@ -217,9 +227,11 @@ async function checkLint(path, statement, expected) {
     `${path}: ${statement}`,
   );
 }
+
 for (const [owner, statement, allowed] of importCases) {
   await checkLint(`${owner}/probe.ts`, statement, allowed ? [] : ["no-restricted-imports"]);
 }
+
 for (const [path, statement, allowed] of compositionCases) {
   const rule = path === "main.tsx" ? "no-restricted-syntax" : "web/private-client-factory";
   await checkLint(path, statement, allowed ? [] : [rule]);

@@ -11,6 +11,9 @@ on:
 permissions:
   contents: read
 
+env:
+  HUSKY: "0"
+
 jobs:
   e2e:
     name: e2e-${{ matrix.project }}-shard-${{ matrix.shard }}

@@ -33,6 +33,14 @@ Declare web-only build tools and React types in `apps/web`. Keep shared lint, fo
 
 `allowScripts` approves esbuild's binary installation for the exact versions in the lockfile. After upgrading dependencies, inspect `npm approve-scripts --allow-scripts-pending` and review changed install scripts before updating those pins. Verify with `npm ci` and `npm audit`.
 
+### Code formatting
+
+Use `npm run format` for Prettier and `npm run lint:fix` for ESLint fixes, including import sorting and blank lines. The [shared ESLint rules](../packages/config/eslint/index.mjs) require a blank line after the last import, between consecutive function declarations and before `return` and `throw`.
+
+Leave a blank line around `if`, `for` and `while` statements with braced bodies and around all `if/else`, `do/while` and `try` statements. Unbraced guards can stay together even when Prettier wraps them across lines.
+
+`npm ci` installs the [Husky pre-commit hook](../.husky/pre-commit). It runs [lint-staged](../package.json) on staged files only. For TypeScript and JavaScript (`.ts`, `.tsx`, `.js`, `.mjs`, `.cjs`), ESLint applies fixes before Prettier runs. Remaining ESLint errors or warnings block the commit. CSS, JSON, Markdown and YAML (`.yaml`, `.yml`) go through Prettier alone. CI and [source builds without Git](licensing.md) use `HUSKY=0` to skip hook installation.
+
 ## Environment contract
 
 | Variable                                                    | Consumer    | Purpose                                                                                                                                                                  |
@@ -109,6 +117,7 @@ Check [web and test availability](roadmap.md#phase-6--frontend-redesign) before 
 | `npm run build`                | Build the packages and API. See [Phase 6](roadmap.md#phase-6--frontend-redesign) for web output            |
 | `npm start`                    | Run the API and preview an existing web build                                                              |
 | `npm run lint`                 | Run ESLint with zero warnings                                                                              |
+| `npm run lint:fix`             | Apply ESLint fixes and report remaining errors or warnings                                                 |
 | `npm run typecheck`            | Type-check project references and tests                                                                    |
 | `npm test`                     | Run unit, PostgreSQL integration, and dependency-boundary checks                                           |
 | `npm run test:unit`            | Run database-free unit tests                                                                               |

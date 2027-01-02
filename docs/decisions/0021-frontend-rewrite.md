@@ -11,6 +11,8 @@
 
 **Security update (2026-12-29).** [ADR-0023](0023-content-security-policy.md) defines the production content security policies for the static frontend and Stockfish. The app now permits inline CSS alongside self-hosted stylesheets.
 
+**Pre-commit update (2027-01-02).** The [pre-commit hook](../development.md#code-formatting) extends the TypeScript checks to staged JavaScript files (`.js`, `.mjs` and `.cjs`) so scripts and configuration files follow the same style. ESLint applies fixes with zero warnings allowed, then Prettier formats the files. Staged YAML files (`.yaml` and `.yml`) go through Prettier alone.
+
 ## Context
 
 The backend, the typed client and the [integration guide](../reference/frontend-integration.md) are ready for a new interface. The owner wants a new visual design, called Quiet, and a frontend written from scratch. [Phase 6](../roadmap.md#phase-6--frontend-redesign) tracks the work.

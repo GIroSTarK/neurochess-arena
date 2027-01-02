@@ -1,4 +1,5 @@
 import eslint from "@eslint/js";
+import stylistic from "@stylistic/eslint-plugin";
 import reactHooks from "eslint-plugin-react-hooks";
 import reactRefresh from "eslint-plugin-react-refresh";
 import simpleImportSort from "eslint-plugin-simple-import-sort";
@@ -6,6 +7,20 @@ import globals from "globals";
 import tseslint from "typescript-eslint";
 
 const testFiles = ["**/*.test.{ts,tsx}", "**/test/**/*.{ts,tsx}"];
+const functionDeclarations = ["function", { selector: '[declaration.type="FunctionDeclaration"]' }];
+// Prettier can wrap a single statement after ESLint runs. Base spacing on the syntax.
+const blockControlFlow = {
+  selector: [
+    'IfStatement[consequent.type="BlockStatement"]',
+    "IfStatement[alternate!=null]",
+    'ForStatement[body.type="BlockStatement"]',
+    'ForInStatement[body.type="BlockStatement"]',
+    'ForOfStatement[body.type="BlockStatement"]',
+    'WhileStatement[body.type="BlockStatement"]',
+    "DoWhileStatement",
+    "TryStatement",
+  ].join(", "),
+};
 
 export function createEslintConfig({ rootDirectory }) {
   return tseslint.config(
@@ -23,11 +38,17 @@ export function createEslintConfig({ rootDirectory }) {
     ...tseslint.configs.strictTypeChecked,
     ...tseslint.configs.stylisticTypeChecked,
     {
-      // Side effects, Node built-ins, packages, then parent and sibling imports as their own groups.
-      plugins: { "simple-import-sort": simpleImportSort },
+      plugins: { "@stylistic": stylistic, "simple-import-sort": simpleImportSort },
       rules: {
-        // A brace-less body may only stay on the line of its condition.
-        curly: ["error", "multi-line"],
+        "@stylistic/padding-line-between-statements": [
+          "error",
+          { blankLine: "always", prev: "import", next: "*" },
+          { blankLine: "any", prev: "import", next: "import" },
+          { blankLine: "always", prev: functionDeclarations, next: functionDeclarations },
+          { blankLine: "always", prev: "*", next: ["return", "throw", blockControlFlow] },
+          { blankLine: "always", prev: blockControlFlow, next: "*" },
+        ],
+        // Side effects, Node built-ins, packages, then parent and sibling imports as their own groups.
         "simple-import-sort/imports": [
           "error",
           { groups: [["^\\u0000"], ["^node:"], ["^@?\\w"], ["^\\.\\."], ["^\\./"]] },
